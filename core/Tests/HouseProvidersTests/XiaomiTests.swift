@@ -51,6 +51,9 @@ final class XiaomiTests: XCTestCase {
             switch path {
             case "/longPolling/loginUrl":
                 return (200, #"{"qr":"https://ejemplo.invalid/qr","lp":"https://ejemplo.invalid/poll"}"#)
+            case "/pass/serviceLogin":
+                // Alta de región con la misma cuenta, sin contraseña.
+                return (200, #"{"userId":"42","code":0}"#)
             case "/poll":
                 return (200, #"{"userId":"42","serviceToken":"token-qr","ssecurity":"secreto-qr","region":"de"}"#)
             case "/app/home/device_list":
@@ -99,7 +102,13 @@ final class XiaomiTests: XCTestCase {
     func testListadoMultirregionDeduplicadoSinToken() async throws {
         let (provider, _) = makeProvider(searchAll: true)
         let devices = try await provider.discoverDevices()
-        XCTAssertEqual(devices.map(\.id), ["luz-1", "aspiradora-1"])
+        // Clave did+región: la misma luz en Europa y EE. UU. son dos
+        // dispositivos controlables por separado.
+        XCTAssertEqual(
+            devices.map(\.id), ["de|luz-1", "us|luz-1", "us|aspiradora-1"]
+        )
+        XCTAssertEqual(devices[0].raw["region"]?.stringValue, "de")
+        XCTAssertEqual(devices[1].raw["region"]?.stringValue, "us")
         XCTAssertEqual(devices[0].provider, .xiaomi)
         XCTAssertEqual(devices[0].homeName, "Casa")
         // El token de dispositivo se descarta al entrar.
@@ -144,5 +153,116 @@ final class XiaomiTests: XCTestCase {
         } catch XiaomiError.videoPendienteP2P {
             // Esperado.
         }
+    }
+
+    /// Dos regiones simultáneas de la misma cuenta: acción enrutada a su
+    /// región y sesiones guardadas por región.
+    func testDosRegionesSimultaneasAccionEnrutada() async throws {
+        let spec = lightSpec
+        let transport = XiaomiFakeTransport { request in
+            let host = request.url?.host ?? ""
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                if host.hasPrefix("sg.") {
+                    return (200, #"{"result":{"list":[{"did":"luz-1","name":"Luz Singapur","model":"ejemplo.light.1"}]}}"#)
+                }
+                return (200, #"{"result":{"list":[{"did":"luz-1","name":"Luz Europa","model":"ejemplo.light.1"}]}}"#)
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                if query.contains("model=") {
+                    return (200, #"{"type":"urn:miot-spec-v2:device:light:0000A001:ejemplo-1:1"}"#)
+                }
+                return (200, spec)
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[{"did":"luz-1","siid":2,"piid":1,"value":true},{"did":"luz-1","siid":2,"piid":2,"value":50}]}"#)
+            case "/app/miotspec/prop/set":
+                return (200, #"{"result":[{"code":0}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        var sesionesGuardadas: [XiaomiSession] = []
+        let provider = XiaomiProvider(
+            configuration: XiaomiConfiguration(regions: [.europa, .singapur]),
+            sessions: [
+                XiaomiSession(
+                    userID: "42", serviceToken: "token-de",
+                    ssecurity: "secreto-de", region: .europa
+                ),
+                XiaomiSession(
+                    userID: "42", serviceToken: "token-sg",
+                    ssecurity: "secreto-sg", region: .singapur
+                )
+            ],
+            transport: transport,
+            clock: XiaomiFakeClock(date: Date(timeIntervalSince1970: 1_700_000_000)),
+            onSessionsUpdated: { sesionesGuardadas = $0 }
+        )
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.map(\.id), ["de|luz-1", "sg|luz-1"])
+        let connected = await provider.connectedRegions
+        XCTAssertEqual(connected, [.europa, .singapur])
+
+        // La acción sobre la luz de Singapur sale solo a su región, con su
+        // token, sin tocar la sesión europea.
+        try await provider.perform(.setBrightness(60), on: "sg|luz-1")
+        let writes = transport.requests.filter {
+            $0.url?.path == "/app/miotspec/prop/set"
+        }
+        XCTAssertEqual(writes.count, 1)
+        XCTAssertEqual(writes.first?.url?.host, "sg.api.io.mi.com")
+        XCTAssertTrue(
+            writes.first?.value(forHTTPHeaderField: "Cookie")?
+                .contains("token-sg") ?? false
+        )
+        _ = sesionesGuardadas
+    }
+
+    /// Una región caducada no tumba la otra: el listado devuelve la sana y
+    /// el estado regional marca la caída.
+    func testRegionCaducadaNoTumbaLaOtra() async throws {
+        let spec = lightSpec
+        let transport = XiaomiFakeTransport { request in
+            let host = request.url?.host ?? ""
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                if host.hasPrefix("cn.") {
+                    return (200, #"{"code":3,"message":"auth error"}"#)
+                }
+                return (200, #"{"result":{"list":[{"did":"luz-1","name":"Luz Europa","model":"ejemplo.light.1"}]}}"#)
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                if query.contains("model=") {
+                    return (200, #"{"type":"urn:miot-spec-v2:device:light:0000A001:ejemplo-1:1"}"#)
+                }
+                return (200, spec)
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[{"did":"luz-1","siid":2,"piid":1,"value":false},{"did":"luz-1","siid":2,"piid":2,"value":10}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            configuration: XiaomiConfiguration(regions: [.china, .europa]),
+            sessions: [
+                XiaomiSession(
+                    userID: "42", serviceToken: "token-cn",
+                    ssecurity: "secreto-cn", region: .china
+                ),
+                XiaomiSession(
+                    userID: "42", serviceToken: "token-de",
+                    ssecurity: "secreto-de", region: .europa
+                )
+            ],
+            transport: transport,
+            clock: XiaomiFakeClock(date: Date(timeIntervalSince1970: 1_700_000_000))
+        )
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.map(\.id), ["de|luz-1"])
+        let states = await provider.regionStates
+        XCTAssertEqual(states[.china], .necesitaLogin)
+        XCTAssertEqual(states[.europa], .conectado)
+        let global = await provider.state
+        XCTAssertEqual(global, .conectado)
     }
 }

@@ -4,7 +4,9 @@ import CryptoKit
 // Xiaomi Mi Home en la nube, sin vías locales.
 //
 // Todo ocurre dentro de las aplicaciones hablando HTTPS con la cuenta Xiaomi:
-// sesión por QR primero, listado completo por región y catálogo MIoT-Spec en
+// sesión por QR primero, sesiones simultáneas por región de una misma cuenta
+// (p. ej. Singapur, China y Europa a la vez, cada una con su token guardado),
+// listado completo por región y catálogo MIoT-Spec en
 // tiempo de ejecución, de modo que un modelo nuevo queda soportado sin
 // actualizar la app. Es compatibilidad no oficial: la identidad de cliente
 // va aislada en la configuración inyectada, sin constantes reales en el
@@ -72,6 +74,12 @@ public struct XiaomiConfiguration: Sendable {
     public var pollingInterval: TimeInterval
     /// Presupuesto de peticiones por hora para no agotar límites de cuenta.
     public var hourlyRequestBudget: Int
+    /// Intentos máximos de sondeo interno al confirmar el QR.
+    public var qrPollAttempts: Int
+    /// Espera entre sondeos de confirmación del QR, en segundos.
+    public var qrPollInterval: TimeInterval
+    /// Espera base del backoff por región tras un bloqueo, en segundos.
+    public var backoffBase: TimeInterval
 
     public init(
         identity: XiaomiClientIdentity = XiaomiClientIdentity(),
@@ -80,7 +88,10 @@ public struct XiaomiConfiguration: Sendable {
         accountBaseURL: URL = URL(string: "https://account.xiaomi.com")!,
         specBaseURL: URL = URL(string: "https://miot-spec.org/miot-spec-v2")!,
         pollingInterval: TimeInterval = 30,
-        hourlyRequestBudget: Int = 600
+        hourlyRequestBudget: Int = 600,
+        qrPollAttempts: Int = 30,
+        qrPollInterval: TimeInterval = 2,
+        backoffBase: TimeInterval = 1
     ) {
         self.identity = identity
         self.regions = regions
@@ -89,6 +100,9 @@ public struct XiaomiConfiguration: Sendable {
         self.specBaseURL = specBaseURL
         self.pollingInterval = pollingInterval
         self.hourlyRequestBudget = hourlyRequestBudget
+        self.qrPollAttempts = qrPollAttempts
+        self.qrPollInterval = qrPollInterval
+        self.backoffBase = backoffBase
     }
 }
 
@@ -134,6 +148,8 @@ public enum XiaomiError: Error, Equatable, Sendable {
     /// El vídeo de cámaras Xiaomi usa P2P cifrado: módulo final pendiente.
     case videoPendienteP2P
     case presupuestoAgotado
+    /// Región en espera por bloqueo; las demás regiones siguen funcionando.
+    case regionEnEspera(region: XiaomiRegion, segundos: Int)
     case api(codigo: Int, mensaje: String)
     case respuestaInvalida(String)
 }
@@ -157,6 +173,8 @@ extension XiaomiError: LocalizedError {
             return "El vídeo en directo de Xiaomi usa P2P cifrado y aún está pendiente; sí puedes usar los controles de la cámara."
         case .presupuestoAgotado:
             return "Se alcanzó el presupuesto de peticiones a Xiaomi por ahora; se reanudará solo."
+        case .regionEnEspera(let region, let segundos):
+            return "La región \(region.rawValue) de Xiaomi está en espera \(segundos) segundos por un bloqueo; las demás regiones siguen funcionando."
         case .api(let codigo, let mensaje):
             return "Xiaomi respondió con error \(codigo): \(mensaje)."
         case .respuestaInvalida(let detalle):
@@ -236,6 +254,10 @@ struct XiaomiRawDevice: Sendable {
     var specURN: String?
     var spec: XiaomiSpec?
     var raw: [String: JSONValue] = [:]
+
+    /// Clave única en House Control: el mismo did puede existir en varias
+    /// regiones y son dispositivos distintos a efectos de control.
+    var key: String { "\(region.rawValue)|\(did)" }
 }
 
 public actor XiaomiProvider: DeviceProvider {
@@ -245,9 +267,17 @@ public actor XiaomiProvider: DeviceProvider {
     private let transport: XiaomiHTTPTransport
     private let clock: XiaomiClock
     private let onSessionUpdated: @Sendable (XiaomiSession?) -> Void
+    private let onSessionsUpdated: @Sendable ([XiaomiSession]) -> Void
+    private let sleep: @Sendable (TimeInterval) async -> Void
 
     public private(set) var state: XiaomiConnectionState = .desconectado
-    private var session: XiaomiSession?
+    /// Estado por región: una región caducada o esperando código no tumba
+    /// las demás regiones de la misma cuenta.
+    public private(set) var regionStates: [XiaomiRegion: XiaomiConnectionState] = [:]
+    /// Una sesión (token) por región, todas de la misma cuenta.
+    private var sessions: [XiaomiRegion: XiaomiSession] = [:]
+    private var regionBackoffUntil: [XiaomiRegion: Date] = [:]
+    private var regionBackoffLevel: [XiaomiRegion: Int] = [:]
     private var devices: [String: XiaomiRawDevice] = [:]
     private var deviceOrder: [String] = []
     /// Especificaciones cacheadas por URN y por modelo.
@@ -259,27 +289,120 @@ public actor XiaomiProvider: DeviceProvider {
     public init(
         configuration: XiaomiConfiguration = XiaomiConfiguration(),
         session: XiaomiSession? = nil,
+        sessions: [XiaomiSession] = [],
         transport: XiaomiHTTPTransport = XiaomiURLSessionTransport(),
         clock: XiaomiClock = XiaomiSystemClock(),
-        onSessionUpdated: @escaping @Sendable (XiaomiSession?) -> Void = { _ in }
+        onSessionUpdated: @escaping @Sendable (XiaomiSession?) -> Void = { _ in },
+        onSessionsUpdated: @escaping @Sendable ([XiaomiSession]) -> Void = { _ in },
+        sleep: @escaping @Sendable (TimeInterval) async -> Void = { seconds in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        }
     ) {
         self.configuration = configuration
-        self.session = session
         self.transport = transport
         self.clock = clock
         self.onSessionUpdated = onSessionUpdated
-        if session != nil { state = .conectado }
+        self.onSessionsUpdated = onSessionsUpdated
+        self.sleep = sleep
+        if let session {
+            self.sessions[session.region] = session
+        }
+        for regional in sessions {
+            self.sessions[regional.region] = regional
+        }
+        for (region, _) in self.sessions {
+            regionStates[region] = .conectado
+        }
+        if !self.sessions.isEmpty { state = .conectado }
+    }
+
+    /// Regiones con sesión guardada ahora mismo.
+    public var connectedRegions: [XiaomiRegion] {
+        sessions.keys.sorted { $0.rawValue < $1.rawValue }
+    }
+
+    private var accountSession: XiaomiSession? {
+        // Cualquier sesión de la cuenta sirve para pedir otra región.
+        for region in configuration.regions {
+            if let found = sessions[region] { return found }
+        }
+        return sessions.values.first
+    }
+
+    private func notifySessions(primary: XiaomiSession?) {
+        onSessionUpdated(primary)
+        onSessionsUpdated(
+            sessions.values.sorted { $0.region.rawValue < $1.region.rawValue }
+        )
+    }
+
+    private func refreshGlobalState() {
+        state = sessions.isEmpty ? .necesitaLogin : .conectado
     }
 
     // MARK: - Sesión por QR y contraseña
 
     /// Reanuda la sesión guardada; sin sesión pide conectar por QR.
     public func connect() async throws {
-        guard session != nil else {
+        guard !sessions.isEmpty else {
             state = .necesitaLogin
             throw XiaomiError.necesitaLogin
         }
         state = .conectado
+    }
+
+    /// Da de alta una región adicional con la misma cuenta, sin reintroducir
+    /// contraseña si la sesión existente lo permite. Si Xiaomi pide código o
+    /// captcha para esa región, queda en su estado regional y las demás
+    /// regiones siguen conectadas.
+    public func anadirRegion(_ region: XiaomiRegion) async throws {
+        if sessions[region] != nil {
+            regionStates[region] = .conectado
+            return
+        }
+        guard let account = accountSession else {
+            regionStates[region] = .necesitaLogin
+            throw XiaomiError.necesitaLogin
+        }
+        var components = URLComponents(
+            url: configuration.accountBaseURL
+                .appendingPathComponent("pass/serviceLogin"),
+            resolvingAgainstBaseURL: false
+        )
+        components?.queryItems = [
+            URLQueryItem(name: "sid", value: configuration.identity.serviceID),
+            URLQueryItem(name: "region", value: region.rawValue),
+        ]
+        guard let url = components?.url else {
+            throw XiaomiError.respuestaInvalida("URL regional no válida")
+        }
+        var request = request(url: url)
+        request.setValue(
+            "userId=\(account.userID); serviceToken=\(account.serviceToken)",
+            forHTTPHeaderField: "Cookie"
+        )
+        let json = try await sendJSON(request)
+        if json["captchaUrl"] != nil || json["code"]?.numberValue == 87001 {
+            regionStates[region] = .necesitaCaptcha
+            throw XiaomiError.necesitaCaptcha
+        }
+        if json["notificationUrl"] != nil || json["code"]?.numberValue == 70016 {
+            regionStates[region] = .necesitaCodigo
+            throw XiaomiError.necesitaCodigo
+        }
+        // Si la respuesta no trae token regional nuevo pero confirma la
+        // cuenta, se guarda una sesión para la región con el token obtenido.
+        if json["serviceToken"]?.stringValue == nil,
+           json["userId"] != nil || json["code"]?.numberValue == 0 {
+            var regional = account
+            regional.region = region
+            sessions[region] = regional
+            regionStates[region] = .conectado
+            refreshGlobalState()
+            notifySessions(primary: regional)
+            return
+        }
+        try adoptSession(from: json, regionHint: region)
     }
 
     /// Empieza el login por QR: devuelve la URL a mostrar para escanear con
@@ -307,12 +430,27 @@ public actor XiaomiProvider: DeviceProvider {
 
     /// Completa el login cuando Mi Home confirma el QR. La respuesta trae la
     /// sesión; se persiste vía callback y nunca se guarda contraseña alguna.
-    public func completeQRLogin(pollURL: String) async throws {
+    public func completeQRLogin(
+        pollURL: String,
+        region: XiaomiRegion? = nil
+    ) async throws {
         guard let url = URL(string: pollURL) else {
             throw XiaomiError.respuestaInvalida("URL de confirmación QR no válida")
         }
-        let json = try await sendJSON(request(url: url))
-        try adoptSession(from: json)
+        // Sondeo interno acotado: la interfaz no tiene que llamar en bucle.
+        let attempts = max(1, configuration.qrPollAttempts)
+        for attempt in 0..<attempts {
+            let json = try await sendJSON(request(url: url))
+            if json["serviceToken"]?.stringValue != nil {
+                try adoptSession(from: json, regionHint: region)
+                return
+            }
+            if attempt + 1 < attempts {
+                await sleep(configuration.qrPollInterval)
+            }
+        }
+        state = .esperandoQR(url: pollURL)
+        throw XiaomiError.necesitaLogin
     }
 
     /// Alternativa guiada con contraseña. Nunca reintenta en bucle: captcha y
@@ -321,7 +459,8 @@ public actor XiaomiProvider: DeviceProvider {
         username: String,
         password: String,
         captcha: String? = nil,
-        code: String? = nil
+        code: String? = nil,
+        region: XiaomiRegion? = nil
     ) async throws {
         var components = URLComponents(
             url: configuration.accountBaseURL.appendingPathComponent("pass/serviceLoginAuth2"),
@@ -348,37 +487,49 @@ public actor XiaomiProvider: DeviceProvider {
         request.httpBody = Data(fields.joined(separator: "&").utf8)
         let json = try await sendJSON(request)
         if json["captchaUrl"] != nil || json["code"]?.numberValue == 87001 {
-            state = .necesitaCaptcha
+            if let region { regionStates[region] = .necesitaCaptcha }
+            if sessions.isEmpty { state = .necesitaCaptcha }
             throw XiaomiError.necesitaCaptcha
         }
         if json["notificationUrl"] != nil || json["code"]?.numberValue == 70016 {
-            state = .necesitaCodigo
+            if let region { regionStates[region] = .necesitaCodigo }
+            if sessions.isEmpty { state = .necesitaCodigo }
             throw XiaomiError.necesitaCodigo
         }
-        try adoptSession(from: json)
+        try adoptSession(from: json, regionHint: region)
     }
 
-    private func adoptSession(from json: [String: JSONValue]) throws {
+    private func adoptSession(
+        from json: [String: JSONValue],
+        regionHint: XiaomiRegion? = nil
+    ) throws {
         guard let userID = json["userId"]?.stringValue
                 ?? json["userId"]?.numberValue.map({ String(Int($0)) }),
               let token = json["serviceToken"]?.stringValue,
               let ssecurity = json["ssecurity"]?.stringValue else {
-            state = .necesitaLogin
+            if sessions.isEmpty { state = .necesitaLogin }
             throw XiaomiError.respuestaInvalida("login sin sesión completa")
         }
-        let region = json["region"]?.stringValue
-            .flatMap(XiaomiRegion.init(rawValue:)) ?? configuration.regions.first ?? .europa
+        let region = regionHint
+            ?? json["region"]?.stringValue.flatMap(XiaomiRegion.init(rawValue:))
+            ?? configuration.regions.first ?? .europa
         let newSession = XiaomiSession(
             userID: userID, serviceToken: token, ssecurity: ssecurity, region: region
         )
-        session = newSession
+        // Solo se sustituye la sesión de esta región; las demás quedan.
+        sessions[region] = newSession
+        regionStates[region] = .conectado
+        regionBackoffUntil[region] = nil
+        regionBackoffLevel[region] = 0
         state = .conectado
-        onSessionUpdated(newSession)
+        notifySessions(primary: newSession)
     }
 
     public func disconnect() async {
-        session = nil
+        sessions = [:]
+        regionStates = [:]
         state = .desconectado
+        notifySessions(primary: nil)
     }
 
     // MARK: - Descubrimiento multirregión
@@ -392,12 +543,32 @@ public actor XiaomiProvider: DeviceProvider {
             ? XiaomiRegion.allCases : configuration.regions
         var found: [String: XiaomiRawDevice] = [:]
         var order: [String] = []
+        var firstError: Error?
+        var anyRegionOK = false
         for region in regions {
-            let list = try await deviceList(region: region)
-            for device in list where found[device.did] == nil {
-                found[device.did] = device
-                order.append(device.did)
+            do {
+                if sessions[region] == nil {
+                    // Alta de la región con la misma cuenta, sin contraseña.
+                    try await anadirRegion(region)
+                }
+                let list = try await deviceList(region: region)
+                anyRegionOK = true
+                regionStates[region] = .conectado
+                for device in list where found[device.key] == nil {
+                    found[device.key] = device
+                    order.append(device.key)
+                }
+            } catch {
+                // Una región caída o esperando código no tumba las demás.
+                if regionStates[region] == nil
+                    || regionStates[region] == .conectado {
+                    regionStates[region] = .necesitaLogin
+                }
+                if firstError == nil { firstError = error }
             }
+        }
+        if !anyRegionOK, let firstError {
+            throw firstError
         }
         devices = found
         deviceOrder = order
@@ -413,7 +584,8 @@ public actor XiaomiProvider: DeviceProvider {
         let json = try await cloud(
             region: region,
             path: "app/home/device_list",
-            body: ["getVirtualModel": .bool(true), "getHuamiDevices": .number(1)]
+            body: ["getVirtualModel": .bool(true), "getHuamiDevices": .number(1)],
+            isWrite: false
         )
         let list = array(json["result"]?.objectValue?["list"])
             ?? array(json["list"]) ?? []
@@ -520,37 +692,62 @@ public actor XiaomiProvider: DeviceProvider {
     /// Respeta el intervalo de sondeo y el presupuesto de peticiones.
     public func refresh(deviceIDs: [String]) async throws -> [ProviderDevice] {
         try await connect()
-        let ids = deviceIDs.isEmpty ? deviceOrder : deviceIDs
+        // Redescubrimiento espaciado: si no hay dispositivos o el último
+        // refresco es viejo, se vuelve a listar para recoger altas y bajas.
+        let stale = lastRefreshAt.map {
+            clock.now().timeIntervalSince($0) > configuration.pollingInterval * 10
+        } ?? false
+        if devices.isEmpty || (deviceIDs.isEmpty && stale) {
+            // discoverDevices llama a refresh con ids concretos: sin bucle.
+            return try await discoverDevices()
+        }
+        let ids = deviceIDs.isEmpty ? deviceOrder : deviceIDs.map(resolveKey)
         for id in ids {
             guard var device = devices[id], var spec = device.spec else { continue }
             let readable = spec.properties.filter(\.readable)
             guard !readable.isEmpty else { continue }
             let params: [JSONValue] = readable.map {
                 .object([
-                    "did": .string(id),
+                    "did": .string(device.did),
                     "siid": .number(Double($0.siid)),
                     "piid": .number(Double($0.piid)),
                 ])
             }
-            let json = try await cloud(
-                region: device.region,
-                path: "app/miotspec/prop/get",
-                body: ["params": .array(params)]
-            )
-            for item in array(json["result"]) ?? [] {
-                guard case .object(let object) = item,
-                      let siid = object["siid"]?.numberValue.map(Int.init),
-                      let piid = object["piid"]?.numberValue.map(Int.init),
-                      let index = spec.properties.firstIndex(where: {
-                          $0.siid == siid && $0.piid == piid
-                      }) else { continue }
-                spec.properties[index].value = object["value"]
+            do {
+                let json = try await cloud(
+                    region: device.region,
+                    path: "app/miotspec/prop/get",
+                    body: ["params": .array(params)],
+                    isWrite: false
+                )
+                for item in array(json["result"]) ?? [] {
+                    guard case .object(let object) = item,
+                          let siid = object["siid"]?.numberValue.map(Int.init),
+                          let piid = object["piid"]?.numberValue.map(Int.init),
+                          let index = spec.properties.firstIndex(where: {
+                              $0.siid == siid && $0.piid == piid
+                          }) else { continue }
+                    spec.properties[index].value = object["value"]
+                }
+                device.spec = spec
+                devices[id] = device
+            } catch {
+                // Región caída: se marca y se sigue con las demás.
+                if regionStates[device.region] == .conectado {
+                    regionStates[device.region] = .necesitaLogin
+                }
+                continue
             }
-            device.spec = spec
-            devices[id] = device
         }
         lastRefreshAt = clock.now()
         return ids.compactMap { devices[$0].map(providerDevice) }
+    }
+
+    /// Acepta la clave completa «región|did» o un did suelto si es único.
+    private func resolveKey(_ id: String) -> String {
+        if devices[id] != nil { return id }
+        let matches = deviceOrder.filter { devices[$0]?.did == id }
+        return matches.count == 1 ? matches[0] : id
     }
 
     /// Segundos recomendados hasta el próximo sondeo según presupuesto.
@@ -567,7 +764,7 @@ public actor XiaomiProvider: DeviceProvider {
     /// Ejecuta una acción validada contra la especificación: nada fuera de
     /// rango ni propiedades no escribibles.
     public func perform(_ action: DeviceAction, on deviceID: String) async throws {
-        guard let device = devices[deviceID], let spec = device.spec else {
+        guard let device = devices[resolveKey(deviceID)], let spec = device.spec else {
             throw XiaomiError.accionNoDisponible("sin especificación MIoT")
         }
         switch action {
@@ -661,9 +858,19 @@ public actor XiaomiProvider: DeviceProvider {
     private func cloud(
         region: XiaomiRegion,
         path: String,
-        body: [String: JSONValue]
+        body: [String: JSONValue],
+        isWrite: Bool = true
     ) async throws -> [String: JSONValue] {
-        guard let session else { throw XiaomiError.necesitaLogin }
+        guard let session = sessions[region] else {
+            regionStates[region] = .necesitaLogin
+            throw XiaomiError.necesitaLogin
+        }
+        if let until = regionBackoffUntil[region], until > clock.now() {
+            throw XiaomiError.regionEnEspera(
+                region: region,
+                segundos: Int(until.timeIntervalSince(clock.now()).rounded(.up))
+            )
+        }
         try consumeBudget()
         guard let url = URL(string: "https://\(region.apiHost)/\(path)") else {
             throw XiaomiError.respuestaInvalida("host regional no válido")
@@ -677,17 +884,39 @@ public actor XiaomiProvider: DeviceProvider {
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         let data = try JSONEncoder().encode(body)
         let payload = String(data: data, encoding: .utf8) ?? "{}"
-        // Firma con el secreto de sesión; la identidad va en configuración.
+        // Firma con el secreto de sesión de esta región.
         let signature = Self.sign(payload: payload, ssecurity: session.ssecurity)
         request.httpBody = Data(
             "data=\(Self.formEncode(payload))&signature=\(signature)".utf8
         )
-        let json = try await sendJSON(request)
-        if json["code"]?.numberValue == 3 || json["message"]?.stringValue == "auth error" {
-            state = .necesitaLogin
-            throw XiaomiError.sesionCaducada
+        do {
+            let json = try await sendJSON(request)
+            if json["code"]?.numberValue == 3
+                || json["message"]?.stringValue == "auth error" {
+                regionStates[region] = .necesitaLogin
+                refreshGlobalState()
+                throw XiaomiError.sesionCaducada
+            }
+            regionBackoffLevel[region] = 0
+            return json
+        } catch XiaomiError.api(let codigo, _) where codigo == 429 {
+            // Backoff exponencial por región; las demás no se enteran.
+            let level = (regionBackoffLevel[region] ?? 0) + 1
+            regionBackoffLevel[region] = level
+            let wait = configuration.backoffBase * pow(2, Double(level - 1))
+            regionBackoffUntil[region] = clock.now().addingTimeInterval(wait)
+            if !isWrite {
+                // Lectura: un reintento acotado tras la espera indicada.
+                await sleep(wait)
+                regionBackoffUntil[region] = nil
+                return try await cloud(
+                    region: region, path: path, body: body, isWrite: true
+                )
+            }
+            throw XiaomiError.regionEnEspera(
+                region: region, segundos: Int(wait.rounded(.up))
+            )
         }
-        return json
     }
 
     /// Firma HMAC-SHA256 del cuerpo con el secreto de sesión, en base64.
@@ -753,9 +982,12 @@ public actor XiaomiProvider: DeviceProvider {
         } else {
             capabilities.append(.unknown(code: device.model, type: "sin especificación", value: nil))
         }
+        var raw = device.raw
+        raw["did"] = .string(device.did)
+        raw["region"] = .string(device.region.rawValue)
         return ProviderDevice(
             provider: .xiaomi,
-            id: device.did,
+            id: device.key,
             name: device.name,
             homeName: device.homeName,
             roomName: device.roomName,
@@ -763,7 +995,7 @@ public actor XiaomiProvider: DeviceProvider {
             productName: device.model,
             isOnline: device.isOnline,
             capabilities: capabilities,
-            raw: device.raw
+            raw: raw
         )
     }
 
