@@ -1,9 +1,15 @@
-// Version of the iPhone app. CURRENT_PROJECT_VERSION is the build number TestFlight sees.
+// Versión de la aplicación de iPhone. CURRENT_PROJECT_VERSION es el número de
+// compilación que ve TestFlight.
 MARKETING_VERSION = 1.10.0
 CURRENT_PROJECT_VERSION = 30
 
+// Firma automática: Xcode crea y renueva los perfiles solo. No hace falta tocar
+// Signing & Capabilities en cada regeneración del proyecto.
 CODE_SIGN_STYLE = Automatic
 
-// Your Apple developer team goes into Config/Local.xcconfig (not committed):
+// Tu equipo de desarrollo va en Config/Local.xcconfig, un archivo local que no se
+// sube al repositorio (está en .gitignore). Créalo una sola vez copiando
+// Config/Local.xcconfig.example y poniendo tu Team ID:
 //   DEVELOPMENT_TEAM = ABCDE12345
+// El Team ID se ve en Xcode > Settings > Accounts, o en developer.apple.com/account.
 #include? "Local.xcconfig"

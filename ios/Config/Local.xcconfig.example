@@ -1,0 +1,4 @@
+// Copia este archivo como Local.xcconfig (en esta misma carpeta) y pon tu Team ID.
+// Local.xcconfig no se sube al repositorio: es solo de tu Mac.
+// El Team ID se ve en Xcode > Settings > Accounts, o en developer.apple.com/account.
+DEVELOPMENT_TEAM = TU_TEAM_ID
