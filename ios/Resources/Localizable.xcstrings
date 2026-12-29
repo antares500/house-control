@@ -4,8 +4,257 @@
     "" : {
       "shouldTranslate" : false
     },
+    "· offline" : {
+      "comment" : "Devices: after a linked device's name",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· offline"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· εκτός σύνδεσης"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· sin conexión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· hors ligne"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· offline"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· オフライン"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· не в сети"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· çevrimdışı"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· 離線"
+          }
+        }
+      }
+    },
+    "“%@” was changed both here and on %@ since they last synced. The one you keep replaces the other on both." : {
+      "comment" : "Alert; the placeholders are the home's name and the paired computer's name",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ wurde seit der letzten Synchronisierung sowohl hier als auch auf %2$@ geändert. Das, das du behältst, ersetzt das andere auf beiden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το «%1$@» άλλαξε και εδώ και στο %2$@ από τον τελευταίο συγχρονισμό. Αυτό που θα κρατήσετε αντικαθιστά το άλλο και στα δύο."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” was changed both here and on %2$@ since they last synced. The one you keep replaces the other on both."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%1$@» se ha cambiado aquí y en %2$@ desde la última sincronización. El que conserves sustituirá al otro en los dos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %1$@ » a été modifié ici et sur %2$@ depuis la dernière synchro. Celui que vous gardez remplace l’autre sur les deux."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” è stata modificata sia qui sia su %2$@ dall’ultima sincronizzazione. Quella che mantieni sostituisce l’altra su entrambi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%1$@」は前回の同期以降、ここと%2$@の両方で変更されました。残した方が、両方でもう一方を置き換えます。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%1$@» изменён и здесь, и на %2$@ после последней синхронизации. Тот, что вы оставите, заменит другой на обоих."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”, son eşzamanlamadan bu yana hem burada hem de %2$@ cihazında değişti. Tuttuğunuz, ikisinde de diğerinin yerini alır."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%1$@」自上次同步後在這裡和 %2$@ 上都有變更。你保留的那個會在兩邊取代另一個。"
+          }
+        }
+      }
+    },
+    "%@ · room temperature" : {
+      "comment" : "Title of the thermometer picker of an air conditioner; the placeholder is the AC's name",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Raumtemperatur"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · θερμοκρασία δωματίου"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · temperatura de la habitación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · température de la pièce"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · temperatura della stanza"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · 室温"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · температура в комнате"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · oda sıcaklığı"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · 室溫"
+          }
+        }
+      }
+    },
+    "%@ · waiting %lld s" : {
+      "comment" : "Hue: while waiting for the bridge's button; the placeholders are the bridge's name and the seconds left",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · noch %2$lld s"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · αναμονή %2$lld δ."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · waiting %2$lld s"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · esperando %2$lld s"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · encore %2$lld s"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · ancora %2$lld s"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · 残り%2$lld秒"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · ожидание %2$lld с"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$lld sn bekleniyor"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · 等待中 %2$lld 秒"
+          }
+        }
+      }
+    },
     "%@ added to %@" : {
       "comment" : "Banner after a scan: a floor added to the home; the placeholders are the floor's and the home's names",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -71,6 +320,7 @@
     },
     "%@ added to your home" : {
       "comment" : "Banner after a scan; the placeholder is the floor's name",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -313,6 +563,7 @@
     },
     "%@ is ready" : {
       "comment" : "Banner after a scan; the placeholder is the home's name",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -488,132 +739,9 @@
         }
       }
     },
-    "%@ · room temperature" : {
-      "comment" : "Title of the thermometer picker of an air conditioner; the placeholder is the AC's name",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · Raumtemperatur"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · θερμοκρασία δωματίου"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · temperatura de la habitación"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · température de la pièce"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · temperatura della stanza"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · 室温"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · температура в комнате"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · oda sıcaklığı"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · 室溫"
-          }
-        }
-      }
-    },
-    "%@ · waiting %lld s" : {
-      "comment" : "Hue: while waiting for the bridge's button; the placeholders are the bridge's name and the seconds left",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · noch %2$lld s"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · αναμονή %2$lld δ."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ · waiting %2$lld s"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · esperando %2$lld s"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · encore %2$lld s"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · ancora %2$lld s"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · 残り%2$lld秒"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · ожидание %2$lld с"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · %2$lld sn bekleniyor"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · 等待中 %2$lld 秒"
-          }
-        }
-      }
-    },
     "%@, pinned" : {
       "comment" : "VoiceOver: a device pinned during a scan; the placeholder is its name",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -857,7 +985,7 @@
       }
     },
     "%lld devices" : {
-      "comment" : "Earlier homes menu: how many devices a kept home has\nScan review: how many devices were pinned",
+      "comment" : "Earlier homes menu: how many devices a kept home has",
       "localizations" : {
         "de" : {
           "variations" : {
@@ -1043,6 +1171,7 @@
     },
     "%lld devices in your floor plan are now the real thing." : {
       "comment" : "Smart Life connected: the number of lamps and ACs of the plan that now switch real devices",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "variations" : {
@@ -1228,6 +1357,7 @@
     },
     "%lld devices pinned" : {
       "comment" : "VoiceOver: how many devices were pinned during the scan",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "variations" : {
@@ -1603,6 +1733,7 @@
     },
     "%lld pieces of furniture" : {
       "comment" : "Scan review: how much furniture the scan found",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "variations" : {
@@ -1972,7 +2103,7 @@
       }
     },
     "%lld rooms" : {
-      "comment" : "Earlier homes menu: how many rooms a kept home has\nScan review: how many rooms the scan has",
+      "comment" : "Earlier homes menu: how many rooms a kept home has",
       "localizations" : {
         "de" : {
           "variations" : {
@@ -2156,65 +2287,6 @@
         }
       }
     },
-    "10 rooms and stairs, to adapt" : {
-      "comment" : "New home: under a layout to start from",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "10 Räume und Treppe, zum Anpassen"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "10 δωμάτια και σκάλα, για προσαρμογή"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "10 habitaciones y escalera, para adaptar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "10 pièces et un escalier, à adapter"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "10 stanze e scale, da adattare"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "10部屋と階段。自由に変更できます"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "10 комнат и лестница — под себя"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "10 oda ve merdiven, uyarlamak için"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "10 個房間加樓梯，可自行調整"
-          }
-        }
-      }
-    },
     "3 rooms with furniture, to adapt" : {
       "comment" : "New home: under a layout to start from",
       "localizations" : {
@@ -2333,8 +2405,68 @@
         }
       }
     },
+    "10 rooms and stairs, to adapt" : {
+      "comment" : "New home: under a layout to start from",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10 Räume und Treppe, zum Anpassen"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10 δωμάτια και σκάλα, για προσαρμογή"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10 habitaciones y escalera, para adaptar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10 pièces et un escalier, à adapter"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10 stanze e scale, da adattare"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10部屋と階段。自由に変更できます"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10 комнат и лестница — под себя"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10 oda ve merdiven, uyarlamak için"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10 個房間加樓梯，可自行調整"
+          }
+        }
+      }
+    },
     "A new home" : {
       "comment" : "Scan review: save the scan as a new home",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2393,6 +2525,7 @@
       }
     },
     "A scan is a starting point. In the editor, drag walls, furniture and lamps where they really are, and link the lamps you left for later." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2862,6 +2995,7 @@
     },
     "Add the floor" : {
       "comment" : "Scan review: saves the scan as another floor of the home",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2921,6 +3055,7 @@
     },
     "Added on top of %@" : {
       "comment" : "Scan review: under Another floor; the placeholder is the current home's name",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2979,6 +3114,7 @@
       }
     },
     "Added on top of your home" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3096,7 +3232,7 @@
       }
     },
     "Air conditioner" : {
-      "comment" : "Name of an air conditioner pinned during a scan, until it is linked\nNotification title when the AC has no name\nScan: kind of a pinned device",
+      "comment" : "Notification title when the AC has no name",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3156,6 +3292,7 @@
     },
     "Air conditioner — link later" : {
       "comment" : "Scan: keep the pinned device unlinked for now",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3568,6 +3705,7 @@
     },
     "Another floor" : {
       "comment" : "Scan review: save the scan as a floor of the home",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3805,65 +3943,6 @@
         }
       }
     },
-    "BETA" : {
-      "comment" : "Small badge next to a feature still in beta; short, in capitals",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "BETA"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "BETA"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "BETA"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "BÊTA"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "BETA"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ベータ"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "БЕТА"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "BETA"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "BETA"
-          }
-        }
-      }
-    },
     "Before you connect" : {
       "localizations" : {
         "de" : {
@@ -3924,6 +4003,7 @@
     },
     "Beta" : {
       "comment" : "VoiceOver: the BETA badge",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3977,6 +4057,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beta 版"
+          }
+        }
+      }
+    },
+    "BETA" : {
+      "comment" : "Small badge next to a feature still in beta; short, in capitals",
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BETA"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BETA"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BETA"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BÊTA"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BETA"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベータ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "БЕТА"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BETA"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BETA"
           }
         }
       }
@@ -4334,6 +4474,7 @@
     },
     "Change the device…" : {
       "comment" : "Scan: menu of a pinned device",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4509,6 +4650,7 @@
       }
     },
     "Changes saved on either one reach the other while both are on the same Wi-Fi: the floor plan, device links, Home Assistant, Hue and Homebridge." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4685,6 +4827,7 @@
     },
     "Choose the device…" : {
       "comment" : "Scan: menu of a pinned device",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4802,6 +4945,7 @@
     },
     "Close" : {
       "comment" : "Button (and VoiceOver label of the × button) that closes the scan",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4979,6 +5123,7 @@
     },
     "Confirm the login and come back here." : {
       "comment" : "Smart Life sign-in, step 3",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5154,6 +5299,7 @@
       }
     },
     "Connect Smart Life" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5270,6 +5416,7 @@
       }
     },
     "Connect Smart Life, Home Assistant, Philips Hue, Homebridge or Apple Home in Settings, and their devices show up here to pick." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5382,6 +5529,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "連接你的伺服器"
+          }
+        }
+      }
+    },
+    "Connected · up to date" : {
+      "comment" : "Settings: the paired computer's sync status",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbunden · aktuell"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Συνδεδεμένο · ενημερωμένο"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectado · actualizado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecté · à jour"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connesso · aggiornato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続済み · 最新"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключено · всё актуально"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bağlı · güncel"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已連線 · 已是最新"
           }
         }
       }
@@ -5500,65 +5706,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在這支 iPhone 或你配對的電腦上連接後，兩者都能使用：它們會透過加密連線共用此連線。"
-          }
-        }
-      }
-    },
-    "Connected · up to date" : {
-      "comment" : "Settings: the paired computer's sync status",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verbunden · aktuell"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Συνδεδεμένο · ενημερωμένο"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conectado · actualizado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connecté · à jour"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connesso · aggiornato"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "接続済み · 最新"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключено · всё актуально"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bağlı · güncel"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已連線 · 已是最新"
           }
         }
       }
@@ -5855,6 +6002,7 @@
       }
     },
     "Continue scanning" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5914,6 +6062,7 @@
     },
     "Controlling %lld devices" : {
       "comment" : "Settings: under the Smart Life account; how many devices of the plan it switches",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "variations" : {
@@ -6334,6 +6483,7 @@
     },
     "Could not save the scanned home" : {
       "comment" : "Banner",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6805,6 +6955,7 @@
     },
     "Discard" : {
       "comment" : "Scan review: button that throws the scan away",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6863,6 +7014,7 @@
       }
     },
     "Discard the scan" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6921,6 +7073,7 @@
       }
     },
     "Discard this scan?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7446,6 +7599,7 @@
       }
     },
     "Drawing your floor plan" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7499,6 +7653,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在繪製你的平面圖"
+          }
+        }
+      }
+    },
+    "e.g. 192.168.1.20" : {
+      "comment" : "Hue: placeholder of the bridge address field; keep the address",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "z. B. 192.168.1.20"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "π.χ. 192.168.1.20"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "p. ej., 192.168.1.20"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "p. ex. 192.168.1.20"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "es. 192.168.1.20"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "例：192.168.1.20"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Например, 192.168.1.20"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ör. 192.168.1.20"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "例如 192.168.1.20"
           }
         }
       }
@@ -7856,6 +8069,7 @@
       }
     },
     "Filled in from your computer" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7914,6 +8128,7 @@
       }
     },
     "Finish and see the plan" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7967,6 +8182,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "完成並查看平面圖"
+          }
+        }
+      }
+    },
+    "Floor name" : {
+      "comment" : "Scan review: label of the name of the floor being added",
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name der Etage"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Όνομα ορόφου"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre de la planta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nom de l’étage"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nome del piano"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フロア名"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название этажа"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kat adı"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "樓層名稱"
           }
         }
       }
@@ -8026,65 +8301,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "平面圖"
-          }
-        }
-      }
-    },
-    "Floor name" : {
-      "comment" : "Scan review: label of the name of the floor being added",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Name der Etage"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Όνομα ορόφου"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nombre de la planta"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nom de l’étage"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nome del piano"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "フロア名"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Название этажа"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kat adı"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "樓層名稱"
           }
         }
       }
@@ -8149,6 +8365,7 @@
       }
     },
     "Floor plan of the scan" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8208,6 +8425,7 @@
     },
     "From the Smart Life app" : {
       "comment" : "Smart Life: placeholder of the User Code field",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8328,6 +8546,7 @@
       "shouldTranslate" : false
     },
     "Home Assistant, Hue and Homebridge set up here or on your paired computer work on both, shared over your encrypted link." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8683,6 +8902,7 @@
     },
     "House Control may not add to Photos. Allow it in Settings → Privacy & Security → Photos, or share the code instead." : {
       "comment" : "Smart Life; the path is in iOS Settings",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8741,6 +8961,7 @@
       }
     },
     "House Control may not use the camera. Allow it in Settings, then come back." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8799,6 +9020,7 @@
       }
     },
     "House Control talks to your own devices: Tuya's servers for Smart Life, your Home Assistant, your Hue Bridge, your Homebridge, Apple Home, and your paired computer. Nothing else leaves this iPad." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8857,6 +9079,7 @@
       }
     },
     "House Control talks to your own devices: Tuya's servers for Smart Life, your Home Assistant, your Hue Bridge, your Homebridge, Apple Home, and your paired computer. Nothing else leaves this iPhone." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9031,6 +9254,7 @@
       }
     },
     "House Control talks to your own devices: your Home Assistant, your Hue Bridge, your Homebridge, Apple Home, and your paired computer. Nothing else leaves this iPad." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9089,6 +9313,7 @@
       }
     },
     "House Control talks to your own devices: your Home Assistant, your Hue Bridge, your Homebridge, Apple Home, and your paired computer. Nothing else leaves this iPhone." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9614,67 +9839,9 @@
         }
       }
     },
-    "In Smart Life tap **+** → **Scan**, then the **photo** icon, and pick the code." : {
-      "comment" : "Smart Life sign-in, step 2; + and Scan are the Smart Life app's buttons",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tippe in Smart Life auf **+** → **Scannen**, dann auf das **Foto**-Symbol und wähle den Code."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Στο Smart Life αγγίξτε **+** → **Σάρωση**, μετά το εικονίδιο **φωτογραφίας** και επιλέξτε τον κωδικό."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En Smart Life, toca **+** → **Escanear**, luego el icono de **foto** y elige el código."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dans Smart Life, touchez **+** → **Scanner**, puis l’icône **photo**, et choisissez le code."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In Smart Life tocca **+** → **Scansiona**, poi l’icona **foto** e scegli il codice."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Smart Lifeで**+**→**スキャン**をタップし、**写真**アイコンからコードを選びます。"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "В Smart Life нажмите **+** → **Сканировать**, затем значок **фото** и выберите код."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Smart Life’ta **+** → **Tara**’ya, ardından **fotoğraf** simgesine dokunun ve kodu seçin."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在 Smart Life 中點一下 **+** → **掃描**，再點**照片**圖像，選取代碼。"
-          }
-        }
-      }
-    },
     "In place of %@" : {
       "comment" : "Scan review: under A new home; the placeholder is the current home's name",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9733,6 +9900,7 @@
       }
     },
     "In place of your home" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9790,7 +9958,127 @@
         }
       }
     },
+    "In Smart Life tap **+** → **Scan**, then the **photo** icon, and pick the code." : {
+      "comment" : "Smart Life sign-in, step 2; + and Scan are the Smart Life app's buttons",
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe in Smart Life auf **+** → **Scannen**, dann auf das **Foto**-Symbol und wähle den Code."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Στο Smart Life αγγίξτε **+** → **Σάρωση**, μετά το εικονίδιο **φωτογραφίας** και επιλέξτε τον κωδικό."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Smart Life, toca **+** → **Escanear**, luego el icono de **foto** y elige el código."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans Smart Life, touchez **+** → **Scanner**, puis l’icône **photo**, et choisissez le code."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Smart Life tocca **+** → **Scansiona**, poi l’icona **foto** e scegli il codice."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smart Lifeで**+**→**スキャン**をタップし、**写真**アイコンからコードを選びます。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В Smart Life нажмите **+** → **Сканировать**, затем значок **фото** и выберите код."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smart Life’ta **+** → **Tara**’ya, ardından **fotoğraf** simgesine dokunun ve kodu seçin."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Smart Life 中點一下 **+** → **掃描**，再點**照片**圖像，選取代碼。"
+          }
+        }
+      }
+    },
+    "in the plan as %@" : {
+      "comment" : "Add devices: the device is in the plan already; the placeholder is its name there",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "im Plan als %@"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "στην κάτοψη ως %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "en el plano como %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dans le plan en tant que %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nella piantina come %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "間取りでは%@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "на плане: %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "planda %@ olarak"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在平面圖中為 %@"
+          }
+        }
+      }
+    },
     "In the Smart Life (or Tuya Smart) app: **Me → Settings → Account and Security**, at the bottom of the list. No Tuya developer account is needed." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10377,6 +10665,7 @@
     },
     "Kind" : {
       "comment" : "Scan: picker label, whether the pinned device is a lamp or an air conditioner",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10436,6 +10725,7 @@
     },
     "Lamp" : {
       "comment" : "Name of a lamp pinned during a scan, until it is linked\nScan: kind of a pinned device",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10495,6 +10785,7 @@
     },
     "Lamp — link later" : {
       "comment" : "Scan: keep the pinned device unlinked for now",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10789,6 +11080,7 @@
       }
     },
     "Leave the scan?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10906,6 +11198,7 @@
       }
     },
     "Lights and air conditioners go back to being simulated on this iPad." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10964,6 +11257,7 @@
       }
     },
     "Lights and air conditioners go back to being simulated on this iPhone." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11779,6 +12073,7 @@
       }
     },
     "Looking for your devices…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12129,6 +12424,7 @@
       }
     },
     "Needs an iPad with a LiDAR camera" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12187,6 +12483,7 @@
       }
     },
     "Needs an iPhone with a LiDAR camera" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12362,6 +12659,7 @@
     },
     "Next room" : {
       "comment" : "Scan: button under the camera that finishes this room and starts the next; short",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12595,6 +12893,7 @@
       }
     },
     "No air conditioner among your connected devices." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12769,6 +13068,7 @@
       }
     },
     "No devices linked in this floor plan" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12885,6 +13185,7 @@
       }
     },
     "No lamp among your connected devices." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13061,6 +13362,7 @@
     },
     "No room was scanned far enough to draw. Walk along every wall of the room, pointing the camera at it, then tap Done." : {
       "comment" : "Scan: Done is the scan screen's button",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13236,6 +13538,65 @@
         }
       }
     },
+    "None — estimated" : {
+      "comment" : "Thermometer picker: no thermometer, the temperature is estimated",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keines – geschätzt"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Κανένας — εκτίμηση"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguno (se estima)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun – estimée"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuno – stimata"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "なし — 推定"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет — оценка"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yok — tahmini"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無 — 估算"
+          }
+        }
+      }
+    },
     "None found by itself. Type its address below." : {
       "localizations" : {
         "de" : {
@@ -13348,65 +13709,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你連接的平台中沒有這類裝置。"
-          }
-        }
-      }
-    },
-    "None — estimated" : {
-      "comment" : "Thermometer picker: no thermometer, the temperature is estimated",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keines – geschätzt"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Κανένας — εκτίμηση"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ninguno (se estima)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucun – estimée"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nessuno – stimata"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "なし — 推定"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нет — оценка"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yok — tahmini"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "無 — 估算"
           }
         }
       }
@@ -13589,6 +13891,7 @@
       }
     },
     "Not signed in" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13882,6 +14185,7 @@
       }
     },
     "Nothing to draw yet" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13998,6 +14302,7 @@
       }
     },
     "Now link the lamps and air conditioners of your plan to your devices: Settings → Devices, or in the editor." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -14051,6 +14356,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "現在將平面圖中的燈和冷氣連結到你的裝置：「設定」→「裝置」，或在編輯器中進行。"
+          }
+        }
+      }
+    },
+    "offline" : {
+      "comment" : "Device picker: a device that does not answer, in a list after its room",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "offline"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "εκτός σύνδεσης"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sin conexión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hors ligne"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "offline"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフライン"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "не в сети"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "çevrimdışı"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "離線"
           }
         }
       }
@@ -14356,6 +14720,7 @@
     },
     "One room at a time" : {
       "comment" : "Scan tips: title",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -14530,6 +14895,7 @@
       }
     },
     "Open Settings" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -14939,6 +15305,7 @@
       }
     },
     "Or show it on another screen: share it to a computer or tablet, or pair a Mac or PC and it appears there." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -15410,6 +15777,7 @@
       "shouldTranslate" : false
     },
     "Pin a device where the circle points" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -15469,6 +15837,7 @@
     },
     "Pin your devices as you go" : {
       "comment" : "Scan tips: title",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -15522,6 +15891,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "邊走邊釘選裝置"
+          }
+        }
+      }
+    },
+    "pinned as %@" : {
+      "comment" : "Scan: the device is pinned already; the placeholder is the pin's name",
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "markiert als %@"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "καρφιτσωμένο ως %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fijado como %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "épinglé en tant que %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "segnato come %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@としてピン留め済み"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "закреплено как «%@»"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ olarak iğnelendi"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已釘選為 %@"
           }
         }
       }
@@ -15587,6 +16016,7 @@
     },
     "Point the circle at a lamp or an air conditioner and tap +, then pick the real device." : {
       "comment" : "Scan tips; + is the scan screen's button",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16230,6 +16660,7 @@
       }
     },
     "Reconnect Smart Life" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16287,8 +16718,68 @@
         }
       }
     },
+    "region %@" : {
+      "comment" : "Roborock: after the account's email; the placeholder is a region code like EU or US",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Region %@"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "περιοχή %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "región %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "région %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "regione %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リージョン：%@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "регион %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bölge: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地區：%@"
+          }
+        }
+      }
+    },
     "Remove" : {
       "comment" : "Scan: menu of a pinned device; removes the pin",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16348,6 +16839,7 @@
     },
     "Remove %@" : {
       "comment" : "VoiceOver: removes a pinned device from the scan; the placeholder is its name",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16406,6 +16898,7 @@
       }
     },
     "Remove this pin" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16996,6 +17489,7 @@
     },
     "Room %lld" : {
       "comment" : "Scan: the room being scanned, by number",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17055,6 +17549,7 @@
     },
     "Room %lld saved · scan the next one" : {
       "comment" : "Scan: after a room is done; the placeholder is its number",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17230,6 +17725,7 @@
     },
     "RoomPlan sees walls best in a well lit room. Open the doors you will walk through." : {
       "comment" : "Scan tips; RoomPlan is Apple's scanning technology, keep the name",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17289,6 +17785,7 @@
     },
     "Rooms" : {
       "comment" : "Section title over the rooms of the scan",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17347,6 +17844,7 @@
       }
     },
     "Rooms scanned so far are lost unless you finish." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17700,6 +18198,7 @@
       }
     },
     "Save and fine-tune in the editor" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17759,6 +18258,7 @@
     },
     "Save as" : {
       "comment" : "Scan review: section title; save the scan as a new home or as another floor",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17818,6 +18318,7 @@
     },
     "Save code to Photos" : {
       "comment" : "Smart Life: saves the sign-in QR code to Photos",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17877,6 +18378,7 @@
     },
     "Save the code to Photos (below)." : {
       "comment" : "Smart Life sign-in, step 1",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17936,6 +18438,7 @@
     },
     "Save the home" : {
       "comment" : "Scan review: saves the scan as the home",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17994,6 +18497,7 @@
       }
     },
     "Saved to Photos" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18053,6 +18557,7 @@
     },
     "Saving room %lld…" : {
       "comment" : "Scan: the room's number",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18112,6 +18617,7 @@
     },
     "Scan it with Smart Life on this iPad" : {
       "comment" : "Smart Life: “it” is the sign-in QR code",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18171,6 +18677,7 @@
     },
     "Scan it with Smart Life on this iPhone" : {
       "comment" : "Smart Life: “it” is the sign-in QR code",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18229,6 +18736,7 @@
       }
     },
     "Scan with LiDAR" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18287,6 +18795,7 @@
       }
     },
     "Scan your home" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18345,6 +18854,7 @@
       }
     },
     "Scanning needs an iPad with a LiDAR camera: the iPad Pro models since 2020." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18403,6 +18913,7 @@
       }
     },
     "Scanning needs an iPhone with a LiDAR camera: the Pro models since iPhone 12 Pro." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18461,6 +18972,7 @@
       }
     },
     "Scanning paused." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19107,6 +19619,7 @@
       }
     },
     "Share code" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19282,6 +19795,7 @@
       }
     },
     "Show on computer" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19340,6 +19854,7 @@
       }
     },
     "Show sign-in code" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19516,6 +20031,7 @@
       }
     },
     "Sign in with your Smart Life or Tuya Smart account and the lamps and air conditioners linked to it in your floor plan become the real ones." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19574,6 +20090,7 @@
       }
     },
     "Sign out" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19632,6 +20149,7 @@
       }
     },
     "Sign out of Smart Life?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19690,6 +20208,7 @@
       }
     },
     "Sign-in expired" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19749,6 +20268,7 @@
     },
     "Signed in" : {
       "comment" : "Settings: Smart Life account when its name is unknown",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19802,6 +20322,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已登入"
+          }
+        }
+      }
+    },
+    "signed in as %@" : {
+      "comment" : "Homebridge: after the server's address; the placeholder is the user name",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "angemeldet als %@"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "συνδεδεμένος ως %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sesión iniciada como %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "connecté en tant que %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "accesso come %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@としてサインイン中"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "вход как %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ olarak oturum açık"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已用 %@ 登入"
           }
         }
       }
@@ -19866,6 +20445,7 @@
       }
     },
     "Simulated until you link it" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19925,6 +20505,7 @@
     },
     "Simulated, link it later" : {
       "comment" : "Scan review: a pinned device not linked yet",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19984,6 +20565,7 @@
     },
     "Slowly, the camera at chest height, pointing at the walls, the floor and the furniture." : {
       "comment" : "Scan tips",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20041,10 +20623,8 @@
         }
       }
     },
-    "Smart Life" : {
-      "shouldTranslate" : false
-    },
     "Smart Life is connected" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20103,6 +20683,7 @@
       }
     },
     "Smart Life no longer accepts this iPad's sign-in, so lights and air conditioners can't be switched. Scan the QR code again to reconnect; your floor plan and links stay as they are." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20161,6 +20742,7 @@
       }
     },
     "Smart Life no longer accepts this iPhone's sign-in, so lights and air conditioners can't be switched. Scan the QR code again to reconnect; your floor plan and links stay as they are." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20220,6 +20802,7 @@
     },
     "Smart Life sign-in code" : {
       "comment" : "File name of the shared QR code (without .png)",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20397,6 +20980,7 @@
     },
     "Squaring up %lld rooms and lining them up" : {
       "comment" : "Scan: while the plan is drawn; always 2 or more rooms",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20456,6 +21040,7 @@
     },
     "Squaring up the room and its furniture" : {
       "comment" : "Scan: while the plan is drawn",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20632,6 +21217,7 @@
     },
     "Start scanning first" : {
       "comment" : "Scan: pinning a device before the scan has started",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20926,6 +21512,7 @@
       }
     },
     "Switch to Smart Life on this iPad, tap the scanner on its Home tab and point it at the computer's screen. The code stays there while you are away; come back here when you have confirmed." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20984,6 +21571,7 @@
       }
     },
     "Switch to Smart Life on this iPhone, tap the scanner on its Home tab and point it at the computer's screen. The code stays there while you are away; come back here when you have confirmed." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21099,124 +21687,6 @@
         }
       }
     },
-    "TVs" : {
-      "comment" : "Settings: the TV connection's title",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fernseher"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Τηλεοράσεις"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Televisores"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Téléviseurs"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TV"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "テレビ"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Телевизоры"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Televizyonlar"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "電視"
-          }
-        }
-      }
-    },
-    "Tap Next room in the doorway: every room lands in the same plan, lined up." : {
-      "comment" : "Scan tips; Next room is the scan screen's button",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tippe in der Tür auf „Nächster Raum“: Jeder Raum landet ausgerichtet im selben Plan."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Αγγίξτε Επόμενο στην πόρτα: κάθε δωμάτιο μπαίνει στην ίδια κάτοψη, ευθυγραμμισμένο."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toca Siguiente en la puerta: cada habitación cae en el mismo plano, alineada."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Touchez Pièce suivante sur le pas de la porte : chaque pièce s’ajoute au même plan, alignée."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tocca Stanza successiva sulla porta: ogni stanza finisce nella stessa piantina, allineata."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "出入口で「次の部屋」をタップ：すべての部屋が同じ間取りに、位置を合わせて入ります。"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "В дверном проёме нажмите «Следующая»: все комнаты попадут в один план и выстроятся по местам."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kapı eşiğinde Sonraki oda’ya dokunun: her oda aynı plana hizalı olarak yerleşir."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在門口點一下「下一個房間」：每個房間都會對齊放進同一張平面圖。"
-          }
-        }
-      }
-    },
     "Tap a lamp, drag to dim" : {
       "comment" : "Welcome screen: a feature's title",
       "localizations" : {
@@ -21272,6 +21742,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "點一下燈，拖移以調光"
+          }
+        }
+      }
+    },
+    "Tap Next room in the doorway: every room lands in the same plan, lined up." : {
+      "comment" : "Scan tips; Next room is the scan screen's button",
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe in der Tür auf „Nächster Raum“: Jeder Raum landet ausgerichtet im selben Plan."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αγγίξτε Επόμενο στην πόρτα: κάθε δωμάτιο μπαίνει στην ίδια κάτοψη, ευθυγραμμισμένο."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca Siguiente en la puerta: cada habitación cae en el mismo plano, alineada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez Pièce suivante sur le pas de la porte : chaque pièce s’ajoute au même plan, alignée."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca Stanza successiva sulla porta: ogni stanza finisce nella stessa piantina, allineata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "出入口で「次の部屋」をタップ：すべての部屋が同じ間取りに、位置を合わせて入ります。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В дверном проёме нажмите «Следующая»: все комнаты попадут в один план и выстроятся по местам."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapı eşiğinde Sonraki oda’ya dokunun: her oda aynı plana hizalı olarak yerleşir."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在門口點一下「下一個房間」：每個房間都會對齊放進同一張平面圖。"
           }
         }
       }
@@ -21392,65 +21922,8 @@
         }
       }
     },
-    "The LiDAR camera measures each room as you walk through it, and House Control draws it in 3D: walls, doors, windows and furniture." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die LiDAR-Kamera misst jeden Raum, während du hindurchgehst, und House Control zeichnet ihn in 3D: Wände, Türen, Fenster und Möbel."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Η κάμερα LiDAR μετρά κάθε δωμάτιο καθώς περπατάτε μέσα του και το House Control το σχεδιάζει σε 3D: τοίχους, πόρτες, παράθυρα και έπιπλα."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La cámara LiDAR mide cada habitación mientras la recorres y House Control la dibuja en 3D: paredes, puertas, ventanas y muebles."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le scanner LiDAR mesure chaque pièce pendant que vous la parcourez, et House Control la dessine en 3D : murs, portes, fenêtres et meubles."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lo scanner LiDAR misura ogni stanza mentre la attraversi e House Control la disegna in 3D: pareti, porte, finestre e mobili."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "歩きながらLiDARカメラが各部屋を測定し、House Controlが壁、ドア、窓、家具を3Dで描きます。"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Камера LiDAR измеряет каждую комнату, пока вы по ней идёте, а House Control рисует её в 3D: стены, двери, окна и мебель."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LiDAR kamera, içinde yürürken her odayı ölçer ve House Control onu 3D olarak çizer: duvarlar, kapılar, pencereler ve mobilyalar."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "當你走過每個房間時，LiDAR 相機會加以測量，House Control 會以 3D 繪製：牆面、門、窗戶和家具。"
-          }
-        }
-      }
-    },
     "The camera lost track of the room." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21568,6 +22041,7 @@
     },
     "The code expired before it was scanned. Show a new one." : {
       "comment" : "Smart Life: the sign-in QR code timed out",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21626,6 +22100,7 @@
       }
     },
     "The code is on %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21974,6 +22449,7 @@
       }
     },
     "The iPad got too warm to scan. Let it cool down a little." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22032,6 +22508,7 @@
       }
     },
     "The iPad is getting warm: finish this room soon" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22090,6 +22567,7 @@
       }
     },
     "The iPad is too warm: finishing the scan" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22148,6 +22626,7 @@
       }
     },
     "The iPhone got too warm to scan. Let it cool down a little." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22206,6 +22685,7 @@
       }
     },
     "The iPhone is getting warm: finish this room soon" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22264,6 +22744,7 @@
       }
     },
     "The iPhone is too warm: finishing the scan" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22321,7 +22802,67 @@
         }
       }
     },
+    "The LiDAR camera measures each room as you walk through it, and House Control draws it in 3D: walls, doors, windows and furniture." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die LiDAR-Kamera misst jeden Raum, während du hindurchgehst, und House Control zeichnet ihn in 3D: Wände, Türen, Fenster und Möbel."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η κάμερα LiDAR μετρά κάθε δωμάτιο καθώς περπατάτε μέσα του και το House Control το σχεδιάζει σε 3D: τοίχους, πόρτες, παράθυρα και έπιπλα."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La cámara LiDAR mide cada habitación mientras la recorres y House Control la dibuja en 3D: paredes, puertas, ventanas y muebles."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le scanner LiDAR mesure chaque pièce pendant que vous la parcourez, et House Control la dessine en 3D : murs, portes, fenêtres et meubles."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo scanner LiDAR misura ogni stanza mentre la attraversi e House Control la disegna in 3D: pareti, porte, finestre e mobili."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "歩きながらLiDARカメラが各部屋を測定し、House Controlが壁、ドア、窓、家具を3Dで描きます。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Камера LiDAR измеряет каждую комнату, пока вы по ней идёте, а House Control рисует её в 3D: стены, двери, окна и мебель."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LiDAR kamera, içinde yürürken her odayı ölçer ve House Control onu 3D olarak çizer: duvarlar, kapılar, pencereler ve mobilyalar."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "當你走過每個房間時，LiDAR 相機會加以測量，House Control 會以 3D 繪製：牆面、門、窗戶和家具。"
+          }
+        }
+      }
+    },
     "The rooms scanned are too small to draw. Scan each room wall to wall." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22380,6 +22921,7 @@
       }
     },
     "The scan becomes this iPad's home in place of the one there now. That one is kept: Settings → Home → Earlier homes brings it back." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22439,6 +22981,7 @@
     },
     "The scan becomes this iPad's home, and %@'s too. The one there now is kept: Settings → Home → Earlier homes brings it back." : {
       "comment" : "The placeholder is the paired computer's name",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22497,6 +23040,7 @@
       }
     },
     "The scan becomes this iPhone's home in place of the one there now. That one is kept: Settings → Home → Earlier homes brings it back." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22556,6 +23100,7 @@
     },
     "The scan becomes this iPhone's home, and %@'s too. The one there now is kept: Settings → Home → Earlier homes brings it back." : {
       "comment" : "The placeholder is the paired computer's name",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23078,64 +23623,6 @@
         }
       }
     },
-    "This Homebridge has no sign-in: nothing else to enter." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Homebridge hat keine Anmeldung: Sonst ist nichts einzugeben."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Αυτό το Homebridge δεν ζητά σύνδεση: δεν χρειάζεται να εισαγάγετε κάτι άλλο."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este Homebridge no pide iniciar sesión: no hay nada más que introducir."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce Homebridge n’a pas de connexion par identifiants : rien d’autre à saisir."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo Homebridge non chiede l’accesso: non c’è altro da inserire."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このHomebridgeにはサインインがありません。ほかに入力するものはありません。"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "У этого Homebridge нет входа по паролю: больше ничего вводить не нужно."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu Homebridge oturum açma istemiyor: başka bir şey girmeniz gerekmez."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "這台 Homebridge 不需要登入，無須再輸入其他資料。"
-          }
-        }
-      }
-    },
     "This file is not a floor plan." : {
       "comment" : "Error shown in the editor after importing a file",
       "localizations" : {
@@ -23249,6 +23736,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此家庭還沒有燈或冷氣。請將你的裝置加入房間，或在編輯器中繪製。"
+          }
+        }
+      }
+    },
+    "This Homebridge has no sign-in: nothing else to enter." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Homebridge hat keine Anmeldung: Sonst ist nichts einzugeben."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αυτό το Homebridge δεν ζητά σύνδεση: δεν χρειάζεται να εισαγάγετε κάτι άλλο."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Homebridge no pide iniciar sesión: no hay nada más que introducir."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Homebridge n’a pas de connexion par identifiants : rien d’autre à saisir."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Homebridge non chiede l’accesso: non c’è altro da inserire."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このHomebridgeにはサインインがありません。ほかに入力するものはありません。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У этого Homebridge нет входа по паролю: больше ничего вводить не нужно."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Homebridge oturum açma istemiyor: başka bir şey girmeniz gerekmez."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這台 Homebridge 不需要登入，無須再輸入其他資料。"
           }
         }
       }
@@ -23735,6 +24280,7 @@
     },
     "This room is as big as one scan can be. Tap Done, or carry on with the next room." : {
       "comment" : "Scan: Done is the scan screen's button",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23794,6 +24340,7 @@
     },
     "Too little of that room was seen to use it" : {
       "comment" : "Scan: a room could not be used",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23912,6 +24459,7 @@
     },
     "Turn the lights on" : {
       "comment" : "Scan tips: title",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23965,6 +24513,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打開燈"
+          }
+        }
+      }
+    },
+    "TVs" : {
+      "comment" : "Settings: the TV connection's title",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fernseher"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Τηλεοράσεις"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Televisores"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléviseurs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テレビ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телевизоры"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Televizyonlar"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "電視"
           }
         }
       }
@@ -24206,6 +24813,7 @@
     },
     "Upstairs" : {
       "comment" : "Scan review: default name of a floor added on top of the home",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24438,8 +25046,68 @@
         }
       }
     },
+    "used by %@" : {
+      "comment" : "Device picker: the device is linked already; the placeholder is the lamp or AC of the plan",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verwendet von %@"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "σε χρήση από %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "en uso por %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "utilisé par %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "usato da %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@が使用中"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "использует «%@»"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kullanan: %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已由 %@ 使用"
+          }
+        }
+      }
+    },
     "User Code" : {
       "comment" : "Smart Life: the account's User Code, as the Smart Life app calls it",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24615,7 +25283,67 @@
         }
       }
     },
+    "version %@" : {
+      "comment" : "Home Assistant: the server's version, after its address",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "έκδοση %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "versión %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "version %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "versione %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バージョン %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "версия %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sürüm %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "版本 %@"
+          }
+        }
+      }
+    },
     "Waiting for you to confirm in Smart Life…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24675,6 +25403,7 @@
     },
     "Walk along the walls" : {
       "comment" : "Scan tips: title",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24733,6 +25462,7 @@
       }
     },
     "Walk slowly along the walls. Point the circle at a lamp or an AC and tap +" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24791,6 +25521,7 @@
       }
     },
     "Walk through it with the camera; lamps and ACs pinned on the way" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24850,6 +25581,7 @@
     },
     "Walk through your home, pin lamps and ACs as you go" : {
       "comment" : "Settings: under Scan with LiDAR",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -25084,6 +25816,7 @@
       }
     },
     "What is it?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -25137,64 +25870,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "這是什麼？"
-          }
-        }
-      }
-    },
-    "Where is the User Code?" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wo ist der Benutzercode?"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Πού είναι ο Κωδικός χρήστη;"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Dónde está el código de usuario?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Où trouver le code utilisateur ?"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dov’è il codice utente?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ユーザーコードはどこ？"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Где найти код пользователя?"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kullanıcı Kodu nerede?"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用者代碼在哪裡？"
           }
         }
       }
@@ -25253,6 +25928,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "權杖在哪裡？"
+          }
+        }
+      }
+    },
+    "Where is the User Code?" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wo ist der Benutzercode?"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Πού είναι ο Κωδικός χρήστη;"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Dónde está el código de usuario?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Où trouver le code utilisateur ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dov’è il codice utente?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ユーザーコードはどこ？"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Где найти код пользователя?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kullanıcı Kodu nerede?"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用者代碼在哪裡？"
           }
         }
       }
@@ -25612,6 +26346,7 @@
     },
     "Your home is ready" : {
       "comment" : "Banner after a scan",
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -25729,6 +26464,7 @@
       }
     },
     "Your scan" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -25782,602 +26518,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的掃描"
-          }
-        }
-      }
-    },
-    "e.g. 192.168.1.20" : {
-      "comment" : "Hue: placeholder of the bridge address field; keep the address",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "z. B. 192.168.1.20"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "π.χ. 192.168.1.20"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "p. ej., 192.168.1.20"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "p. ex. 192.168.1.20"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "es. 192.168.1.20"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "例：192.168.1.20"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Например, 192.168.1.20"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ör. 192.168.1.20"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "例如 192.168.1.20"
-          }
-        }
-      }
-    },
-    "in the plan as %@" : {
-      "comment" : "Add devices: the device is in the plan already; the placeholder is its name there",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "im Plan als %@"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "στην κάτοψη ως %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "en el plano como %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dans le plan en tant que %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nella piantina come %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "間取りでは%@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "на плане: %@"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "planda %@ olarak"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在平面圖中為 %@"
-          }
-        }
-      }
-    },
-    "offline" : {
-      "comment" : "Device picker: a device that does not answer, in a list after its room",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "offline"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "εκτός σύνδεσης"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "sin conexión"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "hors ligne"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "offline"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "オフライン"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "не в сети"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "çevrimdışı"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "離線"
-          }
-        }
-      }
-    },
-    "pinned as %@" : {
-      "comment" : "Scan: the device is pinned already; the placeholder is the pin's name",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "markiert als %@"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "καρφιτσωμένο ως %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "fijado como %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "épinglé en tant que %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "segnato come %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@としてピン留め済み"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "закреплено как «%@»"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ olarak iğnelendi"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已釘選為 %@"
-          }
-        }
-      }
-    },
-    "region %@" : {
-      "comment" : "Roborock: after the account's email; the placeholder is a region code like EU or US",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Region %@"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "περιοχή %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "región %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "région %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "regione %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リージョン：%@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "регион %@"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "bölge: %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "地區：%@"
-          }
-        }
-      }
-    },
-    "signed in as %@" : {
-      "comment" : "Homebridge: after the server's address; the placeholder is the user name",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "angemeldet als %@"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "συνδεδεμένος ως %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "sesión iniciada como %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "connecté en tant que %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "accesso come %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@としてサインイン中"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "вход как %@"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ olarak oturum açık"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已用 %@ 登入"
-          }
-        }
-      }
-    },
-    "used by %@" : {
-      "comment" : "Device picker: the device is linked already; the placeholder is the lamp or AC of the plan",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "verwendet von %@"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "σε χρήση από %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "en uso por %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "utilisé par %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "usato da %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@が使用中"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "использует «%@»"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kullanan: %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已由 %@ 使用"
-          }
-        }
-      }
-    },
-    "version %@" : {
-      "comment" : "Home Assistant: the server's version, after its address",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Version %@"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "έκδοση %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "versión %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "version %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "versione %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バージョン %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "версия %@"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "sürüm %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "版本 %@"
-          }
-        }
-      }
-    },
-    "· offline" : {
-      "comment" : "Devices: after a linked device's name",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "· offline"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "· εκτός σύνδεσης"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "· sin conexión"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "· hors ligne"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "· offline"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "· オフライン"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "· не в сети"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "· çevrimdışı"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "· 離線"
-          }
-        }
-      }
-    },
-    "“%@” was changed both here and on %@ since they last synced. The one you keep replaces the other on both." : {
-      "comment" : "Alert; the placeholders are the home's name and the paired computer's name",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "„%1$@“ wurde seit der letzten Synchronisierung sowohl hier als auch auf %2$@ geändert. Das, das du behältst, ersetzt das andere auf beiden."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Το «%1$@» άλλαξε και εδώ και στο %2$@ από τον τελευταίο συγχρονισμό. Αυτό που θα κρατήσετε αντικαθιστά το άλλο και στα δύο."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "“%1$@” was changed both here and on %2$@ since they last synced. The one you keep replaces the other on both."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "«%1$@» se ha cambiado aquí y en %2$@ desde la última sincronización. El que conserves sustituirá al otro en los dos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "« %1$@ » a été modifié ici et sur %2$@ depuis la dernière synchro. Celui que vous gardez remplace l’autre sur les deux."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“%1$@” è stata modificata sia qui sia su %2$@ dall’ultima sincronizzazione. Quella che mantieni sostituisce l’altra su entrambi."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「%1$@」は前回の同期以降、ここと%2$@の両方で変更されました。残した方が、両方でもう一方を置き換えます。"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "«%1$@» изменён и здесь, и на %2$@ после последней синхронизации. Тот, что вы оставите, заменит другой на обоих."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“%1$@”, son eşzamanlamadan bu yana hem burada hem de %2$@ cihazında değişti. Tuttuğunuz, ikisinde de diğerinin yerini alır."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「%1$@」自上次同步後在這裡和 %2$@ 上都有變更。你保留的那個會在兩邊取代另一個。"
           }
         }
       }
