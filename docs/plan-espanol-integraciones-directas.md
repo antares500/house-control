@@ -35,6 +35,30 @@ No se renombrarán identificadores ni se traducirán cadenas de protocolo, clave
 
 Home Assistant y sus integraciones comunitarias se usarán como referencia técnica de autenticación y protocolo. Antes de reutilizar código se revisará la licencia de cada proyecto; la implementación en Swift será propia.
 
+## Compatibilidad con el creador original
+
+- Repositorio original: `0xProbabillity/house-control`, rama `main`.
+- Base incorporada al crear esta rama: `af1d89cc8f8f1346cf33ea770ed459371ae5e238`. En ese momento, el `main` propio y el original coincidían.
+- Cada lunes se comprobará si el original tiene commits o versiones nuevas. Si no hay cambios, no se avisará.
+- Cuando haya cambios, se preparará una rama de sincronización separada, se resumirá el impacto en español y se resolverán los conflictos antes de fusionar. No se tocará `main` sin verificación.
+- Los cambios propios vivirán, siempre que sea posible, en archivos y módulos separados de los del creador original para reducir conflictos.
+- La traducción de comentarios es el mayor riesgo de conflicto: al incorporar código nuevo se reaplicará la traducción sobre ese código, en vez de renunciar a la actualización o a la traducción.
+- Las escrituras en GitHub pueden pedir aprobación del usuario; la comprobación y la preparación serán automáticas, pero ningún cambio se dará por subido sin confirmación de GitHub.
+
+## Compatibilidad por catálogo y capacidades, no por modelos
+
+No habrá una lista cerrada de modelos compatibles. Al conectar una cuenta se leerá el listado real de dispositivos que devuelva el proveedor y cada dispositivo se interpretará por su rama de producto, categoría y capacidades declaradas:
+
+- Tuya/Smart Life: categoría del producto y puntos de datos de estado y función.
+- Tapo: tipo de dispositivo, funciones anunciadas en local y cuenta de cámara cuando exista.
+- Aqara: tipo de concentrador o accesorio y recursos/capacidades expuestos por HomeKit, Matter o su nube.
+- SmartThings: capacidades y componentes que Samsung declara para cada dispositivo.
+- Ring: tipo de dispositivo y controles que la cuenta expone para cámaras, timbres, luces y alarma.
+- Ariston NET: tipo de equipo y parámetros que devuelve la cuenta.
+- 4HEAT: familia de placa y mapa de parámetros del módulo; es la excepción donde el modelo puede cambiar los registros.
+
+Un dispositivo desconocido no se descartará: se mostrará con los controles genéricos que sus capacidades permitan (encender, apagar, brillo, temperatura, vídeo o sensores) y quedará registrado para ampliar su correspondencia. Solo se marcará como no compatible cuando el proveedor no exponga ninguna capacidad utilizable o exija un paso que la aplicación no pueda completar.
+
 ## Orden de trabajo
 
 1. Arquitectura común de cuentas y capacidades, con pantallas de conexión en macOS e iOS.
@@ -51,7 +75,7 @@ Home Assistant y sus integraciones comunitarias se usarán como referencia técn
 - Cada tanda se entregará en esta rama con commits separados por tema.
 - Se comprobará que no quedan comentarios ni textos de interfaz en inglés fuera de las excepciones técnicas documentadas.
 - No se afirmará compatibilidad con un dispositivo sin prueba automatizada de su correspondencia de datos o prueba con hardware real.
-- Para priorizar y verificar hacen falta los modelos concretos disponibles de cada marca.
+- La verificación se hará contra listados reales de cuenta y catálogos de capacidades de cada proveedor, no contra una lista cerrada de modelos.
 
 ## Riesgos conocidos
 
