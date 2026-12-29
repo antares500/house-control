@@ -77,6 +77,13 @@ Un dispositivo desconocido no se descartará: se mostrará con los controles gen
 - No se afirmará compatibilidad con un dispositivo sin prueba automatizada de su correspondencia de datos o prueba con hardware real.
 - La verificación se hará contra listados reales de cuenta y catálogos de capacidades de cada proveedor, no contra una lista cerrada de modelos.
 
+## Método de investigación
+
+1. Documentación oficial de cada proveedor.
+2. Home Assistant e integraciones abiertas, revisando la licencia antes de reutilizar cualquier código; la implementación en Swift será propia.
+3. Cuentas de prueba cuando el registro del servicio lo permita, para comprobar el listado real de dispositivos y los flujos de conexión. La verificación de correo, teléfono o código la hará el propietario de la cuenta; ninguna contraseña se pedirá por chat.
+4. Solo si lo anterior no basta: análisis de la aplicación oficial obtenida legítimamente, para interoperabilidad, sin saltar DRM ni protecciones y sin extraer ni publicar secretos internos de la aplicación.
+
 ## Riesgos conocidos
 
 - Algunas marcas no ofrecen API pública para cuentas de usuario; sus servicios pueden cambiar sin aviso.
