@@ -12,6 +12,7 @@ public enum ProviderID: String, Codable, CaseIterable, Equatable, Sendable {
     case smartThings
     case aristonNet
     case ring
+    case xiaomi
 
     /// Nombre visible para la persona usuaria.
     public var displayName: String {
@@ -23,6 +24,7 @@ public enum ProviderID: String, Codable, CaseIterable, Equatable, Sendable {
         case .smartThings: return "SmartThings"
         case .aristonNet: return "Ariston NET"
         case .ring: return "Ring"
+        case .xiaomi: return "Xiaomi Mi Home"
         }
     }
 }

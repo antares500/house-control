@@ -1,0 +1,148 @@
+import XCTest
+@testable import HouseProviders
+
+/// Transporte falso: responde por host y ruta, registra peticiones.
+final class XiaomiFakeTransport: XiaomiHTTPTransport, @unchecked Sendable {
+    var handler: @Sendable (URLRequest) -> (Int, String)
+    private(set) var requests: [URLRequest] = []
+    private let lock = NSLock()
+
+    init(handler: @escaping @Sendable (URLRequest) -> (Int, String)) {
+        self.handler = handler
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        lock.lock()
+        requests.append(request)
+        lock.unlock()
+        let (status, body) = handler(request)
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil
+        )!
+        return (Data(body.utf8), response)
+    }
+}
+
+struct XiaomiFakeClock: XiaomiClock {
+    var date: Date
+    func now() -> Date { date }
+}
+
+final class XiaomiTests: XCTestCase {
+    private let lightSpec = """
+    {"type":"urn:miot-spec-v2:device:light:0000A001:ejemplo-1:1","services":[
+      {"iid":2,"type":"urn:miot-spec-v2:service:light:00007802","properties":[
+        {"iid":1,"type":"urn:miot-spec-v2:property:on:00000006","format":"bool","access":["read","write","notify"]},
+        {"iid":2,"type":"urn:miot-spec-v2:property:brightness:0000000D","format":"uint8","access":["read","write"],"value-range":{"min":1,"max":100,"step":1}}
+      ],"actions":[]}
+    ]}
+    """
+
+    private func makeProvider(
+        session: XiaomiSession? = XiaomiSession(
+            userID: "1", serviceToken: "token-prueba", ssecurity: "secreto-prueba"
+        ),
+        searchAll: Bool = false
+    ) -> (XiaomiProvider, XiaomiFakeTransport) {
+        let spec = lightSpec
+        let transport = XiaomiFakeTransport { request in
+            let host = request.url?.host ?? ""
+            let path = request.url?.path ?? ""
+            switch path {
+            case "/longPolling/loginUrl":
+                return (200, #"{"qr":"https://ejemplo.invalid/qr","lp":"https://ejemplo.invalid/poll"}"#)
+            case "/poll":
+                return (200, #"{"userId":"42","serviceToken":"token-qr","ssecurity":"secreto-qr","region":"de"}"#)
+            case "/app/home/device_list":
+                if host.hasPrefix("de.") {
+                    return (200, #"{"result":{"list":[{"did":"luz-1","name":"Luz salón","model":"ejemplo.light.1","token":"token-dispositivo","isOnline":true,"home_name":"Casa","room_name":"Salón"}]}}"#)
+                }
+                if host.hasPrefix("us.") {
+                    // La misma luz en otra región y una aspiradora desconocida.
+                    return (200, #"{"result":{"list":[{"did":"luz-1","name":"Luz salón","model":"ejemplo.light.1"},{"did":"aspiradora-1","name":"Aspiradora","model":"ejemplo.vacuum.1"}]}}"#)
+                }
+                return (200, #"{"result":{"list":[]}}"#)
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                if query.contains("model=") {
+                    return (200, #"{"type":"urn:miot-spec-v2:device:light:0000A001:ejemplo-1:1"}"#)
+                }
+                return (200, spec)
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[{"did":"luz-1","siid":2,"piid":1,"value":true},{"did":"luz-1","siid":2,"piid":2,"value":80}]}"#)
+            case "/app/miotspec/prop/set", "/app/miotspec/action":
+                return (200, #"{"result":[{"code":0}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            configuration: XiaomiConfiguration(searchAllRegions: searchAll),
+            session: session,
+            transport: transport,
+            clock: XiaomiFakeClock(date: Date(timeIntervalSince1970: 1_700_000_000))
+        )
+        return (provider, transport)
+    }
+
+    func testLoginPorQR() async throws {
+        let (provider, _) = makeProvider(session: nil)
+        let qr = try await provider.beginQRLogin()
+        XCTAssertEqual(qr, "https://ejemplo.invalid/qr")
+        let waiting = await provider.state
+        XCTAssertEqual(waiting, .esperandoQR(url: qr))
+        try await provider.completeQRLogin(pollURL: "https://ejemplo.invalid/poll")
+        let connected = await provider.state
+        XCTAssertEqual(connected, .conectado)
+    }
+
+    func testListadoMultirregionDeduplicadoSinToken() async throws {
+        let (provider, _) = makeProvider(searchAll: true)
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.map(\.id), ["luz-1", "aspiradora-1"])
+        XCTAssertEqual(devices[0].provider, .xiaomi)
+        XCTAssertEqual(devices[0].homeName, "Casa")
+        // El token de dispositivo se descarta al entrar.
+        XCTAssertNil(devices[0].raw["token"])
+        XCTAssertTrue(devices[0].capabilities.contains {
+            if case .brightness(_, let range, let value) = $0 {
+                return range == 1...100 && value == 80
+            }
+            return false
+        })
+    }
+
+    func testEscrituraFueraDeRangoRechazada() async throws {
+        let (provider, transport) = makeProvider()
+        _ = try await provider.discoverDevices()
+        do {
+            try await provider.perform(.setBrightness(150), on: "luz-1")
+            XCTFail("Fuera de rango debe rechazarse")
+        } catch XiaomiError.fueraDeRango {
+            // Esperado.
+        }
+        XCTAssertFalse(transport.requests.contains {
+            $0.url?.path == "/app/miotspec/prop/set"
+        })
+        try await provider.perform(.setBrightness(50), on: "luz-1")
+        XCTAssertTrue(transport.requests.contains {
+            $0.url?.path == "/app/miotspec/prop/set"
+        })
+    }
+
+    func testSesionCaducadaYVideoPendiente() async throws {
+        let (provider, _) = makeProvider(session: nil)
+        do {
+            try await provider.connect()
+            XCTFail("Sin sesión debe pedir login")
+        } catch XiaomiError.necesitaLogin {
+            // Esperado.
+        }
+        do {
+            _ = try await provider.videoURL(for: "luz-1")
+            XCTFail("El vídeo P2P está pendiente")
+        } catch XiaomiError.videoPendienteP2P {
+            // Esperado.
+        }
+    }
+}
