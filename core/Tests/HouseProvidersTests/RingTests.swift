@@ -1,0 +1,365 @@
+import XCTest
+@testable import HouseProviders
+
+// Pruebas del cliente Ring con transporte falso y fixtures anonimizados:
+// sin red, sin cuentas y sin credenciales reales.
+
+final class RingTests: XCTestCase {
+
+    // MARK: - Dobles de prueba
+
+    struct Peticion {
+        var metodo: String
+        var url: String
+        var cabeceras: [String: String]
+        var cuerpo: String
+    }
+
+    final class TransporteFalso: RingHTTPTransport, @unchecked Sendable {
+        private let lock = NSLock()
+        private(set) var peticiones: [Peticion] = []
+        var manejador: (String, String) -> RingHTTPResponse
+
+        init(manejador: @escaping (String, String) -> RingHTTPResponse) {
+            self.manejador = manejador
+        }
+
+        func send(
+            method: String, url: URL, headers: [String: String], body: Data?
+        ) async throws -> RingHTTPResponse {
+            lock.lock()
+            peticiones.append(Peticion(
+                metodo: method, url: url.absoluteString, cabeceras: headers,
+                cuerpo: body.map { String(decoding: $0, as: UTF8.self) } ?? ""
+            ))
+            lock.unlock()
+            return manejador(method, url.absoluteString)
+        }
+    }
+
+    final class RelojFalso: RingClock, @unchecked Sendable {
+        private let lock = NSLock()
+        private var fecha = Date(timeIntervalSince1970: 1_800_000_000)
+
+        func now() -> Date {
+            lock.lock(); defer { lock.unlock() }
+            return fecha
+        }
+
+        func sleep(seconds: TimeInterval) async {
+            avanzar(seconds)
+        }
+
+        func avanzar(_ segundos: TimeInterval) {
+            lock.lock(); fecha = fecha.addingTimeInterval(segundos); lock.unlock()
+        }
+    }
+
+    final class CajaTokens: @unchecked Sendable {
+        private let lock = NSLock()
+        private(set) var tokens: [String] = []
+
+        func guardar(_ token: String) {
+            lock.lock(); tokens.append(token); lock.unlock()
+        }
+    }
+
+    private func respuesta(
+        _ codigo: Int, _ json: String, cabeceras: [String: String] = [:]
+    ) -> RingHTTPResponse {
+        RingHTTPResponse(statusCode: codigo, headers: cabeceras, body: Data(json.utf8))
+    }
+
+    private func tokenJSON(refresco: String) -> String {
+        #"{"access_token":"acceso-de-prueba","refresh_token":"\#(refresco)","expires_in":3600}"#
+    }
+
+    private func hacerProveedor(
+        _ transporte: TransporteFalso,
+        reloj: RelojFalso = RelojFalso(),
+        caja: CajaTokens = CajaTokens(),
+        refrescoInicial: String? = nil
+    ) -> RingProvider {
+        RingProvider(
+            refreshToken: refrescoInicial,
+            hardwareID: "hardware-estable-de-prueba",
+            transport: transporte,
+            clock: reloj,
+            minPollInterval: 60,
+            onRefreshTokenUpdated: { caja.guardar($0) }
+        )
+    }
+
+    private var listadoJSON: String {
+        """
+        {
+          "doorbots": [{
+            "id": 101, "description": "Puerta", "kind": "lpd_v4",
+            "battery_life": 80, "location_id": "casa1",
+            "settings": {
+              "motion_detection_enabled": true,
+              "doorbell_volume": 7,
+              "chime_settings": {"enable": 1, "type": 0}
+            },
+            "features": {"show_recordings": true},
+            "subscribed_motions": true
+          }],
+          "authorized_doorbots": [{
+            "id": 102, "description": "Puerta compartida", "kind": "doorbell_v5",
+            "settings": {"motion_detection_enabled": false}
+          }],
+          "stickup_cams": [{
+            "id": 201, "description": "Jardín", "kind": "hp_cam_v1",
+            "led_status": "on", "siren_status": {"seconds_remaining": 0},
+            "health": {"latest_signal_strength": -55},
+            "settings": {"motion_detection_enabled": true}
+          }],
+          "chimes": [{
+            "id": 301, "description": "Pasillo", "kind": "chime_v2",
+            "settings": {"volume": 5}
+          }],
+          "other": [
+            {
+              "id": 401, "description": "Portero", "kind": "intercom_handset_video",
+              "battery_life": 60,
+              "settings": {
+                "doorbell_volume": 6,
+                "intercom_settings": {"config": "{}"}
+              }
+            },
+            {
+              "id": 402, "description": "Misterio", "kind": "cosa_nueva_v1",
+              "campo_raro": {"x": 1}
+            }
+          ]
+        }
+        """
+    }
+
+    private func transporteCompleto(
+        caja: CajaTokens = CajaTokens()
+    ) -> TransporteFalso {
+        TransporteFalso { [self] _, url in
+            switch true {
+            case url.contains("oauth.ring.com"):
+                return respuesta(200, tokenJSON(refresco: "refresco-1"))
+            case url.hasSuffix("/clients_api/session"):
+                return respuesta(200, #"{"profile":{"id":1}}"#)
+            case url.hasSuffix("/clients_api/ring_devices"):
+                return respuesta(200, listadoJSON)
+            case url.hasSuffix("/clients_api/dings/active"):
+                return respuesta(200, #"[{"id":9001,"doorbot_id":101,"kind":"ding"}]"#)
+            case url.contains("/history"):
+                return respuesta(200, #"[{"id":9001,"doorbot_id":101,"kind":"motion"}]"#)
+            case url.contains("/share/play"):
+                return respuesta(200, #"{"url":"https://ejemplo.invalid/grabacion.mp4"}"#)
+            case url.contains("app-snaps.ring.com"):
+                return RingHTTPResponse(statusCode: 200, body: Data([0xFF, 0xD8, 0xFF]))
+            case url.contains("/device_rpc"):
+                return respuesta(200, #"{"result":{"code":0}}"#)
+            default:
+                return respuesta(200, "{}")
+            }
+        }
+    }
+
+    // MARK: - Login con 2FA
+
+    func testLoginPideCodigoYReintentaConCodigo() async throws {
+        var intentos = 0
+        let caja = CajaTokens()
+        let transporte = TransporteFalso { [self] _, url in
+            if url.contains("oauth.ring.com") {
+                intentos += 1
+                if intentos == 1 { return respuesta(412, "{}") }
+                return respuesta(200, tokenJSON(refresco: "refresco-2fa"))
+            }
+            return respuesta(200, "{}")
+        }
+        let proveedor = hacerProveedor(transporte, caja: caja)
+
+        do {
+            try await proveedor.login(username: "persona@ejemplo.es", password: "secreta")
+            XCTFail("Debía pedir código de verificación")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .necesitaCodigoVerificacion)
+        }
+
+        try await proveedor.login(
+            username: "persona@ejemplo.es", password: "secreta", code: "123456"
+        )
+        let segunda = transporte.peticiones.filter { $0.url.contains("oauth") }[1]
+        XCTAssertEqual(segunda.cabeceras["2fa-support"], "true")
+        XCTAssertEqual(segunda.cabeceras["2fa-code"], "123456")
+        XCTAssertEqual(segunda.cabeceras["hardware_id"], "hardware-estable-de-prueba")
+        XCTAssertEqual(caja.tokens, ["refresco-2fa"])
+        // La contraseña solo viaja en el cuerpo OAuth, nunca se persiste.
+        XCTAssertFalse(caja.tokens.contains { $0.contains("secreta") })
+    }
+
+    // MARK: - Renovación con rotación
+
+    func testRenovacionNotificaRotacion() async throws {
+        let caja = CajaTokens()
+        var renovaciones = 0
+        let transporte = TransporteFalso { [self] _, url in
+            if url.contains("oauth.ring.com") {
+                renovaciones += 1
+                return respuesta(200, tokenJSON(refresco: "refresco-rotado-\(renovaciones)"))
+            }
+            return respuesta(200, "{}")
+        }
+        let proveedor = hacerProveedor(
+            transporte, caja: caja, refrescoInicial: "refresco-viejo"
+        )
+        try await proveedor.connect()
+        XCTAssertEqual(caja.tokens, ["refresco-rotado-1"])
+        let cuerpo = transporte.peticiones.first { $0.url.contains("oauth") }?.cuerpo ?? ""
+        XCTAssertTrue(cuerpo.contains("grant_type=refresh_token"))
+        XCTAssertTrue(cuerpo.contains("refresh_token=refresco-viejo"))
+    }
+
+    // MARK: - Listado completo
+
+    func testListadoCincoCategoriasYDesconocido() async throws {
+        let proveedor = hacerProveedor(transporteCompleto())
+        try await proveedor.login(username: "persona@ejemplo.es", password: "secreta")
+        let dispositivos = try await proveedor.discoverDevices()
+
+        XCTAssertEqual(dispositivos.count, 6)
+        XCTAssertEqual(
+            Set(dispositivos.compactMap(\.category)),
+            ["doorbots", "authorized_doorbots", "stickup_cams", "chimes", "other"]
+        )
+        let puerta = try XCTUnwrap(dispositivos.first { $0.id == "101" })
+        XCTAssertEqual(puerta.productName, "lpd_v4")
+        XCTAssertTrue(puerta.capabilities.contains(.battery(code: "battery_life", percentage: 80)))
+        XCTAssertTrue(puerta.capabilities.contains {
+            if case .camera(_, _, let motion, _, _) = $0 { return motion == true }
+            return false
+        })
+        let jardin = try XCTUnwrap(dispositivos.first { $0.id == "201" })
+        XCTAssertTrue(jardin.capabilities.contains(
+            .power(code: "ring_light", channel: nil, isOn: true)
+        ))
+        XCTAssertTrue(jardin.capabilities.contains(
+            .sensor(code: "wifi_rssi", value: -55, unit: "dBm")
+        ))
+        let portero = try XCTUnwrap(dispositivos.first { $0.id == "401" })
+        XCTAssertTrue(portero.capabilities.contains(
+            .lock(code: "ring_intercom_open", isLocked: nil, writable: true)
+        ))
+        let misterio = try XCTUnwrap(dispositivos.first { $0.id == "402" })
+        XCTAssertEqual(misterio.capabilities.count, 1)
+        if case .unknown(let code, _, _) = misterio.capabilities[0] {
+            XCTAssertEqual(code, "cosa_nueva_v1")
+        } else {
+            XCTFail("El desconocido debe quedar como genérico solo lectura")
+        }
+        XCTAssertNotNil(misterio.raw["campo_raro"])
+    }
+
+    // MARK: - Acciones
+
+    func testAccionesVerificadas() async throws {
+        let transporte = transporteCompleto()
+        let proveedor = hacerProveedor(transporte)
+        try await proveedor.login(username: "persona@ejemplo.es", password: "secreta")
+        _ = try await proveedor.discoverDevices()
+
+        try await proveedor.perform(.setPower(channel: nil, isOn: false), on: "201")
+        try await proveedor.perform(.genericBool(code: "ring_siren", value: true), on: "201")
+        try await proveedor.perform(.setCameraMotionDetection(false), on: "101")
+        try await proveedor.perform(.genericNumber(code: "ring_volume", value: 9), on: "301")
+        try await proveedor.perform(.genericEnum(code: "ring_chime_sound", value: "ding"), on: "301")
+        try await proveedor.perform(.setLock(isLocked: false), on: "401")
+
+        let urls = transporte.peticiones.map { "\($0.metodo) \($0.url)" }
+        XCTAssertTrue(urls.contains { $0.contains("PUT") && $0.contains("floodlight_light_off") })
+        XCTAssertTrue(urls.contains { $0.contains("siren_on?duration=30") })
+        XCTAssertTrue(urls.contains { $0.contains("PATCH") && $0.contains("/devices/v1/devices/101/settings") })
+        XCTAssertTrue(urls.contains { $0.contains("/clients_api/chimes/301?") && $0.contains("volume%5D=9") })
+        XCTAssertTrue(urls.contains { $0.contains("play_sound?kind=ding") })
+        XCTAssertTrue(urls.contains { $0.contains("/commands/v1/devices/401/device_rpc") })
+        let rpc = transporte.peticiones.first { $0.url.contains("device_rpc") }
+        XCTAssertTrue(rpc?.cuerpo.contains("unlock_door") == true)
+    }
+
+    func testAccionNoDeclaradaFallaEnEspanol() async throws {
+        let proveedor = hacerProveedor(transporteCompleto())
+        try await proveedor.login(username: "persona@ejemplo.es", password: "secreta")
+        _ = try await proveedor.discoverDevices()
+        do {
+            try await proveedor.perform(.setPower(channel: nil, isOn: true), on: "301")
+            XCTFail("Un chime no declara luz")
+        } catch let error as RingError {
+            guard case .accionNoDisponible = error else {
+                return XCTFail("Error inesperado: \(error)")
+            }
+        }
+    }
+
+    // MARK: - Eventos, instantánea, grabación y directo pendiente
+
+    func testEventosInstantaneaGrabacionYDirecto() async throws {
+        let reloj = RelojFalso()
+        let transporte = transporteCompleto()
+        let proveedor = hacerProveedor(transporte, reloj: reloj)
+        try await proveedor.login(username: "persona@ejemplo.es", password: "secreta")
+        _ = try await proveedor.discoverDevices()
+
+        let eventos = try await proveedor.pollEvents()
+        XCTAssertEqual(eventos.map(\.id), ["9001"])
+        XCTAssertEqual(eventos.first?.kind, "ding")
+        // Segundo sondeo inmediato: no pide nada más a Ring.
+        let antes = transporte.peticiones.count
+        _ = try await proveedor.pollEvents()
+        XCTAssertEqual(transporte.peticiones.count, antes)
+        // Push futuro deduplicado por id.
+        await proveedor.ingestPushEvent(RingEvent(id: "9001", deviceID: "101", kind: "ding"))
+        await proveedor.ingestPushEvent(RingEvent(id: "9002", deviceID: "101", kind: "motion"))
+        reloj.avanzar(61)
+        let despues = try await proveedor.pollEvents()
+        XCTAssertEqual(Set(despues.map(\.id)), ["9001", "9002"])
+
+        let foto = try await proveedor.snapshot(deviceID: "101")
+        XCTAssertEqual(foto.count, 3)
+        let grabacion = try await proveedor.lastRecordingURL(deviceID: "101")
+        XCTAssertEqual(grabacion?.absoluteString, "https://ejemplo.invalid/grabacion.mp4")
+        do {
+            _ = try await proveedor.videoURL(for: "101")
+            XCTFail("El directo debe declarar pendiente")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .videoEnDirectoPendiente)
+        }
+    }
+
+    // MARK: - 429 con backoff
+
+    func test429BloqueaSinReintentar() async throws {
+        var llamadasOAuth = 0
+        let transporte = TransporteFalso { [self] _, url in
+            if url.contains("oauth.ring.com") {
+                llamadasOAuth += 1
+                return respuesta(429, "{}", cabeceras: ["Retry-After": "120"])
+            }
+            return respuesta(200, "{}")
+        }
+        let proveedor = hacerProveedor(transporte, refrescoInicial: "refresco-viejo")
+        do {
+            try await proveedor.connect()
+            XCTFail("Debía bloquear por 429")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .bloqueado(segundos: 120))
+        }
+        do {
+            try await proveedor.connect()
+            XCTFail("Seguía bloqueado")
+        } catch let error as RingError {
+            guard case .bloqueado = error else {
+                return XCTFail("Error inesperado: \(error)")
+            }
+        }
+        XCTAssertEqual(llamadasOAuth, 1)
+    }
+}
