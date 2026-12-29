@@ -86,11 +86,21 @@ antes de dar cualquier tanda por cerrada.
 | Tapo | Sesión dual Kasa/Tapo con MFA, listado deduplicado, control IOT/SMART e hijos de regleta; identidad de aplicación inyectada, sin constantes reales en el repositorio | Compilación, cuenta real, decisión de identidad, vídeo de cámaras |
 | Aqara | Open API oficial sin backend, claves propias del usuario, código de verificación, traits en lotes, cuota mensual | Compilación, proyecto y cuenta reales, ruta base de la API |
 | 4HEAT | Nube TiEmme, filemap por emparejamiento o modelo, códecs syevo y 2ways, encendido solo con confirmación | Compilación, listado automático de estufas, filemaps reales |
-| Xiaomi Mi Home | QR primero, regiones, listado deduplicado, catálogo MIoT, escritura validada por rango | Compilación, login QR y catálogo contra la nube real, vídeo P2P |
+| Xiaomi Mi Home | QR primero, sesiones simultáneas por región de la misma cuenta (Singapur, China y Europa a la vez, token por región), clave did+región, una región caída no tumba las demás, catálogo MIoT, escritura validada por rango | Compilación, login QR y catálogo contra la nube real, vídeo P2P |
 | SmartThings | OAuth con credenciales propias del usuario, listado paginado multicomponente, comandos ACCEPTED como pendientes hasta relectura, escenas, cuota mensual | Compilación, cuenta real, plan de API de pago y disponibilidad por país |
 
 Tuya/Smart Life ya existía en el proyecto y falta generalizarlo al modelo
 común de capacidades.
+
+## Casas y habitaciones propias, multifabricante
+
+La casa y la habitación son del usuario, no del fabricante: una cuenta puede
+traer varias casas y en una casa de House Control conviven dispositivos de
+marcas distintas. Las casas y habitaciones de cada proveedor se importan solo
+como propuesta inicial editable; el usuario une, mueve y reasigna dispositivos
+entre casas y habitaciones sin tocar la cuenta del proveedor, y lo no asignado
+queda en «Sin asignar». Modelo en `HouseProviders/Casas.swift`, persistible y
+sin secretos.
 
 ## Calderas 4HEAT como elemento gráfico
 
