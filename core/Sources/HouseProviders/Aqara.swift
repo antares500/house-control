@@ -1,0 +1,1050 @@
+import Foundation
+import CryptoKit
+
+// Aqara en la nube (Open API oficial), sin backend y sin vías locales.
+//
+// La aplicación usa las claves de desarrollador propias de la persona usuaria
+// (appId, keyId y appKey de su proyecto en la plataforma de Aqara), que se
+// inyectan en la configuración y nunca se guardan en el repositorio. La cuenta
+// se autoriza con un código de verificación enviado por correo o SMS; no se
+// pide la contraseña de Aqara Home.
+//
+// Hechos de protocolo según la documentación oficial de Aqara: intents
+// config.auth.*, query.device.info, spec.query.specdevice.config (máx. 10 did),
+// spec.query.qlinkmodel.config (máx. 5 modelos), spec.query.trait (máx. 50) y
+// spec.write.trait; firma MD5 de las cabeceras ordenadas más la appKey, todo
+// en minúsculas.
+
+/// Configuración de la cuenta Aqara. Las claves son del proyecto propio de la
+/// persona usuaria; la app las guarda en el llavero y las inyecta aquí.
+public struct AqaraConfiguration: Sendable {
+    public var appId: String
+    public var keyId: String
+    public var appKey: String
+    /// Cuenta Aqara (correo o teléfono) que recibirá el código.
+    public var account: String
+    /// Base de la Open API. Europa por defecto.
+    public var baseURL: URL
+    public var pageSize: Int
+    /// Cuota mensual de llamadas del plan (100.000 en el plan ordinario).
+    public var quotaLimit: Int
+    /// Llamadas ya consumidas este mes, si la app las persiste entre arranques.
+    public var quotaUsedInitially: Int
+    /// Pausa del sondeo de estado, configurable desde ajustes.
+    public var pollingPaused: Bool
+    /// Espera mínima entre reenvíos del código de verificación, en segundos.
+    public var codeResendInterval: TimeInterval
+
+    public init(
+        appId: String,
+        keyId: String,
+        appKey: String,
+        account: String,
+        baseURL: URL = URL(string: "https://open-ger.aqara.com/v3.0/open/api")!,
+        pageSize: Int = 50,
+        quotaLimit: Int = 100_000,
+        quotaUsedInitially: Int = 0,
+        pollingPaused: Bool = false,
+        codeResendInterval: TimeInterval = 60
+    ) {
+        self.appId = appId
+        self.keyId = keyId
+        self.appKey = appKey
+        self.account = account
+        self.baseURL = baseURL
+        self.pageSize = pageSize
+        self.quotaLimit = quotaLimit
+        self.quotaUsedInitially = quotaUsedInitially
+        self.pollingPaused = pollingPaused
+        self.codeResendInterval = codeResendInterval
+    }
+}
+
+/// Sesión autorizada. La app la persiste en el llavero mediante el callback.
+public struct AqaraSession: Codable, Equatable, Sendable {
+    public var accessToken: String
+    public var refreshToken: String
+    public var openId: String?
+    public var expiresAt: Date
+
+    public init(accessToken: String, refreshToken: String, openId: String?, expiresAt: Date) {
+        self.accessToken = accessToken
+        self.refreshToken = refreshToken
+        self.openId = openId
+        self.expiresAt = expiresAt
+    }
+}
+
+/// Estado de conexión que la interfaz debe reflejar.
+public enum AqaraConnectionState: Equatable, Sendable {
+    case desconectado
+    /// Se ha pedido (o hace falta pedir) el código de verificación.
+    case necesitaCodigo
+    case conectado
+}
+
+/// Consumo de cuota mensual, expuesto para ajustes.
+public struct AqaraQuota: Equatable, Sendable {
+    public var used: Int
+    public var limit: Int
+    /// Mes al que pertenece el contador, en formato «2026-12».
+    public var month: String
+
+    public var remaining: Int { max(0, limit - used) }
+    public var fractionUsed: Double {
+        limit > 0 ? Double(used) / Double(limit) : 1
+    }
+}
+
+public enum AqaraError: Error, Equatable, Sendable {
+    /// Hace falta el código de verificación para autorizar la cuenta.
+    case necesitaCodigo
+    /// Reenvío demasiado pronto; segundos que faltan.
+    case esperaReenvio(segundos: Int)
+    case sinSesion
+    case accionNoDisponible(String)
+    /// Acción sensible (cerradura, cámara) sin confirmación explícita.
+    case accionSensibleSinConfirmar(String)
+    /// La Open API oficial no ofrece vídeo en directo de cámaras Aqara.
+    case videoNoDisponible
+    case cuotaAgotada
+    case api(codigo: Int, mensaje: String)
+    case respuestaInvalida(String)
+}
+
+extension AqaraError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .necesitaCodigo:
+            return "Aqara necesita el código de verificación enviado a tu cuenta."
+        case .esperaReenvio(let segundos):
+            return "Espera \(segundos) segundos antes de pedir otro código."
+        case .sinSesion:
+            return "La cuenta Aqara no está autorizada todavía."
+        case .accionNoDisponible(let detalle):
+            return "Esa acción no está disponible en este dispositivo Aqara: \(detalle)."
+        case .accionSensibleSinConfirmar(let detalle):
+            return "Confirma expresamente antes de \(detalle)."
+        case .videoNoDisponible:
+            return "La API oficial de Aqara no ofrece vídeo en directo; solo estado y controles de la cámara."
+        case .cuotaAgotada:
+            return "Se ha agotado la cuota mensual de llamadas de Aqara."
+        case .api(let codigo, let mensaje):
+            return "Aqara respondió con error \(codigo): \(mensaje)."
+        case .respuestaInvalida(let detalle):
+            return "Respuesta de Aqara no reconocida: \(detalle)."
+        }
+    }
+}
+
+/// Transporte HTTP inyectable para probar sin red ni credenciales reales.
+public protocol AqaraHTTPTransport: Sendable {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
+}
+
+/// Transporte real con URLSession.
+public struct AqaraURLSessionTransport: AqaraHTTPTransport {
+    public init() {}
+    public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw AqaraError.respuestaInvalida("respuesta sin HTTP")
+        }
+        return (data, http)
+    }
+}
+
+/// Reloj inyectable para caducidades, reenvíos y cuota mensual.
+public protocol AqaraClock: Sendable {
+    func now() -> Date
+}
+
+public struct AqaraSystemClock: AqaraClock {
+    public init() {}
+    public func now() -> Date { Date() }
+}
+
+/// Trait de un dispositivo, tal como lo declara la configuración de Aqara.
+struct AqaraTrait: Equatable, Sendable {
+    var endpointId: Int
+    var functionCode: String
+    var traitCode: String
+    var type: String
+    var readable: Bool
+    var writable: Bool
+    var unit: String?
+    var minValue: Double?
+    var maxValue: Double?
+    var supportedValues: [String]
+    var value: JSONValue?
+
+    /// Código único de la capacidad en el modelo común.
+    var code: String { "\(endpointId):\(functionCode):\(traitCode)" }
+
+    /// Traits cuya escritura exige confirmación explícita de la persona.
+    var isSensitive: Bool {
+        ["RemoteUnlock", "LockState", "CameraActiveStatus", "P2PCaptureEnabled"]
+            .contains(traitCode)
+    }
+}
+
+/// Dispositivo crudo de la cuenta, antes de mapear a capacidades.
+struct AqaraRawDevice: Sendable {
+    var did: String
+    var parentDid: String?
+    var positionId: String?
+    var model: String
+    var modelType: Int?
+    var firmware: String?
+    var name: String
+    var isOnline: Bool?
+    var deviceTypes: [String] = []
+    var traits: [AqaraTrait] = []
+    var raw: [String: JSONValue] = [:]
+}
+
+public actor AqaraProvider: DeviceProvider {
+    public let providerID: ProviderID = .aqara
+
+    private var configuration: AqaraConfiguration
+    private let transport: AqaraHTTPTransport
+    private let clock: AqaraClock
+    private let makeNonce: @Sendable () -> String
+    private let onSessionUpdated: @Sendable (AqaraSession?) -> Void
+
+    public private(set) var state: AqaraConnectionState = .desconectado
+    private var session: AqaraSession?
+    private var lastCodeRequestAt: Date?
+    private var quotaUsed: Int
+    private var quotaMonth: String
+    private var devices: [String: AqaraRawDevice] = [:]
+    private var deviceOrder: [String] = []
+    /// Configuración de traits cacheada por modelo y firmware.
+    private var configCache: [String: (types: [String], traits: [AqaraTrait])] = [:]
+
+    public init(
+        configuration: AqaraConfiguration,
+        session: AqaraSession? = nil,
+        transport: AqaraHTTPTransport = AqaraURLSessionTransport(),
+        clock: AqaraClock = AqaraSystemClock(),
+        makeNonce: @escaping @Sendable () -> String = { UUID().uuidString },
+        onSessionUpdated: @escaping @Sendable (AqaraSession?) -> Void = { _ in }
+    ) {
+        self.configuration = configuration
+        self.session = session
+        self.transport = transport
+        self.clock = clock
+        self.makeNonce = makeNonce
+        self.onSessionUpdated = onSessionUpdated
+        self.quotaUsed = configuration.quotaUsedInitially
+        self.quotaMonth = Self.monthKey(clock.now())
+        if session != nil { state = .conectado }
+    }
+
+    // MARK: - Firma
+
+    /// Firma oficial: cabeceras ordenadas, appKey al final, todo en minúsculas
+    /// y MD5 de 32 caracteres. Sin token, Accesstoken no participa.
+    public static func signature(
+        accessToken: String?,
+        appId: String,
+        keyId: String,
+        nonce: String,
+        time: String,
+        appKey: String
+    ) -> String {
+        var parts: [String] = []
+        if let accessToken, !accessToken.isEmpty {
+            parts.append("Accesstoken=\(accessToken)")
+        }
+        parts.append("Appid=\(appId)")
+        parts.append("Keyid=\(keyId)")
+        parts.append("Nonce=\(nonce)")
+        let joined = parts.joined(separator: "&") + "&Time=\(time)" + appKey
+        let digest = Insecure.MD5.hash(data: Data(joined.lowercased().utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: - Conexión por código
+
+    /// Reanuda la sesión guardada; renueva por anticipado si está a punto de
+    /// caducar. Sin sesión, pasa a «necesita código» y lanza ese error.
+    public func connect() async throws {
+        guard let current = session else {
+            state = .necesitaCodigo
+            throw AqaraError.necesitaCodigo
+        }
+        if current.expiresAt.timeIntervalSince(clock.now()) < 86_400 {
+            try await refreshSession()
+        }
+        state = .conectado
+    }
+
+    /// Pide el código de verificación a la cuenta (válido 10 minutos) y solicita
+    /// un token de 30 días, el máximo que acepta la API.
+    public func solicitarCodigo() async throws {
+        if let last = lastCodeRequestAt {
+            let elapsed = clock.now().timeIntervalSince(last)
+            if elapsed < configuration.codeResendInterval {
+                throw AqaraError.esperaReenvio(
+                    segundos: Int(ceil(configuration.codeResendInterval - elapsed))
+                )
+            }
+        }
+        _ = try await intent(
+            "config.auth.getAuthCode",
+            data: [
+                "account": .string(configuration.account),
+                "accountType": .number(0),
+                "accessTokenValidity": .string("30d"),
+            ],
+            authenticated: false
+        )
+        lastCodeRequestAt = clock.now()
+        state = .necesitaCodigo
+    }
+
+    /// Cambia el código recibido por la sesión autorizada.
+    public func confirmarCodigo(_ codigo: String) async throws {
+        let result = try await intent(
+            "config.auth.getToken",
+            data: [
+                "authCode": .string(codigo),
+                "account": .string(configuration.account),
+                "accountType": .number(0),
+            ],
+            authenticated: false
+        )
+        try storeSession(from: result)
+        state = .conectado
+    }
+
+    /// Renueva la sesión con el refresh token; la app recibe la nueva por callback.
+    public func renovarSesion() async throws {
+        try await refreshSession()
+        state = .conectado
+    }
+
+    private func refreshSession() async throws {
+        guard let current = session else {
+            state = .necesitaCodigo
+            throw AqaraError.necesitaCodigo
+        }
+        let result = try await intent(
+            "config.auth.refreshToken",
+            data: ["refreshToken": .string(current.refreshToken)],
+            authenticated: false
+        )
+        try storeSession(from: result)
+    }
+
+    private func storeSession(from result: JSONValue) throws {
+        guard case .object(let fields) = result,
+              let access = fields["accessToken"]?.stringValue,
+              let refresh = fields["refreshToken"]?.stringValue
+        else {
+            throw AqaraError.respuestaInvalida("token sin accessToken o refreshToken")
+        }
+        let expiresIn = fields["expiresIn"]?.numberValue
+            ?? fields["expiresIn"]?.stringValue.flatMap(Double.init)
+            ?? 7 * 86_400
+        let newSession = AqaraSession(
+            accessToken: access,
+            refreshToken: refresh,
+            openId: fields["openId"]?.stringValue,
+            expiresAt: clock.now().addingTimeInterval(expiresIn)
+        )
+        session = newSession
+        onSessionUpdated(newSession)
+    }
+
+    public func disconnect() async {
+        state = .desconectado
+    }
+
+    // MARK: - Cuota y sondeo
+
+    public func cuotaActual() -> AqaraQuota {
+        rollQuotaMonthIfNeeded()
+        return AqaraQuota(used: quotaUsed, limit: configuration.quotaLimit, month: quotaMonth)
+    }
+
+    /// Intervalo de sondeo recomendado según la cuota consumida: a más consumo,
+    /// sondeo más espaciado. `nil` si el sondeo está en pausa.
+    public func intervaloSondeoRecomendado() -> TimeInterval? {
+        if configuration.pollingPaused { return nil }
+        let fraction = cuotaActual().fractionUsed
+        switch fraction {
+        case ..<0.5: return 60
+        case ..<0.8: return 300
+        case ..<0.95: return 900
+        default: return 3_600
+        }
+    }
+
+    public func setPollingPaused(_ paused: Bool) {
+        configuration.pollingPaused = paused
+    }
+
+    private func rollQuotaMonthIfNeeded() {
+        let month = Self.monthKey(clock.now())
+        if month != quotaMonth {
+            quotaMonth = month
+            quotaUsed = 0
+        }
+    }
+
+    private static func monthKey(_ date: Date) -> String {
+        let parts = Calendar(identifier: .gregorian)
+            .dateComponents(in: TimeZone(secondsFromGMT: 0)!, from: date)
+        return String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 0)
+    }
+
+    // MARK: - Descubrimiento
+
+    public func discoverDevices() async throws -> [ProviderDevice] {
+        try await ensureSession()
+        var found: [AqaraRawDevice] = []
+        var page = 1
+        var total = Int.max
+        while found.count < total {
+            let result = try await intent(
+                "query.device.info",
+                data: [
+                    "positionId": .string(""),
+                    "pageNum": .number(Double(page)),
+                    "pageSize": .number(Double(configuration.pageSize)),
+                ],
+                authenticated: true
+            )
+            guard case .object(let fields) = result,
+                  case .array(let items)? = fields["data"]
+            else {
+                throw AqaraError.respuestaInvalida("query.device.info sin data")
+            }
+            total = fields["totalCount"]?.numberValue.map(Int.init) ?? items.count
+            if items.isEmpty { break }
+            found.append(contentsOf: items.compactMap(Self.parseDevice))
+            page += 1
+        }
+
+        try await loadConfigurations(for: &found)
+        try await loadValues(for: &found)
+
+        devices = Dictionary(uniqueKeysWithValues: found.map { ($0.did, $0) })
+        deviceOrder = found.map(\.did)
+        return found.map(mapDevice)
+    }
+
+    private static func parseDevice(_ value: JSONValue) -> AqaraRawDevice? {
+        guard case .object(let fields) = value,
+              let did = fields["did"]?.stringValue
+        else { return nil }
+        let parent = fields["parentDid"]?.stringValue
+        return AqaraRawDevice(
+            did: did,
+            parentDid: (parent?.isEmpty == false) ? parent : nil,
+            positionId: fields["positionId"]?.stringValue,
+            model: fields["model"]?.stringValue ?? "",
+            modelType: fields["modelType"]?.numberValue.map(Int.init),
+            firmware: fields["firmwareVersion"]?.stringValue,
+            name: fields["deviceName"]?.stringValue ?? did,
+            isOnline: fields["state"]?.numberValue.map { $0 == 1 },
+            raw: fields
+        )
+    }
+
+    /// Configuración de traits: Matter por did (lotes de 10), resto por modelo
+    /// (lotes de 5), con caché por modelo y firmware.
+    private func loadConfigurations(for found: inout [AqaraRawDevice]) async throws {
+        // Matter: la configuración es por dispositivo y trae valores.
+        let matterIndexes = found.indices.filter {
+            found[$0].model.hasPrefix("aqara.matter")
+        }
+        for batch in matterIndexes.chunked(into: 10) {
+            let result = try await intent(
+                "spec.query.specdevice.config",
+                data: ["dids": .array(batch.map { .string(found[$0].did) })],
+                authenticated: true
+            )
+            guard case .object(let fields) = result,
+                  case .array(let items)? = fields["data"]
+            else { continue }
+            for item in items {
+                guard case .object(let config) = item,
+                      let did = config["deviceId"]?.stringValue,
+                      let index = found.firstIndex(where: { $0.did == did })
+                else { continue }
+                let parsed = Self.parseConfiguration(config)
+                found[index].deviceTypes = parsed.types
+                found[index].traits = parsed.traits
+            }
+        }
+
+        // No Matter: configuración por modelo, reutilizable entre dispositivos.
+        var pendingModels: [String] = []
+        for device in found where !device.model.hasPrefix("aqara.matter") {
+            let key = cacheKey(device)
+            if configCache[key] == nil, !pendingModels.contains(device.model) {
+                pendingModels.append(device.model)
+            }
+        }
+        for batch in pendingModels.chunked(into: 5) {
+            let result = try await intent(
+                "spec.query.qlinkmodel.config",
+                data: ["models": .array(batch.map(JSONValue.string))],
+                authenticated: true
+            )
+            guard case .object(let fields) = result,
+                  case .object(let byModel)? = fields["data"]
+            else { continue }
+            for (model, configValue) in byModel {
+                guard case .object(let config) = configValue else { continue }
+                let parsed = Self.parseConfiguration(config)
+                // La caché se guarda por modelo y firmware de cada dispositivo
+                // que lo use; aquí se registra para los presentes.
+                for device in found where device.model == model {
+                    configCache[cacheKey(device)] = parsed
+                }
+            }
+        }
+        for index in found.indices where found[index].traits.isEmpty {
+            if let cached = configCache[cacheKey(found[index])] {
+                found[index].deviceTypes = cached.types
+                found[index].traits = cached.traits
+            }
+        }
+    }
+
+    private func cacheKey(_ device: AqaraRawDevice) -> String {
+        "\(device.model)|\(device.firmware ?? "")"
+    }
+
+    private static func parseConfiguration(
+        _ config: [String: JSONValue]
+    ) -> (types: [String], traits: [AqaraTrait]) {
+        var types: [String] = []
+        if case .array(let list)? = config["deviceTypesList"] {
+            types = list.compactMap(\.stringValue)
+        }
+        var traits: [AqaraTrait] = []
+        guard case .array(let endpoints)? = config["endpoints"] else {
+            return (types, traits)
+        }
+        for endpointValue in endpoints {
+            guard case .object(let endpoint) = endpointValue,
+                  let endpointId = endpoint["endpointId"]?.numberValue.map(Int.init),
+                  case .array(let functions)? = endpoint["functions"]
+            else { continue }
+            for functionValue in functions {
+                guard case .object(let function) = functionValue,
+                      let functionCode = function["functionCode"]?.stringValue,
+                      case .array(let traitValues)? = function["traits"]
+                else { continue }
+                for traitValue in traitValues {
+                    guard case .object(let trait) = traitValue,
+                          let traitCode = trait["traitCode"]?.stringValue
+                    else { continue }
+                    var parameter: [String: JSONValue] = [:]
+                    if case .object(let parsed)? = trait["parameter"] {
+                        parameter = parsed
+                    }
+                    var supported: [String] = []
+                    if case .array(let values)? = parameter["supportedValues"] {
+                        supported = values.compactMap { entry in
+                            if case .object(let fields) = entry {
+                                return fields["key"]?.stringValue
+                                    ?? fields["value"]?.stringValue
+                            }
+                            return entry.stringValue
+                        }
+                    }
+                    traits.append(AqaraTrait(
+                        endpointId: endpointId,
+                        functionCode: functionCode,
+                        traitCode: traitCode,
+                        type: parameter["type"]?.stringValue ?? "String",
+                        readable: parameter["readable"]?.boolValue ?? false,
+                        writable: parameter["writable"]?.boolValue ?? false,
+                        unit: parameter["unit"]?.stringValue,
+                        minValue: parameter["min"]?.numberValue,
+                        maxValue: parameter["max"]?.numberValue,
+                        supportedValues: supported,
+                        value: trait["value"]
+                    ))
+                }
+            }
+        }
+        return (types, traits)
+    }
+
+    /// Estado en lote: traits legibles de 50 en 50.
+    private func loadValues(for found: inout [AqaraRawDevice]) async throws {
+        struct Ref { var device: Int; var trait: Int }
+        var refs: [Ref] = []
+        for (deviceIndex, device) in found.enumerated() {
+            for (traitIndex, trait) in device.traits.enumerated() where trait.readable {
+                refs.append(Ref(device: deviceIndex, trait: traitIndex))
+            }
+        }
+        for batch in refs.chunked(into: 50) {
+            let requested = batch.map { ref -> JSONValue in
+                let trait = found[ref.device].traits[ref.trait]
+                return .object([
+                    "deviceId": .string(found[ref.device].did),
+                    "endpointId": .number(Double(trait.endpointId)),
+                    "functionCode": .string(trait.functionCode),
+                    "traitCode": .string(trait.traitCode),
+                ])
+            }
+            let result = try await intent(
+                "spec.query.trait",
+                data: ["traits": .array(requested)],
+                authenticated: true
+            )
+            guard case .object(let fields) = result,
+                  case .array(let items)? = fields["data"]
+            else { continue }
+            for item in items {
+                guard case .object(let entry) = item,
+                      let did = entry["deviceId"]?.stringValue,
+                      let endpointId = entry["endpointId"]?.numberValue.map(Int.init),
+                      let functionCode = entry["functionCode"]?.stringValue,
+                      let traitCode = entry["traitCode"]?.stringValue,
+                      let deviceIndex = found.firstIndex(where: { $0.did == did }),
+                      let traitIndex = found[deviceIndex].traits.firstIndex(where: {
+                          $0.endpointId == endpointId
+                              && $0.functionCode == functionCode
+                              && $0.traitCode == traitCode
+                      })
+                else { continue }
+                found[deviceIndex].traits[traitIndex].value = entry["value"]
+            }
+        }
+    }
+
+    public func refresh(deviceIDs: [String]) async throws -> [ProviderDevice] {
+        if devices.isEmpty {
+            let all = try await discoverDevices()
+            return deviceIDs.isEmpty ? all : all.filter { deviceIDs.contains($0.id) }
+        }
+        try await ensureSession()
+        let ids = deviceIDs.isEmpty ? deviceOrder : deviceIDs
+        var subset = ids.compactMap { devices[$0] }
+        try await loadValues(for: &subset)
+        for device in subset { devices[device.did] = device }
+        return subset.map(mapDevice)
+    }
+
+    // MARK: - Acciones
+
+    /// Acción del protocolo común. Las sensibles exigen la variante confirmada.
+    public func perform(_ action: DeviceAction, on deviceID: String) async throws {
+        try await perform(action, on: deviceID, confirmada: false)
+    }
+
+    /// Acción con confirmación explícita, necesaria para cerraduras y cámaras.
+    public func perform(
+        _ action: DeviceAction,
+        on deviceID: String,
+        confirmada: Bool
+    ) async throws {
+        try await ensureSession()
+        guard var device = devices[deviceID] else {
+            throw AqaraError.accionNoDisponible("dispositivo no descubierto")
+        }
+        let (trait, value) = try resolve(action, in: device)
+        guard trait.writable else {
+            throw AqaraError.accionNoDisponible("\(trait.traitCode) no es escribible")
+        }
+        if trait.isSensitive, !confirmada {
+            throw AqaraError.accionSensibleSinConfirmar("actuar sobre \(trait.traitCode)")
+        }
+        let result = try await intent(
+            "spec.write.trait",
+            data: ["traits": .array([.object([
+                "deviceId": .string(deviceID),
+                "endpointId": .number(Double(trait.endpointId)),
+                "functionCode": .string(trait.functionCode),
+                "traitCode": .string(trait.traitCode),
+                "value": value,
+            ])])],
+            authenticated: true
+        )
+        if case .object(let fields) = result,
+           case .array(let items)? = fields["data"],
+           case .object(let first)? = items.first,
+           let code = first["code"]?.numberValue, code != 0 {
+            throw AqaraError.api(codigo: Int(code), mensaje: "escritura rechazada")
+        }
+        if let index = device.traits.firstIndex(where: { $0.code == trait.code }) {
+            device.traits[index].value = value
+            devices[deviceID] = device
+        }
+    }
+
+    private func resolve(
+        _ action: DeviceAction,
+        in device: AqaraRawDevice
+    ) throws -> (AqaraTrait, JSONValue) {
+        func trait(_ code: String, endpoint: Int? = nil) throws -> AqaraTrait {
+            let matches = device.traits.filter {
+                $0.traitCode == code && (endpoint == nil || $0.endpointId == endpoint)
+            }
+            guard let found = matches.first else {
+                throw AqaraError.accionNoDisponible("sin trait \(code)")
+            }
+            return found
+        }
+        func clamped(_ value: Double, _ trait: AqaraTrait) -> Double {
+            var result = value
+            if let minValue = trait.minValue { result = max(minValue, result) }
+            if let maxValue = trait.maxValue { result = min(maxValue, result) }
+            return result
+        }
+        switch action {
+        case .setPower(let channel, let isOn):
+            return (try trait("OnOff", endpoint: channel), .bool(isOn))
+        case .setBrightness(let value):
+            let found = try trait("CurrentLevel")
+            return (found, .number(clamped(value, found)))
+        case .setColorTemperature(let value):
+            let found = try trait("ColorTemperature")
+            return (found, .number(clamped(value, found)))
+        case .setColor:
+            throw AqaraError.accionNoDisponible("color por Hue/Saturation")
+        case .setThermostatTarget(let value):
+            let found = try trait("TargetTemperature")
+            return (found, .number(clamped(value, found)))
+        case .setThermostatMode(let mode):
+            return (try trait("ThermostatMode"), .string(mode))
+        case .setLock(let isLocked):
+            // Abrir exige RemoteUnlock; cerrar, LockState si es escribible.
+            if !isLocked, let unlock = device.traits.first(where: {
+                $0.traitCode == "RemoteUnlock"
+            }) {
+                return (unlock, .bool(true))
+            }
+            return (try trait("LockState"), .bool(isLocked))
+        case .setCoverPosition(let value):
+            let found = try trait("TargetPositionPercentage")
+            return (found, .number(clamped(value, found)))
+        case .setFanPower(let isOn):
+            return (try trait("OnOff"), .bool(isOn))
+        case .setFanSpeed(let value):
+            let found = try trait("FanSpeed")
+            return (found, .number(clamped(value, found)))
+        case .setCameraPrivacy(let privacy):
+            return (try trait("CameraActiveStatus"), .bool(!privacy))
+        case .setCameraNightVision, .setCameraMotionDetection:
+            throw AqaraError.accionNoDisponible("sin trait de cámara equivalente")
+        case .genericBool(let code, let value):
+            return (try traitByCode(code, in: device), .bool(value))
+        case .genericNumber(let code, let value):
+            let found = try traitByCode(code, in: device)
+            return (found, .number(clamped(value, found)))
+        case .genericEnum(let code, let value):
+            let found = try traitByCode(code, in: device)
+            if !found.supportedValues.isEmpty,
+               !found.supportedValues.contains(value) {
+                throw AqaraError.accionNoDisponible("valor fuera de la lista")
+            }
+            return (found, .string(value))
+        case .genericText(let code, let value):
+            return (try traitByCode(code, in: device), .string(value))
+        }
+    }
+
+    private func traitByCode(
+        _ code: String,
+        in device: AqaraRawDevice
+    ) throws -> AqaraTrait {
+        guard let found = device.traits.first(where: { $0.code == code }) else {
+            throw AqaraError.accionNoDisponible("sin trait \(code)")
+        }
+        return found
+    }
+
+    /// La Open API oficial no da vídeo: error explícito, nunca un falso directo.
+    public func videoURL(for deviceID: String) async throws -> URL? {
+        throw AqaraError.videoNoDisponible
+    }
+
+    // MARK: - Mapeo a capacidades
+
+    private func mapDevice(_ device: AqaraRawDevice) -> ProviderDevice {
+        var capabilities: [Capability] = []
+        let onOffCount = device.traits.filter { $0.traitCode == "OnOff" }.count
+        var cameraPrivacy: Bool?
+        var hasCamera = device.deviceTypes.contains {
+            $0.localizedCaseInsensitiveContains("camera")
+        }
+        var currentTemperature: Double?
+        var targetTemperature: Double?
+        var targetRange: ClosedRange<Double>?
+        var thermostatMode: String?
+        var thermostatModes: [String] = []
+
+        for trait in device.traits {
+            let number = trait.value?.numberValue
+                ?? trait.value?.stringValue.flatMap(Double.init)
+            let bool = trait.value?.boolValue
+                ?? trait.value?.stringValue.map { $0 == "true" || $0 == "1" }
+            switch trait.traitCode {
+            case "OnOff":
+                capabilities.append(.power(
+                    code: trait.code,
+                    channel: onOffCount > 1 ? trait.endpointId : nil,
+                    isOn: bool
+                ))
+            case "CurrentLevel":
+                capabilities.append(.brightness(
+                    code: trait.code,
+                    range: range(trait, fallback: 0...100),
+                    value: number
+                ))
+            case "ColorTemperature":
+                capabilities.append(.colorTemperature(
+                    code: trait.code,
+                    range: range(trait, fallback: 2_700...6_500),
+                    value: number
+                ))
+            case "CurrentTemperature":
+                currentTemperature = number
+                capabilities.append(.temperature(
+                    code: trait.code, value: number, unit: trait.unit ?? "°C"
+                ))
+            case "TargetTemperature":
+                targetTemperature = number
+                targetRange = range(trait, fallback: 5...35)
+            case "ThermostatMode":
+                thermostatMode = trait.value?.stringValue
+                thermostatModes = trait.supportedValues
+            case "CurrentHumidity", "Humidity":
+                capabilities.append(.humidity(code: trait.code, value: number))
+            case "BatteryPercentage", "RemainingBattery", "BatteryLevel":
+                capabilities.append(.battery(code: trait.code, percentage: number))
+            case "CurrentPower", "ActivePower":
+                capabilities.append(.energy(
+                    code: trait.code, kind: .power, value: number,
+                    unit: trait.unit ?? "W"
+                ))
+            case "CurrentVoltage", "Voltage":
+                capabilities.append(.energy(
+                    code: trait.code, kind: .voltage, value: number,
+                    unit: trait.unit ?? "V"
+                ))
+            case "CurrentCurrent", "Current":
+                capabilities.append(.energy(
+                    code: trait.code, kind: .current, value: number,
+                    unit: trait.unit ?? "A"
+                ))
+            case "TotalEnergy", "EnergyConsumed":
+                capabilities.append(.energy(
+                    code: trait.code, kind: .totalConsumption, value: number,
+                    unit: trait.unit ?? "kWh"
+                ))
+            case "LockState":
+                capabilities.append(.lock(
+                    code: trait.code, isLocked: bool, writable: trait.writable
+                ))
+            case "TargetPositionPercentage", "CurrentPositionPercentage":
+                capabilities.append(.cover(
+                    code: trait.code, position: number,
+                    range: range(trait, fallback: 0...100),
+                    writable: trait.writable
+                ))
+            case "CameraActiveStatus":
+                hasCamera = true
+                cameraPrivacy = bool.map { !$0 }
+                capabilities.append(.genericBool(
+                    code: trait.code, value: bool, writable: trait.writable
+                ))
+            case "P2PCaptureEnabled":
+                hasCamera = true
+                capabilities.append(.genericBool(
+                    code: trait.code, value: bool, writable: trait.writable
+                ))
+            case "ContactSensorState", "Occupancy", "MotionDetected",
+                 "LeakState", "SmokeDetected", "CODetected", "Reachable":
+                capabilities.append(.genericBool(
+                    code: trait.code, value: bool, writable: false
+                ))
+            default:
+                capabilities.append(genericCapability(trait, number: number, bool: bool))
+            }
+        }
+
+        if targetTemperature != nil || thermostatMode != nil {
+            capabilities.append(.thermostat(
+                currentTemperature: currentTemperature,
+                targetTemperature: targetTemperature,
+                targetRange: targetRange,
+                mode: thermostatMode,
+                availableModes: thermostatModes
+            ))
+        }
+        if hasCamera {
+            capabilities.append(.camera(
+                privacy: cameraPrivacy,
+                nightVision: nil,
+                motionDetection: nil,
+                recording: nil,
+                panTilt: false
+            ))
+        }
+
+        var raw = device.raw
+        raw["positionId"] = device.positionId.map(JSONValue.string) ?? .null
+        raw["deviceTypes"] = .array(device.deviceTypes.map(JSONValue.string))
+        raw["accionesSensibles"] = .array(
+            device.traits.filter { $0.isSensitive && $0.writable }
+                .map { .string($0.code) }
+        )
+
+        return ProviderDevice(
+            provider: .aqara,
+            id: device.did,
+            parentID: device.parentDid,
+            name: device.name,
+            homeName: device.positionId,
+            roomName: nil,
+            category: device.deviceTypes.isEmpty
+                ? device.model
+                : device.deviceTypes.joined(separator: ", "),
+            productName: device.model,
+            isOnline: device.isOnline,
+            capabilities: capabilities,
+            raw: raw
+        )
+    }
+
+    private func range(
+        _ trait: AqaraTrait,
+        fallback: ClosedRange<Double>
+    ) -> ClosedRange<Double> {
+        guard let minValue = trait.minValue, let maxValue = trait.maxValue,
+              minValue < maxValue
+        else { return fallback }
+        return minValue...maxValue
+    }
+
+    private func genericCapability(
+        _ trait: AqaraTrait,
+        number: Double?,
+        bool: Bool?
+    ) -> Capability {
+        switch trait.type {
+        case "Bool":
+            return .genericBool(code: trait.code, value: bool, writable: trait.writable)
+        case "Integer", "Float":
+            let bounds: ClosedRange<Double>? =
+                if let minValue = trait.minValue, let maxValue = trait.maxValue,
+                   minValue < maxValue {
+                    minValue...maxValue
+                } else { nil }
+            return .genericNumber(
+                code: trait.code, value: number, range: bounds,
+                unit: trait.unit, writable: trait.writable
+            )
+        case "Enum":
+            return .genericEnum(
+                code: trait.code, value: trait.value?.stringValue,
+                values: trait.supportedValues, writable: trait.writable
+            )
+        case "String":
+            return .genericText(
+                code: trait.code, value: trait.value?.stringValue,
+                writable: trait.writable
+            )
+        default:
+            // Struct, List y Data: se conservan en solo lectura.
+            return .unknown(code: trait.code, type: trait.type, value: trait.value)
+        }
+    }
+
+    // MARK: - Transporte de intents
+
+    private func ensureSession() async throws {
+        guard session != nil else {
+            state = .necesitaCodigo
+            throw AqaraError.necesitaCodigo
+        }
+        if let current = session,
+           current.expiresAt.timeIntervalSince(clock.now()) < 86_400 {
+            try await refreshSession()
+        }
+        state = .conectado
+    }
+
+    private func intent(
+        _ name: String,
+        data: [String: JSONValue],
+        authenticated: Bool
+    ) async throws -> JSONValue {
+        rollQuotaMonthIfNeeded()
+        if quotaUsed >= configuration.quotaLimit {
+            throw AqaraError.cuotaAgotada
+        }
+        quotaUsed += 1
+
+        var request = URLRequest(url: configuration.baseURL)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let nonce = makeNonce()
+        let time = String(Int64(clock.now().timeIntervalSince1970 * 1_000))
+        let token = authenticated ? session?.accessToken : nil
+        if authenticated, token == nil { throw AqaraError.sinSesion }
+        request.setValue(configuration.appId, forHTTPHeaderField: "Appid")
+        request.setValue(configuration.keyId, forHTTPHeaderField: "Keyid")
+        request.setValue(nonce, forHTTPHeaderField: "Nonce")
+        request.setValue(time, forHTTPHeaderField: "Time")
+        if let token {
+            request.setValue(token, forHTTPHeaderField: "Accesstoken")
+        }
+        request.setValue(
+            Self.signature(
+                accessToken: token,
+                appId: configuration.appId,
+                keyId: configuration.keyId,
+                nonce: nonce,
+                time: time,
+                appKey: configuration.appKey
+            ),
+            forHTTPHeaderField: "Sign"
+        )
+        let body: [String: JSONValue] = [
+            "intent": .string(name),
+            "data": .object(data),
+        ]
+        request.httpBody = try JSONEncoder().encode(body)
+
+        let (responseData, http) = try await transport.send(request)
+        guard (200..<300).contains(http.statusCode) else {
+            throw AqaraError.api(
+                codigo: http.statusCode,
+                mensaje: String(data: responseData, encoding: .utf8) ?? "sin detalle"
+            )
+        }
+        let envelope = try JSONDecoder().decode(
+            [String: JSONValue].self, from: responseData
+        )
+        let code = envelope["code"]?.numberValue.map(Int.init) ?? -1
+        guard code == 0 else {
+            throw AqaraError.api(
+                codigo: code,
+                mensaje: envelope["message"]?.stringValue ?? "sin mensaje"
+            )
+        }
+        return envelope["result"] ?? .null
+    }
+}
+
+private extension Array {
+    func chunked(into size: Int) -> [[Element]] {
+        guard size > 0 else { return [self] }
+        return stride(from: 0, to: count, by: size).map {
+            Array(self[$0..<Swift.min($0 + size, count)])
+        }
+    }
+}
