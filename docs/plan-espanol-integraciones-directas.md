@@ -7,7 +7,7 @@ Que las aplicaciones de macOS e iOS funcionen sin Home Assistant, conectando dir
 ## Alcance
 
 1. Traducir a español la interfaz, la documentación y los comentarios del código.
-2. Añadir acceso directo a Aqara, Tuya/Smart Life, Tapo, 4HEAT, SmartThings, Ariston NET y Ring.
+2. Añadir acceso directo a Aqara, Tuya/Smart Life, Tapo, 4HEAT, SmartThings, Ariston NET, Ring y Xiaomi Mi Home.
 3. Mantener Home Assistant, HomeKit, Homebridge y Hue como opciones, sin que sean necesarios para las nuevas integraciones.
 
 No se renombrarán identificadores ni se traducirán cadenas de protocolo, claves de API, nombres de campos JSON ni textos exigidos por servicios externos. Esos elementos forman parte del contrato técnico y cambiarlos rompería la compatibilidad.
@@ -43,6 +43,7 @@ Consecuencias por marca:
 | Ring | Nube con usuario, contraseña y código 2FA | Se guardará un token renovable. El vídeo en directo y los eventos son la parte más frágil. |
 | Ariston NET | Nube con usuario y contraseña | Integración comunitaria de referencia en Home Assistant; hay que verificar modelos y límites de consulta. |
 | 4HEAT | Nube de la marca blanca | Listado, mapa de parámetros y control desde la cuenta. Sin mapa confirmado de la placa, solo lectura por seguridad. |
+| Xiaomi Mi Home | Nube Mi Home con QR primero | Octava marca. Catálogo MIoT en tiempo de ejecución: los controles se generan desde la especificación de cada producto, sin lista cerrada de modelos. Identidad de cliente aislada y compatibilidad no oficial documentada; la identidad oficial de Xiaomi para Home Assistant no puede reutilizarse. Vídeo de cámaras P2P como módulo final. |
 
 Home Assistant y sus integraciones comunitarias se usarán como referencia técnica de autenticación y protocolo. Antes de reutilizar código se revisará la licencia de cada proyecto; la implementación en Swift será propia.
 
@@ -67,8 +68,46 @@ No habrá una lista cerrada de modelos compatibles. Al conectar una cuenta se le
 - Ring: tipo de dispositivo y controles que la cuenta expone para cámaras, timbres, luces y alarma.
 - Ariston NET: tipo de equipo y parámetros que devuelve la cuenta.
 - 4HEAT: familia de placa y mapa de parámetros del módulo; es la excepción donde el modelo puede cambiar los registros.
+- Xiaomi: especificación MIoT de cada producto (servicios, propiedades y acciones), descargada y cacheada por modelo.
 
 Un dispositivo desconocido no se descartará: se mostrará con los controles genéricos que sus capacidades permitan (encender, apagar, brillo, temperatura, vídeo o sensores) y quedará registrado para ampliar su correspondencia. Solo se marcará como no compatible cuando el proveedor no exponga ninguna capacidad utilizable o exija un paso que la aplicación no pueda completar.
+
+## Estado de los clientes en la rama
+
+Clientes subidos a `HouseProviders`, todos en la nube y con pruebas simuladas
+(transporte y reloj falsos). Ninguno está verificado todavía compilando en
+Xcode, ejecutando sus pruebas ni contra una cuenta real; eso queda pendiente
+antes de dar cualquier tanda por cerrada.
+
+| Cliente | Estado | Sin verificar |
+| --- | --- | --- |
+| Ariston NET | Login, listado de plantas GALEVO/BSB/VELIS, zonas, acciones y límite de peticiones | Compilación, cuenta real, campos BSB exactos |
+| Ring | Login con 2FA, token renovable, listado completo, acciones, eventos por sondeo e instantáneas | Compilación, cuenta real, vídeo en directo WebRTC (pendiente explícito) |
+| Tapo | Sesión dual Kasa/Tapo con MFA, listado deduplicado, control IOT/SMART e hijos de regleta; identidad de aplicación inyectada, sin constantes reales en el repositorio | Compilación, cuenta real, decisión de identidad, vídeo de cámaras |
+| Aqara | Open API oficial sin backend, claves propias del usuario, código de verificación, traits en lotes, cuota mensual | Compilación, proyecto y cuenta reales, ruta base de la API |
+| 4HEAT | Nube TiEmme, filemap por emparejamiento o modelo, códecs syevo y 2ways, encendido solo con confirmación | Compilación, listado automático de estufas, filemaps reales |
+| Xiaomi Mi Home | QR primero, regiones, listado deduplicado, catálogo MIoT, escritura validada por rango | Compilación, login QR y catálogo contra la nube real, vídeo P2P |
+| SmartThings | OAuth con credenciales propias del usuario, listado paginado multicomponente, comandos ACCEPTED como pendientes hasta relectura, escenas, cuota mensual | Compilación, cuenta real, plan de API de pago y disponibilidad por país |
+
+Tuya/Smart Life ya existía en el proyecto y falta generalizarlo al modelo
+común de capacidades.
+
+## Calderas 4HEAT como elemento gráfico
+
+4HEAT controla cientos de calderas de pellet y otros tipos de caldera, así que
+no sirve un diseño fijo único. La caldera existirá como elemento gráfico en el
+plano igual que los aires acondicionados: se coloca en la habitación, muestra
+sus estados (apagada, encendiendo, en marcha, alarma, sin conexión) y ofrece
+sus controles al tocarla. El usuario podrá añadir el elemento gráfico a partir
+de su propio diseño, con indicadores ligados a temperatura, potencia y alarma.
+
+## Función futura: compartir imágenes del dispositivo entre usuarios
+
+Guardada sin implementar ahora. Los usuarios podrán aportar la imagen o el
+diseño gráfico de su dispositivo —empezando por las calderas 4HEAT— y otros
+usuarios adoptarlo para el mismo modelo o rama. Lo compartido nunca llevará
+código ejecutable ni secretos.
+
 
 ## Orden de trabajo
 
@@ -77,8 +116,8 @@ Un dispositivo desconocido no se descartará: se mostrará con los controles gen
 3. Tuya/Smart Life: auditoría y cierre de huecos.
 4. Tapo en la nube: cuenta, listado, luces, enchufes, interruptores y cámaras.
 5. Ring y Ariston NET: conexión con cuenta, descubrimiento y acciones básicas.
-6. Aqara en la nube y SmartThings OAuth.
-7. 4HEAT en la nube, con mapa de parámetros de la cuenta.
+6. Aqara en la nube, SmartThings OAuth y Xiaomi Mi Home.
+7. 4HEAT en la nube, con mapa de parámetros de la cuenta y elemento gráfico de caldera con diseño propio.
 8. Especificación de protocolos para Android y portado a Kotlin.
 
 ## Verificación
