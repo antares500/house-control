@@ -19,10 +19,34 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     private var bootProvider: () -> [String: Any]
     private var evalTimer: Timer?
 
-    /// Where the web UI lives: the app bundle, or a directory / dev server given by the environment.
+    /// Dónde vive la interfaz web: la carpeta indicada por el entorno, el bundle de la
+    /// aplicación empaquetada o, al ejecutar el ejecutable suelto desde Xcode/SwiftPM,
+    /// el `web/dist` del repositorio buscado subiendo desde el ejecutable y el directorio
+    /// actual. Sin esto, el panel transparente se abría vacío y el clic parecía no hacer nada:
+    /// solo `scripts/build-app.sh` copia la web dentro de `HouseControl.app`.
     static var assetRoot: URL {
         if let dir = ProcessInfo.processInfo.environment["HOUSE_WEB_DIR"] { return URL(fileURLWithPath: dir) }
-        return (Bundle.main.resourceURL ?? URL(fileURLWithPath: ".")).appendingPathComponent("web")
+        let enBundle = (Bundle.main.resourceURL ?? URL(fileURLWithPath: ".")).appendingPathComponent("web")
+        if FileManager.default.fileExists(atPath: enBundle.appendingPathComponent("index.html").path) {
+            return enBundle
+        }
+        var inicios: [URL] = [URL(fileURLWithPath: FileManager.default.currentDirectoryPath)]
+        if let ejecutable = Bundle.main.executableURL { inicios.append(ejecutable.deletingLastPathComponent()) }
+        for inicio in inicios {
+            var carpeta = inicio
+            for _ in 0..<10 {
+                for candidato in ["web/dist", "web"] {
+                    let ruta = carpeta.appendingPathComponent(candidato)
+                    if FileManager.default.fileExists(atPath: ruta.appendingPathComponent("index.html").path) {
+                        return ruta
+                    }
+                }
+                let padre = carpeta.deletingLastPathComponent()
+                if padre.path == carpeta.path { break }
+                carpeta = padre
+            }
+        }
+        return enBundle
     }
 
     /// The languages the app is translated into, English first (the iPhone app's AppLanguage.all).
@@ -97,6 +121,21 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         controller.addUserScript(WKUserScript(source: "window.__HOUSE_BOOT__ = \(json);",
                                               injectionTime: .atDocumentStart, forMainFrameOnly: true))
         controller.addUserScript(WKUserScript(source: Self.errorReporter, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // Si la web no está (ejecutable suelto sin compilar `web/`), se dice en pantalla
+        // en vez de enseñar un panel transparente que parece no responder al clic.
+        if ProcessInfo.processInfo.environment["HOUSE_DEV_URL"] == nil,
+           !FileManager.default.fileExists(atPath: Self.assetRoot.appendingPathComponent("index.html").path) {
+            NSLog("House Control: no se encuentra la interfaz web en %@. Ejecuta scripts/build-app.sh o define HOUSE_WEB_DIR.", Self.assetRoot.path)
+            webView.loadHTMLString("""
+                <!doctype html><meta charset="utf-8">
+                <body style="font:16px -apple-system;margin:40px;color:#111;background:#fff">
+                <h1>Falta la interfaz web</h1>
+                <p>Esta copia se ejecutó sin empaquetar. Compila la aplicación con
+                <code>scripts/build-app.sh</code> y abre <code>build/HouseControl.app</code>,
+                o define <code>HOUSE_WEB_DIR</code> apuntando a <code>web/dist</code>.</p></body>
+                """, baseURL: nil)
+            return
+        }
         let base = ProcessInfo.processInfo.environment["HOUSE_DEV_URL"] ?? AssetSchemeHandler.indexURL
         webView.load(URLRequest(url: URL(string: "\(base)?mode=\(mode)")!))
     }
