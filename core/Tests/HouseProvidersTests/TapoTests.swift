@@ -1,0 +1,348 @@
+import XCTest
+@testable import HouseProviders
+
+/// Reloj falso: avanza solo cuando el cliente duerme.
+final class TapoFakeClock: TapoClock, @unchecked Sendable {
+    private let lock = NSLock()
+    private var current = Date(timeIntervalSince1970: 1_700_000_000)
+    private(set) var sleeps: [TimeInterval] = []
+
+    func now() -> Date {
+        lock.lock()
+        defer { lock.unlock() }
+        return current
+    }
+
+    func sleep(seconds: TimeInterval) async {
+        lock.lock()
+        sleeps.append(seconds)
+        current = current.addingTimeInterval(seconds)
+        lock.unlock()
+    }
+
+    func advance(seconds: TimeInterval) {
+        lock.lock()
+        current = current.addingTimeInterval(seconds)
+        lock.unlock()
+    }
+}
+
+/// Transporte falso que responde según la ruta y registra las peticiones.
+final class TapoFakeTransport: TapoHTTPTransport, @unchecked Sendable {
+    struct Request {
+        var url: URL
+        var headers: [String: String]
+        var body: String
+    }
+
+    private let lock = NSLock()
+    private(set) var requests: [Request] = []
+    var handler: @Sendable (URL, String) -> TapoHTTPResponse
+
+    init(handler: @escaping @Sendable (URL, String) -> TapoHTTPResponse) {
+        self.handler = handler
+    }
+
+    func send(
+        method: String,
+        url: URL,
+        headers: [String: String],
+        body: Data?
+    ) async throws -> TapoHTTPResponse {
+        let text = body.map { String(decoding: $0, as: UTF8.self) } ?? ""
+        lock.lock()
+        requests.append(Request(url: url, headers: headers, body: text))
+        lock.unlock()
+        return handler(url, text)
+    }
+
+    func requests(containing fragment: String) -> [Request] {
+        lock.lock()
+        defer { lock.unlock() }
+        return requests.filter { $0.url.absoluteString.contains(fragment) || $0.body.contains(fragment) }
+    }
+}
+
+final class TapoTests: XCTestCase {
+    private func identity(_ cloud: TapoCloud) -> TapoAppIdentity {
+        TapoAppIdentity(
+            accessKey: "clave-acceso-ejemplo",
+            secretKey: "clave-secreta-ejemplo",
+            appType: cloud == .kasa ? "Kasa_Android_Mix" : "TP-Link_Tapo_iOS",
+            appVersion: "1.0.0",
+            platform: "iOS",
+            baseURL: URL(string: "https://n-wap.tplinkcloud.com")!
+        )
+    }
+
+    private func provider(
+        transport: TapoFakeTransport,
+        clock: TapoFakeClock = TapoFakeClock()
+    ) -> TapoProvider {
+        TapoProvider(
+            email: "persona@ejemplo.es",
+            password: "contrasena-ejemplo",
+            terminalUUID: "terminal-estable-ejemplo",
+            identities: [.kasa: identity(.kasa), .tapo: identity(.tapo)],
+            transport: transport,
+            clock: clock,
+            nonceProvider: { "nonce-ejemplo" }
+        )
+    }
+
+    private static func json(_ text: String) -> TapoHTTPResponse {
+        TapoHTTPResponse(statusCode: 200, body: Data(text.utf8))
+    }
+
+    /// Respuestas base: regional sin URL, login correcto en ambas nubes.
+    private static func baseHandler(
+        _ url: URL,
+        _ body: String
+    ) -> TapoHTTPResponse? {
+        if url.path.contains("getAccountStatusAndUrl") {
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        if url.path.contains("account/login") {
+            return Self.json(#"{"error_code":0,"result":{"token":"token-ejemplo","refreshToken":"refresh-ejemplo"}}"#)
+        }
+        return nil
+    }
+
+    func testLoginConMFA() async throws {
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body), !url.path.contains("account/login") {
+                return base
+            }
+            if url.path.contains("getEmailVC4TerminalMFA") {
+                return Self.json(#"{"error_code":0,"result":{}}"#)
+            }
+            if url.path.contains("checkMFACodeAndLogin") {
+                return Self.json(#"{"error_code":0,"result":{"token":"token-tras-mfa","refreshToken":"refresh-tras-mfa"}}"#)
+            }
+            if url.path.contains("account/login") {
+                // Solo la nube Tapo pide MFA en este escenario.
+                if body.contains("TP-Link_Tapo_iOS") {
+                    return Self.json(#"{"error_code":-20677,"msg":"MFA required","result":{"MFAProcessId":"proceso-ejemplo"}}"#)
+                }
+                return Self.json(#"{"error_code":0,"result":{"token":"token-kasa","refreshToken":"refresh-kasa"}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+        }
+        let provider = provider(transport: transport)
+        do {
+            try await provider.connect()
+            XCTFail("Debía pedir código MFA")
+        } catch TapoError.necesitaCodigoMFA(let cloud) {
+            XCTAssertEqual(cloud, .tapo)
+        }
+        // Se pidió el código por correo con el terminal estable.
+        let emailRequests = transport.requests(containing: "getEmailVC4TerminalMFA")
+        XCTAssertEqual(emailRequests.count, 1)
+        XCTAssertTrue(emailRequests[0].body.contains("terminal-estable-ejemplo"))
+        // Firma v2 presente y sin constantes reales.
+        XCTAssertNotNil(emailRequests[0].headers["Content-MD5"])
+        let authorization = emailRequests[0].headers["X-Authorization"] ?? ""
+        XCTAssertTrue(authorization.contains("AccessKey=clave-acceso-ejemplo"))
+        XCTAssertTrue(authorization.contains("Timestamp=9999999999"))
+
+        try await provider.completeMFA(cloud: .tapo, code: "123456")
+        let devices = try await provider.discoverDevices()
+        XCTAssertTrue(devices.isEmpty)
+    }
+
+    func testRenovacionAnteTokenCaducado() async throws {
+        let counter = Counter()
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if url.path.contains("refreshToken") {
+                return Self.json(#"{"error_code":0,"result":{"token":"token-renovado","refreshToken":"refresh-renovado"}}"#)
+            }
+            if body.contains("getDeviceList") {
+                if counter.next() == 1 {
+                    return Self.json(#"{"error_code":-20651,"msg":"token expired","result":{}}"#)
+                }
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{"deviceList":[],"total":0}}"#)
+        }
+        let provider = provider(transport: transport)
+        try await provider.connect()
+        _ = try await provider.discoverDevices()
+        XCTAssertEqual(transport.requests.filter { $0.url.path.contains("refreshToken") }.count, 1)
+        // El reintento usa el token renovado.
+        let listRequests = transport.requests(containing: "getDeviceList")
+        XCTAssertTrue(listRequests.last?.url.absoluteString.contains("token-renovado") ?? false)
+    }
+
+    func testListadoDeduplicadoConAliasBase64() async throws {
+        let alias = Data("Luz del salón".utf8).base64EncodedString()
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json("""
+                {"error_code":0,"result":{"deviceList":[
+                  {"deviceId":"abc123","alias":"Enchufe Kasa","deviceType":"IOT.SMARTPLUGSWITCH","deviceModel":"HS100","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"},
+                  {"deviceId":"solo-kasa","alias":"Interruptor","deviceType":"IOT.SMARTSWITCH","status":0,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json("""
+                {"error_code":0,"result":{"total":2,"deviceList":[
+                  {"deviceId":"abc123","alias":"\(alias)","deviceType":"SMART.TAPOBULB","deviceModel":"L530","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"},
+                  {"deviceId":"desconocido1","alias":"\(alias)","deviceType":"SMART.NUEVO","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 3)
+        let merged = devices.first { $0.id == "abc123" }
+        XCTAssertEqual(merged?.name, "Luz del salón")
+        XCTAssertEqual(merged?.category, "SMART.TAPOBULB")
+        let unknown = devices.first { $0.id == "desconocido1" }
+        XCTAssertNotNil(unknown)
+        XCTAssertFalse(unknown?.capabilities.isEmpty ?? true)
+        XCTAssertTrue(unknown?.capabilities.allSatisfy { !$0.isWritable } ?? false)
+    }
+
+    func testPassthroughLuzYRegleta() async throws {
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json("""
+                {"error_code":0,"result":{"total":2,"deviceList":[
+                  {"deviceId":"luz1","alias":"THV6","deviceType":"SMART.TAPOBULB","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"},
+                  {"deviceId":"regleta1","alias":"UmVnbGV0YQ==","deviceType":"SMART.TAPOPLUG","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if body.contains("passthrough") {
+                if body.contains("get_child_device_list") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"child_device_list\":[{\"device_id\":\"salida1\",\"nickname\":\"U2FsaWRhIDE=\",\"device_on\":true},{\"device_id\":\"salida2\",\"nickname\":\"U2FsaWRhIDI=\",\"device_on\":false}]}}"}}"#)
+                }
+                if body.contains("get_energy_usage") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"current_power\":12500,\"today_energy\":340}}"}}"#)
+                }
+                if body.contains("get_device_info") && body.contains("luz1") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"device_on\":true,\"brightness\":80,\"color_temp\":4000,\"hue\":120,\"saturation\":50,\"model\":\"L530\"}}"}}"#)
+                }
+                if body.contains("get_device_info") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"device_on\":true,\"model\":\"P304M\"}}"}}"#)
+                }
+                // set_device_info y control_child: éxito sin datos.
+                return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{}}"}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        _ = try await provider.discoverDevices()
+        let refreshed = try await provider.refresh(deviceIDs: [])
+        let light = refreshed.first { $0.id == "luz1" }
+        XCTAssertTrue(light?.capabilities.contains {
+            if case .brightness(_, _, let value) = $0 { return value == 80 }
+            return false
+        } ?? false)
+        let strip = refreshed.first { $0.id == "regleta1" }
+        XCTAssertTrue(strip?.capabilities.contains {
+            if case .energy(_, .power, let value, _) = $0 { return value == 12.5 }
+            return false
+        } ?? false)
+        let child = refreshed.first { $0.id == "regleta1#salida1" }
+        XCTAssertEqual(child?.parentID, "regleta1")
+        XCTAssertEqual(child?.name, "Salida 1")
+
+        try await provider.perform(.setBrightness(40), on: "luz1")
+        try await provider.perform(.setPower(channel: nil, isOn: false), on: "regleta1#salida2")
+        let commands = transport.requests(containing: "passthrough")
+        XCTAssertTrue(commands.contains { $0.body.contains("set_device_info") && $0.body.contains("40") })
+        XCTAssertTrue(commands.contains { $0.body.contains("control_child") && $0.body.contains("salida2") })
+    }
+
+    func testErrorInternoDeDispositivo() async throws {
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json("""
+                {"error_code":0,"result":{"deviceList":[
+                  {"deviceId":"enchufe1","alias":"Enchufe","deviceType":"IOT.SMARTPLUGSWITCH","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json(#"{"error_code":0,"result":{"total":0,"deviceList":[]}}"#)
+            }
+            if body.contains("passthrough") {
+                // La nube acepta, pero el dispositivo devuelve su propio error.
+                return Self.json(#"{"error_code":0,"result":{"responseData":"{\"system\":{\"set_relay_state\":{\"err_code\":-1,\"err_msg\":\"device offline\"}}}"}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        _ = try await provider.discoverDevices()
+        do {
+            try await provider.perform(.setPower(channel: nil, isOn: true), on: "enchufe1")
+            XCTFail("Debía lanzar el error del dispositivo")
+        } catch TapoError.dispositivo(let codigo, _) {
+            XCTAssertEqual(codigo, -1)
+        }
+    }
+
+    func testBloqueo20004SinReintentos() async throws {
+        let clock = TapoFakeClock()
+        let transport = TapoFakeTransport { url, body in
+            if url.path.contains("getAccountStatusAndUrl") {
+                return Self.json(#"{"error_code":0,"result":{}}"#)
+            }
+            if url.path.contains("account/login") {
+                return Self.json(#"{"error_code":-20004,"msg":"blocked for 900 seconds","result":{}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport, clock: clock)
+        do {
+            try await provider.connect()
+            XCTFail("Debía lanzar bloqueo")
+        } catch TapoError.bloqueado(let segundos) {
+            XCTAssertTrue((890...900).contains(segundos))
+        }
+        let attempts = transport.requests(containing: "account/login").count
+        // Sin esperar, el siguiente intento ni siquiera sale a la red.
+        do {
+            try await provider.connect()
+            XCTFail("Debía seguir bloqueado")
+        } catch TapoError.bloqueado {
+        }
+        XCTAssertEqual(transport.requests(containing: "account/login").count, attempts)
+    }
+
+    func testURLNoConfiableNoRecibeToken() {
+        XCTAssertTrue(TapoProvider.isTrustedTPLinkURL(
+            URL(string: "https://eu-wap.tplinkcloud.com")!
+        ))
+        XCTAssertFalse(TapoProvider.isTrustedTPLinkURL(
+            URL(string: "http://eu-wap.tplinkcloud.com")!
+        ))
+        XCTAssertFalse(TapoProvider.isTrustedTPLinkURL(
+            URL(string: "https://tplinkcloud.com.ejemplo.es")!
+        ))
+    }
+}
+
+/// Contador seguro para el transporte falso.
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+
+    func next() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        value += 1
+        return value
+    }
+}
