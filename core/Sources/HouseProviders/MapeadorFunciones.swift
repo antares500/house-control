@@ -1,0 +1,327 @@
+import Foundation
+
+/// Tipo de valor que un proveedor declara para una función o punto de datos.
+public enum FunctionValueType: String, Codable, Equatable, Sendable {
+    case boolean
+    case integer
+    case enumeration = "enum"
+    case string
+    case fault
+    case raw
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let rawValue = try container.decode(String.self).lowercased()
+        switch rawValue {
+        case "boolean", "bool": self = .boolean
+        case "integer", "int", "value": self = .integer
+        case "enum": self = .enumeration
+        case "string", "text": self = .string
+        case "fault", "bitmap": self = .fault
+        case "raw": self = .raw
+        default:
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "Tipo de función no reconocido: \(rawValue)"
+            )
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+/// Descripción de una función tal como la declara el proveedor.
+///
+/// Es la forma común a la que cada marca reduce su catálogo: Tuya la obtiene de la
+/// especificación de puntos de datos, SmartThings de sus capacidades, Aqara de sus
+/// rasgos y Tapo de los componentes del dispositivo.
+public struct ProviderFunctionDescriptor: Codable, Equatable, Sendable {
+    public var code: String
+    public var type: FunctionValueType
+    /// Si el proveedor declara la función escribible. Sin esto, solo lectura.
+    public var writable: Bool
+    /// Rango declarado, en las unidades crudas del proveedor.
+    public var range: ClosedRange<Double>?
+    public var step: Double?
+    /// Decimales implícitos: el valor real es el crudo dividido por 10^scale.
+    public var scale: Int
+    public var unit: String?
+    /// Valores permitidos cuando el tipo es enumeración.
+    public var values: [String]
+    public var currentValue: JSONValue?
+
+    public init(
+        code: String,
+        type: FunctionValueType,
+        writable: Bool = false,
+        range: ClosedRange<Double>? = nil,
+        step: Double? = nil,
+        scale: Int = 0,
+        unit: String? = nil,
+        values: [String] = [],
+        currentValue: JSONValue? = nil
+    ) {
+        self.code = code
+        self.type = type
+        self.writable = writable
+        self.range = range
+        self.step = step
+        self.scale = scale
+        self.unit = unit
+        self.values = values
+        self.currentValue = currentValue
+    }
+
+    /// Valor numérico ya dividido por la escala declarada.
+    public var scaledNumberValue: Double? {
+        guard let number = currentValue?.numberValue else { return nil }
+        return number / pow(10.0, Double(scale))
+    }
+
+    /// Rango ya dividido por la escala declarada.
+    public var scaledRange: ClosedRange<Double>? {
+        guard let range else { return nil }
+        let divisor = pow(10.0, Double(scale))
+        return (range.lowerBound / divisor)...(range.upperBound / divisor)
+    }
+}
+
+/// Convierte descriptores de función en capacidades, sin lista de modelos.
+///
+/// Los códigos conocidos se interpretan por su significado; los desconocidos se
+/// convierten en controles genéricos según su tipo declarado. RAW y fault quedan
+/// siempre en solo lectura: nunca se construye un valor para enviarlos.
+public enum ProviderCapabilityMapper {
+    public static func capabilities(
+        from descriptors: [ProviderFunctionDescriptor]
+    ) -> [Capability] {
+        let hasThermostatTarget = descriptors.contains {
+            ["temp_set", "target_temp", "target_temperature"].contains($0.code)
+        }
+
+        var result: [Capability] = []
+        var camera = CameraParts()
+        var cameraIndex: Int?
+        var thermostat = ThermostatParts()
+        var thermostatIndex: Int?
+        var fan = FanParts()
+        var fanIndex: Int?
+
+        for descriptor in descriptors {
+            let code = descriptor.code
+            let bool = descriptor.currentValue?.boolValue
+            let number = descriptor.scaledNumberValue
+            let text = descriptor.currentValue?.stringValue
+
+            switch code {
+            case "switch", "switch_led", "switch_power":
+                result.append(.power(code: code, channel: nil, isOn: bool))
+            case "bright_value", "bright_value_v2", "brightness":
+                result.append(.brightness(
+                    code: code,
+                    range: descriptor.scaledRange ?? 0...100,
+                    value: number
+                ))
+            case "temp_value", "temp_value_v2", "colour_temp", "color_temp":
+                result.append(.colorTemperature(
+                    code: code,
+                    range: descriptor.scaledRange ?? 0...100,
+                    value: number
+                ))
+            case "colour_data", "colour_data_v2", "color_data":
+                result.append(.color(code: code, value: text))
+            case "cur_power", "power":
+                result.append(.energy(
+                    code: code, kind: .power, value: number, unit: descriptor.unit ?? "W"
+                ))
+            case "cur_voltage", "voltage":
+                result.append(.energy(
+                    code: code, kind: .voltage, value: number, unit: descriptor.unit ?? "V"
+                ))
+            case "cur_current", "current":
+                result.append(.energy(
+                    code: code, kind: .current, value: number, unit: descriptor.unit ?? "mA"
+                ))
+            case "add_ele", "total_energy", "energy":
+                result.append(.energy(
+                    code: code,
+                    kind: .totalConsumption,
+                    value: number,
+                    unit: descriptor.unit ?? "kWh"
+                ))
+            case "temp_current", "va_temperature":
+                if hasThermostatTarget {
+                    if thermostatIndex == nil { thermostatIndex = result.count }
+                    thermostat.current = number
+                } else {
+                    result.append(.temperature(
+                        code: code, value: number, unit: descriptor.unit ?? "°C"
+                    ))
+                }
+            case "temperature":
+                result.append(.temperature(
+                    code: code, value: number, unit: descriptor.unit ?? "°C"
+                ))
+            case "temp_set", "target_temp", "target_temperature":
+                if thermostatIndex == nil { thermostatIndex = result.count }
+                thermostat.target = number
+                thermostat.range = descriptor.scaledRange
+            case "mode" where hasThermostatTarget:
+                if thermostatIndex == nil { thermostatIndex = result.count }
+                thermostat.mode = text
+                thermostat.modes = descriptor.values
+            case "humidity_value", "va_humidity", "humidity":
+                result.append(.humidity(code: code, value: number))
+            case "battery_percentage", "battery", "residual_electricity":
+                result.append(.battery(code: code, percentage: number))
+            case "basic_private", "privacy":
+                if cameraIndex == nil { cameraIndex = result.count }
+                camera.privacy = bool
+            case "basic_nightvision", "nightvision", "night_vision":
+                if cameraIndex == nil { cameraIndex = result.count }
+                camera.nightVision = bool
+            case "motion_switch", "motion_detection":
+                if cameraIndex == nil { cameraIndex = result.count }
+                camera.motionDetection = bool
+            case "record_switch", "recording":
+                if cameraIndex == nil { cameraIndex = result.count }
+                camera.recording = bool
+            case "ptz_control", "ptz_stop":
+                if cameraIndex == nil { cameraIndex = result.count }
+                camera.panTilt = true
+            case "lock", "door_lock", "switch_lock":
+                result.append(.lock(
+                    code: code, isLocked: bool, writable: descriptor.writable
+                ))
+            case "percent_control", "position", "curtain_position", "cover_position":
+                result.append(.cover(
+                    code: code,
+                    position: number,
+                    range: descriptor.scaledRange ?? 0...100,
+                    writable: descriptor.writable
+                ))
+            case "switch_fan", "fan_power":
+                if fanIndex == nil { fanIndex = result.count }
+                fan.isOn = bool
+            case "fan_speed", "windspeed", "fan_speed_value":
+                if fanIndex == nil { fanIndex = result.count }
+                fan.speed = number
+                fan.speedRange = descriptor.scaledRange
+            case "pm25_value", "co2_value", "voc_value", "ch2o_value",
+                 "illuminance_value", "pressure_value", "water_level":
+                result.append(.sensor(code: code, value: number, unit: descriptor.unit))
+            default:
+                if let channel = channelNumber(in: code) {
+                    result.append(.power(code: code, channel: channel, isOn: bool))
+                } else {
+                    result.append(genericCapability(for: descriptor))
+                }
+            }
+        }
+
+        // Las capacidades agregadas ocupan el sitio de su primera función.
+        var insertions: [(index: Int, capability: Capability)] = []
+        if let cameraIndex {
+            insertions.append((cameraIndex, .camera(
+                privacy: camera.privacy,
+                nightVision: camera.nightVision,
+                motionDetection: camera.motionDetection,
+                recording: camera.recording,
+                panTilt: camera.panTilt
+            )))
+        }
+        if let thermostatIndex {
+            insertions.append((thermostatIndex, .thermostat(
+                currentTemperature: thermostat.current,
+                targetTemperature: thermostat.target,
+                targetRange: thermostat.range,
+                mode: thermostat.mode,
+                availableModes: thermostat.modes
+            )))
+        }
+        if let fanIndex {
+            insertions.append((fanIndex, .fan(
+                isOn: fan.isOn, speed: fan.speed, speedRange: fan.speedRange
+            )))
+        }
+        for insertion in insertions.sorted(by: { $0.index > $1.index }) {
+            result.insert(insertion.capability, at: min(insertion.index, result.count))
+        }
+        return result
+    }
+
+    /// Canal de códigos como `switch_1` o `switch_12`; `nil` si no es un canal.
+    private static func channelNumber(in code: String) -> Int? {
+        guard code.hasPrefix("switch_") else { return nil }
+        let suffix = code.dropFirst("switch_".count)
+        guard !suffix.isEmpty, suffix.allSatisfy(\.isNumber) else { return nil }
+        return Int(suffix)
+    }
+
+    /// Control genérico seguro para una función desconocida, según su tipo.
+    private static func genericCapability(
+        for descriptor: ProviderFunctionDescriptor
+    ) -> Capability {
+        switch descriptor.type {
+        case .boolean:
+            return .genericBool(
+                code: descriptor.code,
+                value: descriptor.currentValue?.boolValue,
+                writable: descriptor.writable
+            )
+        case .integer:
+            return .genericNumber(
+                code: descriptor.code,
+                value: descriptor.scaledNumberValue,
+                range: descriptor.scaledRange,
+                unit: descriptor.unit,
+                writable: descriptor.writable
+            )
+        case .enumeration:
+            return .genericEnum(
+                code: descriptor.code,
+                value: descriptor.currentValue?.stringValue,
+                values: descriptor.values,
+                writable: descriptor.writable
+            )
+        case .string:
+            // Texto desconocido: solo lectura hasta que alguien lo mapee a mano.
+            return .genericText(
+                code: descriptor.code,
+                value: descriptor.currentValue?.stringValue,
+                writable: false
+            )
+        case .fault, .raw:
+            return .unknown(
+                code: descriptor.code,
+                type: descriptor.type.rawValue,
+                value: descriptor.currentValue
+            )
+        }
+    }
+
+    private struct CameraParts {
+        var privacy: Bool?
+        var nightVision: Bool?
+        var motionDetection: Bool?
+        var recording: Bool?
+        var panTilt = false
+    }
+
+    private struct ThermostatParts {
+        var current: Double?
+        var target: Double?
+        var range: ClosedRange<Double>?
+        var mode: String?
+        var modes: [String] = []
+    }
+
+    private struct FanParts {
+        var isOn: Bool?
+        var speed: Double?
+        var speedRange: ClosedRange<Double>?
+    }
+}
