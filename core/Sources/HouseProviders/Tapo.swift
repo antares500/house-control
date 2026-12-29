@@ -244,17 +244,21 @@ public struct TapoSession: Codable, Equatable, Sendable {
     public var refreshToken: String?
     /// Host regional resuelto para esta cuenta, si la nube lo dio.
     public var regionalBaseURL: URL?
+    /// Caducidad del token, para renovar por anticipado al arrancar.
+    public var expiresAt: Date?
 
     public init(
         cloud: TapoCloud,
         token: String,
         refreshToken: String? = nil,
-        regionalBaseURL: URL? = nil
+        regionalBaseURL: URL? = nil,
+        expiresAt: Date? = nil
     ) {
         self.cloud = cloud
         self.token = token
         self.refreshToken = refreshToken
         self.regionalBaseURL = regionalBaseURL
+        self.expiresAt = expiresAt
     }
 }
 
@@ -343,7 +347,28 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
         var firstMFA: TapoCloud?
         var lastError: Error?
         for cloud in TapoCloud.allCases where identities[cloud] != nil {
-            if sessions[cloud] != nil { continue }
+            if let existing = sessions[cloud] {
+                // Renovar por anticipado si el token guardado caduca pronto;
+                // si el refresh muere, un único re-login con las
+                // credenciales guardadas, pidiendo MFA solo si TP-Link lo exige.
+                if let expiresAt = existing.expiresAt,
+                   expiresAt.timeIntervalSince(clock.now()) < 3600 {
+                    do {
+                        _ = try await refreshSession(cloud: cloud)
+                    } catch TapoError.sesionCaducada {
+                        do {
+                            try await login(cloud: cloud)
+                        } catch TapoError.necesitaCodigoMFA {
+                            if firstMFA == nil { firstMFA = cloud }
+                        } catch {
+                            lastError = error
+                        }
+                    } catch {
+                        lastError = error
+                    }
+                }
+                continue
+            }
             do {
                 try await login(cloud: cloud)
             } catch TapoError.necesitaCodigoMFA {
@@ -487,6 +512,10 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
         }
         if let refresh = result["refreshToken"]?.stringValue, !refresh.isEmpty {
             session.refreshToken = refresh
+        }
+        if let expiresIn = result["expiresIn"]?.numberValue
+            ?? result["tokenExpireTime"]?.numberValue {
+            session.expiresAt = clock.now().addingTimeInterval(expiresIn)
         }
         sessions[cloud] = session
         onSessionUpdated(session)

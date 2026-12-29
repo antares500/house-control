@@ -210,10 +210,17 @@ struct AristonPlant: Sendable {
     var leidaEl: Date?
 }
 
+/// Sesión Ariston persistible en el llavero por la app.
+public struct AristonSession: Codable, Equatable, Sendable {
+    public var token: String
+    public init(token: String) { self.token = token }
+}
+
 /// Cliente de la cuenta Ariston NET.
 ///
 /// Las credenciales las inyecta la app (desde el llavero); aquí solo viven en
-/// memoria y el token no se persiste. Todas las peticiones de la cuenta se
+/// memoria; el token se notifica por callback para persistirlo en el
+/// llavero y reanudar sin re-login. Todas las peticiones de la cuenta se
 /// serializan y se espacian al menos un segundo, porque la nube bloquea la
 /// cuenta entera (429) si se le pide más rápido.
 public actor AristonNetProvider: DeviceProvider {
@@ -228,8 +235,10 @@ public actor AristonNetProvider: DeviceProvider {
     private let minRequestInterval: TimeInterval
     private let minRefreshInterval: TimeInterval
 
+    private let onSessionUpdated: @Sendable (AristonSession?) -> Void
     private var token: String?
     private var plants: [AristonPlant] = []
+    private var lastDiscoveryAt: Date?
     private var lastRequestAt: Date?
     private var blockedUntil: Date?
     private var requestInFlight = false
@@ -243,7 +252,9 @@ public actor AristonNetProvider: DeviceProvider {
         culture: String = "es-ES",
         clock: AristonClock = AristonSystemClock(),
         minRequestInterval: TimeInterval = 1,
-        minRefreshInterval: TimeInterval = 300
+        minRefreshInterval: TimeInterval = 300,
+        session: AristonSession? = nil,
+        onSessionUpdated: @escaping @Sendable (AristonSession?) -> Void = { _ in }
     ) {
         self.username = username
         self.password = password
@@ -253,6 +264,8 @@ public actor AristonNetProvider: DeviceProvider {
         self.clock = clock
         self.minRequestInterval = minRequestInterval
         self.minRefreshInterval = minRefreshInterval
+        self.token = session?.token
+        self.onSessionUpdated = onSessionUpdated
     }
 
     // MARK: - DeviceProvider
@@ -265,6 +278,7 @@ public actor AristonNetProvider: DeviceProvider {
 
     public func disconnect() async {
         token = nil
+        onSessionUpdated(nil)
     }
 
     public func discoverDevices() async throws -> [ProviderDevice] {
@@ -278,6 +292,7 @@ public actor AristonNetProvider: DeviceProvider {
             found.append(Self.makePlant(raw: raw, gw: gw))
         }
         plants = found
+        lastDiscoveryAt = clock.now()
         for index in plants.indices {
             try await loadState(at: index)
         }
@@ -285,6 +300,12 @@ public actor AristonNetProvider: DeviceProvider {
     }
 
     public func refresh(deviceIDs: [String]) async throws -> [ProviderDevice] {
+        // Redescubrimiento espaciado: recoger altas y bajas de plantas sin
+        // martillear la nube que bloquea la cuenta.
+        if deviceIDs.isEmpty, let lastDiscoveryAt,
+           clock.now().timeIntervalSince(lastDiscoveryAt) > minRefreshInterval * 12 {
+            return try await discoverDevices()
+        }
         if plants.isEmpty {
             let all = try await discoverDevices()
             return Self.filter(all, deviceIDs: deviceIDs)
@@ -343,10 +364,18 @@ public actor AristonNetProvider: DeviceProvider {
             throw AristonNetError.credencialesRechazadas
         }
         token = newToken
+        onSessionUpdated(AristonSession(token: newToken))
     }
 
     private func get(_ path: String) async throws -> JSONValue {
-        try await request(method: "GET", path: path, body: nil)
+        do {
+            return try await request(method: "GET", path: path, body: nil)
+        } catch AristonNetError.bloqueado(let segundos) {
+            // Lectura: un reintento acotado tras la espera indicada.
+            // Las escrituras (post) nunca se reintentan solas.
+            await clock.sleep(seconds: TimeInterval(segundos))
+            return try await request(method: "GET", path: path, body: nil)
+        }
     }
 
     private func post(_ path: String, body: JSONValue) async throws -> JSONValue {

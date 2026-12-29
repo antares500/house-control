@@ -271,7 +271,9 @@ public actor AqaraProvider: DeviceProvider {
     /// caducar. Sin sesión, pasa a «necesita código» y lanza ese error.
     public func connect() async throws {
         guard let current = session else {
-            state = .necesitaCodigo
+            // Sin sesión se pide el código directamente y se deja el estado
+            // esperando código, para que la interfaz solo tenga que pedirlo.
+            try await solicitarCodigo()
             throw AqaraError.necesitaCodigo
         }
         if current.expiresAt.timeIntervalSince(clock.now()) < 86_400 {
@@ -967,7 +969,7 @@ public actor AqaraProvider: DeviceProvider {
 
     private func ensureSession() async throws {
         guard session != nil else {
-            state = .necesitaCodigo
+            try await solicitarCodigo()
             throw AqaraError.necesitaCodigo
         }
         if let current = session,
@@ -978,6 +980,25 @@ public actor AqaraProvider: DeviceProvider {
     }
 
     private func intent(
+        _ name: String,
+        data: [String: JSONValue],
+        authenticated: Bool
+    ) async throws -> JSONValue {
+        do {
+            return try await intentOnce(name, data: data, authenticated: authenticated)
+        } catch let error as AqaraError where authenticated {
+            // Token rechazado: renovar una vez y reintentar una vez. Solo en
+            // lecturas y escrituras de trait ya validadas por la interfaz;
+            // nunca en bucle.
+            guard case .api(let codigo, _) = error,
+                  [401, 403].contains(codigo) || codigo == 108
+            else { throw error }
+            try await refreshSession()
+            return try await intentOnce(name, data: data, authenticated: authenticated)
+        }
+    }
+
+    private func intentOnce(
         _ name: String,
         data: [String: JSONValue],
         authenticated: Bool

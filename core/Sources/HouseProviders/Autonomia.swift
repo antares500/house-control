@@ -1,0 +1,432 @@
+import Foundation
+#if canImport(Security)
+import Security
+#endif
+
+// Persistencia segura y autoconexión: al abrir la app, todo lo guardado se
+// restaura y cada marca conecta sola, en paralelo y sin que una tumbe a
+// otra. Los secretos —credenciales, sesiones, tokens, hardwareID,
+// terminalUUID, claves, IDs y regiones— viven solo en el llavero, nunca en
+// claro fuera de él, y se borran al desconectar la marca.
+
+// MARK: - Almacén seguro
+
+/// Almacén seguro abstracto: llavero en macOS/iOS, falso en pruebas.
+public protocol AlmacenSeguro: Sendable {
+    func guardar(clave: String, datos: Data) throws
+    func leer(clave: String) throws -> Data?
+    func borrar(clave: String) throws
+    /// Borra todo lo guardado bajo un prefijo (p. ej. una marca entera).
+    func borrarTodo(prefijo: String) throws
+}
+
+public extension AlmacenSeguro {
+    /// Clave por marca: «marca|nombre». Todo lo de una marca comparte prefijo.
+    static func clave(marca: ProviderID, nombre: String) -> String {
+        "\(marca.rawValue)|\(nombre)"
+    }
+
+    func guardarCodable<T: Codable>(
+        _ valor: T, marca: ProviderID, nombre: String
+    ) throws {
+        try guardar(
+            clave: Self.clave(marca: marca, nombre: nombre),
+            datos: JSONEncoder().encode(valor)
+        )
+    }
+
+    func leerCodable<T: Codable>(
+        _ tipo: T.Type, marca: ProviderID, nombre: String
+    ) throws -> T? {
+        guard let datos = try leer(
+            clave: Self.clave(marca: marca, nombre: nombre)
+        ) else { return nil }
+        return try JSONDecoder().decode(tipo, from: datos)
+    }
+
+    func guardarTexto(_ texto: String, marca: ProviderID, nombre: String) throws {
+        try guardar(
+            clave: Self.clave(marca: marca, nombre: nombre),
+            datos: Data(texto.utf8)
+        )
+    }
+
+    func leerTexto(marca: ProviderID, nombre: String) throws -> String? {
+        guard let datos = try leer(
+            clave: Self.clave(marca: marca, nombre: nombre)
+        ) else { return nil }
+        return String(data: datos, encoding: .utf8)
+    }
+
+    /// Desconectar una marca borra todos sus secretos guardados.
+    func borrarMarca(_ marca: ProviderID) throws {
+        try borrarTodo(prefijo: "\(marca.rawValue)|")
+    }
+}
+
+public enum AlmacenSeguroError: Error, Equatable, Sendable {
+    case llavero(codigo: Int)
+    case noDisponible
+}
+
+#if canImport(Security)
+/// Llavero del sistema, compartido entre app y extensiones si se pasa el
+/// grupo de acceso (App Group / keychain-access-groups).
+public struct AlmacenLlavero: AlmacenSeguro {
+    public var servicio: String
+    public var grupoAcceso: String?
+
+    public init(
+        servicio: String = "com.tierra0.housecontrol",
+        grupoAcceso: String? = nil
+    ) {
+        self.servicio = servicio
+        self.grupoAcceso = grupoAcceso
+    }
+
+    private func consulta(clave: String) -> [String: Any] {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: servicio,
+            kSecAttrAccount as String: clave,
+        ]
+        if let grupoAcceso {
+            query[kSecAttrAccessGroup as String] = grupoAcceso
+        }
+        return query
+    }
+
+    public func guardar(clave: String, datos: Data) throws {
+        var query = consulta(clave: clave)
+        query[kSecValueData as String] = datos
+        query[kSecAttrAccessible as String] =
+            kSecAttrAccessibleAfterFirstUnlock
+        var status = SecItemAdd(query as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            status = SecItemUpdate(
+                consulta(clave: clave) as CFDictionary,
+                [kSecValueData as String: datos] as CFDictionary
+            )
+        }
+        guard status == errSecSuccess else {
+            throw AlmacenSeguroError.llavero(codigo: Int(status))
+        }
+    }
+
+    public func leer(clave: String) throws -> Data? {
+        var query = consulta(clave: clave)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else {
+            throw AlmacenSeguroError.llavero(codigo: Int(status))
+        }
+        return item as? Data
+    }
+
+    public func borrar(clave: String) throws {
+        let status = SecItemDelete(consulta(clave: clave) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw AlmacenSeguroError.llavero(codigo: Int(status))
+        }
+    }
+
+    public func borrarTodo(prefijo: String) throws {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: servicio,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ]
+        if let grupoAcceso {
+            query[kSecAttrAccessGroup as String] = grupoAcceso
+        }
+        var items: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &items)
+        if status == errSecItemNotFound { return }
+        guard status == errSecSuccess else {
+            throw AlmacenSeguroError.llavero(codigo: Int(status))
+        }
+        for item in (items as? [[String: Any]]) ?? [] {
+            guard let cuenta = item[kSecAttrAccount as String] as? String,
+                  cuenta.hasPrefix(prefijo) else { continue }
+            try borrar(clave: cuenta)
+        }
+    }
+}
+#endif
+
+/// Almacén en memoria para pruebas. Nunca para secretos reales.
+public final class AlmacenSeguroEnMemoria: AlmacenSeguro, @unchecked Sendable {
+    private var valores: [String: Data] = [:]
+    private let lock = NSLock()
+
+    public init() {}
+
+    public func guardar(clave: String, datos: Data) throws {
+        lock.lock(); defer { lock.unlock() }
+        valores[clave] = datos
+    }
+
+    public func leer(clave: String) throws -> Data? {
+        lock.lock(); defer { lock.unlock() }
+        return valores[clave]
+    }
+
+    public func borrar(clave: String) throws {
+        lock.lock(); defer { lock.unlock() }
+        valores[clave] = nil
+    }
+
+    public func borrarTodo(prefijo: String) throws {
+        lock.lock(); defer { lock.unlock() }
+        valores = valores.filter { !$0.key.hasPrefix(prefijo) }
+    }
+
+    /// Claves presentes, para comprobar borrados en pruebas.
+    public var claves: [String] {
+        lock.lock(); defer { lock.unlock() }
+        return valores.keys.sorted()
+    }
+}
+
+// MARK: - Estado por marca
+
+/// Estado de una marca para la interfaz tras la autoconexión.
+public enum EstadoMarca: Equatable, Sendable {
+    case conectado
+    case necesitaCodigo
+    case necesitaQR
+    case necesitaClaves
+    case bloqueadoHasta(Date)
+    case error(String)
+    case desconectado
+}
+
+/// Fuente de una marca: cómo construir su proveedor restaurando lo guardado
+/// en el almacén seguro. Si no hay nada guardado, la fábrica puede lanzar o
+/// devolver un proveedor que pedirá código/QR/claves al conectar.
+public struct FuenteMarca: Sendable {
+    public var marca: ProviderID
+    /// Intervalo de sondeo adaptativo base, en segundos.
+    public var intervaloSondeo: TimeInterval
+    public var crear: @Sendable (any AlmacenSeguro) async throws -> any DeviceProvider
+
+    public init(
+        marca: ProviderID,
+        intervaloSondeo: TimeInterval = 60,
+        crear: @escaping @Sendable (any AlmacenSeguro) async throws -> any DeviceProvider
+    ) {
+        self.marca = marca
+        self.intervaloSondeo = intervaloSondeo
+        self.crear = crear
+    }
+}
+
+/// Reintento acotado solo para lecturas: tras bloqueo o error de red se
+/// espera lo indicado y se reintenta; las escrituras nunca pasan por aquí.
+public func conReintentoLectura<T: Sendable>(
+    intentos: Int = 3,
+    esperaBase: TimeInterval = 1,
+    sleep: @escaping @Sendable (TimeInterval) async -> Void = { segundos in
+        try? await Task.sleep(nanoseconds: UInt64(segundos * 1_000_000_000))
+    },
+    operacion: @escaping @Sendable () async throws -> T
+) async throws -> T {
+    var ultimoError: Error?
+    for intento in 0..<max(1, intentos) {
+        do {
+            return try await operacion()
+        } catch {
+            ultimoError = error
+            if intento + 1 < intentos {
+                await sleep(esperaBase * pow(2, Double(intento)))
+            }
+        }
+    }
+    throw ultimoError ?? AlmacenSeguroError.noDisponible
+}
+
+/// Coordinador de autoconexión: restaura, conecta en paralelo, redescubre,
+/// sondea con ritmo adaptativo y deja estado por marca.
+public actor CoordinadorAutoconexion {
+    private let fuentes: [FuenteMarca]
+    private let almacen: any AlmacenSeguro
+    private let sleep: @Sendable (TimeInterval) async -> Void
+    private let now: @Sendable () -> Date
+
+    public private(set) var estados: [ProviderID: EstadoMarca] = [:]
+    public private(set) var dispositivos: [ProviderID: [ProviderDevice]] = [:]
+    private var proveedores: [ProviderID: any DeviceProvider] = [:]
+    private var ultimoSondeo: [ProviderID: Date] = [:]
+    private var fallosSeguidos: [ProviderID: Int] = [:]
+
+    public init(
+        fuentes: [FuenteMarca],
+        almacen: any AlmacenSeguro,
+        sleep: @escaping @Sendable (TimeInterval) async -> Void = { segundos in
+            try? await Task.sleep(nanoseconds: UInt64(segundos * 1_000_000_000))
+        },
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.fuentes = fuentes
+        self.almacen = almacen
+        self.sleep = sleep
+        self.now = now
+    }
+
+    /// Arranque: restaura lo guardado y conecta todas las marcas en
+    /// paralelo; una que falle deja su estado y no tumba a las demás.
+    @discardableResult
+    public func arrancar() async -> [ProviderID: EstadoMarca] {
+        await withTaskGroup(
+            of: (ProviderID, EstadoMarca, [ProviderDevice], (any DeviceProvider)?).self
+        ) { grupo in
+            for fuente in fuentes {
+                grupo.addTask { [almacen, sleep, now] in
+                    await Self.conectar(
+                        fuente: fuente, almacen: almacen, sleep: sleep, now: now
+                    )
+                }
+            }
+            for await (marca, estado, dispositivos, proveedor) in grupo {
+                estados[marca] = estado
+                if let proveedor {
+                    proveedores[marca] = proveedor
+                }
+                if estado == .conectado {
+                    self.dispositivos[marca] = dispositivos
+                    ultimoSondeo[marca] = now()
+                    fallosSeguidos[marca] = 0
+                }
+            }
+        }
+        return estados
+    }
+
+    private static func conectar(
+        fuente: FuenteMarca,
+        almacen: any AlmacenSeguro,
+        sleep: @escaping @Sendable (TimeInterval) async -> Void,
+        now: @escaping @Sendable () -> Date
+    ) async -> (ProviderID, EstadoMarca, [ProviderDevice], (any DeviceProvider)?) {
+        do {
+            let proveedor = try await fuente.crear(almacen)
+            // Conectar renueva antes de caducar en cada proveedor; descubrir
+            // y refrescar son lecturas con reintento acotado.
+            try await proveedor.connect()
+            let dispositivos = try await conReintentoLectura(sleep: sleep) {
+                try await proveedor.discoverDevices()
+            }
+            _ = try? await conReintentoLectura(sleep: sleep) {
+                try await proveedor.refresh(deviceIDs: [])
+            }
+            return (fuente.marca, .conectado, dispositivos, proveedor)
+        } catch {
+            return (fuente.marca, clasificar(error, now: now), [], nil)
+        }
+    }
+
+    /// Guarda el proveedor construido para sondeos y acciones posteriores.
+    /// La fábrica de arranque lo registra a través de `registrar`.
+    public func registrar(_ proveedor: any DeviceProvider, marca: ProviderID) {
+        proveedores[marca] = proveedor
+    }
+
+    /// Sondeo adaptativo: refresca solo las marcas a las que les toca según
+    /// su intervalo y sus fallos seguidos (backoff), en paralelo.
+    public func sondearSiToca() async {
+        let ahora = now()
+        var debidas: [(FuenteMarca, any DeviceProvider)] = []
+        for fuente in fuentes where estados[fuente.marca] == .conectado {
+            guard let proveedor = proveedores[fuente.marca] else { continue }
+            let fallos = fallosSeguidos[fuente.marca] ?? 0
+            let intervalo = fuente.intervaloSondeo * pow(2, Double(min(fallos, 4)))
+            if let ultimo = ultimoSondeo[fuente.marca],
+               ahora.timeIntervalSince(ultimo) < intervalo {
+                continue
+            }
+            debidas.append((fuente, proveedor))
+        }
+        await withTaskGroup(
+            of: (ProviderID, EstadoMarca, [ProviderDevice]?).self
+        ) { grupo in
+            for (fuente, proveedor) in debidas {
+                grupo.addTask { [sleep, now] in
+                    do {
+                        let dispositivos = try await conReintentoLectura(
+                            sleep: sleep
+                        ) {
+                            try await proveedor.refresh(deviceIDs: [])
+                        }
+                        return (fuente.marca, .conectado, dispositivos)
+                    } catch {
+                        return (fuente.marca, Self.clasificar(error, now: now), nil)
+                    }
+                }
+            }
+            for await (marca, estado, dispositivos, proveedor) in grupo {
+                estados[marca] = estado
+                if let proveedor {
+                    proveedores[marca] = proveedor
+                }
+                ultimoSondeo[marca] = now()
+                if let dispositivos {
+                    self.dispositivos[marca] = dispositivos
+                    fallosSeguidos[marca] = 0
+                } else {
+                    fallosSeguidos[marca] = (fallosSeguidos[marca] ?? 0) + 1
+                }
+            }
+        }
+    }
+
+    /// Acción del usuario: sin reintentos, una escritura no se repite sola.
+    public func perform(
+        _ action: DeviceAction,
+        marca: ProviderID,
+        deviceID: String
+    ) async throws {
+        guard let proveedor = proveedores[marca] else {
+            throw AlmacenSeguroError.noDisponible
+        }
+        try await proveedor.perform(action, on: deviceID)
+    }
+
+    /// Desconectar borra los secretos de la marca del almacén seguro.
+    public func desconectar(marca: ProviderID) async {
+        await proveedores[marca]?.disconnect()
+        proveedores[marca] = nil
+        dispositivos[marca] = nil
+        estados[marca] = .desconectado
+        try? almacen.borrarMarca(marca)
+    }
+
+    /// Traduce el error de cada marca a un estado que la interfaz entiende.
+    static func clasificar(
+        _ error: Error,
+        now: @escaping @Sendable () -> Date
+    ) -> EstadoMarca {
+        switch error {
+        case AqaraError.necesitaCodigo, RingError.necesitaCodigoVerificacion,
+             TapoError.necesitaCodigoMFA, XiaomiError.necesitaCodigo,
+             SmartThingsError.necesitaAutorizacion:
+            return .necesitaCodigo
+        case XiaomiError.necesitaLogin, XiaomiError.sesionCaducada:
+            return .necesitaQR
+        case AqaraError.sinSesion, SmartThingsError.sinSesion:
+            return .necesitaClaves
+        case AristonNetError.bloqueado(let segundos),
+             RingError.bloqueado(let segundos),
+             TapoError.bloqueado(let segundos):
+            return .bloqueadoHasta(now().addingTimeInterval(TimeInterval(segundos)))
+        case XiaomiError.regionEnEspera(_, let segundos):
+            return .bloqueadoHasta(now().addingTimeInterval(TimeInterval(segundos)))
+        default:
+            return .error((error as? LocalizedError)?.errorDescription
+                ?? String(describing: error))
+        }
+    }
+}

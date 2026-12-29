@@ -351,4 +351,48 @@ final class AristonNetTests: XCTestCase {
             // Esperado: error claro en español.
         }
     }
+
+    /// El token se notifica para persistirlo y se reanuda sin re-login.
+    func testTokenPersistidoYReanudado() async throws {
+        var sesiones: [AristonSession?] = []
+        let transporte = TransporteFalso { [self] _, ruta in
+            if ruta.hasSuffix("accounts/login") {
+                return respuesta(200, #"{"token":"token-guardado"}"#)
+            }
+            return respuesta(200, "[]")
+        }
+        let proveedor = AristonNetProvider(
+            username: "persona@ejemplo.es",
+            password: "secreta-de-prueba",
+            transport: transporte,
+            clock: RelojFalso(),
+            minRequestInterval: 0,
+            minRefreshInterval: 0,
+            onSessionUpdated: { sesiones.append($0) }
+        )
+        try await proveedor.connect()
+        XCTAssertEqual(sesiones.last??.token, "token-guardado")
+
+        // Con la sesión guardada no hay segundo login.
+        let transporte2 = TransporteFalso { [self] _, ruta in
+            if ruta.hasSuffix("accounts/login") {
+                return respuesta(200, #"{"token":"no-debe-usarse"}"#)
+            }
+            return respuesta(200, "[]")
+        }
+        let reanudado = AristonNetProvider(
+            username: "persona@ejemplo.es",
+            password: "secreta-de-prueba",
+            transport: transporte2,
+            clock: RelojFalso(),
+            minRequestInterval: 0,
+            minRefreshInterval: 0,
+            session: sesiones.last ?? nil
+        )
+        _ = try await reanudado.discoverDevices()
+        XCTAssertFalse(transporte2.peticiones.contains {
+            $0.ruta.hasSuffix("accounts/login")
+        })
+    }
+
 }

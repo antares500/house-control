@@ -97,11 +97,12 @@ final class AqaraTests: XCTestCase {
         )
 
         do {
+            // connect() sin sesión dispara la petición de código solo.
             try await proveedor.connect()
             XCTFail("Sin sesión debe pedir código")
         } catch AqaraError.necesitaCodigo {}
+        XCTAssertEqual(transporte.intents, ["config.auth.getAuthCode"])
 
-        try await proveedor.solicitarCodigo()
         let estado = await proveedor.state
         XCTAssertEqual(estado, .necesitaCodigo)
         // La petición pide token de 30 días y no lleva Accesstoken.

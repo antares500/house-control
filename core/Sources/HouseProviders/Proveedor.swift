@@ -13,7 +13,7 @@ public protocol DeviceProvider: Sendable {
     /// comunican como error recuperable para que la interfaz los pida.
     func connect() async throws
 
-    /// Lee el listado completo de dispositivos de la cuenta o de la red local,
+    /// Lee el listado completo de dispositivos de la cuenta en la nube,
     /// incluidos los desconocidos, con sus capacidades ya interpretadas.
     func discoverDevices() async throws -> [ProviderDevice]
 

@@ -362,4 +362,30 @@ final class RingTests: XCTestCase {
         }
         XCTAssertEqual(llamadasOAuth, 1)
     }
+
+    /// La sesión persistida lleva refresh token y hardwareID juntos.
+    func testSesionConHardwareID() async throws {
+        var sesiones: [RingSession?] = []
+        let transporte = TransporteFalso { [self] _, url in
+            if url.contains("oauth.ring.com") {
+                return respuesta(200, tokenJSON(refresco: "refresco-nuevo"))
+            }
+            return respuesta(200, "{}")
+        }
+        let proveedor = RingProvider(
+            refreshToken: "refresco-viejo",
+            hardwareID: "hardware-estable-de-prueba",
+            transport: transporte,
+            clock: RelojFalso(),
+            onSessionUpdated: { sesiones.append($0) }
+        )
+        try await proveedor.connect()
+        XCTAssertEqual(sesiones.last??.refreshToken, "refresco-nuevo")
+        XCTAssertEqual(
+            sesiones.last??.hardwareID, "hardware-estable-de-prueba"
+        )
+        let actual = await proveedor.session
+        XCTAssertEqual(actual?.hardwareID, "hardware-estable-de-prueba")
+    }
+
 }

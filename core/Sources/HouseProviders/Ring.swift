@@ -181,6 +181,17 @@ struct RingDeviceRecord: Sendable {
     var device: ProviderDevice
 }
 
+/// Sesión Ring persistible: refresh token y hardwareID juntos, para que el
+/// identificador estable no se pierda entre arranques.
+public struct RingSession: Codable, Equatable, Sendable {
+    public var refreshToken: String
+    public var hardwareID: String
+    public init(refreshToken: String, hardwareID: String) {
+        self.refreshToken = refreshToken
+        self.hardwareID = hardwareID
+    }
+}
+
 /// Cliente de la cuenta Ring, sin vídeo en directo.
 ///
 /// La contraseña solo existe como parámetro de `login` y no se guarda: tras
@@ -194,6 +205,7 @@ public actor RingProvider: DeviceProvider {
     private let clock: RingClock
     private let hardwareID: String
     private let onRefreshTokenUpdated: @Sendable (String) -> Void
+    private let onSessionUpdated: @Sendable (RingSession?) -> Void
     private let minPollInterval: TimeInterval
 
     private var accessToken: String?
@@ -220,7 +232,8 @@ public actor RingProvider: DeviceProvider {
         transport: RingHTTPTransport = RingURLSessionTransport(),
         clock: RingClock = RingSystemClock(),
         minPollInterval: TimeInterval = 60,
-        onRefreshTokenUpdated: @escaping @Sendable (String) -> Void = { _ in }
+        onRefreshTokenUpdated: @escaping @Sendable (String) -> Void = { _ in },
+        onSessionUpdated: @escaping @Sendable (RingSession?) -> Void = { _ in }
     ) {
         self.refreshToken = refreshToken
         self.hardwareID = hardwareID
@@ -228,6 +241,12 @@ public actor RingProvider: DeviceProvider {
         self.clock = clock
         self.minPollInterval = minPollInterval
         self.onRefreshTokenUpdated = onRefreshTokenUpdated
+        self.onSessionUpdated = onSessionUpdated
+    }
+
+    /// Sesión actual para persistir junto al hardwareID, si hay token.
+    public var session: RingSession? {
+        refreshToken.map { RingSession(refreshToken: $0, hardwareID: hardwareID) }
     }
 
     // MARK: - Conexión
@@ -336,6 +355,9 @@ public actor RingProvider: DeviceProvider {
            newRefresh != refreshToken {
             refreshToken = newRefresh
             onRefreshTokenUpdated(newRefresh)
+            onSessionUpdated(
+                RingSession(refreshToken: newRefresh, hardwareID: hardwareID)
+            )
         }
     }
 

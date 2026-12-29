@@ -46,6 +46,19 @@ public struct FourHeatConfiguration: Sendable {
     }
 }
 
+/// Sesión 4HEAT persistible en el llavero por la app.
+public struct FourHeatSession: Codable, Equatable, Sendable {
+    public var accessToken: String
+    public var expiresAt: Date
+    /// IDs de estufa conocidos, para redescubrir sin volver a pegarlos.
+    public var deviceIDs: [String]
+    public init(accessToken: String, expiresAt: Date, deviceIDs: [String] = []) {
+        self.accessToken = accessToken
+        self.expiresAt = expiresAt
+        self.deviceIDs = deviceIDs
+    }
+}
+
 /// Estado de un comando enviado por la nube.
 public enum FourHeatCommandState: Equatable, Sendable {
     case sinComandos
@@ -58,6 +71,8 @@ public enum FourHeatCommandState: Equatable, Sendable {
 public enum FourHeatError: Error, Equatable, Sendable {
     case sinSesion
     case credencialesRechazadas
+    /// Bloqueo temporal de la nube; segundos de espera indicados.
+    case bloqueado(segundos: Int)
     /// Sin filemap confirmado para esa placa no se escribe nada.
     case sinFilemap(deviceID: String)
     /// Encender exige confirmación explícita de la persona.
@@ -75,6 +90,8 @@ extension FourHeatError: LocalizedError {
             return "La cuenta 4HEAT no está conectada todavía."
         case .credencialesRechazadas:
             return "La nube 4HEAT rechazó el usuario o la contraseña."
+        case .bloqueado(let segundos):
+            return "La nube 4HEAT pide esperar \(segundos) segundos."
         case .sinFilemap:
             return "Sin el mapa de parámetros confirmado de esta placa, la estufa queda en solo lectura."
         case .encendidoSinConfirmar:
@@ -177,6 +194,11 @@ public actor FourHeatProvider: DeviceProvider {
     private let configuration: FourHeatConfiguration
     private let transport: FourHeatHTTPTransport
     private let clock: FourHeatClock
+    private let onSessionUpdated: @Sendable (FourHeatSession?) -> Void
+    private let sleep: @Sendable (TimeInterval) async -> Void
+    private var blockedUntil: Date?
+    private var blockLevel = 0
+    private var lastDiscoveryAt: Date?
 
     private var accessToken: String?
     private var tokenExpiresAt: Date?
@@ -191,11 +213,23 @@ public actor FourHeatProvider: DeviceProvider {
     public init(
         configuration: FourHeatConfiguration,
         transport: FourHeatHTTPTransport = FourHeatURLSessionTransport(),
-        clock: FourHeatClock = FourHeatSystemClock()
+        clock: FourHeatClock = FourHeatSystemClock(),
+        session: FourHeatSession? = nil,
+        onSessionUpdated: @escaping @Sendable (FourHeatSession?) -> Void = { _ in },
+        sleep: @escaping @Sendable (TimeInterval) async -> Void = { segundos in
+            try? await Task.sleep(nanoseconds: UInt64(segundos * 1_000_000_000))
+        }
     ) {
         self.configuration = configuration
         self.transport = transport
         self.clock = clock
+        self.onSessionUpdated = onSessionUpdated
+        self.sleep = sleep
+        if let session {
+            accessToken = session.accessToken
+            tokenExpiresAt = session.expiresAt
+            deviceOrder = session.deviceIDs
+        }
     }
 
     // MARK: - Sesión
@@ -233,11 +267,25 @@ public actor FourHeatProvider: DeviceProvider {
         accessToken = token
         let expiresIn = json["expires_in"]?.numberValue ?? 14 * 86_400
         tokenExpiresAt = clock.now().addingTimeInterval(expiresIn)
+        notifySession()
+    }
+
+    private func notifySession() {
+        guard let accessToken, let tokenExpiresAt else {
+            onSessionUpdated(nil)
+            return
+        }
+        onSessionUpdated(FourHeatSession(
+            accessToken: accessToken,
+            expiresAt: tokenExpiresAt,
+            deviceIDs: deviceOrder
+        ))
     }
 
     public func disconnect() async {
         accessToken = nil
         tokenExpiresAt = nil
+        onSessionUpdated(nil)
     }
 
     /// Petición autenticada; ante 401 reautentica una sola vez y reintenta.
@@ -269,7 +317,28 @@ public actor FourHeatProvider: DeviceProvider {
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 request.httpBody = try JSONEncoder().encode(jsonBody)
             }
+            if let blockedUntil, blockedUntil > clock.now(), method != "GET" {
+                throw FourHeatError.bloqueado(
+                    segundos: Int(blockedUntil.timeIntervalSince(clock.now()).rounded(.up))
+                )
+            }
             let (data, http) = try await transport.send(request)
+            if http.statusCode == 429 {
+                // Backoff exponencial; las lecturas reintentan una vez tras
+                // la espera, las escrituras nunca se repiten solas.
+                blockLevel += 1
+                let wait = pow(2, Double(blockLevel - 1))
+                blockedUntil = clock.now().addingTimeInterval(wait)
+                if method == "GET", attempt == 0 {
+                    await sleep(wait)
+                    blockedUntil = nil
+                    continue
+                }
+                throw FourHeatError.bloqueado(segundos: Int(wait.rounded(.up)))
+            }
+            if (200..<300).contains(http.statusCode) {
+                blockLevel = 0
+            }
             if http.statusCode == 401, attempt == 0, !allowAnonymous {
                 accessToken = nil
                 tokenExpiresAt = nil
@@ -295,6 +364,8 @@ public actor FourHeatProvider: DeviceProvider {
             for id in fromAccount where !ids.contains(id) { ids.append(id) }
         }
         deviceOrder = ids
+        lastDiscoveryAt = clock.now()
+        notifySession()
         for id in ids {
             var device = devices[id] ?? FourHeatRawDevice(id: id, name: "Caldera \(id)")
             if let details = try? await authorized(
@@ -432,6 +503,16 @@ public actor FourHeatProvider: DeviceProvider {
     /// Refresca el estado por nube y confirma comandos pendientes cuando el
     /// estado real ya los refleja.
     public func refresh(deviceIDs: [String]) async throws -> [ProviderDevice] {
+        // Redescubrimiento espaciado para recoger estufas nuevas de la cuenta.
+        if deviceIDs.isEmpty, let lastDiscoveryAt,
+           clock.now().timeIntervalSince(lastDiscoveryAt)
+               > configuration.pollingInterval * 30 {
+            return try await discoverDevices()
+        }
+        if devices.isEmpty,
+           !deviceOrder.isEmpty || !configuration.deviceIDs.isEmpty {
+            return try await discoverDevices()
+        }
         try await connect()
         let ids = deviceIDs.isEmpty ? deviceOrder : deviceIDs
         for id in ids {

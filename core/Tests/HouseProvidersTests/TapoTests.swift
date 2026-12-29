@@ -345,4 +345,42 @@ final class Counter: @unchecked Sendable {
         value += 1
         return value
     }
+
+    /// Sesión guardada a punto de caducar: renueva por anticipado al
+    /// conectar; si el refresh muere, un único re-login sin MFA si no lo pide.
+    func testRenovacionAnticipadaYRelogin() async throws {
+        let clock = TapoFakeClock()
+        let transport = TapoFakeTransport { url, body in
+            if url.path.contains("refreshToken") {
+                return Self.json(#"{"error_code":-20655,"msg":"refresh expired","result":{}}"#)
+            }
+            if let base = Self.baseHandler(url, body) { return base }
+            return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+        }
+        var sesiones: [TapoSession] = []
+        let caducaPronto = clock.now().addingTimeInterval(60)
+        let provider = TapoProvider(
+            email: "persona@ejemplo.es",
+            password: "secreta-de-prueba",
+            terminalUUID: "terminal-estable-ejemplo",
+            identities: [.tapo: identity(.tapo)],
+            transport: transport,
+            clock: clock,
+            nonceProvider: { "nonce-ejemplo" },
+            initialSessions: [TapoSession(
+                cloud: .tapo, token: "token-viejo",
+                refreshToken: "refresh-muerto", expiresAt: caducaPronto
+            )],
+            onSessionUpdated: { sesiones.append($0) }
+        )
+        try await provider.connect()
+        XCTAssertEqual(
+            transport.requests.filter { $0.url.path.contains("refreshToken") }.count, 1
+        )
+        XCTAssertEqual(
+            transport.requests.filter { $0.url.path.contains("account/login") }.count, 1
+        )
+        XCTAssertEqual(sesiones.last?.token, "token-ejemplo")
+    }
+
 }

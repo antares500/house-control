@@ -165,4 +165,51 @@ final class FourHeatTests: XCTestCase {
             // Esperado.
         }
     }
+
+    /// Sesión notificada para persistir y lectura con backoff ante 429.
+    func testSesionPersistidaYBackoff429() async throws {
+        final class Contador: @unchecked Sendable { var realTime = 0 }
+        let contador = Contador()
+        let fileMap = fileMap2Ways
+        let transport = FourHeatFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/Token":
+                return (200, #"{"access_token":"token-prueba","expires_in":1209600}"#)
+            case "/api/User/Info":
+                return (404, "{}")
+            case "/api/devices/Details":
+                return (200, #"{"Name":"Caldera","ProductCode":"P1","ProductVersion":"4","Family":"2ways"}"#)
+            case "/api/DeviceTypes/LastVersion":
+                return (200, fileMap)
+            case "/api/devices/realTime":
+                contador.realTime += 1
+                if contador.realTime == 1 {
+                    return (429, "{}")
+                }
+                return (200, #"{"Values":{"power":1,"setpoint":21,"level":3,"temp":20}}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        var sesiones: [FourHeatSession?] = []
+        var esperas: [TimeInterval] = []
+        let provider = FourHeatProvider(
+            configuration: FourHeatConfiguration(
+                username: "persona@ejemplo.es",
+                password: "secreta-de-prueba",
+                deviceIDs: ["estufa-1"]
+            ),
+            transport: transport,
+            clock: FourHeatFakeClock(date: Date(timeIntervalSince1970: 1_700_000_000)),
+            onSessionUpdated: { sesiones.append($0) },
+            sleep: { esperas.append($0) }
+        )
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 1)
+        XCTAssertEqual(contador.realTime, 2)
+        XCTAssertEqual(esperas, [1])
+        XCTAssertEqual(sesiones.last??.accessToken, "token-prueba")
+        XCTAssertEqual(sesiones.last??.deviceIDs, ["estufa-1"])
+    }
+
 }
