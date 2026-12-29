@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import HouseCore
 
-/// What the Settings window shows. The app delegate fills it in whenever the window comes up
-/// or something it shows changes, and carries out what it asks for.
+/// Lo que muestra la ventana de Ajustes. El delegado de la aplicación lo rellena cuando la ventana aparece
+/// o cambia algo de lo que muestra, y lleva a cabo lo que pide.
 @MainActor
 final class SettingsModel: ObservableObject {
     struct Plan: Identifiable, Hashable {
@@ -18,7 +18,7 @@ final class SettingsModel: ObservableObject {
         let tint: Color
         let detail: String
         let connected: Bool
-        /// Signed in, but the platform no longer takes the sign-in (Smart Life): needs a new login.
+        /// Con sesión iniciada, pero la plataforma ya no la acepta (Smart Life): hace falta entrar de nuevo.
         var expired = false
     }
 
@@ -43,8 +43,8 @@ final class SettingsModel: ObservableObject {
     var revealLog: () -> Void = {}
 }
 
-/// House Control → Settings… (⌘,): the app's options in one window, the way every Mac app has
-/// them. The panel's gear menu and the menu bar icon's right-click menu lead here too.
+/// House Control → Ajustes… (⌘,): las opciones de la aplicación en una ventana, como en toda aplicación de Mac.
+/// El menú del engranaje del panel y el menú con clic derecho del icono también llevan aquí.
 @MainActor
 final class SettingsWindowController: NSWindowController {
     let model = SettingsModel()
@@ -53,17 +53,17 @@ final class SettingsWindowController: NSWindowController {
     init() {
         let tabs = NSTabViewController()
         tabs.tabStyle = .toolbar
-        // The English name is the pane's id (show(pane:), HOUSE_OPEN_SETTINGS); the tab shows it translated.
+        // El nombre en inglés es el id del panel (show(pane:), HOUSE_OPEN_SETTINGS); la pestaña lo muestra traducido.
         let panes: [(String, String, String, AnyView)] = [
-            ("General", String(localized: "General", comment: "Settings pane"), "gearshape", AnyView(GeneralPane())),
-            ("Home", String(localized: "Home", comment: "Settings pane: the floor plan"), "house", AnyView(HomePane())),
-            ("Connections", String(localized: "Connections", comment: "Settings pane"), "point.3.connected.trianglepath.dotted", AnyView(ConnectionsPane())),
-            ("Phone", String(localized: "Phone", comment: "Settings pane: pairing a phone"), "iphone", AnyView(PhonePane())),
-            ("AI Access", String(localized: "AI Access"), "sparkles", AnyView(AgentPane())),
-            ("About", String(localized: "About", comment: "Settings pane: version and links"), "info.circle", AnyView(AboutPane())),
+            ("General", cadena("General", comment: "Settings pane"), "gearshape", AnyView(GeneralPane())),
+            ("Home", cadena("Home", comment: "Settings pane: the floor plan"), "house", AnyView(HomePane())),
+            ("Connections", cadena("Connections", comment: "Settings pane"), "point.3.connected.trianglepath.dotted", AnyView(ConnectionsPane())),
+            ("Phone", cadena("Phone", comment: "Settings pane: pairing a phone"), "iphone", AnyView(PhonePane())),
+            ("AI Access", cadena("AI Access"), "sparkles", AnyView(AgentPane())),
+            ("About", cadena("About", comment: "Settings pane: version and links"), "info.circle", AnyView(AboutPane())),
         ]
         for (id, title, symbol, view) in panes {
-            let host = NSHostingController(rootView: view.environmentObject(model))
+            let host = NSHostingController(rootView: view.environmentObject(model).environment(\.locale, .cadenas))
             host.sizingOptions = .preferredContentSize
             host.title = title // the tab controller names the window after the pane on show
             let item = NSTabViewItem(viewController: host)
@@ -79,7 +79,7 @@ final class SettingsWindowController: NSWindowController {
         super.init(window: window)
     }
 
-    /// The window as a PNG, drawn without the screen (HOUSE_SNAPSHOT_DIR).
+    /// La ventana como PNG, dibujada sin pantalla (HOUSE_SNAPSHOT_DIR).
     func snapshot(to url: URL) {
         guard let view = window?.contentView?.superview ?? window?.contentView,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
@@ -103,9 +103,9 @@ final class SettingsWindowController: NSWindowController {
     }
 }
 
-// MARK: - Panes
+// MARK: - Paneles
 
-/// One pane: a grouped form of a fixed width, the height of what is in it.
+/// Un panel: formulario agrupado de ancho fijo y el alto de su contenido.
 private struct Pane<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -124,12 +124,12 @@ private struct GeneralPane: View {
     var body: some View {
         Pane {
             Section {
-                Toggle("Open at Login", isOn: Binding(get: { model.openAtLogin == .on }, set: model.setOpenAtLogin))
+                Toggle(cadena("Open at Login"), isOn: Binding(get: { model.openAtLogin == .on }, set: model.setOpenAtLogin))
                 if model.openAtLogin == .needsApproval {
                     LabeledContent {
-                        Button("Open Login Items…") { model.setOpenAtLogin(true) }
+                        Button(cadena("Open Login Items…")) { model.setOpenAtLogin(true) }
                     } label: {
-                        Text("Waiting for your OK in System Settings → General → Login Items.")
+                        Text(cadena("Waiting for your OK in System Settings → General → Login Items."))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -137,14 +137,16 @@ private struct GeneralPane: View {
                 Footnote("House Control starts with your Mac and waits in the menu bar.")
             }
             Section {
-                Toggle("Show the Island", isOn: Binding(get: { model.islandShown }, set: model.setIsland))
+                Toggle(cadena("Show the Island"), isOn: Binding(get: { model.islandShown }, set: model.setIsland))
             } footer: {
                 Footnote("Lamps on, the AC and scenes at a glance, in the middle of the menu bar. Click it to open it up.")
             }
-            Section("Getting around") {
+            Section {
                 Tip(symbol: "cursorarrow.click", text: "Click the house in the menu bar for the panel.")
                 Tip(symbol: "contextualmenu.and.cursorarrow", text: "Right-click it for the menu: editor, phone pairing, AI Access.")
                 Tip(symbol: "command", text: "⌘, opens these settings from any House Control window.")
+            } header: {
+                Text(cadena("Getting around"))
             }
         }
     }
@@ -156,7 +158,7 @@ private struct HomePane: View {
     var body: some View {
         Pane {
             Section {
-                Picker("Floor plan", selection: Binding(get: { model.activePlan }, set: model.selectPlan)) {
+                Picker(cadena("Floor plan"), selection: Binding(get: { model.activePlan }, set: model.selectPlan)) {
                     ForEach(model.plans) { Text($0.name).tag($0.id) }
                 }
                 .pickerStyle(.radioGroup)
@@ -180,7 +182,7 @@ private struct ConnectionsPane: View {
             Section {
                 ForEach(model.connections) { connection in
                     LabeledContent {
-                        Button(connection.expired ? String(localized: "Reconnect…") : connection.connected ? String(localized: "Manage…") : String(localized: "Connect…")) { model.openConnection(connection.id) }
+                        Button(connection.expired ? cadena("Reconnect…") : connection.connected ? cadena("Manage…") : cadena("Connect…")) { model.openConnection(connection.id) }
                     } label: {
                         HStack(spacing: 10) {
                             Badge(symbol: connection.symbol, tint: connection.tint)
@@ -209,7 +211,7 @@ private struct PhonePane: View {
         Pane {
             Section {
                 if model.phones.isEmpty {
-                    Label("No phone is connected right now", systemImage: "iphone.slash").foregroundStyle(.secondary)
+                    Label(cadena("No phone is connected right now"), systemImage: "iphone.slash").foregroundStyle(.secondary)
                 } else {
                     ForEach(model.phones, id: \.self) { phone in
                         Label { Text(phone) } icon: { Image(systemName: "iphone").foregroundStyle(.green) }
@@ -230,13 +232,13 @@ private struct AgentPane: View {
         Pane {
             Section {
                 LabeledContent {
-                    if model.aiLive { Button("Stop", role: .destructive, action: model.stopAgent) }
+                    if model.aiLive { Button(cadena("Stop"), role: .destructive, action: model.stopAgent) }
                 } label: {
                     HStack(spacing: 10) {
                         Badge(symbol: "sparkles", tint: .purple)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("AI Access")
-                            Text(model.aiLive ? String(localized: "Live: an assistant can run your home") : String(localized: "Off", comment: "AI Access is off"))
+                            Text(cadena("AI Access"))
+                            Text(model.aiLive ? cadena("Live: an assistant can run your home") : cadena("Off", comment: "AI Access is off"))
                                 .foregroundStyle(model.aiLive ? .green : .secondary).font(.callout)
                         }
                     }
@@ -261,10 +263,10 @@ private struct AboutPane: View {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: "House Control").font(.title3.weight(.semibold))
-                        Text(version.isEmpty ? String(localized: "Development build")
-                             : String(localized: "Version \(build.isEmpty || build == version ? version : "\(version) (\(build))")"))
+                        Text(version.isEmpty ? cadena("Development build")
+                             : cadena("Version \(build.isEmpty || build == version ? version : "\(version) (\(build))")"))
                             .foregroundStyle(.secondary)
-                        Text("Your home as a live 3D model, in the menu bar.").foregroundStyle(.secondary).font(.callout)
+                        Text(cadena("Your home as a live 3D model, in the menu bar.")).foregroundStyle(.secondary).font(.callout)
                     }
                 }
                 .padding(.vertical, 4)
@@ -283,14 +285,14 @@ private struct AboutPane: View {
     }
 }
 
-// MARK: - Pieces
+// MARK: - Piezas
 
 private struct Footnote: View {
     let text: LocalizedStringKey
     init(_ text: LocalizedStringKey) { self.text = text }
 
     var body: some View {
-        Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(text, bundle: .cadenas).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -312,11 +314,11 @@ private struct Tip: View {
     let text: LocalizedStringKey
 
     var body: some View {
-        Label { Text(text) } icon: { Image(systemName: symbol).foregroundStyle(.secondary) }
+        Label { Text(text, bundle: .cadenas) } icon: { Image(systemName: symbol).foregroundStyle(.secondary) }
     }
 }
 
-/// A row that does something: a title and what it is for, and the whole row is the button.
+/// Una fila que hace algo: un título, para qué sirve, y toda la fila es el botón.
 private struct ActionRow: View {
     let symbol: String
     let title: LocalizedStringKey
@@ -328,8 +330,8 @@ private struct ActionRow: View {
             HStack(spacing: 10) {
                 Image(systemName: symbol).frame(width: 20).foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                    Text(detail).font(.callout).foregroundStyle(.secondary)
+                    Text(title, bundle: .cadenas)
+                    Text(detail, bundle: .cadenas).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
@@ -349,7 +351,7 @@ private struct LinkRow: View {
         Link(destination: url) {
             HStack(spacing: 10) {
                 Image(systemName: symbol).frame(width: 20).foregroundStyle(.secondary)
-                Text(title).foregroundStyle(.primary)
+                Text(title, bundle: .cadenas).foregroundStyle(.primary)
                 Spacer()
                 Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
             }

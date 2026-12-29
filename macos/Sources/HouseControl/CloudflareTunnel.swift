@@ -1,13 +1,13 @@
 import Foundation
 import Security
 
-/// Gives the loopback AI gateway a public HTTPS address through a Cloudflare Quick Tunnel:
-/// `cloudflared tunnel --url http://127.0.0.1:<port>`. No Cloudflare account, nothing to
-/// configure; every start gets a new random `*.trycloudflare.com` name, and stopping the
-/// process makes that name disappear for good.
+/// Da a la pasarela local de IA una dirección HTTPS pública mediante un túnel rápido de Cloudflare:
+/// `cloudflared tunnel --url http://127.0.0.1:<puerto>`. Sin cuenta de Cloudflare ni nada que
+/// configurar; cada inicio obtiene un nombre aleatorio `*.trycloudflare.com` nuevo, y detener el
+/// proceso hace que ese nombre desaparezca para siempre.
 ///
-/// cloudflared is found in Homebrew's usual places, or downloaded on request from
-/// Cloudflare's own GitHub releases into the app's data folder.
+/// cloudflared se busca en los sitios habituales de Homebrew o se descarga a petición desde
+/// las versiones de GitHub de Cloudflare a la carpeta de datos de la aplicación.
 @MainActor
 final class CloudflareTunnel {
     enum State: Equatable {
@@ -26,7 +26,7 @@ final class CloudflareTunnel {
     private var readyCheck: DispatchWorkItem?
     private let directory: URL
     private var pidFile: URL { directory.appendingPathComponent("cloudflared.pid") }
-    /// Where a downloaded copy is kept.
+    /// Dónde se guarda una copia descargada.
     var bundledBinary: URL { directory.appendingPathComponent("bin/cloudflared") }
 
     init(directory: URL) {
@@ -34,7 +34,7 @@ final class CloudflareTunnel {
         killLeftover()
     }
 
-    /// The cloudflared to run, if there is one.
+    /// El cloudflared que se ejecutará, si hay uno.
     var binary: URL? {
         let candidates = [bundledBinary.path, "/opt/homebrew/bin/cloudflared", "/usr/local/bin/cloudflared"]
             + (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map { "\($0)/cloudflared" }
@@ -43,11 +43,11 @@ final class CloudflareTunnel {
 
     func start(port: UInt16) {
         stop()
-        guard let binary else { state = .failed(String(localized: "Cloudflare’s connector (cloudflared) is not installed.")); return }
+        guard let binary else { state = .failed(cadena("Cloudflare’s connector (cloudflared) is not installed.")); return }
         let process = Process()
         process.executableURL = binary
-        // cloudflared reads ~/.cloudflared/config.yml when it exists; a quick tunnel must not
-        // pick up the user's own named-tunnel settings, so it gets an empty file of its own.
+        // cloudflared lee ~/.cloudflared/config.yml si existe; un túnel rápido no debe
+        // tomar los ajustes de túneles con nombre del usuario, así que recibe un archivo vacío propio.
         let config = directory.appendingPathComponent("cloudflared.yml")
         if !FileManager.default.fileExists(atPath: config.path) { try? Data("# House Control quick tunnel\n".utf8).write(to: config) }
         process.arguments = ["tunnel", "--no-autoupdate", "--config", config.path, "--metrics", "127.0.0.1:0",
@@ -77,7 +77,7 @@ final class CloudflareTunnel {
             self.process = process
             try? String(process.processIdentifier).write(to: pidFile, atomically: true, encoding: .utf8)
         } catch {
-            state = .failed(String(localized: "Could not start cloudflared: \(error.localizedDescription)"))
+            state = .failed(cadena("Could not start cloudflared: \(error.localizedDescription)"))
         }
     }
 
@@ -101,14 +101,14 @@ final class CloudflareTunnel {
         if publicURL == nil, let range = output.range(of: #"https://[a-z0-9-]+\.trycloudflare\.com"#, options: .regularExpression) {
             publicURL = URL(string: String(output[range]))
         }
-        // The address is printed before the edge accepts it; it works once a connection is registered.
+        // La dirección se imprime antes de que el borde la acepte; funciona cuando se registra una conexión.
         if let url = publicURL, case .starting = state, output.contains("Registered tunnel connection") {
             let check = DispatchWorkItem { [weak self] in
                 guard let self, self.process != nil, case .starting = self.state else { return }
                 self.state = .live(url)
             }
             readyCheck = check
-            // A moment for the new name to reach Cloudflare's DNS everywhere.
+            // Un momento para que el nombre nuevo llegue al DNS de Cloudflare en todas partes.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: check)
         }
         if case .starting = state, output.contains("failed to request quick Tunnel") || output.contains("429 Too Many Requests") {
@@ -119,15 +119,15 @@ final class CloudflareTunnel {
     }
 
     private static func explain(_ log: String) -> String {
-        if log.contains("429") { return String(localized: "Cloudflare is limiting new quick tunnels right now. Try again in a minute.") }
+        if log.contains("429") { return cadena("Cloudflare is limiting new quick tunnels right now. Try again in a minute.") }
         if log.contains("no such host") || log.contains("dial tcp") || log.contains("network is unreachable") {
-            return String(localized: "Cloudflare could not be reached. Check the internet connection.")
+            return cadena("Cloudflare could not be reached. Check the internet connection.")
         }
-        return log.isEmpty ? String(localized: "The tunnel stopped.") : String(localized: "The tunnel stopped: \(String(log.prefix(160)))")
+        return log.isEmpty ? cadena("The tunnel stopped.") : cadena("The tunnel stopped: \(String(log.prefix(160)))")
     }
 
-    /// A cloudflared left running by a previous run of the app (after a crash) would keep an
-    /// address alive that leads nowhere; it is stopped at launch.
+    /// Un cloudflared dejado en marcha por una ejecución anterior (tras un cierre inesperado) mantendría
+    /// viva una dirección que no lleva a ninguna parte; se detiene al arrancar.
     private func killLeftover() {
         guard let text = try? String(contentsOf: pidFile, encoding: .utf8), let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
         var buffer = [CChar](repeating: 0, count: 4096)
@@ -135,12 +135,12 @@ final class CloudflareTunnel {
         try? FileManager.default.removeItem(at: pidFile)
     }
 
-    // MARK: - Download
+    // MARK: - Descarga
 
     private(set) var isDownloading = false
 
-    /// Fetches the latest cloudflared for this Mac from Cloudflare's GitHub releases and
-    /// keeps it only if it carries Cloudflare's Developer ID signature.
+    /// Trae el cloudflared más reciente para este Mac desde las versiones de GitHub de Cloudflare y
+    /// lo conserva solo si lleva la firma Developer ID de Cloudflare.
     func download() async throws {
         isDownloading = true
         defer { isDownloading = false }
@@ -151,7 +151,7 @@ final class CloudflareTunnel {
         #endif
         let url = URL(string: "https://github.com/cloudflare/cloudflared/releases/latest/download/\(asset)")!
         let (file, response) = try await URLSession.shared.download(from: url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw TunnelError(String(localized: "GitHub answered \((response as? HTTPURLResponse)?.statusCode ?? 0).", comment: "Downloading cloudflared failed: the HTTP status")) }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw TunnelError(cadena("GitHub answered \((response as? HTTPURLResponse)?.statusCode ?? 0).", comment: "Downloading cloudflared failed: the HTTP status")) }
         let work = directory.appendingPathComponent("bin/unpack-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: work) }
@@ -161,14 +161,14 @@ final class CloudflareTunnel {
         try tar.run()
         tar.waitUntilExit()
         let unpacked = work.appendingPathComponent("cloudflared")
-        guard tar.terminationStatus == 0, FileManager.default.fileExists(atPath: unpacked.path) else { throw TunnelError(String(localized: "The download could not be unpacked.")) }
-        guard Self.signedByCloudflare(unpacked) else { throw TunnelError(String(localized: "The downloaded file is not signed by Cloudflare, so it was not kept.")) }
+        guard tar.terminationStatus == 0, FileManager.default.fileExists(atPath: unpacked.path) else { throw TunnelError(cadena("The download could not be unpacked.")) }
+        guard Self.signedByCloudflare(unpacked) else { throw TunnelError(cadena("The downloaded file is not signed by Cloudflare, so it was not kept.")) }
         try? FileManager.default.removeItem(at: bundledBinary)
         try FileManager.default.moveItem(at: unpacked, to: bundledBinary)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bundledBinary.path)
     }
 
-    /// A valid Developer ID signature whose certificate names Cloudflare.
+    /// Una firma Developer ID válida cuyo certificado nombra a Cloudflare.
     static func signedByCloudflare(_ url: URL) -> Bool {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code else { return false }

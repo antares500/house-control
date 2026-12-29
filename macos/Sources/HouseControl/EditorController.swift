@@ -1,12 +1,12 @@
 import AppKit
 import WebKit
 
-/// Regular window hosting the home editor (rooms, devices, Smart Life links).
+/// Ventana normal que aloja el editor de la casa (habitaciones, dispositivos, enlaces Smart Life).
 final class EditorController: NSObject, NSWindowDelegate {
     let host: WebHost
     let window: NSWindow
     var onClose: (() -> Void)?
-    /// The plan in the editor differs from the saved one (the page reports it, see `editorDirty`).
+    /// El plano del editor difiere del guardado (lo informa la página, ver `editorDirty`).
     private(set) var isDirty = false
 
     init(host: WebHost) {
@@ -15,7 +15,7 @@ final class EditorController: NSObject, NSWindowDelegate {
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         super.init()
-        window.title = String(localized: "House Control — Edit Home", comment: "Editor window title")
+        window.title = cadena("House Control — Edit Home", comment: "Editor window title")
         window.titlebarAppearsTransparent = true
         window.backgroundColor = NSColor(calibratedRed: 0.04, green: 0.055, blue: 0.1, alpha: 1)
         window.appearance = NSAppearance(named: .darkAqua)
@@ -37,7 +37,7 @@ final class EditorController: NSObject, NSWindowDelegate {
         window.isDocumentEdited = dirty // the dot in the close button
     }
 
-    /// The close button and ⌘W ask first while there are unsaved changes.
+    /// El botón de cerrar y ⌘W preguntan antes si hay cambios sin guardar.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard isDirty else { return true }
         confirmUnsaved { [weak self] proceed in
@@ -50,19 +50,19 @@ final class EditorController: NSObject, NSWindowDelegate {
         onClose?()
     }
 
-    /// Save / Cancel / Discard, as a sheet on the editor. `done(true)` once the changes are saved
-    /// (exactly as “Save & apply” does) or discarded; `done(false)` when the user cancels or the
-    /// save fails (the editor then says why). Not called while the question is already up.
+    /// Guardar / Cancelar / Descartar, como hoja sobre el editor. `done(true)` cuando los cambios se guardan
+    /// (igual que «Guardar y aplicar») o se descartan; `done(false)` si el usuario cancela o el
+    /// guardado falla (el editor dice por qué). No se llama si la pregunta ya está en pantalla.
     func confirmUnsaved(_ done: @escaping (Bool) -> Void) {
         guard isDirty else { done(true); return }
         show()
         guard window.attachedSheet == nil else { return }
         let alert = NSAlert()
-        alert.messageText = String(localized: "Save the changes to this home?")
-        alert.informativeText = String(localized: "Your edits to the plan are not saved yet. If you don’t save them, they are lost.")
-        alert.addButton(withTitle: String(localized: "Save"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        let discard = alert.addButton(withTitle: String(localized: "Discard", comment: "Button: throw away the unsaved changes"))
+        alert.messageText = cadena("Save the changes to this home?")
+        alert.informativeText = cadena("Your edits to the plan are not saved yet. If you don’t save them, they are lost.")
+        alert.addButton(withTitle: cadena("Save"))
+        alert.addButton(withTitle: cadena("Cancel"))
+        let discard = alert.addButton(withTitle: cadena("Discard", comment: "Button: throw away the unsaved changes"))
         discard.keyEquivalent = "d"
         discard.keyEquivalentModifierMask = .command
         if #available(macOS 11.0, *) { discard.hasDestructiveAction = true }

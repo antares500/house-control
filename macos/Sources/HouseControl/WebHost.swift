@@ -2,19 +2,19 @@ import AppKit
 import WebKit
 import HouseCore
 
-/// Takes the click that reaches a window which is not the key one (the island never is:
-/// hovering the notch must not steal the keyboard from the app you are typing in).
+/// Recibe el clic que llega a una ventana que no es la principal (la isla nunca lo es:
+/// pasar sobre la muesca no debe robar el teclado a la aplicación en la que escribes).
 private final class FirstMouseWebView: WKWebView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// A WKWebView showing the web UI in one of its modes ("panel", "editor", "island" or "agent"),
-/// plus the JSON message bridge in both directions.
+/// Un WKWebView que muestra la interfaz web en uno de sus modos («panel», «editor», «island» o «agent»),
+/// más el puente de mensajes JSON en ambos sentidos.
 final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     let webView: WKWebView
     let mode: String
     var onMessage: (([String: Any]) -> Void)?
-    /// True once the page has started and reported "ready"; false again while it reloads.
+    /// Verdadero cuando la página ha arrancado e informado «ready»; falso de nuevo mientras recarga.
     private(set) var isReady = false
     private var bootProvider: () -> [String: Any]
     private var evalTimer: Timer?
@@ -49,16 +49,13 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         return enBundle
     }
 
-    /// The languages the app is translated into, English first (the iPhone app's AppLanguage.all).
+    /// Los idiomas a los que está traducida la aplicación, inglés primero (AppLanguage.all de iPhone).
     static let languages = ["en", "ja", "fr", "es", "de", "it", "el", "tr", "zh-Hant", "ru"]
 
-    /// The language the app's text is in: the first of the user's languages it has a translation
-    /// for (the .lproj folders scripts/build-app.sh puts in the app), English when none.
-    /// `-AppleLanguages '(ja)'` on the command line picks one for a run.
-    static var language: String {
-        let code = Bundle.main.preferredLocalizations.first ?? "en"
-        return languages.first { code == $0 || code.hasPrefix($0 + "-") } ?? "en"
-    }
+    /// El idioma de los textos: el primero del usuario para el que hay traducción (ver Localizacion).
+    /// Sin aplicación empaquetada no hay .lproj en Bundle.main y todo caía al inglés.
+    /// `-AppleLanguages '(es)'` en la línea de comandos elige uno para una ejecución.
+    static var language: String { Localizacion.idioma }
 
     init(mode: String, transparent: Bool, boot: @escaping () -> [String: Any]) {
         self.mode = mode
@@ -66,7 +63,7 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(AssetSchemeHandler(root: Self.assetRoot), forURLScheme: AssetSchemeHandler.scheme)
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
-        // A run against a throw-away data folder must not touch the saved panel state either.
+        // Una ejecución con carpeta de datos desechable tampoco debe tocar el estado guardado del panel.
         if ProcessInfo.processInfo.environment["HOUSE_DATA_DIR"] != nil { config.websiteDataStore = .nonPersistent() }
         webView = FirstMouseWebView(frame: .zero, configuration: config)
         super.init()
@@ -77,9 +74,9 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             if #available(macOS 12.0, *) { webView.underPageBackgroundColor = .clear }
         }
         webView.allowsMagnification = false
-        // WebKit stops rendering into windows the system reports as hidden, which is every
-        // window while the screen is locked. HOUSE_RENDER_HIDDEN=1 keeps the page drawing
-        // there, so captures can be taken on an unattended Mac.
+        // WebKit deja de dibujar en ventanas que el sistema marca ocultas, que son todas
+        // con la pantalla bloqueada. HOUSE_RENDER_HIDDEN=1 mantiene la página dibujando
+        // ahí, para poder capturar en un Mac sin nadie delante.
         if ProcessInfo.processInfo.environment["HOUSE_RENDER_HIDDEN"] != nil,
            webView.responds(to: Selector(("_setWindowOcclusionDetectionEnabled:"))) {
             webView.setValue(false, forKey: "windowOcclusionDetectionEnabled")
@@ -87,9 +84,9 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         if let folder = ProcessInfo.processInfo.environment["HOUSE_EVAL_DIR"] { watchScripts(in: URL(fileURLWithPath: folder)) }
     }
 
-    /// HOUSE_EVAL_DIR=<folder>: scripted UI checks. A file `<mode>.js` put there is run in that
-    /// page as the body of an async function, then removed; what it returns is written to
-    /// `<mode>.json` (or `{"error": …}`). For test instances only.
+    /// HOUSE_EVAL_DIR=<carpeta>: comprobaciones automatizadas de interfaz. Un archivo `<modo>.js` ahí se ejecuta en esa
+    /// página como cuerpo de una función asíncrona y luego se borra; lo que devuelve se escribe en
+    /// `<modo>.json` (o `{"error": …}`). Solo para instancias de prueba.
     private func watchScripts(in folder: URL) {
         let script = folder.appendingPathComponent("\(mode).js")
         let result = folder.appendingPathComponent("\(mode).json")
@@ -115,7 +112,7 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         controller.removeAllUserScripts()
         var boot = bootProvider()
         boot["mode"] = mode
-        // The web views speak the language of the Mac's own menus and windows.
+        // Las vistas web hablan el idioma de los menús y ventanas del Mac.
         if boot["lang"] == nil { boot["lang"] = Self.language }
         let json = WebJSON.literal(boot)
         controller.addUserScript(WKUserScript(source: "window.__HOUSE_BOOT__ = \(json);",
@@ -140,8 +137,8 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         webView.load(URLRequest(url: URL(string: "\(base)?mode=\(mode)")!))
     }
 
-    /// Writes a PNG of what the page shows. Works for a window that is not on screen,
-    /// which a screen capture does not.
+    /// Escribe un PNG de lo que muestra la página. Funciona con una ventana fuera de pantalla,
+    /// cosa que una captura de pantalla no hace.
     func snapshot(to url: URL) {
         webView.takeSnapshot(with: nil) { image, _ in
             guard let tiff = image?.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return }
@@ -149,7 +146,7 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         }
     }
 
-    /// Script errors in the page are written to the app's log (stderr, Console.app).
+    /// Los errores de script de la página van al registro de la aplicación (stderr, Consola).
     private static let errorReporter = """
         (() => {
           const tell = (text) => window.webkit.messageHandlers.house.postMessage({ type: 'log', text: String(text) });
@@ -158,7 +155,7 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         })();
         """
 
-    /// Calls `window.house.<function>(…args)` in the page.
+    /// Llama a `window.house.<función>(…args)` en la página.
     func call(_ function: String, _ args: Any...) {
         webView.evaluateJavaScript(WebJSON.call(function, args), completionHandler: nil)
     }
@@ -180,7 +177,7 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        // The UI never navigates away; anything external opens in the default browser.
+        // La interfaz nunca navega fuera; todo lo externo se abre en el navegador predeterminado.
         if let url = action.request.url, let scheme = url.scheme,
            ["http", "https"].contains(scheme), url.host != "localhost", action.navigationType == .linkActivated {
             NSWorkspace.shared.open(url)

@@ -2,13 +2,13 @@ import AppKit
 import WebKit
 import HouseCore
 
-/// AI Access: a private link that lets an AI assistant (ChatGPT, Claude, an MCP client…)
-/// see and run the home, served from this Mac.
+/// Acceso IA: un enlace privado que permite a un asistente de IA (ChatGPT, Claude, un cliente MCP…)
+/// ver y controlar la casa, servido desde este Mac.
 ///
-///     AI ─HTTPS─▶ Cloudflare quick tunnel ─▶ cloudflared on this Mac ─▶ 127.0.0.1 gateway ─▶ the panel's store
+///     IA ─HTTPS─▶ túnel rápido de Cloudflare ─▶ cloudflared en este Mac ─▶ pasarela 127.0.0.1 ─▶ almacén del panel
 ///
-/// Off until the user starts it. Every start makes a new secret link; Stop (or the auto-stop
-/// timer) closes the gateway and the tunnel, and the old address stops existing.
+/// Apagado hasta que el usuario lo inicia. Cada inicio crea un enlace secreto nuevo; Detener (o el temporizador
+/// de parada automática) cierra la pasarela y el túnel, y la dirección anterior deja de existir.
 @MainActor
 final class AgentController: NSObject, AgentBackend {
     enum Reach: String { case internet, local }
@@ -18,16 +18,16 @@ final class AgentController: NSObject, AgentBackend {
     private lazy var server = LoopbackHTTPServer { [unowned self] request in await self.gateway.handle(request) }
     private let tunnel: CloudflareTunnel
     private let plans: PlanStore
-    /// The panel runs every request: it holds the state of each device.
+    /// El panel ejecuta cada petición: guarda el estado de cada dispositivo.
     private let panel: () -> WebHost
-    /// Reloads every view after the plan changed (and tells paired iPhones).
+    /// Recarga todas las vistas tras cambiar el plano (y avisa a los iPhone emparejados).
     private let reloadAll: () -> Void
     var onLiveChange: ((Bool) -> Void)?
 
     private(set) var phase: Phase = .off
     private var window: AgentWindow?
     private var activity: [AgentActivity] = []
-    /// What the plan was before each change an AI made, newest last.
+    /// Cómo era el plano antes de cada cambio de una IA, el más reciente al final.
     private var history: [(data: Data?, active: String)] = []
     private var startedAt: Date?
     private var stopsAt: Date?
@@ -36,11 +36,11 @@ final class AgentController: NSObject, AgentBackend {
 
     private let defaults = UserDefaults.standard
     private var reach: Reach {
-        // HOUSE_AGENT_REACH=local|internet overrides the saved choice for one run (tests).
+        // HOUSE_AGENT_REACH=local|internet sustituye la elección guardada en una ejecución (pruebas).
         get { Reach(rawValue: ProcessInfo.processInfo.environment["HOUSE_AGENT_REACH"] ?? defaults.string(forKey: "agent.reach") ?? "") ?? .internet }
         set { defaults.set(newValue.rawValue, forKey: "agent.reach") }
     }
-    /// "1h", "8h" or "never".
+    /// «1h», «8h» o «never».
     private var autoStop: String {
         get { defaults.string(forKey: "agent.autoStop") ?? "8h" }
         set { defaults.set(newValue, forKey: "agent.autoStop") }
@@ -69,7 +69,7 @@ final class AgentController: NSObject, AgentBackend {
 
     var isLive: Bool { phase == .live }
 
-    // MARK: - Start and stop
+    // MARK: - Iniciar y detener
 
     func start() {
         switch phase {
@@ -97,7 +97,7 @@ final class AgentController: NSObject, AgentBackend {
                     self.tunnel.start(port: port)
                 }
             case .failure(let error):
-                self.fail(String(localized: "The local server could not start: \(error.localizedDescription)"))
+                self.fail(cadena("The local server could not start: \(error.localizedDescription)"))
             }
         }
     }
@@ -120,10 +120,10 @@ final class AgentController: NSObject, AgentBackend {
         phase = .live
         startedAt = Date()
         scheduleAutoStop()
-        log(AgentActivity(date: Date(), client: "House Control", title: reach == .local ? "Started on this Mac" : "Link is live", ok: true, quiet: false))
+        log(AgentActivity(date: Date(), client: "House Control", title: reach == .local ? cadena("Started on this Mac") : cadena("Link is live"), ok: true, quiet: false))
         onLiveChange?(true)
         push()
-        // HOUSE_AGENT_LINK_FILE=<path> writes the live link there, for scripted tests.
+        // HOUSE_AGENT_LINK_FILE=<ruta> escribe ahí el enlace activo, para pruebas automatizadas.
         if let path = ProcessInfo.processInfo.environment["HOUSE_AGENT_LINK_FILE"] {
             try? gateway.linkURL.write(toFile: path, atomically: true, encoding: .utf8)
         }
@@ -151,7 +151,7 @@ final class AgentController: NSObject, AgentBackend {
         phase = .off
         gateway.rotateToken() // the old link is dead even if the same address came back
         if wasLive {
-            log(AgentActivity(date: Date(), client: "House Control", title: "\(reason) — the link no longer works", ok: true, quiet: false))
+            log(AgentActivity(date: Date(), client: "House Control", title: cadena("\(reason) — the link no longer works"), ok: true, quiet: false))
             onLiveChange?(false)
         }
         push()
@@ -175,7 +175,7 @@ final class AgentController: NSObject, AgentBackend {
         push()
     }
 
-    // MARK: - Requests from the AI (AgentBackend)
+    // MARK: - Peticiones de la IA (AgentBackend)
 
     func agentRequest(_ request: [String: Any]) async throws -> [String: Any] {
         let host = try await readyPanel()
@@ -206,8 +206,8 @@ final class AgentController: NSObject, AgentBackend {
         return result
     }
 
-    /// The panel page, once it has (re)loaded: a request that arrives while the plan is
-    /// being swapped waits for the new one.
+    /// La página del panel, una vez (re)cargada: una petición que llega mientras el plano se está
+    /// sustituyendo espera a la nueva.
     private func readyPanel() async throws -> WebHost {
         for _ in 0..<150 {
             let host = panel()
@@ -239,7 +239,7 @@ final class AgentController: NSObject, AgentBackend {
             plans.select(last.active)
         }
         reloadAll()
-        log(AgentActivity(date: Date(), client: "House Control", title: "Undid the last floor plan change", ok: true, quiet: false))
+        log(AgentActivity(date: Date(), client: "House Control", title: cadena("Undid the last floor plan change"), ok: true, quiet: false))
     }
 
     struct AgentError: LocalizedError {
@@ -248,7 +248,7 @@ final class AgentController: NSObject, AgentBackend {
         var errorDescription: String? { message }
     }
 
-    // MARK: - Window
+    // MARK: - Ventana
 
     func showWindow() {
         if window == nil {
@@ -347,7 +347,7 @@ final class AgentController: NSObject, AgentBackend {
     }
 }
 
-/// The AI Access window.
+/// La ventana de Acceso IA.
 @MainActor
 final class AgentWindow: NSObject, NSWindowDelegate {
     let host: WebHost
@@ -360,7 +360,7 @@ final class AgentWindow: NSObject, NSWindowDelegate {
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         super.init()
-        window.title = String(localized: "AI Access")
+        window.title = cadena("AI Access")
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isMovableByWindowBackground = true

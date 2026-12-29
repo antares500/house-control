@@ -8233,6 +8233,50 @@
           }
         }
       }
+    },
+    "Started on this Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciado en este Mac"
+          }
+        }
+      }
+    },
+    "Link is live" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El enlace está activo"
+          }
+        }
+      }
+    },
+    "%@ — the link no longer works" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — el enlace ya no funciona"
+          }
+        }
+      }
+    },
+    "Undid the last floor plan change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se deshizo el último cambio del plano"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
