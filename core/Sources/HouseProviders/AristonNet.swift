@@ -1,0 +1,1082 @@
+import Foundation
+
+// Cliente de Ariston NET (nube remotethermo) para HouseProviders.
+//
+// Hechos de protocolo verificados en proyectos abiertos (python-ariston-net-api
+// e integración de Home Assistant de Ariston, MIT; gladys-ariston, Apache-2.0),
+// sin copiar su código:
+// - Base: https://www.ariston-net.remotethermo.com/api/v2/
+// - Login: POST accounts/login con {"usr": ..., "pwd": ...}; la respuesta trae
+//   "token" y las demás peticiones lo llevan en la cabecera "ar.authToken".
+// - Un token caducado se responde con HTTP 405: toca iniciar sesión de nuevo.
+// - Desde 2024 la nube responde 429 "Requests are blocked for N seconds" si se
+//   le pide demasiado: hay que serializar, espaciar y respetar el bloqueo.
+// - Plantas: GET remote/plants (calderas/bombas) y GET velis/plants (termos).
+//   Cada planta trae "gw" (identificador), "name" y "sys": 3 = GALEVO,
+//   4 = VELIS, 5 = BSB. Los termos añaden "wheType" (familia del termo).
+// - GALEVO: GET remote/plants/<gw>/features declara zonas y funciones; el
+//   estado se lee con POST remote/dataItems/<gw>/get?umsys=si y se escribe
+//   con POST remote/dataItems/<gw>/set?umsys=si, llevando el valor anterior.
+// - BSB: estado en GET remote/bsbPlantData/<gw> (zonas dentro de "zones").
+// - VELIS: estado en GET velis/<plantData>/<gw>, donde plantData depende de la
+//   familia (plantData, medPlantData, sePlantData o slpPlantData).
+
+/// Respuesta HTTP mínima que necesita el cliente Ariston.
+public struct AristonHTTPResponse: Sendable {
+    public var statusCode: Int
+    public var headers: [String: String]
+    public var body: Data
+
+    public init(statusCode: Int, headers: [String: String] = [:], body: Data = Data()) {
+        self.statusCode = statusCode
+        self.headers = headers
+        self.body = body
+    }
+}
+
+/// Transporte HTTP inyectable: la app usa URLSession y las pruebas, un falso.
+public protocol AristonHTTPTransport: Sendable {
+    func send(
+        method: String,
+        url: URL,
+        headers: [String: String],
+        body: Data?
+    ) async throws -> AristonHTTPResponse
+}
+
+/// Transporte real con URLSession.
+public struct AristonURLSessionTransport: AristonHTTPTransport {
+    private let session: URLSession
+
+    public init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    public func send(
+        method: String,
+        url: URL,
+        headers: [String: String],
+        body: Data?
+    ) async throws -> AristonHTTPResponse {
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpBody = body
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw AristonNetError.respuestaInvalida
+        }
+        var responseHeaders: [String: String] = [:]
+        for (name, value) in http.allHeaderFields {
+            if let name = name as? String, let value = value as? String {
+                responseHeaders[name] = value
+            }
+        }
+        return AristonHTTPResponse(
+            statusCode: http.statusCode,
+            headers: responseHeaders,
+            body: data
+        )
+    }
+}
+
+/// Reloj inyectable para espaciar peticiones y respetar bloqueos sin esperar
+/// de verdad en las pruebas.
+public protocol AristonClock: Sendable {
+    func now() -> Date
+    func sleep(seconds: TimeInterval) async
+}
+
+/// Reloj real del sistema.
+public struct AristonSystemClock: AristonClock {
+    public init() {}
+    public func now() -> Date { Date() }
+    public func sleep(seconds: TimeInterval) async {
+        guard seconds > 0 else { return }
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+}
+
+/// Errores del cliente Ariston NET, con mensaje listo para la interfaz.
+public enum AristonNetError: Error, Equatable, LocalizedError, Sendable {
+    case credencialesRechazadas
+    case sesionCaducada
+    case bloqueado(segundos: Int)
+    case http(Int)
+    case respuestaInvalida
+    case dispositivoNoEncontrado(String)
+    case accionNoDisponible(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .credencialesRechazadas:
+            return "Ariston NET ha rechazado el usuario o la contraseña."
+        case .sesionCaducada:
+            return "La sesión de Ariston NET ha caducado; vuelve a conectar la cuenta."
+        case .bloqueado(let segundos):
+            return "Ariston NET bloquea las peticiones durante \(segundos) segundos; espera antes de reintentar."
+        case .http(let codigo):
+            return "Ariston NET ha respondido con un error HTTP \(codigo)."
+        case .respuestaInvalida:
+            return "Ariston NET ha devuelto una respuesta que no se entiende."
+        case .dispositivoNoEncontrado(let id):
+            return "No se encuentra el dispositivo \(id) en la cuenta de Ariston NET."
+        case .accionNoDisponible(let detalle):
+            return "Esa acción no está disponible en este equipo de Ariston NET: \(detalle)."
+        }
+    }
+}
+
+/// Familia de planta según el campo "sys" que declara la nube.
+enum AristonFamily: String, Sendable {
+    case galevo = "GALEVO"
+    case bsb = "BSB"
+    case velis = "VELIS"
+    case desconocida = "desconocida"
+}
+
+/// Subfamilia de termo VELIS según "wheType": dónde se lee su estado
+/// (plantData), dónde se escriben modo y consigna, y qué códigos de modo usa.
+/// Es correspondencia por familia declarada, no por modelo concreto.
+struct AristonVelisKind: Sendable {
+    var lectura: String
+    var escritura: String
+    var accionModo: String
+    var campoModo: String
+    var campoActual: String
+    var campoConsigna: String?
+    var modos: [(codigo: Int, nombre: String)]
+    var consignaPorDuchas: Bool
+
+    static func from(wheType: Int?) -> AristonVelisKind? {
+        let manualPrograma: [(Int, String)] = [(1, "manual"), (5, "programa")]
+        switch wheType {
+        case 1: // Velis Evo: se lee en plantData, se escribe en medPlantData.
+            return AristonVelisKind(
+                lectura: "plantData", escritura: "medPlantData",
+                accionModo: "mode", campoModo: "mode",
+                campoActual: "temp", campoConsigna: nil,
+                modos: manualPrograma + [(8, "noche")],
+                consignaPorDuchas: true
+            )
+        case 2: // Lydos Hybrid.
+            return AristonVelisKind(
+                lectura: "sePlantData", escritura: "sePlantData",
+                accionModo: "mode", campoModo: "mode",
+                campoActual: "temp", campoConsigna: "reqTemp",
+                modos: [(1, "iMemory"), (2, "green"), (6, "programa"), (7, "boost")],
+                consignaPorDuchas: false
+            )
+        case 3, 5, 6, 7, 8: // Lydos, Andris 2, Velis Evo 2, Lux 2, Lux.
+            let modos = wheType == 3 || wheType == 8
+                ? manualPrograma + [(9, "boost")]
+                : manualPrograma
+            return AristonVelisKind(
+                lectura: "medPlantData", escritura: "medPlantData",
+                accionModo: "mode", campoModo: "mode",
+                campoActual: "temp", campoConsigna: "reqTemp",
+                modos: modos,
+                consignaPorDuchas: false
+            )
+        case 4: // Nuos Split: modo operativo y consignas comfort/reducida.
+            return AristonVelisKind(
+                lectura: "slpPlantData", escritura: "slpPlantData",
+                accionModo: "operativeMode", campoModo: "opMode",
+                campoActual: "waterTemp", campoConsigna: "comfortTemp",
+                modos: [(0, "green"), (1, "comfort"), (2, "boost"), (3, "iMemory")],
+                consignaPorDuchas: false
+            )
+        default:
+            return nil
+        }
+    }
+}
+
+/// Planta ya leída de la cuenta, con su estado cacheado para acciones.
+struct AristonPlant: Sendable {
+    var gw: String
+    var nombre: String
+    var familia: AristonFamily
+    var velis: AristonVelisKind?
+    var raw: [String: JSONValue]
+    var features: [String: JSONValue] = [:]
+    /// Items de dataItems (GALEVO) indexados por "<id>:<zona>".
+    var items: [String: [String: JSONValue]] = [:]
+    /// Estado crudo de BSB o VELIS.
+    var estado: [String: JSONValue] = [:]
+    var dispositivos: [ProviderDevice] = []
+    var leidaEl: Date?
+}
+
+/// Cliente de la cuenta Ariston NET.
+///
+/// Las credenciales las inyecta la app (desde el llavero); aquí solo viven en
+/// memoria y el token no se persiste. Todas las peticiones de la cuenta se
+/// serializan y se espacian al menos un segundo, porque la nube bloquea la
+/// cuenta entera (429) si se le pide más rápido.
+public actor AristonNetProvider: DeviceProvider {
+    public var providerID: ProviderID { .aristonNet }
+
+    private let username: String
+    private let password: String
+    private let transport: AristonHTTPTransport
+    private let baseURL: URL
+    private let culture: String
+    private let clock: AristonClock
+    private let minRequestInterval: TimeInterval
+    private let minRefreshInterval: TimeInterval
+
+    private var token: String?
+    private var plants: [AristonPlant] = []
+    private var lastRequestAt: Date?
+    private var blockedUntil: Date?
+    private var requestInFlight = false
+    private var requestWaiters: [CheckedContinuation<Void, Never>] = []
+
+    public init(
+        username: String,
+        password: String,
+        transport: AristonHTTPTransport = AristonURLSessionTransport(),
+        baseURL: URL = URL(string: "https://www.ariston-net.remotethermo.com/api/v2/")!,
+        culture: String = "es-ES",
+        clock: AristonClock = AristonSystemClock(),
+        minRequestInterval: TimeInterval = 1,
+        minRefreshInterval: TimeInterval = 300
+    ) {
+        self.username = username
+        self.password = password
+        self.transport = transport
+        self.baseURL = baseURL
+        self.culture = culture
+        self.clock = clock
+        self.minRequestInterval = minRequestInterval
+        self.minRefreshInterval = minRefreshInterval
+    }
+
+    // MARK: - DeviceProvider
+
+    public func connect() async throws {
+        if token == nil {
+            try await login()
+        }
+    }
+
+    public func disconnect() async {
+        token = nil
+    }
+
+    public func discoverDevices() async throws -> [ProviderDevice] {
+        try await connect()
+        let remote = try await get("remote/plants")
+        let velis = try await get("velis/plants")
+        var found: [AristonPlant] = []
+        for raw in Self.plantList(remote) + Self.plantList(velis) {
+            guard let gw = raw["gw"]?.texto, !gw.isEmpty else { continue }
+            if found.contains(where: { $0.gw == gw }) { continue }
+            found.append(Self.makePlant(raw: raw, gw: gw))
+        }
+        plants = found
+        for index in plants.indices {
+            try await loadState(at: index)
+        }
+        return plants.flatMap(\.dispositivos)
+    }
+
+    public func refresh(deviceIDs: [String]) async throws -> [ProviderDevice] {
+        if plants.isEmpty {
+            let all = try await discoverDevices()
+            return Self.filter(all, deviceIDs: deviceIDs)
+        }
+        let now = clock.now()
+        for index in plants.indices {
+            let plant = plants[index]
+            let wanted = deviceIDs.isEmpty
+                || plant.dispositivos.contains { deviceIDs.contains($0.id) }
+            guard wanted else { continue }
+            if let leidaEl = plant.leidaEl,
+               now.timeIntervalSince(leidaEl) < minRefreshInterval {
+                continue // Refresco espaciado: la nube bloquea si se insiste.
+            }
+            try await loadState(at: index)
+        }
+        return Self.filter(plants.flatMap(\.dispositivos), deviceIDs: deviceIDs)
+    }
+
+    public func perform(_ action: DeviceAction, on deviceID: String) async throws {
+        if plants.isEmpty {
+            _ = try await discoverDevices()
+        }
+        guard let index = plants.firstIndex(where: { plant in
+            plant.dispositivos.contains { $0.id == deviceID }
+        }) else {
+            throw AristonNetError.dispositivoNoEncontrado(deviceID)
+        }
+        let plant = plants[index]
+        let zone = Self.zoneNumber(fromDeviceID: deviceID, gw: plant.gw)
+        switch plant.familia {
+        case .galevo:
+            try await performGalevo(action, plant: plant, zone: zone)
+        case .bsb:
+            try await performBsb(action, plant: plant, zone: zone)
+        case .velis:
+            try await performVelis(action, plant: plant)
+        case .desconocida:
+            throw AristonNetError.accionNoDisponible(
+                "familia de planta no reconocida; solo se puede leer su estado"
+            )
+        }
+        plants[index].leidaEl = nil // Tras escribir, el próximo refresco relee.
+    }
+
+    // MARK: - Sesión y transporte
+
+    private func login() async throws {
+        let answer = try await send(
+            method: "POST",
+            path: "accounts/login",
+            body: .object(["usr": .string(username), "pwd": .string(password)]),
+            authenticated: false
+        )
+        guard let newToken = answer.objeto?["token"]?.stringValue, !newToken.isEmpty else {
+            throw AristonNetError.credencialesRechazadas
+        }
+        token = newToken
+    }
+
+    private func get(_ path: String) async throws -> JSONValue {
+        try await request(method: "GET", path: path, body: nil)
+    }
+
+    private func post(_ path: String, body: JSONValue) async throws -> JSONValue {
+        try await request(method: "POST", path: path, body: body)
+    }
+
+    /// Petición autenticada con re-login único ante 405 (token caducado).
+    private func request(method: String, path: String, body: JSONValue?) async throws -> JSONValue {
+        try await connect()
+        do {
+            return try await send(method: method, path: path, body: body, authenticated: true)
+        } catch AristonNetError.sesionCaducada {
+            token = nil
+            try await login()
+            return try await send(method: method, path: path, body: body, authenticated: true)
+        }
+    }
+
+    /// Una sola petición en vuelo por cuenta, espaciada y respetando el 429.
+    private func send(
+        method: String,
+        path: String,
+        body: JSONValue?,
+        authenticated: Bool
+    ) async throws -> JSONValue {
+        await acquireRequestSlot()
+        defer { releaseRequestSlot() }
+
+        if let blockedUntil, clock.now() < blockedUntil {
+            let seconds = Int(blockedUntil.timeIntervalSince(clock.now()).rounded(.up))
+            throw AristonNetError.bloqueado(segundos: max(seconds, 1))
+        }
+        if let lastRequestAt {
+            let wait = minRequestInterval - clock.now().timeIntervalSince(lastRequestAt)
+            if wait > 0 {
+                await clock.sleep(seconds: wait)
+            }
+        }
+        guard let url = URL(string: baseURL.absoluteString + path) else {
+            throw AristonNetError.respuestaInvalida
+        }
+        var headers = ["Accept": "application/json", "User-Agent": "RestSharp/106.11.7.0"]
+        if authenticated, let token {
+            headers["ar.authToken"] = token
+        }
+        var bodyData: Data?
+        if let body {
+            headers["Content-Type"] = "application/json"
+            bodyData = try JSONEncoder().encode(body)
+        }
+        lastRequestAt = clock.now()
+        let response = try await transport.send(
+            method: method, url: url, headers: headers, body: bodyData
+        )
+        lastRequestAt = clock.now()
+
+        switch response.statusCode {
+        case 200...299:
+            if response.body.isEmpty { return .null }
+            do {
+                return try JSONDecoder().decode(JSONValue.self, from: response.body)
+            } catch {
+                throw AristonNetError.respuestaInvalida
+            }
+        case 401, 403:
+            throw authenticated
+                ? AristonNetError.sesionCaducada
+                : AristonNetError.credencialesRechazadas
+        case 404:
+            return .null
+        case 405:
+            throw authenticated
+                ? AristonNetError.sesionCaducada
+                : AristonNetError.credencialesRechazadas
+        case 429:
+            let seconds = Self.blockSeconds(
+                retryAfter: response.headers.first {
+                    $0.key.lowercased() == "retry-after"
+                }?.value,
+                body: response.body
+            )
+            blockedUntil = clock.now().addingTimeInterval(TimeInterval(seconds))
+            throw AristonNetError.bloqueado(segundos: seconds)
+        default:
+            throw AristonNetError.http(response.statusCode)
+        }
+    }
+
+    private func acquireRequestSlot() async {
+        if !requestInFlight {
+            requestInFlight = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            requestWaiters.append(continuation)
+        }
+    }
+
+    private func releaseRequestSlot() {
+        if requestWaiters.isEmpty {
+            requestInFlight = false
+        } else {
+            requestWaiters.removeFirst().resume()
+        }
+    }
+
+    /// Segundos de bloqueo de un 429: Retry-After o "blocked for N seconds".
+    static func blockSeconds(retryAfter: String?, body: Data) -> Int {
+        if let retryAfter, let seconds = Int(retryAfter.trimmingCharacters(in: .whitespaces)) {
+            return max(seconds, 1)
+        }
+        let text = String(decoding: body, as: UTF8.self).lowercased()
+        if let range = text.range(of: "blocked for ") {
+            let digits = text[range.upperBound...].prefix { $0.isNumber }
+            if let seconds = Int(digits) {
+                return max(seconds, 1)
+            }
+        }
+        return 60
+    }
+
+    // MARK: - Listado y estado
+
+    private static func plantList(_ value: JSONValue) -> [[String: JSONValue]] {
+        value.arreglo?.compactMap(\.objeto) ?? []
+    }
+
+    private static func makePlant(raw: [String: JSONValue], gw: String) -> AristonPlant {
+        let sys = raw["sys"]?.numero.map { Int($0) }
+        let familia: AristonFamily
+        switch sys {
+        case 3: familia = .galevo
+        case 5: familia = .bsb
+        case 4: familia = .velis
+        default:
+            // Sin sys conocido, una planta con wheType es un termo VELIS.
+            familia = raw["wheType"] != nil ? .velis : .desconocida
+        }
+        let nombre = raw["name"]?.stringValue.flatMap {
+            $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0
+        } ?? gw
+        return AristonPlant(
+            gw: gw,
+            nombre: nombre,
+            familia: familia,
+            velis: familia == .velis
+                ? AristonVelisKind.from(wheType: raw["wheType"]?.numero.map { Int($0) })
+                : nil,
+            raw: raw
+        )
+    }
+
+    private func loadState(at index: Int) async throws {
+        switch plants[index].familia {
+        case .galevo:
+            try await loadGalevo(at: index)
+        case .bsb:
+            let gw = plants[index].gw
+            plants[index].estado = try await get("remote/bsbPlantData/\(gw)").objeto ?? [:]
+            plants[index].dispositivos = Self.bsbDevices(plants[index])
+        case .velis:
+            if let kind = plants[index].velis {
+                let gw = plants[index].gw
+                plants[index].estado =
+                    try await get("velis/\(kind.lectura)/\(gw)").objeto ?? [:]
+            }
+            plants[index].dispositivos = Self.velisDevices(plants[index])
+        case .desconocida:
+            plants[index].dispositivos = [Self.unknownDevice(plants[index])]
+        }
+        plants[index].leidaEl = clock.now()
+    }
+
+    private func loadGalevo(at index: Int) async throws {
+        let gw = plants[index].gw
+        let features = try await get("remote/plants/\(gw)/features").objeto ?? [:]
+        plants[index].features = features
+        let zones = Self.zoneNumbers(features: features)
+        var items: [JSONValue] = Self.plantItemIDs.map {
+            .object(["id": .string($0), "zn": .number(0)])
+        }
+        for zone in zones {
+            items += Self.zoneItemIDs.map {
+                .object(["id": .string($0), "zn": .number(Double(zone))])
+            }
+        }
+        let answer = try await post(
+            "remote/dataItems/\(gw)/get?umsys=si",
+            body: .object([
+                "useCache": .bool(false),
+                "items": .array(items),
+                "features": .object(features),
+                "culture": .string(culture),
+            ])
+        )
+        var indexed: [String: [String: JSONValue]] = [:]
+        for item in answer.objeto?["items"]?.arreglo?.compactMap(\.objeto) ?? [] {
+            guard let id = item["id"]?.stringValue else { continue }
+            let zone = item["zone"]?.numero.map { Int($0) } ?? 0
+            indexed["\(id):\(zone)"] = item
+        }
+        plants[index].items = indexed
+        plants[index].dispositivos = Self.galevoDevices(plants[index], zones: zones)
+    }
+
+    private static let plantItemIDs = [
+        "PlantMode", "IsFlameOn", "IsHeatingPumpOn", "HeatingCircuitPressure",
+        "OutsideTemp", "ChFlowTemp", "DhwTemp", "DhwStorageTemperature",
+        "DhwMode", "Holiday",
+    ]
+    private static let zoneItemIDs = [
+        "ZoneMeasuredTemp", "ZoneDesiredTemp", "ZoneComfortTemp",
+        "ZoneEconomyTemp", "ZoneMode", "ZoneHeatRequest",
+    ]
+
+    private static func zoneNumbers(features: [String: JSONValue]) -> [Int] {
+        (features["zones"]?.arreglo?.compactMap(\.objeto) ?? [])
+            .filter { $0["isHidden"]?.booleano != true }
+            .compactMap { $0["num"]?.numero.map { Int($0) } }
+            .sorted()
+    }
+
+    private static func zoneName(features: [String: JSONValue], zone: Int) -> String? {
+        (features["zones"]?.arreglo?.compactMap(\.objeto) ?? [])
+            .first { $0["num"]?.numero.map { Int($0) } == zone }?["name"]?.stringValue
+    }
+
+    private static func hasDhw(features: [String: JSONValue]) -> Bool {
+        ["hasBoiler", "dhwBoilerPresent", "dhwModeChangeable", "dhwProgSupported"]
+            .contains { features[$0]?.booleano == true }
+    }
+
+    // MARK: - Correspondencia a dispositivos y capacidades
+
+    private static func baseDevice(
+        _ plant: AristonPlant,
+        capabilities: [Capability],
+        rawExtra: [String: JSONValue] = [:]
+    ) -> ProviderDevice {
+        var raw = plant.raw
+        for (key, value) in rawExtra { raw[key] = value }
+        return ProviderDevice(
+            provider: .aristonNet,
+            id: plant.gw,
+            name: plant.nombre,
+            category: plant.familia.rawValue,
+            isOnline: plant.raw["isOffline48H"]?.booleano.map { !$0 },
+            capabilities: capabilities,
+            raw: raw
+        )
+    }
+
+    private static func galevoDevices(_ plant: AristonPlant, zones: [Int]) -> [ProviderDevice] {
+        func item(_ id: String, _ zone: Int = 0) -> [String: JSONValue]? {
+            plant.items["\(id):\(zone)"]
+        }
+        var capabilities: [Capability] = []
+        if let mode = item("PlantMode") {
+            let options = mode["options"]?.arreglo?.compactMap(\.numero).map { Int($0) } ?? []
+            let names = options.isEmpty
+                ? Self.plantModes.map(\.nombre)
+                : options.compactMap { code in
+                    Self.plantModes.first { $0.codigo == code }?.nombre
+                }
+            capabilities.append(.genericEnum(
+                code: "PlantMode",
+                value: mode["value"]?.numero.flatMap { value in
+                    Self.plantModes.first { $0.codigo == Int(value) }?.nombre
+                },
+                values: names,
+                writable: true
+            ))
+        }
+        if hasDhw(features: plant.features), let dhw = item("DhwTemp") {
+            capabilities.append(.thermostat(
+                currentTemperature: item("DhwStorageTemperature")?["value"]?.numero,
+                targetTemperature: dhw["value"]?.numero,
+                targetRange: Self.range(dhw),
+                mode: nil,
+                availableModes: []
+            ))
+            capabilities.append(.genericNumber(
+                code: "DhwTemp", value: dhw["value"]?.numero,
+                range: Self.range(dhw), unit: "°C", writable: true
+            ))
+        }
+        if let outside = item("OutsideTemp")?["value"]?.numero {
+            capabilities.append(.temperature(code: "OutsideTemp", value: outside, unit: "°C"))
+        }
+        for code in ["IsFlameOn", "IsHeatingPumpOn"] {
+            if let value = item(code)?["value"]?.numero {
+                capabilities.append(.genericBool(code: code, value: value != 0, writable: false))
+            }
+        }
+        if let pressure = item("HeatingCircuitPressure")?["value"]?.numero {
+            capabilities.append(.sensor(code: "HeatingCircuitPressure", value: pressure, unit: "bar"))
+        }
+        var devices = [baseDevice(plant, capabilities: capabilities)]
+
+        for zone in zones {
+            let comfort = item("ZoneComfortTemp", zone)
+            let desired = item("ZoneDesiredTemp", zone)
+            let target = comfort ?? desired
+            var zoneCapabilities: [Capability] = []
+            if target != nil || item("ZoneMeasuredTemp", zone) != nil {
+                let modeValue = item("ZoneMode", zone)?["value"]?.numero.map { Int($0) }
+                let modeOptions = item("ZoneMode", zone)?["options"]?.arreglo?
+                    .compactMap(\.numero).map { Int($0) } ?? []
+                zoneCapabilities.append(.thermostat(
+                    currentTemperature: item("ZoneMeasuredTemp", zone)?["value"]?.numero,
+                    targetTemperature: target?["value"]?.numero,
+                    targetRange: target.flatMap(Self.range),
+                    mode: modeValue.flatMap { code in
+                        Self.zoneModes.first { $0.codigo == code }?.nombre
+                    },
+                    availableModes: modeOptions.isEmpty
+                        ? Self.zoneModes.map(\.nombre)
+                        : modeOptions.compactMap { code in
+                            Self.zoneModes.first { $0.codigo == code }?.nombre
+                        }
+                ))
+            }
+            if let heat = item("ZoneHeatRequest", zone)?["value"]?.numero {
+                zoneCapabilities.append(
+                    .genericBool(code: "ZoneHeatRequest", value: heat != 0, writable: false)
+                )
+            }
+            devices.append(ProviderDevice(
+                provider: .aristonNet,
+                id: "\(plant.gw)#zona-\(zone)",
+                parentID: plant.gw,
+                name: zoneName(features: plant.features, zone: zone) ?? "Zona \(zone)",
+                category: "GALEVO",
+                capabilities: zoneCapabilities,
+                raw: ["zone": .number(Double(zone))]
+            ))
+        }
+        return devices
+    }
+
+    private static func bsbDevices(_ plant: AristonPlant) -> [ProviderDevice] {
+        let data = plant.estado
+        var capabilities: [Capability] = []
+        let dhwComfort = data["dhwComfTemp"]?.objeto
+        if dhwComfort != nil || data["dhwTemp"] != nil {
+            let modeValue = data["dhwMode"]?.objeto?["value"]?.numero.map { Int($0) }
+            capabilities.append(.thermostat(
+                currentTemperature: data["dhwTemp"]?.numero,
+                targetTemperature: dhwComfort?["value"]?.numero,
+                targetRange: dhwComfort.flatMap(Self.range),
+                mode: modeValue.map { $0 == 0 ? "apagado" : "encendido" },
+                availableModes: ["apagado", "encendido"]
+            ))
+        }
+        if let outside = data["outTemp"]?.numero {
+            capabilities.append(.temperature(code: "outTemp", value: outside, unit: "°C"))
+        }
+        for code in ["flame", "hpOn"] {
+            if let value = data[code]?.booleano {
+                capabilities.append(.genericBool(code: code, value: value, writable: false))
+            }
+        }
+        var devices = [baseDevice(plant, capabilities: capabilities)]
+
+        let zones = data["zones"]?.objeto ?? [:]
+        for key in zones.keys.sorted(by: { (Int($0) ?? 0) < (Int($1) ?? 0) }) {
+            guard let zone = Int(key), let zoneData = zones[key]?.objeto else { continue }
+            let comfort = zoneData["chComfTemp"]?.objeto
+            var zoneCapabilities: [Capability] = []
+            if comfort != nil || zoneData["roomTemp"] != nil {
+                let modeValue = zoneData["mode"]?.objeto?["value"]?.numero.map { Int($0) }
+                    ?? zoneData["mode"]?.numero.map { Int($0) }
+                zoneCapabilities.append(.thermostat(
+                    currentTemperature: zoneData["roomTemp"]?.numero,
+                    targetTemperature: comfort?["value"]?.numero,
+                    targetRange: comfort.flatMap(Self.range),
+                    mode: modeValue.flatMap { code in
+                        Self.bsbZoneModes.first { $0.codigo == code }?.nombre
+                    },
+                    availableModes: Self.bsbZoneModes.map(\.nombre)
+                ))
+            }
+            devices.append(ProviderDevice(
+                provider: .aristonNet,
+                id: "\(plant.gw)#zona-\(zone)",
+                parentID: plant.gw,
+                name: "Zona \(zone)",
+                category: "BSB",
+                capabilities: zoneCapabilities,
+                raw: ["zone": .number(Double(zone)), "estado": .object(zoneData)]
+            ))
+        }
+        return devices
+    }
+
+    private static func velisDevices(_ plant: AristonPlant) -> [ProviderDevice] {
+        guard let kind = plant.velis else {
+            // Termo de familia no reconocida: se muestra, solo lectura.
+            return [unknownDevice(plant)]
+        }
+        let data = plant.estado
+        var capabilities: [Capability] = []
+        if let on = data["on"]?.booleano {
+            capabilities.append(.power(code: "on", channel: nil, isOn: on))
+        }
+        let modeCode = data[kind.campoModo]?.numero.map { Int($0) }
+        capabilities.append(.thermostat(
+            currentTemperature: data[kind.campoActual]?.numero,
+            targetTemperature: kind.campoConsigna.flatMap { data[$0]?.numero },
+            targetRange: nil,
+            mode: modeCode.flatMap { code in
+                kind.modos.first { $0.codigo == code }?.nombre
+            },
+            availableModes: kind.modos.map(\.nombre)
+        ))
+        capabilities.append(.genericEnum(
+            code: kind.campoModo,
+            value: modeCode.flatMap { code in
+                kind.modos.first { $0.codigo == code }?.nombre
+            },
+            values: kind.modos.map(\.nombre),
+            writable: true
+        ))
+        for code in ["eco", "boostOn", "antiLeg"] {
+            if let value = data[code]?.booleano {
+                capabilities.append(.genericBool(
+                    code: code, value: value, writable: code != "antiLeg"
+                ))
+            }
+        }
+        if let showers = data["avShw"]?.numero {
+            capabilities.append(.sensor(code: "avShw", value: showers, unit: "duchas"))
+        }
+        return [baseDevice(plant, capabilities: capabilities, rawExtra: ["estado": .object(data)])]
+    }
+
+    /// Planta desconocida: campos escalares como genéricos de solo lectura.
+    private static func unknownDevice(_ plant: AristonPlant) -> ProviderDevice {
+        var capabilities: [Capability] = []
+        for (code, value) in plant.raw.sorted(by: { $0.key < $1.key }) {
+            switch value {
+            case .bool(let bool):
+                capabilities.append(.genericBool(code: code, value: bool, writable: false))
+            case .number(let number):
+                capabilities.append(.genericNumber(
+                    code: code, value: number, range: nil, unit: nil, writable: false
+                ))
+            case .string(let string):
+                capabilities.append(.genericText(code: code, value: string, writable: false))
+            case .null, .array, .object:
+                capabilities.append(.unknown(code: code, type: "json", value: value))
+            }
+        }
+        return baseDevice(plant, capabilities: capabilities)
+    }
+
+    private static func range(_ item: [String: JSONValue]) -> ClosedRange<Double>? {
+        guard let min = item["min"]?.numero, let max = item["max"]?.numero, min < max else {
+            return nil
+        }
+        return min...max
+    }
+
+    private static func filter(_ devices: [ProviderDevice], deviceIDs: [String]) -> [ProviderDevice] {
+        deviceIDs.isEmpty ? devices : devices.filter { deviceIDs.contains($0.id) }
+    }
+
+    private static func zoneNumber(fromDeviceID deviceID: String, gw: String) -> Int? {
+        let prefix = "\(gw)#zona-"
+        guard deviceID.hasPrefix(prefix) else { return nil }
+        return Int(deviceID.dropFirst(prefix.count))
+    }
+
+    // MARK: - Modos
+
+    static let plantModes: [(codigo: Int, nombre: String)] = [
+        (0, "verano"), (1, "invierno"), (2, "solo calefacción"),
+        (3, "refrigeración"), (4, "solo refrigeración"),
+        (5, "apagado"), (6, "vacaciones"),
+    ]
+    static let zoneModes: [(codigo: Int, nombre: String)] = [
+        (0, "apagado"), (1, "manual noche"), (2, "manual"), (3, "programa"),
+    ]
+    static let bsbZoneModes: [(codigo: Int, nombre: String)] = [
+        (0, "apagado"), (1, "programa"), (2, "manual noche"), (3, "manual"),
+    ]
+
+    // MARK: - Acciones GALEVO
+
+    private func performGalevo(
+        _ action: DeviceAction, plant: AristonPlant, zone: Int?
+    ) async throws {
+        func setItem(id: String, zone: Int, value: Double) async throws {
+            let previous = plant.items["\(id):\(zone)"]?["value"]?.numero ?? value
+            _ = try await post(
+                "remote/dataItems/\(plant.gw)/set?umsys=si",
+                body: .object([
+                    "items": .array([.object([
+                        "id": .string(id),
+                        "prevValue": .number(previous),
+                        "value": .number(value),
+                        "zone": .number(Double(zone)),
+                    ])]),
+                    "features": .object(plant.features),
+                ])
+            )
+        }
+
+        switch action {
+        case .setThermostatMode(let mode) where zone == nil:
+            guard let code = Self.plantModes.first(where: { $0.nombre == mode })?.codigo,
+                  plant.items["PlantMode:0"] != nil else {
+                throw AristonNetError.accionNoDisponible("modo de planta «\(mode)»")
+            }
+            try await setItem(id: "PlantMode", zone: 0, value: Double(code))
+        case .genericEnum(let code, let value) where code == "PlantMode" && zone == nil:
+            try await performGalevo(.setThermostatMode(value), plant: plant, zone: nil)
+        case .setPower(_, let isOn) where zone == nil:
+            try await performGalevo(
+                .setThermostatMode(isOn ? "invierno" : "apagado"), plant: plant, zone: nil
+            )
+        case .setThermostatTarget(let target) where zone == nil:
+            guard Self.hasDhw(features: plant.features),
+                  plant.items["DhwTemp:0"] != nil else {
+                throw AristonNetError.accionNoDisponible("consigna de agua caliente")
+            }
+            try await setItem(id: "DhwTemp", zone: 0, value: target)
+        case .genericNumber(let code, let value) where code == "DhwTemp" && zone == nil:
+            try await performGalevo(.setThermostatTarget(value), plant: plant, zone: nil)
+        case .setThermostatTarget(let target):
+            guard let zone, plant.items["ZoneComfortTemp:\(zone)"] != nil else {
+                throw AristonNetError.accionNoDisponible("consigna de la zona")
+            }
+            try await setItem(id: "ZoneComfortTemp", zone: zone, value: target)
+        case .setThermostatMode(let mode):
+            guard let zone,
+                  let code = Self.zoneModes.first(where: { $0.nombre == mode })?.codigo,
+                  plant.items["ZoneMode:\(zone)"] != nil else {
+                throw AristonNetError.accionNoDisponible("modo de la zona «\(mode)»")
+            }
+            try await setItem(id: "ZoneMode", zone: zone, value: Double(code))
+        default:
+            throw AristonNetError.accionNoDisponible("acción no admitida en GALEVO")
+        }
+    }
+
+    // MARK: - Acciones BSB
+
+    private func performBsb(
+        _ action: DeviceAction, plant: AristonPlant, zone: Int?
+    ) async throws {
+        let data = plant.estado
+        switch action {
+        case .setThermostatTarget(let target) where zone == nil:
+            guard let comfort = data["dhwComfTemp"]?.objeto else {
+                throw AristonNetError.accionNoDisponible("consigna de agua caliente")
+            }
+            _ = try await post(
+                "remote/bsbPlantData/\(plant.gw)/dhwTemp",
+                body: .object([
+                    "new": .object([
+                        "comf": .number(target),
+                        "econ": data["dhwReduTemp"]?.objeto?["value"] ?? .number(target),
+                    ]),
+                    "old": .object([
+                        "comf": comfort["value"] ?? .null,
+                        "econ": data["dhwReduTemp"]?.objeto?["value"] ?? .null,
+                    ]),
+                ])
+            )
+        case .setThermostatMode(let mode) where zone == nil:
+            guard data["dhwMode"] != nil, mode == "encendido" || mode == "apagado" else {
+                throw AristonNetError.accionNoDisponible("modo de agua caliente «\(mode)»")
+            }
+            _ = try await post(
+                "remote/bsbPlantData/\(plant.gw)/dhwMode",
+                body: .object(["new": .number(mode == "encendido" ? 1 : 0)])
+            )
+        case .setPower(_, let isOn) where zone == nil:
+            try await performBsb(
+                .setThermostatMode(isOn ? "encendido" : "apagado"), plant: plant, zone: nil
+            )
+        case .setThermostatTarget(let target):
+            guard let zone,
+                  let zoneData = data["zones"]?.objeto?[String(zone)]?.objeto,
+                  let comfort = zoneData["chComfTemp"]?.objeto else {
+                throw AristonNetError.accionNoDisponible("consigna de la zona")
+            }
+            _ = try await post(
+                "remote/bsbZones/\(plant.gw)/\(zone)/temperatures?isCooling=false",
+                body: .object([
+                    "new": .object([
+                        "comf": .number(target),
+                        "econ": zoneData["chRedTemp"]?.objeto?["value"] ?? .number(target),
+                    ]),
+                    "old": .object([
+                        "comf": comfort["value"] ?? .null,
+                        "econ": zoneData["chRedTemp"]?.objeto?["value"] ?? .null,
+                    ]),
+                ])
+            )
+        case .setThermostatMode(let mode):
+            guard let zone,
+                  let zoneData = data["zones"]?.objeto?[String(zone)]?.objeto,
+                  let code = Self.bsbZoneModes.first(where: { $0.nombre == mode })?.codigo
+            else {
+                throw AristonNetError.accionNoDisponible("modo de la zona «\(mode)»")
+            }
+            let old = zoneData["mode"]?.objeto?["value"]?.numero
+                ?? zoneData["mode"]?.numero ?? Double(code)
+            _ = try await post(
+                "remote/bsbZones/\(plant.gw)/\(zone)/mode?isCooling=false",
+                body: .object(["new": .number(Double(code)), "old": .number(old)])
+            )
+        default:
+            throw AristonNetError.accionNoDisponible("acción no admitida en BSB")
+        }
+    }
+
+    // MARK: - Acciones VELIS
+
+    private func performVelis(_ action: DeviceAction, plant: AristonPlant) async throws {
+        guard let kind = plant.velis else {
+            throw AristonNetError.accionNoDisponible(
+                "familia de termo no reconocida; solo lectura"
+            )
+        }
+        let data = plant.estado
+        switch action {
+        case .setPower(_, let isOn):
+            guard data["on"] != nil else {
+                throw AristonNetError.accionNoDisponible("encendido del termo")
+            }
+            _ = try await post("velis/\(kind.lectura)/\(plant.gw)/switch", body: .bool(isOn))
+        case .setThermostatTarget(let target):
+            if kind.consignaPorDuchas {
+                throw AristonNetError.accionNoDisponible(
+                    "este termo se ajusta por número de duchas, no por temperatura"
+                )
+            }
+            guard kind.campoConsigna != nil else {
+                throw AristonNetError.accionNoDisponible("consigna del termo")
+            }
+            if kind.escritura == "slpPlantData" {
+                _ = try await post(
+                    "velis/\(kind.escritura)/\(plant.gw)/temperatures",
+                    body: .object([
+                        "new": .object([
+                            "comfort": .number(target),
+                            "reduced": data["reducedTemp"] ?? .number(target),
+                        ]),
+                        "old": .object([
+                            "comfort": data["comfortTemp"] ?? .null,
+                            "reduced": data["reducedTemp"] ?? .null,
+                        ]),
+                    ])
+                )
+            } else {
+                _ = try await post(
+                    "velis/\(kind.escritura)/\(plant.gw)/temperature",
+                    body: .object(["new": .number(target)])
+                )
+            }
+        case .setThermostatMode(let mode):
+            guard let code = kind.modos.first(where: { $0.nombre == mode })?.codigo else {
+                throw AristonNetError.accionNoDisponible("modo del termo «\(mode)»")
+            }
+            var body: [String: JSONValue] = ["new": .number(Double(code))]
+            if kind.accionModo == "operativeMode" {
+                // La nube ignora algunos cambios sin el modo anterior.
+                body["old"] = data[kind.campoModo] ?? .number(code == 0 ? 1 : 0)
+            }
+            _ = try await post(
+                "velis/\(kind.escritura)/\(plant.gw)/\(kind.accionModo)",
+                body: .object(body)
+            )
+        case .genericEnum(let code, let value) where code == kind.campoModo:
+            try await performVelis(.setThermostatMode(value), plant: plant)
+        case .genericBool(let code, let value) where code == "eco" && data["eco"] != nil:
+            _ = try await post(
+                "velis/\(kind.escritura)/\(plant.gw)/switchEco", body: .bool(value)
+            )
+        case .genericBool(let code, let value) where code == "boostOn" && data["boostOn"] != nil:
+            _ = try await post(
+                "velis/\(kind.escritura)/\(plant.gw)/boost", body: .bool(value)
+            )
+        default:
+            throw AristonNetError.accionNoDisponible("acción no admitida en el termo")
+        }
+    }
+}
+
+// MARK: - Ayudas JSON
+
+extension JSONValue {
+    var objeto: [String: JSONValue]? {
+        if case .object(let value) = self { return value }
+        return nil
+    }
+
+    var arreglo: [JSONValue]? {
+        if case .array(let value) = self { return value }
+        return nil
+    }
+
+    /// Número venga como número o como texto numérico.
+    var numero: Double? {
+        switch self {
+        case .number(let value): return value
+        case .string(let value): return Double(value)
+        default: return nil
+        }
+    }
+
+    /// Booleano venga como booleano o como 0/1.
+    var booleano: Bool? {
+        switch self {
+        case .bool(let value): return value
+        case .number(let value): return value != 0
+        default: return nil
+        }
+    }
+
+    /// Texto venga como texto o como número (identificadores de planta).
+    var texto: String? {
+        switch self {
+        case .string(let value): return value
+        case .number(let value):
+            return value == value.rounded() ? String(Int(value)) : String(value)
+        default: return nil
+        }
+    }
+}
