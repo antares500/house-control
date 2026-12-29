@@ -1,9 +1,13 @@
-# The Xcode project is generated from this file: `xcodegen generate` (scripts/build-ios.sh does it).
-# This is the App Store edition: Home Assistant, Philips Hue and Apple Home. The edition with
-# Smart Life on top (TestFlight, own use) is project-smartlife.yml, which includes this file.
+# El proyecto de Xcode se genera desde este archivo: `xcodegen generate` (lo hace scripts/build-ios.sh).
+# Esta es la edición de la App Store: Home Assistant, Philips Hue y Apple Home. La edición con
+# Smart Life además (TestFlight, uso propio) es project-smartlife.yml, que incluye este archivo.
 name: HouseControl
 options:
   bundleIdPrefix: io.github.0xprobabillity
+  # Idiomas de la interfaz, explícitos: el español debe ser elegible sin depender de
+  # que XcodeGen infiera las regiones desde los catálogos de cadenas.
+  developmentLanguage: en
+  knownRegions: [en, ja, fr, es, de, it, el, tr, zh-Hant, ru]
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
@@ -16,14 +20,14 @@ packages:
     path: ../core
 settings:
   base:
-    # The text the app and the widgets show comes from the String Catalogs (Localizable,
-    # InfoPlist), English as the base; Xcode fills them from the code (docs/localization.md).
+    # Los textos de la aplicación y los widgets salen de los catálogos de cadenas (Localizable,
+    # InfoPlist), con el inglés como base; Xcode los rellena desde el código.
     SWIFT_EMIT_LOC_STRINGS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
-# The permission texts differ between the editions (the Smart Life one also scans with the
-# camera and saves to Photos), and InfoPlist.xcstrings is keyed by the Info.plist key, so each
-# edition has its own catalog: Resources/AppStore here, Resources/SmartLife in
-# project-smartlife.yml, which replaces this template's sources.
+# Los textos de permisos difieren entre ediciones (la de Smart Life también escanea con la
+# cámara y guarda en Fotos), e InfoPlist.xcstrings va por clave del Info.plist, así que cada
+# edición tiene su catálogo: Resources/AppStore aquí, Resources/SmartLife en
+# project-smartlife.yml, que sustituye las fuentes de esta plantilla.
 targetTemplates:
   Edition:
     sources:
@@ -37,9 +41,9 @@ targets:
       - path: Sources
       - path: Resources
         excludes: [AppStore, SmartLife]
-      # The intent the "House Control" control runs to open the app: both sides have to know it.
+      # El intent que ejecuta el control «House Control» para abrir la aplicación: ambos lados deben conocerlo.
       - path: ../widgets/Sources/OpenApp.swift
-      # The web UI, built by `npm run build` in ../web; lands in the app as the folder "dist".
+      # La interfaz web, compilada con `npm run build` en ../web; entra en la aplicación como carpeta «dist».
       - path: ../web/dist
         type: folder
         buildPhase: resources
@@ -51,23 +55,24 @@ targets:
       path: Config/HouseControl.entitlements
       properties:
         com.apple.developer.homekit: true
-        # Shared with the widgets: the home they draw, and the connections they use.
+        # Compartido con los widgets: la casa que dibujan y las conexiones que usan.
         com.apple.security.application-groups: [$(HOUSE_APP_GROUP)]
         keychain-access-groups: [$(AppIdentifierPrefix)io.github.0xprobabillity.HouseControl]
     info:
       path: Config/Info.plist
       properties:
         CFBundleDisplayName: House Control
+        CFBundleLocalizations: [en, ja, fr, es, de, it, el, tr, zh-Hant, ru]
         HouseAppGroup: $(HOUSE_APP_GROUP)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.lifestyle
         UILaunchScreen:
           UIColorName: LaunchBackground
-        # Any way up but upside down on an iPhone (held sideways the model and the controls sit
-        # side by side), any way on an iPad. iPhone Duo's inner screen takes any shape
-        # regardless, and only an app that can be resized gets all of it (and a place beside
-        # another app, as on an iPad) rather than a phone-sized column in the middle.
+        # Cualquier orientación salvo boca abajo en iPhone (de lado, el modelo y los controles van
+        # uno junto al otro), cualquiera en iPad. La pantalla interior del iPhone Duo acepta cualquier forma
+        # y solo una aplicación redimensionable la ocupa entera (y un sitio junto a
+        # otra aplicación, como en iPad) en vez de una columna de tamaño teléfono en el centro.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIUserInterfaceStyle: Dark
@@ -76,10 +81,10 @@ targets:
         NSBonjourServices: [_housecontrol._tcp, _hue._tcp, _home-assistant._tcp, _hap._tcp, _androidtvremote2._tcp, _googlecast._tcp, _airplay._tcp]
         NSPhotoLibraryAddUsageDescription: House Control saves the camera snapshots you take to Photos.
         NSHomeKitUsageDescription: House Control shows the lamps, air conditioners and thermometers of your homes in its 3D view and switches them for you.
-        # Home Assistant answers plain HTTP on the local network, the Hue Bridge HTTPS with its own certificate.
+        # Home Assistant responde HTTP sin cifrar en la red local; el Hue Bridge, HTTPS con su certificado.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        # Says what this edition does with the camera; the Smart Life edition adds the LiDAR scan.
+        # Dice qué hace esta edición con la cámara; la de Smart Life añade el escaneo LiDAR.
         NSCameraUsageDescription: The camera reads the pairing code shown by House Control on your Mac or PC.
         CFBundleURLTypes:
           - CFBundleURLName: io.github.0xprobabillity.HouseControl.pair
@@ -96,7 +101,7 @@ targets:
         SWIFT_VERSION: "5.0"
         ENABLE_USER_SCRIPT_SANDBOXING: YES
         GENERATE_INFOPLIST_FILE: NO
-  # Home Screen, Lock Screen and StandBy widgets plus Control Center controls (../widgets).
+  # Widgets de pantalla de inicio, bloqueo y StandBy, más controles del Centro de control (../widgets).
   HouseWidgets:
     type: app-extension
     platform: iOS
@@ -117,6 +122,7 @@ targets:
       path: ../widgets/Config/Info-iOS.plist
       properties:
         CFBundleDisplayName: House Control
+        CFBundleLocalizations: [en, ja, fr, es, de, it, el, tr, zh-Hant, ru]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         HouseAppGroup: $(HOUSE_APP_GROUP)
