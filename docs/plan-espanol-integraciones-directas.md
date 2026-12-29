@@ -12,6 +12,17 @@ Que las aplicaciones de macOS e iOS funcionen sin Home Assistant, conectando dir
 
 No se renombrarán identificadores ni se traducirán cadenas de protocolo, claves de API, nombres de campos JSON ni textos exigidos por servicios externos. Esos elementos forman parte del contrato técnico y cambiarlos rompería la compatibilidad.
 
+## Regla: todo en las aplicaciones, nada «en local»
+
+Ninguna integración dependerá de estar en la misma red que los dispositivos ni de un concentrador en casa. Todo funcionará dentro de las aplicaciones de macOS e iOS —y después Android— conectando con la cuenta de cada proveedor, como las aplicaciones oficiales, desde cualquier sitio. Las vías locales (Tapo por LAN, Aqara por HomeKit/Matter, 4HEAT por TCP local) quedan descartadas como vía principal y solo podrían existir como acelerador opcional invisible para el usuario, nunca como requisito.
+
+Consecuencias por marca:
+
+- Tapo: hay que usar la nube TP-Link de la cuenta, aunque no sea API pública, en vez del descubrimiento local.
+- Aqara: hay que usar su nube con la cuenta Aqara, resolviendo las claves de desarrollador dentro de la aplicación o con claves propias del usuario guardadas en el llavero.
+- 4HEAT: hay que usar la nube de la marca blanca correspondiente, incluido el mapa de parámetros, en vez del TCP local.
+- SmartThings: OAuth en la nube, resolviendo el secreto de aplicación sin servidor propio si es posible o con credenciales propias del usuario.
+
 ## Arquitectura común
 
 - Cada marca será un servicio del núcleo compartido por macOS e iOS.
@@ -26,12 +37,12 @@ No se renombrarán identificadores ni se traducirán cadenas de protocolo, clave
 | Marca | Vía prevista | Observaciones |
 | --- | --- | --- |
 | Tuya / Smart Life | Completar el servicio existente | Home Assistant usa código de usuario y QR de la aplicación oficial. Hay que auditar cámaras, luces, interruptores y escenas. |
-| Tapo | Local, con cuenta TP-Link | La cuenta desbloquea el dispositivo en la red local. Las cámaras necesitan además su cuenta de cámara para el vídeo. |
-| Aqara | HomeKit/Matter local primero | La nube oficial exige claves de desarrollador y código de verificación. No se prometerá acceso solo con usuario y contraseña hasta verificarlo. |
+| Tapo | Nube TP-Link con la cuenta | Listado y control desde la cuenta, sin red local. API no pública: hay que verificarla y asumir que puede cambiar. |
+| Aqara | Nube Aqara con la cuenta | Código de verificación y claves de desarrollador resueltas en la aplicación o con claves propias del usuario en el llavero. Nada de HomeKit como requisito. |
 | SmartThings | OAuth oficial de Samsung | Puede requerir plan de API activo en la cuenta. Se informará antes de conectar. |
 | Ring | Nube con usuario, contraseña y código 2FA | Se guardará un token renovable. El vídeo en directo y los eventos son la parte más frágil. |
 | Ariston NET | Nube con usuario y contraseña | Integración comunitaria de referencia en Home Assistant; hay que verificar modelos y límites de consulta. |
-| 4HEAT | Local por TCP primero | La nube puede ser necesaria solo al principio en algunos módulos. Depende del modelo de estufa y de su placa. |
+| 4HEAT | Nube de la marca blanca | Listado, mapa de parámetros y control desde la cuenta. Sin mapa confirmado de la placa, solo lectura por seguridad. |
 
 Home Assistant y sus integraciones comunitarias se usarán como referencia técnica de autenticación y protocolo. Antes de reutilizar código se revisará la licencia de cada proyecto; la implementación en Swift será propia.
 
@@ -64,10 +75,10 @@ Un dispositivo desconocido no se descartará: se mostrará con los controles gen
 1. Arquitectura común de cuentas y capacidades, con pantallas de conexión en macOS e iOS.
 2. Traducción por módulos: núcleo, web, iOS, macOS, widgets, herramientas y documentación.
 3. Tuya/Smart Life: auditoría y cierre de huecos.
-4. Tapo local: descubrimiento, luces, enchufes, interruptores y cámaras.
+4. Tapo en la nube: cuenta, listado, luces, enchufes, interruptores y cámaras.
 5. Ring y Ariston NET: conexión con cuenta, descubrimiento y acciones básicas.
-6. Aqara local y SmartThings OAuth.
-7. 4HEAT según modelo concreto de estufa.
+6. Aqara en la nube y SmartThings OAuth.
+7. 4HEAT en la nube, con mapa de parámetros de la cuenta.
 8. Especificación de protocolos para Android y portado a Kotlin.
 
 ## Verificación
