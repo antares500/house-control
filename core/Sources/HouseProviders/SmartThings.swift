@@ -1,0 +1,1233 @@
+import Foundation
+
+// SmartThings en la nube (OAuth oficial de Samsung), todo dentro de la app y
+// sin servidor propio.
+//
+// La persona usuaria crea su propia aplicación de acceso en el centro de
+// desarrolladores de SmartThings y pega su clientId y clientSecret en la app;
+// se guardan en el llavero y se inyectan aquí, nunca en el repositorio. El
+// secreto no puede incrustarse en una app distribuida: por eso es de cada
+// usuario, igual que las claves de Aqara.
+//
+// Aviso importante: desde diciembre de 2026 las llamadas OAuth directas de
+// SmartThings exigen un plan de API de pago y la disponibilidad del plan por
+// país debe reverificarse antes de prometer la conexión en cada mercado (en
+// la investigación inicial España no aparecía entre los países del plan
+// individual). Por eso el cliente cuenta la cuota mensual, la expone en
+// ajustes y degrada el sondeo antes de agotarla; sin plan activo Samsung
+// puede limitar, pausar o desactivar el acceso.
+//
+// Hechos de protocolo según la documentación oficial de SmartThings: OAuth
+// 2.0 authorization code, token de acceso de unas 24 horas con refresh
+// token, installed_app_id, listado paginado con _links, estado por
+// componente y capacidad, comandos que responden ACCEPTED sin confirmar la
+// ejecución y escenas ejecutables.
+
+/// Configuración de la cuenta SmartThings. Las credenciales OAuth son de la
+/// aplicación de acceso propia de la persona usuaria; la app las guarda en el
+/// llavero y las inyecta aquí.
+public struct SmartThingsConfiguration: Sendable {
+    public var clientID: String
+    public var clientSecret: String
+    /// URI de redirección registrada en la aplicación de acceso del usuario.
+    public var redirectURI: String
+    /// Ámbitos solicitados: dispositivos, ubicaciones, escenas y eventos.
+    public var scopes: [String]
+    /// Base de la API. Oficial por defecto.
+    public var baseURL: URL
+    /// Cuota mensual de llamadas del plan (100.000 en el plan ordinario).
+    public var quotaLimit: Int
+    /// Llamadas ya consumidas este mes, si la app las persiste entre arranques.
+    public var quotaUsedInitially: Int
+    /// Pausa del sondeo de estado, configurable desde ajustes.
+    public var pollingPaused: Bool
+    /// Si el plan y el ámbito permiten eventos SSE, no hace falta sondear.
+    public var usesServerSentEvents: Bool
+
+    public init(
+        clientID: String,
+        clientSecret: String,
+        redirectURI: String,
+        scopes: [String] = [
+            "r:devices:*", "x:devices:*", "r:locations:*", "x:scenes:*"
+        ],
+        baseURL: URL = URL(string: "https://api.smartthings.com/v1")!,
+        quotaLimit: Int = 100_000,
+        quotaUsedInitially: Int = 0,
+        pollingPaused: Bool = false,
+        usesServerSentEvents: Bool = false
+    ) {
+        self.clientID = clientID
+        self.clientSecret = clientSecret
+        self.redirectURI = redirectURI
+        self.scopes = scopes
+        self.baseURL = baseURL
+        self.quotaLimit = quotaLimit
+        self.quotaUsedInitially = quotaUsedInitially
+        self.pollingPaused = pollingPaused
+        self.usesServerSentEvents = usesServerSentEvents
+    }
+}
+
+/// Sesión OAuth autorizada. La app la persiste en el llavero mediante el
+/// callback; cada renovación puede rotar el refresh token y se notifica.
+public struct SmartThingsSession: Codable, Equatable, Sendable {
+    public var accessToken: String
+    public var refreshToken: String
+    public var installedAppID: String?
+    public var expiresAt: Date
+
+    public init(
+        accessToken: String,
+        refreshToken: String,
+        installedAppID: String?,
+        expiresAt: Date
+    ) {
+        self.accessToken = accessToken
+        self.refreshToken = refreshToken
+        self.installedAppID = installedAppID
+        self.expiresAt = expiresAt
+    }
+}
+
+/// Estado de conexión que la interfaz debe reflejar.
+public enum SmartThingsConnectionState: Equatable, Sendable {
+    case desconectado
+    /// Falta completar la autorización OAuth en el navegador.
+    case esperandoAutorizacion
+    case conectado
+    /// La sesión murió y hay que autorizar de nuevo.
+    case necesitaReautorizacion
+}
+
+/// Consumo de cuota mensual, expuesto para ajustes.
+public struct SmartThingsQuota: Equatable, Sendable {
+    public var used: Int
+    public var limit: Int
+    /// Mes al que pertenece el contador, en formato «2026-12».
+    public var month: String
+
+    public var remaining: Int { max(0, limit - used) }
+    public var fractionUsed: Double {
+        limit > 0 ? Double(used) / Double(limit) : 1
+    }
+}
+
+/// Escena de la cuenta, ejecutable desde la app.
+public struct SmartThingsScene: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var locationID: String?
+
+    public init(id: String, name: String, locationID: String?) {
+        self.id = id
+        self.name = name
+        self.locationID = locationID
+    }
+}
+
+public enum SmartThingsError: Error, Equatable, Sendable {
+    /// Falta completar la autorización OAuth.
+    case necesitaAutorizacion
+    case sinSesion
+    case accionNoDisponible(String)
+    /// Acción sensible (cerradura) sin confirmación explícita.
+    case accionSensibleSinConfirmar(String)
+    /// La cámara no entrega una URL reproducible en su estado.
+    case videoNoDisponible
+    case cuotaAgotada
+    case api(codigo: Int, mensaje: String)
+    case respuestaInvalida(String)
+}
+
+extension SmartThingsError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .necesitaAutorizacion:
+            return "Autoriza tu cuenta SmartThings para conectar."
+        case .sinSesion:
+            return "La cuenta SmartThings no está autorizada todavía."
+        case .accionNoDisponible(let detalle):
+            return "Esa acción no está disponible en este dispositivo SmartThings: \(detalle)."
+        case .accionSensibleSinConfirmar(let detalle):
+            return "Confirma expresamente antes de \(detalle)."
+        case .videoNoDisponible:
+            return "Esta cámara SmartThings no ofrece un vídeo reproducible desde la cuenta."
+        case .cuotaAgotada:
+            return "Se ha agotado la cuota mensual de llamadas de SmartThings."
+        case .api(let codigo, let mensaje):
+            return "SmartThings respondió con error \(codigo): \(mensaje)."
+        case .respuestaInvalida(let detalle):
+            return "Respuesta de SmartThings no reconocida: \(detalle)."
+        }
+    }
+}
+
+/// Transporte HTTP inyectable para probar sin red ni credenciales reales.
+public protocol SmartThingsHTTPTransport: Sendable {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
+}
+
+/// Transporte real con URLSession.
+public struct SmartThingsURLSessionTransport: SmartThingsHTTPTransport {
+    public init() {}
+    public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw SmartThingsError.respuestaInvalida("respuesta sin HTTP")
+        }
+        return (data, http)
+    }
+}
+
+/// Reloj inyectable para caducidades y cuota mensual.
+public protocol SmartThingsClock: Sendable {
+    func now() -> Date
+}
+
+public struct SmartThingsSystemClock: SmartThingsClock {
+    public init() {}
+    public func now() -> Date { Date() }
+}
+
+/// Componente de un dispositivo con sus capacidades declaradas.
+struct SmartThingsComponent: Sendable {
+    var id: String
+    var capabilities: [String]
+}
+
+/// Dispositivo crudo de la cuenta, antes de mapear a capacidades.
+struct SmartThingsRawDevice: Sendable {
+    var deviceID: String
+    var parentDeviceID: String?
+    var name: String
+    var locationID: String?
+    var roomID: String?
+    var category: String?
+    var productName: String?
+    var isOnline: Bool?
+    /// Componentes con sus capacidades declaradas, en orden de la cuenta.
+    var components: [SmartThingsComponent] = []
+    /// Estado: componente → capacidad → atributo → valor.
+    var status: [String: [String: [String: JSONValue]]] = [:]
+    /// Unidades por «componente:capacidad:atributo».
+    var units: [String: String] = [:]
+    var videoURL: URL?
+    var raw: [String: JSONValue] = [:]
+}
+
+public actor SmartThingsProvider: DeviceProvider {
+    public let providerID: ProviderID = .smartThings
+
+    private var configuration: SmartThingsConfiguration
+    private let transport: SmartThingsHTTPTransport
+    private let clock: SmartThingsClock
+    private let onSessionUpdated: @Sendable (SmartThingsSession?) -> Void
+
+    public private(set) var state: SmartThingsConnectionState = .desconectado
+    /// Comandos aceptados por Samsung aún no confirmados por relectura.
+    public private(set) var accionesPendientes: [String: Date] = [:]
+    private var session: SmartThingsSession?
+    private var quotaUsed: Int
+    private var quotaMonth: String
+    private var devices: [String: SmartThingsRawDevice] = [:]
+    private var deviceOrder: [String] = []
+    private var locationNames: [String: String] = [:]
+    private var roomNames: [String: String] = [:]
+
+    public init(
+        configuration: SmartThingsConfiguration,
+        session: SmartThingsSession? = nil,
+        transport: SmartThingsHTTPTransport = SmartThingsURLSessionTransport(),
+        clock: SmartThingsClock = SmartThingsSystemClock(),
+        onSessionUpdated: @escaping @Sendable (SmartThingsSession?) -> Void = { _ in }
+    ) {
+        self.configuration = configuration
+        self.session = session
+        self.transport = transport
+        self.clock = clock
+        self.onSessionUpdated = onSessionUpdated
+        self.quotaUsed = configuration.quotaUsedInitially
+        self.quotaMonth = Self.monthKey(clock.now())
+        if session != nil { state = .conectado }
+    }
+
+    // MARK: - OAuth
+
+    /// URL que la interfaz abre en el navegador para autorizar la cuenta.
+    public func authorizationURL(state oauthState: String) -> URL {
+        var components = URLComponents(
+            url: configuration.baseURL.appendingPathComponent("oauth/authorize"),
+            resolvingAgainstBaseURL: false
+        )!
+        components.queryItems = [
+            URLQueryItem(name: "client_id", value: configuration.clientID),
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "redirect_uri", value: configuration.redirectURI),
+            URLQueryItem(name: "scope", value: configuration.scopes.joined(separator: " ")),
+            URLQueryItem(name: "state", value: oauthState)
+        ]
+        return components.url!
+    }
+
+    /// Reanuda la sesión guardada; renueva si está a punto de caducar.
+    public func connect() async throws {
+        guard let current = session else {
+            state = .esperandoAutorizacion
+            throw SmartThingsError.necesitaAutorizacion
+        }
+        if current.expiresAt.timeIntervalSince(clock.now()) < 60 {
+            try await refreshSession()
+        }
+        state = .conectado
+    }
+
+    /// Intercambia el código de autorización por la sesión.
+    public func completarAutorizacion(codigo: String) async throws {
+        let json = try await tokenRequest(fields: [
+            "grant_type": "authorization_code",
+            "code": codigo,
+            "redirect_uri": configuration.redirectURI,
+            "client_id": configuration.clientID
+        ])
+        try storeSession(from: json, previous: nil)
+        if session?.installedAppID == nil {
+            // Algunas respuestas no traen installed_app_id: se lee de la cuenta.
+            if let apps = try? await getJSON(path: "installedapps"),
+               let first = Self.array(apps["items"])?.first,
+               case .object(let fields) = first,
+               let installed = fields["installedAppId"]?.stringValue {
+                session?.installedAppID = installed
+                onSessionUpdated(session)
+            }
+        }
+        state = .conectado
+    }
+
+    /// Renueva la sesión con el refresh token, notificando la rotación.
+    public func renovarSesion() async throws {
+        try await refreshSession()
+        state = .conectado
+    }
+
+    private func refreshSession() async throws {
+        guard let current = session else {
+            state = .esperandoAutorizacion
+            throw SmartThingsError.sinSesion
+        }
+        do {
+            let json = try await tokenRequest(fields: [
+                "grant_type": "refresh_token",
+                "refresh_token": current.refreshToken,
+                "client_id": configuration.clientID
+            ])
+            try storeSession(from: json, previous: current)
+        } catch {
+            state = .necesitaReautorizacion
+            throw error
+        }
+    }
+
+    private func tokenRequest(fields: [String: String]) async throws -> [String: JSONValue] {
+        var request = URLRequest(
+            url: configuration.baseURL.appendingPathComponent("oauth/token")
+        )
+        request.httpMethod = "POST"
+        let basic = Data(
+            "\(configuration.clientID):\(configuration.clientSecret)".utf8
+        ).base64EncodedString()
+        request.setValue("Basic \(basic)", forHTTPHeaderField: "Authorization")
+        request.setValue(
+            "application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type"
+        )
+        request.httpBody = Data(
+            fields
+                .map { "\(Self.formEncode($0.key))=\(Self.formEncode($0.value))" }
+                .sorted()
+                .joined(separator: "&")
+                .utf8
+        )
+        return try await sendJSON(request, countQuota: true)
+    }
+
+    private func storeSession(
+        from json: [String: JSONValue],
+        previous: SmartThingsSession?
+    ) throws {
+        guard let access = json["access_token"]?.stringValue else {
+            throw SmartThingsError.respuestaInvalida("token sin access_token")
+        }
+        let refresh = json["refresh_token"]?.stringValue ?? previous?.refreshToken ?? ""
+        let expiresIn = json["expires_in"]?.numberValue ?? 86_400
+        session = SmartThingsSession(
+            accessToken: access,
+            refreshToken: refresh,
+            installedAppID: json["installed_app_id"]?.stringValue
+                ?? previous?.installedAppID,
+            expiresAt: clock.now().addingTimeInterval(expiresIn)
+        )
+        onSessionUpdated(session)
+    }
+
+    public func disconnect() async {
+        // Cierra en memoria sin borrar la cuenta guardada en el llavero.
+        state = .desconectado
+    }
+
+    // MARK: - Cuota y sondeo
+
+    public func cuotaActual() -> SmartThingsQuota {
+        rollQuotaMonthIfNeeded()
+        return SmartThingsQuota(
+            used: quotaUsed, limit: configuration.quotaLimit, month: quotaMonth
+        )
+    }
+
+    /// Intervalo de sondeo recomendado; `nil` si hay SSE, pausa o sin cuota.
+    /// Degrada al consumir cuota para no agotar el plan a mitad de mes.
+    public func intervaloSondeoRecomendado() -> TimeInterval? {
+        if configuration.pollingPaused || configuration.usesServerSentEvents {
+            return nil
+        }
+        let quota = cuotaActual()
+        if quota.remaining <= 0 { return nil }
+        switch quota.fractionUsed {
+        case ..<0.5: return 60
+        case ..<0.8: return 300
+        case ..<0.95: return 900
+        default: return 3600
+        }
+    }
+
+    public func setPollingPaused(_ paused: Bool) {
+        configuration.pollingPaused = paused
+    }
+
+    private func rollQuotaMonthIfNeeded() {
+        let month = Self.monthKey(clock.now())
+        if month != quotaMonth {
+            quotaMonth = month
+            quotaUsed = 0
+        }
+    }
+
+    private static func monthKey(_ date: Date) -> String {
+        let parts = Calendar(identifier: .gregorian)
+            .dateComponents([.year, .month], from: date)
+        return String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 0)
+    }
+
+    // MARK: - Descubrimiento
+
+    public func discoverDevices() async throws -> [ProviderDevice] {
+        try await ensureSession()
+        await loadLocations()
+        var found: [SmartThingsRawDevice] = []
+        var nextPath: String? = "devices?max=200"
+        while let path = nextPath {
+            let page = try await getJSON(path: path)
+            for item in Self.array(page["items"]) ?? [] {
+                if case .object(let fields) = item,
+                   let device = Self.parseDevice(fields) {
+                    found.append(device)
+                }
+            }
+            nextPath = Self.nextLink(page, baseURL: configuration.baseURL)
+        }
+        for index in found.indices {
+            try await loadStatus(into: &found[index])
+        }
+        devices = [:]
+        deviceOrder = []
+        for device in found {
+            devices[device.deviceID] = device
+            deviceOrder.append(device.deviceID)
+        }
+        return found.map(mapDevice)
+    }
+
+    /// Casas y habitaciones de la cuenta, de mejor esfuerzo: si fallan, el
+    /// listado sigue con los identificadores.
+    private func loadLocations() async {
+        guard let page = try? await getJSON(path: "locations") else { return }
+        for item in Self.array(page["items"]) ?? [] {
+            guard case .object(let fields) = item,
+                  let id = fields["locationId"]?.stringValue else { continue }
+            locationNames[id] = fields["name"]?.stringValue
+            if let rooms = try? await getJSON(path: "locations/\(id)/rooms") {
+                for room in Self.array(rooms["items"]) ?? [] {
+                    guard case .object(let roomFields) = room,
+                          let roomID = roomFields["roomId"]?.stringValue
+                    else { continue }
+                    roomNames[roomID] = roomFields["name"]?.stringValue
+                }
+            }
+        }
+    }
+
+    private static func parseDevice(
+        _ fields: [String: JSONValue]
+    ) -> SmartThingsRawDevice? {
+        guard let id = fields["deviceId"]?.stringValue else { return nil }
+        var device = SmartThingsRawDevice(
+            deviceID: id,
+            parentDeviceID: fields["parentDeviceId"]?.stringValue,
+            name: fields["label"]?.stringValue
+                ?? fields["name"]?.stringValue
+                ?? "Dispositivo SmartThings",
+            locationID: fields["locationId"]?.stringValue,
+            roomID: fields["roomId"]?.stringValue,
+            category: nil,
+            productName: fields["deviceTypeName"]?.stringValue
+                ?? fields["manufacturerName"]?.stringValue,
+            isOnline: nil,
+            raw: sanitized(fields)
+        )
+        if case .object(let health) = fields["health"] ?? .null,
+           let healthState = health["state"]?.stringValue {
+            device.isOnline = healthState.uppercased() == "ONLINE"
+        }
+        for component in array(fields["components"]) ?? [] {
+            guard case .object(let comp) = component,
+                  let compID = comp["id"]?.stringValue else { continue }
+            var capabilities: [String] = []
+            for capability in array(comp["capabilities"]) ?? [] {
+                if case .object(let cap) = capability,
+                   let capID = cap["id"]?.stringValue {
+                    capabilities.append(capID)
+                }
+            }
+            if device.category == nil,
+               let first = array(comp["categories"])?.first,
+               case .object(let category) = first {
+                device.category = category["name"]?.stringValue
+            }
+            device.components.append(SmartThingsComponent(id: compID, capabilities: capabilities))
+        }
+        if device.components.isEmpty {
+            device.components = [SmartThingsComponent(id: "main", capabilities: [])]
+        }
+        return device
+    }
+
+    private func loadStatus(into device: inout SmartThingsRawDevice) async throws {
+        let json = try await getJSON(path: "devices/\(device.deviceID)/status")
+        guard case .object(let components) = json["components"] ?? .null else {
+            return
+        }
+        device.status = [:]
+        device.units = [:]
+        device.videoURL = nil
+        for (compID, compValue) in components {
+            guard case .object(let capabilities) = compValue else { continue }
+            for (capID, capValue) in capabilities {
+                guard case .object(let attributes) = capValue else { continue }
+                for (attr, attrValue) in attributes {
+                    guard case .object(let detail) = attrValue else { continue }
+                    device.status[compID, default: [:]][capID, default: [:]][attr] =
+                        detail["value"] ?? .null
+                    if let unit = detail["unit"]?.stringValue {
+                        device.units["\(compID):\(capID):\(attr)"] = unit
+                    }
+                    // Vídeo solo si el estado trae una URL reproducible.
+                    if capID == "videoStream" || capID == "videoCamera",
+                       let text = detail["value"]?.stringValue,
+                       text.hasPrefix("https://"),
+                       let url = URL(string: text) {
+                        if device.videoURL == nil || text.contains(".m3u8") {
+                            device.videoURL = url
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    public func refresh(deviceIDs: [String]) async throws -> [ProviderDevice] {
+        try await ensureSession()
+        if devices.isEmpty {
+            let all = try await discoverDevices()
+            return deviceIDs.isEmpty
+                ? all
+                : all.filter { deviceIDs.contains($0.id) }
+        }
+        let ids = deviceIDs.isEmpty ? deviceOrder : deviceIDs
+        var result: [ProviderDevice] = []
+        for id in ids {
+            guard var device = devices[id] else { continue }
+            try await loadStatus(into: &device)
+            devices[id] = device
+            result.append(mapDevice(device))
+        }
+        return result
+    }
+
+    // MARK: - Escenas
+
+    public func listarEscenas() async throws -> [SmartThingsScene] {
+        try await ensureSession()
+        var scenes: [SmartThingsScene] = []
+        var nextPath: String? = "scenes"
+        while let path = nextPath {
+            let page = try await getJSON(path: path)
+            for item in Self.array(page["items"]) ?? [] {
+                guard case .object(let fields) = item,
+                      let id = fields["sceneId"]?.stringValue else { continue }
+                scenes.append(SmartThingsScene(
+                    id: id,
+                    name: fields["sceneName"]?.stringValue ?? "Escena",
+                    locationID: fields["locationId"]?.stringValue
+                ))
+            }
+            nextPath = Self.nextLink(page, baseURL: configuration.baseURL)
+        }
+        return scenes
+    }
+
+    public func ejecutarEscena(id: String) async throws {
+        try await ensureSession()
+        _ = try await sendJSON(
+            apiRequest(path: "scenes/\(id)/execute", method: "POST"),
+            countQuota: true
+        )
+    }
+
+    // MARK: - Acciones
+
+    /// Acción del protocolo común. La cerradura exige la variante confirmada.
+    public func perform(_ action: DeviceAction, on deviceID: String) async throws {
+        try await perform(action, on: deviceID, confirmada: false)
+    }
+
+    public func perform(
+        _ action: DeviceAction,
+        on deviceID: String,
+        confirmada: Bool
+    ) async throws {
+        try await ensureSession()
+        if devices[deviceID] == nil {
+            _ = try await discoverDevices()
+        }
+        guard let device = devices[deviceID] else {
+            throw SmartThingsError.accionNoDisponible("dispositivo no encontrado")
+        }
+        let command = try resolve(action, device: device, confirmada: confirmada)
+        let body: [String: Any] = ["commands": [command]]
+        var request = apiRequest(
+            path: "devices/\(deviceID)/commands", method: "POST"
+        )
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let json = try await sendJSON(request, countQuota: true)
+        // ACCEPTED no confirma la ejecución: queda pendiente hasta relectura.
+        var accepted = false
+        for result in Self.array(json["results"]) ?? [] {
+            guard case .object(let fields) = result else { continue }
+            switch fields["status"]?.stringValue?.uppercased() {
+            case "COMPLETED":
+                accepted = true
+            case "ACCEPTED":
+                accepted = true
+                accionesPendientes[deviceID] = clock.now()
+            case "FAILED":
+                throw SmartThingsError.accionNoDisponible(
+                    "Samsung rechazó el comando"
+                )
+            default:
+                break
+            }
+        }
+        if !accepted && json["results"] != nil {
+            throw SmartThingsError.accionNoDisponible("sin confirmación de Samsung")
+        }
+        // Relectura única de confirmación; si el estado ya refleja la acción,
+        // deja de estar pendiente. Si no, se conserva como pendiente sin
+        // fingir que se ejecutó.
+        if accionesPendientes[deviceID] != nil,
+           var refreshed = devices[deviceID] {
+            try? await loadStatus(into: &refreshed)
+            devices[deviceID] = refreshed
+            if Self.actionReflected(action, in: refreshed) {
+                accionesPendientes[deviceID] = nil
+            }
+        }
+    }
+
+    /// Si el último comando sobre el dispositivo sigue sin confirmar.
+    public func accionPendiente(deviceID: String) -> Bool {
+        accionesPendientes[deviceID] != nil
+    }
+
+    private func resolve(
+        _ action: DeviceAction,
+        device: SmartThingsRawDevice,
+        confirmada: Bool
+    ) throws -> [String: Any] {
+        func component(with capability: String) throws -> String {
+            for comp in device.components
+            where comp.capabilities.contains(capability) {
+                return comp.id
+            }
+            throw SmartThingsError.accionNoDisponible(
+                "sin capacidad \(capability)"
+            )
+        }
+        func command(
+            _ capability: String,
+            _ name: String,
+            _ arguments: [Any] = []
+        ) throws -> [String: Any] {
+            [
+                "component": try component(with: capability),
+                "capability": capability,
+                "command": name,
+                "arguments": arguments
+            ]
+        }
+        switch action {
+        case .setPower(_, let isOn):
+            return try command("switch", isOn ? "on" : "off")
+        case .setBrightness(let value):
+            return try command(
+                "switchLevel", "setLevel", [Int(min(100, max(0, value)))]
+            )
+        case .setColorTemperature(let value):
+            return try command(
+                "colorTemperature", "setColorTemperature", [Int(value)]
+            )
+        case .setColor(let value):
+            let parts = value.split(separator: ",")
+            guard parts.count == 2,
+                  let hue = Double(parts[0]),
+                  let saturation = Double(parts[1]) else {
+                throw SmartThingsError.accionNoDisponible(
+                    "color sin tono y saturación"
+                )
+            }
+            return try command("colorControl", "setColor", [[
+                "hue": hue, "saturation": saturation
+            ]])
+        case .setThermostatTarget(let value):
+            if device.components.contains(
+                where: { $0.capabilities.contains("thermostatHeatingSetpoint") }
+            ) {
+                return try command(
+                    "thermostatHeatingSetpoint", "setHeatingSetpoint", [value]
+                )
+            }
+            return try command(
+                "thermostatCoolingSetpoint", "setCoolingSetpoint", [value]
+            )
+        case .setThermostatMode(let mode):
+            return try command("thermostatMode", "setThermostatMode", [mode])
+        case .setLock(let isLocked):
+            guard confirmada else {
+                throw SmartThingsError.accionSensibleSinConfirmar(
+                    isLocked ? "bloquear la cerradura" : "desbloquear la cerradura"
+                )
+            }
+            return try command("lock", isLocked ? "lock" : "unlock")
+        case .setCoverPosition(let value):
+            return try command(
+                "windowShade", "setShadeLevel", [Int(min(100, max(0, value)))]
+            )
+        case .setFanPower(let isOn):
+            return try command("switch", isOn ? "on" : "off")
+        case .setFanSpeed(let value):
+            return try command("fanSpeed", "setFanSpeed", [Int(value)])
+        case .setCameraPrivacy, .setCameraNightVision, .setCameraMotionDetection:
+            throw SmartThingsError.accionNoDisponible(
+                "ajustes de cámara no expuestos por la cuenta"
+            )
+        case .genericBool(let code, _),
+             .genericNumber(let code, _),
+             .genericEnum(let code, _),
+             .genericText(let code, _):
+            // Solo genéricos con comando conocido y declarado escribible.
+            return try genericCommand(action, code: code, device: device)
+        }
+    }
+
+    /// Comandos genéricos seguros: capacidad y atributo conocidos, con el
+    /// comando que Samsung documenta para ellos. Nada de comandos inventados.
+    private func genericCommand(
+        _ action: DeviceAction,
+        code: String,
+        device: SmartThingsRawDevice
+    ) throws -> [String: Any] {
+        let parts = code.split(separator: ":").map(String.init)
+        guard parts.count == 3 else {
+            throw SmartThingsError.accionNoDisponible(code)
+        }
+        let (comp, capability, attribute) = (parts[0], parts[1], parts[2])
+        guard device.components.contains(where: {
+            $0.id == comp && $0.capabilities.contains(capability)
+        }) else {
+            throw SmartThingsError.accionNoDisponible(code)
+        }
+        func make(_ name: String, _ arguments: [Any]) -> [String: Any] {
+            [
+                "component": comp, "capability": capability,
+                "command": name, "arguments": arguments
+            ]
+        }
+        switch (capability, attribute, action) {
+        case ("audioVolume", "volume", .genericNumber(_, let value)):
+            return make("setVolume", [Int(min(100, max(0, value)))])
+        case ("audioMute", "mute", .genericEnum(_, let value)):
+            return make(value == "muted" ? "mute" : "unmute", [])
+        case ("thermostatFanMode", "thermostatFanMode", .genericEnum(_, let value)):
+            return make("setThermostatFanMode", [value])
+        case ("airConditionerMode", "airConditionerMode", .genericEnum(_, let value)):
+            return make("setAirConditionerMode", [value])
+        case ("airConditionerFanMode", "fanMode", .genericEnum(_, let value)):
+            return make("setFanMode", [value])
+        default:
+            throw SmartThingsError.accionNoDisponible(code)
+        }
+    }
+
+    private static func actionReflected(
+        _ action: DeviceAction,
+        in device: SmartThingsRawDevice
+    ) -> Bool {
+        func value(_ capability: String, _ attribute: String) -> JSONValue? {
+            for (_, capabilities) in device.status {
+                if let found = capabilities[capability]?[attribute] {
+                    return found
+                }
+            }
+            return nil
+        }
+        switch action {
+        case .setPower(_, let isOn), .setFanPower(let isOn):
+            return value("switch", "switch")?.stringValue == (isOn ? "on" : "off")
+        case .setBrightness(let target):
+            guard let current = value("switchLevel", "level")?.numberValue
+            else { return false }
+            return abs(current - target) < 1
+        case .setLock(let isLocked):
+            return value("lock", "lock")?.stringValue
+                == (isLocked ? "locked" : "unlocked")
+        case .setCoverPosition(let target):
+            guard let current = value("windowShade", "shadeLevel")?.numberValue
+            else { return false }
+            return abs(current - target) < 1
+        default:
+            return false
+        }
+    }
+
+    public func videoURL(for deviceID: String) async throws -> URL? {
+        if devices[deviceID] == nil {
+            _ = try await discoverDevices()
+        }
+        guard let url = devices[deviceID]?.videoURL else {
+            throw SmartThingsError.videoNoDisponible
+        }
+        return url
+    }
+
+    // MARK: - Correspondencia a capacidades
+
+    private func mapDevice(_ device: SmartThingsRawDevice) -> ProviderDevice {
+        var capabilities: [Capability] = []
+        var thermostat: Capability?
+        for comp in device.components {
+            for capability in comp.capabilities {
+                let attributes = device.status[comp.id]?[capability] ?? [:]
+                func attr(_ name: String) -> JSONValue? { attributes[name] }
+                func number(_ name: String) -> Double? {
+                    attr(name)?.numberValue
+                        ?? attr(name)?.stringValue.flatMap(Double.init)
+                }
+                func text(_ name: String) -> String? { attr(name)?.stringValue }
+                func code(_ attribute: String) -> String {
+                    "\(comp.id):\(capability):\(attribute)"
+                }
+                func unit(_ attribute: String) -> String? {
+                    device.units[code(attribute)]
+                }
+                switch capability {
+                case "switch":
+                    capabilities.append(.power(
+                        code: code("switch"), channel: nil,
+                        isOn: text("switch").map { $0 == "on" }
+                    ))
+                case "switchLevel":
+                    capabilities.append(.brightness(
+                        code: code("level"), range: 0...100, value: number("level")
+                    ))
+                case "colorTemperature":
+                    capabilities.append(.colorTemperature(
+                        code: code("colorTemperature"), range: 2200...6500,
+                        value: number("colorTemperature")
+                    ))
+                case "colorControl":
+                    let hue = number("hue")
+                    let saturation = number("saturation")
+                    capabilities.append(.color(
+                        code: code("color"),
+                        value: hue != nil && saturation != nil
+                            ? "\(hue!),\(saturation!)" : nil
+                    ))
+                case "temperatureMeasurement":
+                    capabilities.append(.temperature(
+                        code: code("temperature"), value: number("temperature"),
+                        unit: unit("temperature") ?? "°C"
+                    ))
+                case "relativeHumidityMeasurement":
+                    capabilities.append(.humidity(
+                        code: code("humidity"), value: number("humidity")
+                    ))
+                case "battery":
+                    capabilities.append(.battery(
+                        code: code("battery"), percentage: number("battery")
+                    ))
+                case "powerMeter":
+                    capabilities.append(.energy(
+                        code: code("power"), kind: .power,
+                        value: number("power"), unit: unit("power") ?? "W"
+                    ))
+                case "energyMeter":
+                    capabilities.append(.energy(
+                        code: code("energy"), kind: .totalConsumption,
+                        value: number("energy"), unit: unit("energy") ?? "kWh"
+                    ))
+                case "voltageMeasurement":
+                    capabilities.append(.energy(
+                        code: code("voltage"), kind: .voltage,
+                        value: number("voltage"), unit: unit("voltage") ?? "V"
+                    ))
+                case "currentMeasurement":
+                    capabilities.append(.energy(
+                        code: code("current"), kind: .current,
+                        value: number("current"), unit: unit("current") ?? "A"
+                    ))
+                case "lock":
+                    capabilities.append(.lock(
+                        code: code("lock"),
+                        isLocked: text("lock").map { $0 == "locked" },
+                        writable: true
+                    ))
+                case "windowShade", "windowShadeLevel":
+                    capabilities.append(.cover(
+                        code: code("shadeLevel"),
+                        position: number("shadeLevel"),
+                        range: 0...100, writable: true
+                    ))
+                case "fanSpeed":
+                    capabilities.append(.fan(
+                        isOn: nil, speed: number("fanSpeed"),
+                        speedRange: 0...4
+                    ))
+                case "videoCamera", "videoStream", "imageCapture":
+                    if !capabilities.contains(where: {
+                        if case .camera = $0 { return true }
+                        return false
+                    }) {
+                        capabilities.append(.camera(
+                            privacy: nil, nightVision: nil,
+                            motionDetection: nil, recording: nil,
+                            panTilt: false
+                        ))
+                    }
+                case "thermostat", "thermostatHeatingSetpoint",
+                     "thermostatCoolingSetpoint", "thermostatMode",
+                     "thermostatOperatingState":
+                    if thermostat == nil {
+                        let current = device.status[comp.id]?[
+                            "temperatureMeasurement"
+                        ]?["temperature"]?.numberValue
+                        let target = number("heatingSetpoint")
+                            ?? number("coolingSetpoint")
+                            ?? device.status[comp.id]?[
+                                "thermostatHeatingSetpoint"
+                            ]?["heatingSetpoint"]?.numberValue
+                        var modes: [String] = []
+                        if case .array(let values) =
+                            attr("supportedThermostatModes") ?? .null {
+                            modes = values.compactMap(\.stringValue)
+                        }
+                        thermostat = .thermostat(
+                            currentTemperature: current,
+                            targetTemperature: target,
+                            targetRange: 5...35,
+                            mode: text("thermostatMode")
+                                ?? device.status[comp.id]?["thermostatMode"]?[
+                                    "thermostatMode"
+                                ]?.stringValue,
+                            availableModes: modes
+                        )
+                    }
+                case "motionSensor", "contactSensor", "presenceSensor",
+                     "waterSensor", "smokeDetector", "carbonMonoxideDetector":
+                    for (attribute, value) in attributes.sorted(by: { $0.key < $1.key }) {
+                        capabilities.append(.genericBool(
+                            code: code(attribute),
+                            value: value.stringValue.map {
+                                ["active", "open", "present", "wet", "detected"]
+                                    .contains($0)
+                            } ?? value.boolValue,
+                            writable: false
+                        ))
+                    }
+                case "audioVolume":
+                    capabilities.append(.genericNumber(
+                        code: code("volume"), value: number("volume"),
+                        range: 0...100, unit: "%", writable: true
+                    ))
+                case "audioMute":
+                    capabilities.append(.genericEnum(
+                        code: code("mute"), value: text("mute"),
+                        values: ["muted", "unmuted"], writable: true
+                    ))
+                case "thermostatFanMode":
+                    capabilities.append(.genericEnum(
+                        code: code("thermostatFanMode"),
+                        value: text("thermostatFanMode"),
+                        values: Self.stringList(attr("supportedThermostatFanModes")),
+                        writable: true
+                    ))
+                case "airConditionerMode":
+                    capabilities.append(.genericEnum(
+                        code: code("airConditionerMode"),
+                        value: text("airConditionerMode"),
+                        values: Self.stringList(attr("supportedAcModes")),
+                        writable: true
+                    ))
+                case "airConditionerFanMode":
+                    capabilities.append(.genericEnum(
+                        code: code("fanMode"), value: text("fanMode"),
+                        values: Self.stringList(attr("supportedAcFanModes")),
+                        writable: true
+                    ))
+                case "healthCheck", "refresh", "configuration",
+                     "ocf", "execute", "custom.error":
+                    // Capacidades internas sin pantalla: se conservan crudas.
+                    capabilities.append(.unknown(
+                        code: "\(comp.id):\(capability)", type: capability,
+                        value: nil
+                    ))
+                default:
+                    // Desconocida: genérica de solo lectura según el valor que
+                    // declare el estado; sin definición no se inventa comando.
+                    if attributes.isEmpty {
+                        capabilities.append(.unknown(
+                            code: "\(comp.id):\(capability)", type: capability,
+                            value: nil
+                        ))
+                    } else {
+                        for (attribute, value) in attributes
+                            .sorted(by: { $0.key < $1.key }) {
+                            switch value {
+                            case .bool(let flag):
+                                capabilities.append(.genericBool(
+                                    code: code(attribute), value: flag,
+                                    writable: false
+                                ))
+                            case .number(let amount):
+                                capabilities.append(.genericNumber(
+                                    code: code(attribute), value: amount,
+                                    range: nil, unit: unit(attribute),
+                                    writable: false
+                                ))
+                            case .string(let label):
+                                capabilities.append(.genericEnum(
+                                    code: code(attribute), value: label,
+                                    values: [label], writable: false
+                                ))
+                            default:
+                                capabilities.append(.unknown(
+                                    code: code(attribute), type: capability,
+                                    value: value
+                                ))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let thermostat {
+            capabilities.append(thermostat)
+        }
+        if capabilities.isEmpty {
+            capabilities.append(.unknown(
+                code: device.deviceID, type: device.category ?? "desconocido",
+                value: nil
+            ))
+        }
+        var raw = device.raw
+        raw["componentes"] = .array(device.components.map { comp in
+            .object([
+                "id": .string(comp.id),
+                "capacidades": .array(comp.capabilities.map(JSONValue.string))
+            ])
+        })
+        if let locationID = device.locationID {
+            raw["locationId"] = .string(locationID)
+        }
+        if let roomID = device.roomID {
+            raw["roomId"] = .string(roomID)
+        }
+        return ProviderDevice(
+            provider: .smartThings,
+            id: device.deviceID,
+            parentID: device.parentDeviceID,
+            name: device.name,
+            homeName: device.locationID.flatMap { locationNames[$0] }
+                ?? device.locationID,
+            roomName: device.roomID.flatMap { roomNames[$0] } ?? device.roomID,
+            category: device.category,
+            productName: device.productName,
+            isOnline: device.isOnline,
+            capabilities: capabilities,
+            raw: raw
+        )
+    }
+
+    // MARK: - Transporte
+
+    private func ensureSession() async throws {
+        guard let current = session else {
+            state = .esperandoAutorizacion
+            throw SmartThingsError.sinSesion
+        }
+        if current.expiresAt.timeIntervalSince(clock.now()) < 60 {
+            try await refreshSession()
+        }
+        state = .conectado
+    }
+
+    private func apiRequest(path: String, method: String = "GET") -> URLRequest {
+        var request = URLRequest(
+            url: URL(string: path, relativeTo: configuration.baseURL
+                .appendingPathComponent(""))!
+        )
+        request.httpMethod = method
+        if let session {
+            request.setValue(
+                "Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization"
+            )
+        }
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if method != "GET" {
+            request.setValue(
+                "application/json", forHTTPHeaderField: "Content-Type"
+            )
+        }
+        return request
+    }
+
+    private func getJSON(path: String) async throws -> [String: JSONValue] {
+        do {
+            return try await sendJSON(apiRequest(path: path), countQuota: true)
+        } catch SmartThingsError.api(let codigo, _) where codigo == 401 {
+            // Una renovación y un reintento; nunca en bucle.
+            try await refreshSession()
+            return try await sendJSON(apiRequest(path: path), countQuota: true)
+        }
+    }
+
+    private func sendJSON(
+        _ request: URLRequest,
+        countQuota: Bool
+    ) async throws -> [String: JSONValue] {
+        if countQuota {
+            rollQuotaMonthIfNeeded()
+            guard quotaUsed < configuration.quotaLimit else {
+                throw SmartThingsError.cuotaAgotada
+            }
+            quotaUsed += 1
+        }
+        let (data, response) = try await transport.send(request)
+        let decoded = try? JSONDecoder().decode(
+            [String: JSONValue].self, from: data
+        )
+        guard (200..<300).contains(response.statusCode) else {
+            let message = decoded?["message"]?.stringValue
+                ?? decoded?["error"]?.stringValue
+                ?? "HTTP \(response.statusCode)"
+            throw SmartThingsError.api(
+                codigo: response.statusCode, mensaje: message
+            )
+        }
+        if data.isEmpty {
+            return [:]
+        }
+        guard let decoded else {
+            throw SmartThingsError.respuestaInvalida("JSON no reconocido")
+        }
+        return decoded
+    }
+
+    // MARK: - Ayudantes
+
+    private static func array(_ value: JSONValue?) -> [JSONValue]? {
+        if case .array(let values) = value ?? .null { return values }
+        return nil
+    }
+
+    private static func stringList(_ value: JSONValue?) -> [String] {
+        (array(value) ?? []).compactMap(\.stringValue)
+    }
+
+    /// Siguiente página de _links, solo si sigue en el mismo servidor para
+    /// no enviar el token a un destino inesperado.
+    private static func nextLink(
+        _ page: [String: JSONValue],
+        baseURL: URL
+    ) -> String? {
+        guard case .object(let links) = page["_links"] ?? .null,
+              case .object(let next) = links["next"] ?? .null,
+              let href = next["href"]?.stringValue,
+              let url = URL(string: href, relativeTo: baseURL),
+              url.scheme == "https",
+              url.host == baseURL.host else {
+            return nil
+        }
+        var path = url.path
+        if path.hasPrefix("/v1/") {
+            path = String(path.dropFirst(4))
+        } else if path.hasPrefix("/") {
+            path = String(path.dropFirst())
+        }
+        if let query = url.query {
+            path += "?\(query)"
+        }
+        return path
+    }
+
+    /// Payload crudo sin secretos: fuera cualquier clave de token.
+    static func sanitized(
+        _ object: [String: JSONValue]
+    ) -> [String: JSONValue] {
+        var result: [String: JSONValue] = [:]
+        for (key, value) in object {
+            let lowered = key.lowercased()
+            if lowered.contains("token") || lowered.contains("secret")
+                || lowered.contains("password") {
+                continue
+            }
+            switch value {
+            case .object(let nested):
+                result[key] = .object(sanitized(nested))
+            case .array(let values):
+                result[key] = .array(values.map { item in
+                    if case .object(let nested) = item {
+                        return .object(sanitized(nested))
+                    }
+                    return item
+                })
+            default:
+                result[key] = value
+            }
+        }
+        return result
+    }
+
+    static func formEncode(_ text: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return text.addingPercentEncoding(withAllowedCharacters: allowed) ?? text
+    }
+}

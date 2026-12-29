@@ -1,0 +1,330 @@
+import XCTest
+@testable import HouseProviders
+
+/// Reloj falso controlable.
+final class SmartThingsRelojFalso: SmartThingsClock, @unchecked Sendable {
+    var fecha: Date
+    init(_ fecha: Date) { self.fecha = fecha }
+    func now() -> Date { fecha }
+}
+
+/// Transporte falso que responde por ruta y guarda las peticiones.
+final class SmartThingsTransporteFalso: SmartThingsHTTPTransport, @unchecked Sendable {
+    /// Respuestas en cola por «MÉTODO /ruta»; la última se repite.
+    var respuestas: [String: [String]] = [:]
+    private(set) var peticiones: [String] = []
+    private(set) var autorizaciones: [String] = []
+    private(set) var cuerpos: [String] = []
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let path = request.url?.path ?? ""
+        let key = "\(request.httpMethod ?? "GET") \(path)"
+        peticiones.append(key)
+        autorizaciones.append(
+            request.value(forHTTPHeaderField: "Authorization") ?? ""
+        )
+        cuerpos.append(
+            String(data: request.httpBody ?? Data(), encoding: .utf8) ?? ""
+        )
+        guard var cola = respuestas[key], !cola.isEmpty else {
+            throw SmartThingsError.respuestaInvalida(
+                "sin respuesta falsa para \(key)"
+            )
+        }
+        let texto = cola.count > 1 ? cola.removeFirst() : cola[0]
+        respuestas[key] = cola
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil
+        )!
+        return (Data(texto.utf8), response)
+    }
+}
+
+final class SmartThingsTests: XCTestCase {
+    private let fecha = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func configuracion(
+        cuotaUsada: Int = 0,
+        limite: Int = 100_000
+    ) -> SmartThingsConfiguration {
+        SmartThingsConfiguration(
+            clientID: "cliente-de-prueba",
+            clientSecret: "secreto-de-prueba",
+            redirectURI: "housecontrol://smartthings",
+            quotaLimit: limite,
+            quotaUsedInitially: cuotaUsada
+        )
+    }
+
+    private func sesion(expiraEn segundos: TimeInterval) -> SmartThingsSession {
+        SmartThingsSession(
+            accessToken: "token-acceso",
+            refreshToken: "token-refresco",
+            installedAppID: "app-instalada-1",
+            expiresAt: fecha.addingTimeInterval(segundos)
+        )
+    }
+
+    private func proveedor(
+        transporte: SmartThingsTransporteFalso,
+        sesion: SmartThingsSession?,
+        cuotaUsada: Int = 0,
+        limite: Int = 100_000,
+        alActualizar: @escaping @Sendable (SmartThingsSession?) -> Void = { _ in }
+    ) -> SmartThingsProvider {
+        SmartThingsProvider(
+            configuration: configuracion(cuotaUsada: cuotaUsada, limite: limite),
+            session: sesion,
+            transport: transporte,
+            clock: SmartThingsRelojFalso(fecha),
+            onSessionUpdated: alActualizar
+        )
+    }
+
+    /// OAuth completo: código → sesión con installed_app_id, y renovación
+    /// anticipada al conectar con rotación notificada.
+    func testOAuthYRenovacion() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["POST /v1/oauth/token"] = [
+            """
+            {"access_token":"acceso-1","refresh_token":"refresco-1",
+             "installed_app_id":"app-1","expires_in":86400}
+            """,
+            """
+            {"access_token":"acceso-2","refresh_token":"refresco-2",
+             "expires_in":86400}
+            """
+        ]
+        var guardadas: [SmartThingsSession?] = []
+        let provider = proveedor(
+            transporte: transporte, sesion: nil,
+            alActualizar: { guardadas.append($0) }
+        )
+        let url = await provider.authorizationURL(state: "estado-1")
+        XCTAssertTrue(url.absoluteString.contains("response_type=code"))
+        XCTAssertTrue(url.absoluteString.contains("client_id=cliente-de-prueba"))
+
+        try await provider.completarAutorizacion(codigo: "codigo-1")
+        let estado = await provider.state
+        XCTAssertEqual(estado, .conectado)
+        XCTAssertEqual(guardadas.last??.accessToken, "acceso-1")
+        XCTAssertEqual(guardadas.last??.installedAppID, "app-1")
+        XCTAssertTrue(transporte.cuerpos[0].contains("grant_type=authorization_code"))
+        XCTAssertTrue(transporte.autorizaciones[0].hasPrefix("Basic "))
+
+        try await provider.renovarSesion()
+        XCTAssertEqual(guardadas.last??.accessToken, "acceso-2")
+        XCTAssertEqual(guardadas.last??.refreshToken, "refresco-2")
+        // Sin installed_app_id en la renovación se conserva el anterior.
+        XCTAssertEqual(guardadas.last??.installedAppID, "app-1")
+        XCTAssertTrue(transporte.cuerpos[1].contains("grant_type=refresh_token"))
+    }
+
+    /// Listado paginado con _links, dispositivo multicomponente, casa y
+    /// habitación resueltas y capacidades semánticas.
+    func testListadoPaginadoMulticomponente() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = [
+            """
+            {"items":[{"locationId":"casa-1","name":"Casa de prueba"}]}
+            """
+        ]
+        transporte.respuestas["GET /v1/locations/casa-1/rooms"] = [
+            """
+            {"items":[{"roomId":"salon","name":"Salón"}]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"luz-1","label":"Luz salón","locationId":"casa-1",
+               "roomId":"salon","health":{"state":"ONLINE"},
+               "components":[{"id":"main","categories":[{"name":"Light"}],
+                 "capabilities":[{"id":"switch"},{"id":"switchLevel"}]}]}
+            ],
+             "_links":{"next":{"href":"https://api.smartthings.com/v1/devices?page=2"}}}
+            """,
+            """
+            {"items":[
+              {"deviceId":"regleta-1","label":"Regleta","locationId":"casa-1",
+               "components":[
+                 {"id":"main","categories":[{"name":"Switch"}],
+                  "capabilities":[{"id":"switch"}]},
+                 {"id":"outlet1","capabilities":[{"id":"switch"},
+                   {"id":"powerMeter"}]}
+               ]}
+            ]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/luz-1/status"] = [
+            """
+            {"components":{"main":{
+              "switch":{"switch":{"value":"on"}},
+              "switchLevel":{"level":{"value":70,"unit":"%"}}
+            }}}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/regleta-1/status"] = [
+            """
+            {"components":{
+              "main":{"switch":{"switch":{"value":"off"}}},
+              "outlet1":{
+                "switch":{"switch":{"value":"on"}},
+                "powerMeter":{"power":{"value":42.5,"unit":"W"}}
+              }
+            }}
+            """
+        ]
+        let provider = proveedor(transporte: transporte, sesion: sesion(expiraEn: 3600))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 2)
+        XCTAssertEqual(devices[0].homeName, "Casa de prueba")
+        XCTAssertEqual(devices[0].roomName, "Salón")
+        XCTAssertEqual(devices[0].isOnline, true)
+        XCTAssertTrue(devices[0].capabilities.contains(
+            .power(code: "main:switch:switch", channel: nil, isOn: true)
+        ))
+        XCTAssertTrue(devices[0].capabilities.contains(
+            .brightness(code: "main:switchLevel:level", range: 0...100, value: 70)
+        ))
+        // Multicomponente: dos interruptores y energía del segundo.
+        let powers = devices[1].capabilities.filter {
+            if case .power = $0 { return true }
+            return false
+        }
+        XCTAssertEqual(powers.count, 2)
+        XCTAssertTrue(devices[1].capabilities.contains(
+            .energy(
+                code: "outlet1:powerMeter:power", kind: .power,
+                value: 42.5, unit: "W"
+            )
+        ))
+        XCTAssertEqual(
+            transporte.peticiones.filter { $0 == "GET /v1/devices" }.count, 2
+        )
+    }
+
+    /// Comando ACCEPTED: pendiente hasta que la relectura lo refleja.
+    func testComandoPendienteYConfirmado() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = ["{\"items\":[]}"]
+        transporte.respuestas["GET /v1/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"luz-1","label":"Luz",
+               "components":[{"id":"main","capabilities":[{"id":"switch"}]}]}
+            ]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/luz-1/status"] = [
+            // Descubrimiento: apagada. Relectura tras comando: encendida.
+            """
+            {"components":{"main":{"switch":{"switch":{"value":"off"}}}}}
+            """,
+            """
+            {"components":{"main":{"switch":{"switch":{"value":"on"}}}}}
+            """
+        ]
+        transporte.respuestas["POST /v1/devices/luz-1/commands"] = [
+            "{\"results\":[{\"status\":\"ACCEPTED\"}]}"
+        ]
+        let provider = proveedor(transporte: transporte, sesion: sesion(expiraEn: 3600))
+        _ = try await provider.discoverDevices()
+        try await provider.perform(.setPower(channel: nil, isOn: true), on: "luz-1")
+        let pendiente = await provider.accionPendiente(deviceID: "luz-1")
+        XCTAssertFalse(pendiente)
+        XCTAssertTrue(transporte.cuerpos.last?.contains("\"command\":\"on\"") ?? false)
+    }
+
+    /// Capacidad desconocida: genérica de solo lectura con payload crudo, y
+    /// cámara sin URL reproducible con error explícito.
+    func testDesconocidoYVideoNoDisponible() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = ["{\"items\":[]}"]
+        transporte.respuestas["GET /v1/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"raro-1","label":"Aparato raro",
+               "components":[{"id":"main","capabilities":[
+                 {"id":"custom.raro"},{"id":"videoCamera"}]}]}
+            ]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/raro-1/status"] = [
+            """
+            {"components":{"main":{
+              "custom.raro":{"nivel":{"value":3},"modo":{"value":"eco"}},
+              "videoCamera":{"video":{"value":null}}
+            }}}
+            """
+        ]
+        let provider = proveedor(transporte: transporte, sesion: sesion(expiraEn: 3600))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 1)
+        XCTAssertTrue(devices[0].capabilities.contains(
+            .genericNumber(
+                code: "main:custom.raro:nivel", value: 3,
+                range: nil, unit: nil, writable: false
+            )
+        ))
+        XCTAssertTrue(devices[0].capabilities.contains(
+            .genericEnum(
+                code: "main:custom.raro:modo", value: "eco",
+                values: ["eco"], writable: false
+            )
+        ))
+        do {
+            _ = try await provider.videoURL(for: "raro-1")
+            XCTFail("debía lanzar videoNoDisponible")
+        } catch SmartThingsError.videoNoDisponible {
+            // Esperado: sin URL en el estado no se finge vídeo.
+        }
+        // Escribir un genérico desconocido se rechaza sin enviar nada.
+        do {
+            try await provider.perform(
+                .genericNumber(code: "main:custom.raro:nivel", value: 5),
+                on: "raro-1"
+            )
+            XCTFail("debía rechazar el genérico desconocido")
+        } catch SmartThingsError.accionNoDisponible {
+            // Esperado.
+        }
+    }
+
+    /// Cuota agotada: no sale ninguna petición y el sondeo se detiene.
+    func testCuotaAgotada() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        let provider = proveedor(
+            transporte: transporte, sesion: sesion(expiraEn: 3600),
+            cuotaUsada: 100_000, limite: 100_000
+        )
+        let cuota = await provider.cuotaActual()
+        XCTAssertEqual(cuota.remaining, 0)
+        let intervalo = await provider.intervaloSondeoRecomendado()
+        XCTAssertNil(intervalo)
+        do {
+            _ = try await provider.discoverDevices()
+            XCTFail("debía lanzar cuotaAgotada")
+        } catch SmartThingsError.cuotaAgotada {
+            // Esperado.
+        }
+        XCTAssertTrue(transporte.peticiones.isEmpty)
+    }
+
+    /// Escenas: listado y ejecución.
+    func testEscenas() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/scenes"] = [
+            """
+            {"items":[{"sceneId":"escena-1","sceneName":"Buenas noches",
+                        "locationId":"casa-1"}]}
+            """
+        ]
+        transporte.respuestas["POST /v1/scenes/escena-1/execute"] = ["{}"]
+        let provider = proveedor(transporte: transporte, sesion: sesion(expiraEn: 3600))
+        let scenes = try await provider.listarEscenas()
+        XCTAssertEqual(scenes.first?.name, "Buenas noches")
+        try await provider.ejecutarEscena(id: "escena-1")
+        XCTAssertEqual(transporte.peticiones.last, "POST /v1/scenes/escena-1/execute")
+    }
+}
