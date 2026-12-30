@@ -118,6 +118,9 @@ public final class RoborockService: DeviceService {
     private var retryDelay: TimeInterval = 10
     private var brokerError: Error?
     private var replies: [Int: CheckedContinuation<Any, Error>] = [:]
+    /// Peticiones de mapa en curso: el nonce de cada una es la clave con la que el
+    /// robot cifra la respuesta (protocolo 301), así que se retiene hasta que llega.
+    private var mapaReplies: [Int: (nonce: Data, continuation: CheckedContinuation<Data, Error>)] = [:]
 
     static let bases = ["https://usiot.roborock.com", "https://euiot.roborock.com",
                         "https://cniot.roborock.com", "https://ruiot.roborock.com"]
@@ -557,6 +560,59 @@ public final class RoborockService: DeviceService {
         }
     }
 
+    /// El mapa actual de una aspiradora, con los nombres de sus segmentos: lo que la
+    /// pantalla de importar el plano enseña para crear la casa con su disposición real.
+    public struct MapaImportado {
+        /// La aspiradora de la que salió el mapa.
+        public var duid: String
+        public var nombreRobot: String
+        public var mapa: RoborockMapa
+        /// Nombre de cada segmento según `get_room_mapping`; un segmento sin entrada
+        /// no tiene nombre en la cuenta y no se le inventa uno aquí.
+        public var nombres: [Int: String]
+    }
+
+    /// Pide el mapa actual a la primera aspiradora compatible (solo bajo demanda, al
+    /// pulsar «Importar plano de Roborock»: nunca en el sondeo periódico) y lo cruza
+    /// con los nombres de `get_room_mapping`. Si el mapa no está segmentado, vuelve
+    /// con `segmentos` vacío y la interfaz lo dice tal cual, sin inventar estancias.
+    public func importarMapa() async throws -> MapaImportado {
+        guard isConnected else {
+            throw ServiceFailure("Conecta primero tu cuenta de Roborock para importar su plano.")
+        }
+        if needsSignIn {
+            throw ServiceFailure("La sesión de Roborock caducó: inicia sesión otra vez para importar el plano.")
+        }
+        let home = try await loadHome()
+        let robots = home.robots.values.filter(\.isVacuum).sorted { $0.name < $1.name }
+        guard let robot = robots.first(where: { $0.supported && $0.online })
+                ?? robots.first(where: \.supported) else {
+            throw ServiceFailure(robots.isEmpty
+                ? "Esta cuenta de Roborock no tiene ninguna aspiradora de la que importar el plano."
+                : "Ninguna aspiradora de esta cuenta usa el protocolo 1.0, así que su plano no se puede importar todavía.")
+        }
+        // Los nombres de los segmentos; si el robot no contesta a esto, el mapa sigue
+        // valiendo y las estancias se enseñan sin nombre de la cuenta.
+        var nombres: [Int: String] = [:]
+        if let mapping = try? await call(robot.duid, "get_room_mapping") {
+            for habitacion in Self.rooms(mapping, names: home.rooms) {
+                if let segmento = habitacion["id"].flatMap({ Int($0) }),
+                   let nombre = habitacion["name"], !nombre.hasPrefix("Room ") {
+                    nombres[segmento] = nombre
+                }
+            }
+            roomMaps[robot.duid] = (Self.rooms(mapping, names: home.rooms), Date())
+        }
+        let datos = try await callMapa(robot.duid)
+        let mapa: RoborockMapa
+        do {
+            mapa = try RoborockMapa.analizar(datos)
+        } catch let error as RoborockMapa.ErrorMapa {
+            throw ServiceFailure(error.localizedDescription)
+        }
+        return MapaImportado(duid: robot.duid, nombreRobot: robot.name, mapa: mapa, nombres: nombres)
+    }
+
     public func send(kind: DeviceKind, id: String, patch: [String: Any], state: [String: Any]) async throws {
         guard kind == .vacuum else { return }
         let home = try await loadHome()
@@ -657,6 +713,57 @@ public final class RoborockService: DeviceService {
         return answer
     }
 
+    /// Pide el mapa actual (`get_map_v1`) y espera su respuesta del protocolo 301 ya
+    /// descifrada y descomprimida (los bloques «rr»). El nonce que viaja en `security`
+    /// es la clave AES-CBC del cuerpo, así que queda retenido por identificador de
+    /// petición hasta que la respuesta llega o vence el plazo (más largo que el de un
+    /// RPC normal: el mapa es grande y el robot tarda en prepararlo).
+    private func callMapa(_ duid: String) async throws -> Data {
+        guard let robot = home?.robots[duid], let user = config.user else {
+            throw ServiceFailure("Esta aspiradora ya no está en la cuenta de Roborock.")
+        }
+        let client = try await broker()
+        let topics = try topics(duid)
+        if !subscribed.contains(duid) {
+            try await client.subscribe(topics.replies)
+            subscribed.insert(duid)
+        }
+        lastUsed = Date()
+        var requestId = Int.random(in: 10000...32767)
+        while replies[requestId] != nil || mapaReplies[requestId] != nil {
+            requestId = Int.random(in: 10000...32767)
+        }
+        let nonce = RoborockProtocol.randomBytes(16)
+        let timestamp = UInt32(Date().timeIntervalSince1970)
+        let payload = RoborockProtocol.requestPayload(
+            id: requestId, method: "get_map_v1", params: [] as [Any], timestamp: timestamp,
+            security: (RoborockProtocol.endpoint(k: user.rriot.k), RoborockProtocol.hex(nonce)))
+        let frame = RoborockProtocol.Frame(seq: UInt32.random(in: 100_000...999_999),
+                                           random: UInt32.random(in: 10000...99999),
+                                           timestamp: timestamp, proto: 101, payload: payload)
+        let data = try RoborockProtocol.encode(frame, localKey: robot.localKey)
+        let timer = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            guard !Task.isCancelled, let esperando = self?.mapaReplies.removeValue(forKey: requestId)
+            else { return }
+            esperando.continuation.resume(throwing: ServiceFailure(
+                "La aspiradora no envió su plano a tiempo. Comprueba que está encendida y en su base, y vuelve a intentarlo."))
+        }
+        defer { timer.cancel() }
+        let datos: Data = try await withCheckedThrowingContinuation { continuation in
+            mapaReplies[requestId] = (nonce, continuation)
+            Task { @MainActor [weak self] in
+                do {
+                    try await client.publish(topics.requests, data)
+                } catch {
+                    self?.mapaReplies.removeValue(forKey: requestId)?.continuation.resume(throwing: error)
+                }
+            }
+        }
+        lastUsed = Date()
+        return datos
+    }
+
     private func topics(_ duid: String) throws -> (requests: String, replies: String) {
         guard let user = config.user else { throw ServiceFailure("Sign in to Roborock first.") }
         let name = RoborockProtocol.mqttCredentials(u: user.rriot.u, s: user.rriot.s, k: user.rriot.k).username
@@ -666,7 +773,14 @@ public final class RoborockService: DeviceService {
     /// A frame from a robot: an answer to a request, or a change it pushed on its own.
     private func received(topic: String, data: Data) {
         guard let duid = topic.split(separator: "/").last.map(String.init), let robot = home?.robots[duid],
-              let frame = try? RoborockProtocol.decode(data, localKey: robot.localKey), frame.proto == 102,
+              let frame = try? RoborockProtocol.decode(data, localKey: robot.localKey) else { return }
+        // El plano pedido con `get_map_v1` llega aparte, por el protocolo 301, cifrado
+        // con el nonce de su petición; sin petición en curso se descarta, como antes.
+        if frame.proto == 301 {
+            recibidoMapa(frame.payload)
+            return
+        }
+        guard frame.proto == 102,
               let json = try? JSONSerialization.jsonObject(with: frame.payload) as? [String: Any],
               let dps = json["dps"] as? [String: Any] else { return }
         if let text = dps["102"] as? String, let reply = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
@@ -691,6 +805,24 @@ public final class RoborockService: DeviceService {
             try? await Task.sleep(nanoseconds: 400_000_000)
             self?.changePending = false
             self?.onChange?()
+        }
+    }
+
+    /// Una respuesta de mapa (protocolo 301): se casa con su petición por el
+    /// identificador de la cabecera de transporte y se descifra con su nonce. Si el
+    /// identificador no casa con ninguna petición pero solo hay una en curso, es esa:
+    /// el plano solo se pide bajo demanda y de uno en uno.
+    private func recibidoMapa(_ carga: Data) {
+        let identificado = RoborockMapa.identificadorPeticion(carga301: carga)
+            .flatMap { mapaReplies[$0] != nil ? $0 : nil }
+        let requestId = identificado ?? (mapaReplies.count == 1 ? mapaReplies.keys.first : nil)
+        guard let requestId, let esperando = mapaReplies.removeValue(forKey: requestId) else { return }
+        do {
+            esperando.continuation.resume(returning: try RoborockMapa.datosRR(carga301: carga, nonce: esperando.nonce))
+        } catch let error as RoborockMapa.ErrorMapa {
+            esperando.continuation.resume(throwing: ServiceFailure(error.localizedDescription))
+        } catch {
+            esperando.continuation.resume(throwing: ServiceFailure("No se pudo leer el plano de Roborock."))
         }
     }
 
@@ -769,7 +901,7 @@ public final class RoborockService: DeviceService {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
                 guard let self, !Task.isCancelled else { return }
-                if Date().timeIntervalSince(self.lastUsed) > Self.idleTimeout, self.replies.isEmpty {
+                if Date().timeIntervalSince(self.lastUsed) > Self.idleTimeout, self.replies.isEmpty, self.mapaReplies.isEmpty {
                     self.dropBroker()
                     return
                 }
@@ -801,5 +933,8 @@ public final class RoborockService: DeviceService {
         let waiting = replies
         replies = [:]
         for (_, continuation) in waiting { continuation.resume(throwing: error) }
+        let esperandoMapa = mapaReplies
+        mapaReplies = [:]
+        for (_, esperando) in esperandoMapa { esperando.continuation.resume(throwing: error) }
     }
 }

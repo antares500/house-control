@@ -1,0 +1,11 @@
+Avisos de terceros
+
+El formato del mapa de Roborock (transporte del protocolo 301 y bloques «rr»)
+está documentado por proyectos de código abierto, en particular
+python-roborock y vacuum-map-parser-roborock, ambos con licencia Apache-2.0.
+
+De esos proyectos se han tomado los hechos del formato (cabeceras, tipos de
+bloque y codificación de las celdas), no su código: el analizador de
+`core/Sources/HouseCore/RoborockMapa.swift` es una implementación propia en
+Swift. Se agradece el trabajo de sus autores, sin el cual importar el plano
+de la aspiradora no sería posible.

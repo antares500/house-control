@@ -479,6 +479,35 @@ final class AppModel {
         return true
     }
 
+    /// Pide el plano actual a Roborock (solo cuando la persona lo pulsa, nunca en el
+    /// sondeo): el mapa segmentado y los nombres de sus estancias, para enseñarlo y
+    /// crear la casa con esa disposición.
+    func importarPlanoRoborock() async throws -> RoborockService.MapaImportado {
+        try await hub.roborock.importarMapa()
+    }
+
+    /// Crea la casa desde el plano importado de Roborock: las estancias aceptadas
+    /// nacen en su sitio del mapa, con su contorno y su origen guardados, y el editor
+    /// se abre encima para ajustarlo. Devuelve `false` si no se pudo guardar.
+    @discardableResult
+    func crearCasaDesdePlanoRoborock(nombre: String,
+                                     habitaciones: [PropuestaHabitaciones.HabitacionConPlano]) -> Bool {
+        let plan = PropuestaHabitaciones.crearPlano(nombre: nombre, habitacionesConPlano: habitaciones)
+        do {
+            try savePlan(plan)
+        } catch {
+            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not create the home", comment: "Banner"), tint: Theme.red))
+            return false
+        }
+        showSettings = false
+        showNewHome = false
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            openEditor()
+        }
+        return true
+    }
+
     // MARK: - Editor
 
     /// `section` ("light:<id>", "connections"…) opens the editor on that device or screen.

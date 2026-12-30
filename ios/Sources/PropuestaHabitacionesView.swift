@@ -65,6 +65,9 @@ struct PropuestaHabitacionesView: View {
         if let errores = textoErrores {
             ProblemLabel(text: errores)
         }
+        if model.roborockName != nil {
+            seccionRoborock(propuesta)
+        }
         if propuesta.habitaciones.isEmpty {
             sinHabitaciones
         } else {
@@ -104,6 +107,22 @@ struct PropuestaHabitacionesView: View {
                 Footnote(text: String(localized: "Lights and air conditioners of the ticked rooms are placed already linked. Sensors, cameras, TVs and robot vacuums are not placed yet; add them from the editor.",
                                       comment: "Suggested rooms: under the create button"))
             }
+        }
+    }
+
+    /// El plano de Roborock como otra salida, cuando la cuenta está conectada: se pide
+    /// solo al pulsar, nunca al abrir esta pantalla.
+    private func seccionRoborock(_ propuesta: PropuestaHabitaciones) -> some View {
+        VStack(spacing: 10) {
+            SectionTitle("Roborock")
+            NavigationLink {
+                RoborockPlanoView(propuesta: propuesta, nombreCasaInicial: nombreCasa)
+            } label: {
+                Label("Import Roborock floor plan", systemImage: "map.fill")
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            Footnote(text: String(localized: "Ask your robot vacuum for its current map and create the home with the rooms where they really are.",
+                                  comment: "Suggested rooms: under the Roborock floor plan button"))
         }
     }
 
@@ -290,5 +309,325 @@ struct PropuestaHabitacionesView: View {
         case "tv": return "tv"
         default: return "lightbulb.fill"
         }
+    }
+}
+
+/// El plano actual de Roborock, para crear la casa con la disposición real de sus
+/// estancias: se pide al entrar en esta pantalla (solo bajo demanda), se enseñan las
+/// estancias segmentadas con su forma y su superficie, cada una se desmarca y se
+/// renombra, y nada se crea hasta confirmar. Si el mapa no está segmentado o el robot
+/// no contesta, se dice tal cual y queda la salida a la propuesta por nombres o a mano.
+struct RoborockPlanoView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    /// La propuesta por nombres, para que cada estancia nazca con las luces y aires
+    /// que las demás cuentas ya sitúan en ella.
+    let propuesta: PropuestaHabitaciones
+    let nombreCasaInicial: String
+
+    @State private var importado: RoborockService.MapaImportado?
+    @State private var problema: String?
+    @State private var cargando = true
+    @State private var marcadas: Set<Int> = []
+    @State private var nombres: [Int: String] = [:]
+    @State private var nombreCasa = ""
+    @State private var confirmarSustitucion = false
+    @FocusState private var escribiendo: Bool
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 26) {
+                if cargando && importado == nil {
+                    VStack(spacing: 14) {
+                        ProgressView().tint(Theme.muted)
+                        Text("Asking your robot vacuum for its map…")
+                            .font(.system(size: 15)).foregroundStyle(Theme.muted)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 60)
+                } else if let importado {
+                    contenido(importado)
+                } else if let problema {
+                    sinPlano(problema)
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+            .readableWidth()
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Theme.background)
+        .navigationTitle("Roborock floor plan")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Theme.background, for: .navigationBar)
+        .task {
+            if nombreCasa.isEmpty { nombreCasa = nombreCasaInicial }
+            if importado == nil && problema == nil { await cargar() }
+        }
+    }
+
+    @ViewBuilder
+    private func contenido(_ importado: RoborockService.MapaImportado) -> some View {
+        if importado.mapa.segmentos.isEmpty {
+            sinSegmentar
+        } else {
+            VStack(spacing: 10) {
+                SectionTitle("Layout")
+                Card(padding: 14) { plano(importado) }
+                Footnote(text: String(localized: "The outline is the segmented floor your robot has cleaned, not the walls or doors of the house. Only the robot's current map is imported (protocol 1.0), and each room's rectangle is the box around its outline, which you can adjust in the editor.",
+                                      comment: "Roborock floor plan: what the outline is and is not"))
+            }
+            nombreDeLaCasa
+            VStack(spacing: 10) {
+                SectionTitle("Rooms in the map")
+                Card {
+                    ForEach(Array(importado.mapa.segmentos.enumerated()), id: \.element.id) { indice, segmento in
+                        if indice > 0 { RowDivider() }
+                        fila(segmento, de: importado)
+                    }
+                }
+                Footnote(text: String(localized: "Untick the rooms you don't want and rename any of them; the home is created only when you confirm.",
+                                      comment: "Roborock floor plan: under the rooms list"))
+            }
+            VStack(spacing: 10) {
+                Button {
+                    if model.hasCustomPlan { confirmarSustitucion = true } else { crear(importado) }
+                } label: {
+                    Label("Create home with this layout", systemImage: "house.fill")
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(!importado.mapa.segmentos.contains { marcadas.contains($0.id) && !nombreDe($0, de: importado).isEmpty }
+                          || nombreCasa.trimmingCharacters(in: .whitespaces).isEmpty)
+                .confirmationDialog(model.customPlanName.map { String(localized: "Replace \($0)?", comment: "New home: replace the user's own home; the placeholder is its name") }
+                                    ?? String(localized: "Replace your home?"),
+                                    isPresented: $confirmarSustitucion, titleVisibility: .visible) {
+                    Button("Replace", role: .destructive) { crear(importado) }
+                } message: {
+                    Text(mensajeSustitucion)
+                }
+                Footnote(text: String(localized: "Lights and air conditioners of the ticked rooms are placed already linked. Sensors, cameras, TVs and robot vacuums are not placed yet; add them from the editor.",
+                                      comment: "Suggested rooms: under the create button"))
+            }
+        }
+    }
+
+    /// La disposición real: cada estancia en su sitio y con su forma, a escala.
+    private func plano(_ importado: RoborockService.MapaImportado) -> some View {
+        let segmentos = importado.mapa.segmentos
+        let rects = segmentos.map { $0.rect(altoRejilla: importado.mapa.alto) }
+        let minX = rects.map { $0[0] }.min() ?? 0
+        let minZ = rects.map { $0[1] }.min() ?? 0
+        let ancho = max(0.1, (rects.map { $0[0] + $0[2] }.max() ?? 0) - minX)
+        let fondo = max(0.1, (rects.map { $0[1] + $0[3] }.max() ?? 0) - minZ)
+        return GeometryReader { geometria in
+            let escala = min(Double(geometria.size.width) / ancho, Double(geometria.size.height) / fondo)
+            let desplazamientoX = (Double(geometria.size.width) - ancho * escala) / 2
+            let desplazamientoY = (Double(geometria.size.height) - fondo * escala) / 2
+            // Del plano (x, z en metros, z hacia el fondo) a la pantalla (y hacia abajo):
+            // el fondo de la casa queda arriba, como en el editor.
+            func punto(_ x: Double, _ z: Double) -> CGPoint {
+                CGPoint(x: CGFloat(desplazamientoX + (x - minX) * escala),
+                        y: CGFloat(desplazamientoY + (fondo - (z - minZ)) * escala))
+            }
+            ZStack {
+                ForEach(segmentos) { segmento in
+                    let marcada = marcadas.contains(segmento.id)
+                    Path { camino in
+                        if segmento.contorno.count >= 3 {
+                            camino.move(to: punto(segmento.contorno[0][0], segmento.contorno[0][1]))
+                            for vertice in segmento.contorno.dropFirst() {
+                                camino.addLine(to: punto(vertice[0], vertice[1]))
+                            }
+                            camino.closeSubpath()
+                        } else {
+                            let rect = segmento.rect(altoRejilla: importado.mapa.alto)
+                            camino.addRect(CGRect(origin: punto(rect[0], rect[1] + rect[3]),
+                                                  size: CGSize(width: CGFloat(rect[2] * escala),
+                                                               height: CGFloat(rect[3] * escala)))
+                        }
+                    }
+                    .fill(Theme.accent.opacity(marcada ? 0.28 : 0.08))
+                    .overlay {
+                        Path { camino in
+                            if segmento.contorno.count >= 3 {
+                                camino.move(to: punto(segmento.contorno[0][0], segmento.contorno[0][1]))
+                                for vertice in segmento.contorno.dropFirst() {
+                                    camino.addLine(to: punto(vertice[0], vertice[1]))
+                                }
+                                camino.closeSubpath()
+                            } else {
+                                let rect = segmento.rect(altoRejilla: importado.mapa.alto)
+                                camino.addRect(CGRect(origin: punto(rect[0], rect[1] + rect[3]),
+                                                      size: CGSize(width: CGFloat(rect[2] * escala),
+                                                                   height: CGFloat(rect[3] * escala)))
+                            }
+                        }
+                        .stroke(Theme.accent.opacity(marcada ? 0.9 : 0.35), lineWidth: 1.5)
+                    }
+                    Text(verbatim: nombreDe(segmento, de: importado))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(marcada ? Theme.text : Theme.muted)
+                        .lineLimit(1)
+                        .position(punto(segmento.centroideColumna * RoborockMapa.celda,
+                                        Double(importado.mapa.alto) * RoborockMapa.celda
+                                            - segmento.centroideFila * RoborockMapa.celda))
+                }
+            }
+        }
+        .frame(height: 280)
+        .accessibilityLabel(Text("Layout"))
+    }
+
+    private var nombreDeLaCasa: some View {
+        VStack(spacing: 10) {
+            SectionTitle("Name")
+            Card(padding: 16) {
+                InputField(title: String(localized: "What do you call it?", comment: "New home: label of the name field"), text: $nombreCasa,
+                           prompt: String(localized: "My home", comment: "Name of the user's own home while it has none"), focused: escribiendo) {
+                    TextField("", text: $nombreCasa)
+                        .textInputAutocapitalization(.words)
+                        .focused($escribiendo)
+                        .submitLabel(.done)
+                }
+            }
+        }
+    }
+
+    /// Una estancia del mapa: casilla, nombre editable y su superficie de suelo.
+    private func fila(_ segmento: RoborockMapa.Segmento,
+                      de importado: RoborockService.MapaImportado) -> some View {
+        let marcada = marcadas.contains(segmento.id)
+        return HStack(spacing: 12) {
+            Button {
+                if marcada { marcadas.remove(segmento.id) } else { marcadas.insert(segmento.id) }
+            } label: {
+                Image(systemName: marcada ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 24))
+                    .foregroundStyle(marcada ? Theme.accent : Theme.faint)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 36, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(RowButtonStyle())
+            .accessibilityLabel(Text(verbatim: nombreDe(segmento, de: importado)))
+            .accessibilityAddTraits(marcada ? .isSelected : [])
+            VStack(alignment: .leading, spacing: 3) {
+                TextField(String(localized: "Room name", comment: "Suggested rooms: placeholder of a room's name field"),
+                          text: Binding(get: { nombres[segmento.id] ?? nombreOriginal(segmento, de: importado) },
+                                        set: { nombres[segmento.id] = $0 }))
+                    .font(.system(size: 16.5, weight: .semibold))
+                    .foregroundStyle(marcada ? Theme.text : Theme.muted)
+                    .textInputAutocapitalization(.words)
+                    .submitLabel(.done)
+                Text(verbatim: String(localized: "\(segmento.area.formatted(.number.precision(.fractionLength(1)))) m²",
+                                      comment: "Roborock floor plan: a room's segmented floor area"))
+                    .font(.system(size: 13.5)).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 66)
+        .opacity(marcada ? 1 : 0.55)
+    }
+
+    /// El mapa no divide el suelo en estancias: se dice y no se inventa ninguna.
+    private var sinSegmentar: some View {
+        VStack(spacing: 10) {
+            Card(padding: 16) {
+                HStack(alignment: .top, spacing: 14) {
+                    IconBadge(symbol: "map", tint: Theme.warm)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("This map has no segmented rooms")
+                            .font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
+                        Text("Your robot's current map doesn't divide the floor into rooms, so there is no layout to import. Segment the rooms in the Roborock app first, or create the home from the suggested rooms or by hand.")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            Button {
+                dismiss()
+            } label: {
+                Label("Back to suggested rooms", systemImage: "square.grid.2x2.fill")
+            }
+            .buttonStyle(PrimaryButtonStyle())
+        }
+    }
+
+    /// El robot no envió su plano: el motivo tal cual y la salida de vuelta.
+    private func sinPlano(_ problema: String) -> some View {
+        VStack(spacing: 10) {
+            ProblemLabel(text: problema)
+            Button {
+                Task { await cargar() }
+            } label: {
+                Label("Try again", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            Button {
+                dismiss()
+            } label: {
+                Label("Back to suggested rooms", systemImage: "square.grid.2x2.fill")
+            }
+            .buttonStyle(SecondaryButtonStyle())
+        }
+    }
+
+    private var mensajeSustitucion: String {
+        guard let mac = model.macName else {
+            return Device.isPad
+                ? String(localized: "This iPad keeps one home of your own. Export the current one from the editor first if you want to keep it.")
+                : String(localized: "This iPhone keeps one home of your own. Export the current one from the editor first if you want to keep it.")
+        }
+        return Device.isPad
+            ? String(localized: "This iPad keeps one home of your own, and \(mac) gets the new one too.", comment: "The placeholder is the paired computer's name")
+            : String(localized: "This iPhone keeps one home of your own, and \(mac) gets the new one too.", comment: "The placeholder is the paired computer's name")
+    }
+
+    /// El nombre que la cuenta da al segmento; sin nombre en la cuenta, uno neutro
+    /// con su número, editable como los demás.
+    private func nombreOriginal(_ segmento: RoborockMapa.Segmento,
+                                de importado: RoborockService.MapaImportado) -> String {
+        importado.nombres[segmento.id]
+            ?? String(localized: "Room \(segmento.id)", comment: "Roborock floor plan: a segmented room the account has not named; the placeholder is its segment number")
+    }
+
+    private func nombreDe(_ segmento: RoborockMapa.Segmento,
+                          de importado: RoborockService.MapaImportado) -> String {
+        (nombres[segmento.id] ?? nombreOriginal(segmento, de: importado))
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    private func crear(_ importado: RoborockService.MapaImportado) {
+        let aceptadas = importado.mapa.segmentos
+            .filter { marcadas.contains($0.id) && !nombreDe($0, de: importado).isEmpty }
+            .map { segmento in
+                PropuestaHabitaciones.HabitacionConPlano(
+                    nombre: nombreDe(segmento, de: importado),
+                    dispositivos: propuesta.dispositivos(enHabitacion: nombreOriginal(segmento, de: importado)),
+                    rect: segmento.rect(altoRejilla: importado.mapa.alto),
+                    poligono: segmento.contorno,
+                    origen: ["service": "roborock", "duid": importado.duid, "segment": segmento.id])
+            }
+        guard !aceptadas.isEmpty else { return }
+        if model.crearCasaDesdePlanoRoborock(nombre: nombreCasa.trimmingCharacters(in: .whitespaces),
+                                             habitaciones: aceptadas) {
+            dismiss()
+        }
+    }
+
+    private func cargar() async {
+        cargando = true
+        problema = nil
+        do {
+            let nuevo = try await model.importarPlanoRoborock()
+            marcadas = Set(nuevo.mapa.segmentos.map(\.id))
+            importado = nuevo
+        } catch {
+            problema = error.localizedDescription
+        }
+        cargando = false
     }
 }

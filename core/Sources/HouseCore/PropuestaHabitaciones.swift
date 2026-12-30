@@ -142,6 +142,63 @@ public struct PropuestaHabitaciones {
         return editor.plan
     }
 
+    /// Una habitación aceptada que ya trae su sitio en el plano (el mapa de Roborock):
+    /// su rectángulo en metros, su contorno si lo hay y de dónde salió.
+    public struct HabitacionConPlano {
+        public var nombre: String
+        public var dispositivos: [[String: Any]]
+        /// `x`, `z`, ancho y fondo en metros, tal como lo dibuja el editor.
+        public var rect: [Double]
+        /// Contorno de la estancia (`[x, z]` en metros); el rectángulo es su caja.
+        public var poligono: [[Double]]
+        /// Origen de la forma, para guardarlo en la habitación (`source`).
+        public var origen: [String: Any]?
+
+        public init(nombre: String, dispositivos: [[String: Any]] = [], rect: [Double],
+                    poligono: [[Double]] = [], origen: [String: Any]? = nil) {
+            self.nombre = nombre
+            self.dispositivos = dispositivos
+            self.rect = rect
+            self.poligono = poligono
+            self.origen = origen
+        }
+    }
+
+    /// El plano de la casa nueva desde estancias con su disposición real, en vez de en
+    /// filas: cada habitación nace donde estaba en el mapa importado (trasladado para
+    /// que la esquina de la casa quede en el origen), con su contorno y su origen, y
+    /// con sus luces y aires ya enlazados como en la propuesta por nombres.
+    public static func crearPlano(nombre: String,
+                                  habitacionesConPlano habitaciones: [HabitacionConPlano]) -> [String: Any] {
+        let aceptadas = habitaciones.filter {
+            !$0.nombre.trimmingCharacters(in: .whitespaces).isEmpty && $0.rect.count == 4
+                && $0.rect[2] > 0 && $0.rect[3] > 0
+        }
+        guard !aceptadas.isEmpty else { return PlanEditor.blank(name: nombre) }
+        let minX = aceptadas.map { $0.rect[0] }.min() ?? 0
+        let minZ = aceptadas.map { $0.rect[1] }.min() ?? 0
+        var plan = PlanEditor.blank(name: nombre)
+        plan["rooms"] = [[String: Any]]()
+        var editor = PlanEditor(plan: plan)
+        for habitacion in aceptadas {
+            let poligono = habitacion.poligono.filter { $0.count >= 2 }.map { [$0[0] - minX, $0[1] - minZ] }
+            let id = editor.addRoom(named: habitacion.nombre.trimmingCharacters(in: .whitespaces),
+                                    x: habitacion.rect[0] - minX, z: habitacion.rect[1] - minZ,
+                                    width: habitacion.rect[2], depth: habitacion.rect[3],
+                                    polygon: poligono.isEmpty ? nil : poligono,
+                                    source: habitacion.origen)
+            editor.add(habitacion.dispositivos, to: id)
+        }
+        return editor.plan
+    }
+
+    /// Los dispositivos de la propuesta que caen en la habitación llamada así (sin
+    /// distinguir mayúsculas ni acentos), para que una estancia importada de un mapa
+    /// nazca con las luces y aires que las demás cuentas ya sitúan en ella.
+    public func dispositivos(enHabitacion nombre: String) -> [[String: Any]] {
+        habitaciones.first { Self.clave($0.nombre) == Self.clave(nombre) }?.dispositivos ?? []
+    }
+
     // MARK: - Normalización
 
     /// Clave de comparación de un nombre de habitación: sin acentos, sin mayúsculas y con

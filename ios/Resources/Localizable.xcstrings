@@ -26697,6 +26697,160 @@
           }
         }
       }
+    },
+    "Import Roborock floor plan" : {
+      "comment" : "Suggested rooms: asks the robot vacuum for its map to create the home from it",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar plano de Roborock"
+          }
+        }
+      }
+    },
+    "Ask your robot vacuum for its current map and create the home with the rooms where they really are." : {
+      "comment" : "Suggested rooms: under the Roborock floor plan button",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pide a tu aspiradora su mapa actual y crea la casa con las habitaciones donde están de verdad."
+          }
+        }
+      }
+    },
+    "Roborock floor plan" : {
+      "comment" : "Roborock floor plan: screen title",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plano de Roborock"
+          }
+        }
+      }
+    },
+    "Asking your robot vacuum for its map…" : {
+      "comment" : "Roborock floor plan: while the robot sends its map",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pidiendo el mapa a tu aspiradora…"
+          }
+        }
+      }
+    },
+    "Layout" : {
+      "comment" : "Roborock floor plan: section with the rooms' real layout",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disposición"
+          }
+        }
+      }
+    },
+    "The outline is the segmented floor your robot has cleaned, not the walls or doors of the house. Only the robot's current map is imported (protocol 1.0), and each room's rectangle is the box around its outline, which you can adjust in the editor." : {
+      "comment" : "Roborock floor plan: what the outline is and is not",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El contorno es el suelo segmentado que tu aspiradora ha limpiado, no los muros ni las puertas de la casa. Solo se importa el mapa actual del robot (protocolo 1.0), y el rectángulo de cada habitación es la caja que envuelve su contorno, que puedes ajustar en el editor."
+          }
+        }
+      }
+    },
+    "Rooms in the map" : {
+      "comment" : "Roborock floor plan: section with the segmented rooms",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Habitaciones del mapa"
+          }
+        }
+      }
+    },
+    "Untick the rooms you don't want and rename any of them; the home is created only when you confirm." : {
+      "comment" : "Roborock floor plan: under the rooms list",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desmarca las habitaciones que no quieras y renombra las que quieras; la casa se crea solo al confirmar."
+          }
+        }
+      }
+    },
+    "Create home with this layout" : {
+      "comment" : "Roborock floor plan: creates the home from the ticked rooms",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crear la casa con esta disposición"
+          }
+        }
+      }
+    },
+    "%@ m²" : {
+      "comment" : "Roborock floor plan: a room's segmented floor area",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ m²"
+          }
+        }
+      }
+    },
+    "This map has no segmented rooms" : {
+      "comment" : "Roborock floor plan: the current map has no segmented rooms",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este mapa no tiene habitaciones segmentadas"
+          }
+        }
+      }
+    },
+    "Your robot's current map doesn't divide the floor into rooms, so there is no layout to import. Segment the rooms in the Roborock app first, or create the home from the suggested rooms or by hand." : {
+      "comment" : "Roborock floor plan: no segmented rooms, what to do",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El mapa actual de tu aspiradora no divide el suelo en habitaciones, así que no hay disposición que importar. Segmenta primero las habitaciones en la app de Roborock, o crea la casa desde las habitaciones propuestas o a mano."
+          }
+        }
+      }
+    },
+    "Back to suggested rooms" : {
+      "comment" : "Roborock floor plan: back to the suggested rooms",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volver a las habitaciones propuestas"
+          }
+        }
+      }
+    },
+    "Try again" : {
+      "comment" : "Roborock floor plan: ask the robot for its map again",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intentarlo otra vez"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

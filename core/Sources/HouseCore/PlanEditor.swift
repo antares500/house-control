@@ -326,12 +326,32 @@ public struct PlanEditor {
     @discardableResult
     public mutating func addRoom(named name: String, x: Double, z: Double,
                                  width: Double = 4, depth: Double = 3.5) -> String {
+        addRoom(named: name, x: x, z: z, width: width, depth: depth, polygon: nil, source: nil)
+    }
+
+    /// Añade una habitación con su forma importada: el `rect` sigue siendo lo que el
+    /// editor dibuja, pero cuando viene de un plano ajeno (el mapa de Roborock) es la
+    /// caja que envuelve la estancia, una aproximación que queda etiquetada como tal
+    /// (`approxRect`), con el contorno de verdad en `polygon` (`[x, z]` en metros) y
+    /// de dónde salió en `source` (servicio, aparato y segmento), para poder volver a
+    /// cruzarla con su origen sin adivinar por el nombre.
+    @discardableResult
+    public mutating func addRoom(named name: String, x: Double, z: Double,
+                                 width: Double, depth: Double,
+                                 polygon: [[Double]]?, source: [String: Any]?) -> String {
         var rooms = plan["rooms"] as? [[String: Any]] ?? []
         let ground = levels.first?.id
         let base = Self.slug(name)
         let id = uniqueId(base, taken: allIds)
-        var room: [String: Any] = ["id": id, "name": name, "rect": [Self.fix(x), Self.fix(z), width, depth], "floor": "oak"]
+        var room: [String: Any] = ["id": id, "name": name,
+                                   "rect": [Self.fix(x), Self.fix(z), Self.fix(width), Self.fix(depth)],
+                                   "floor": "oak"]
         if let ground { room["level"] = ground }
+        if let polygon, polygon.count >= 3 {
+            room["polygon"] = polygon.map { $0.map(Self.fix) }
+            room["approxRect"] = true
+        }
+        if let source { room["source"] = source }
         rooms.append(room)
         plan["rooms"] = rooms
         return id
