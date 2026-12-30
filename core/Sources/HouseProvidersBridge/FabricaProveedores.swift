@@ -45,34 +45,31 @@ public enum FabricaProveedores {
         case .aqara:
             return (try? almacen.leerCodable(
                 CredencialesAqara.self, marca: marca,
-                nombre: GuardadoProveedor.credenciales))??.estaCompleta == true
+                nombre: GuardadoProveedor.credenciales))?.estaCompleta == true
         case .tapo:
             guard let credenciales = try? almacen.leerCodable(
                 CredencialesTapo.self, marca: marca,
-                nombre: GuardadoProveedor.credenciales),
-                  let credenciales else { return false }
+                nombre: GuardadoProveedor.credenciales) else { return false }
             return credenciales.tieneIdentidad
                 && !credenciales.correo.isEmpty
                 && !credenciales.contrasena.isEmpty
         case .xiaomi:
             guard let sesiones = try? almacen.leerCodable(
                 [XiaomiSession].self, marca: marca,
-                nombre: GuardadoProveedor.sesiones),
-                  let sesiones else { return false }
+                nombre: GuardadoProveedor.sesiones) else { return false }
             return !sesiones.isEmpty
         case .ring:
             guard let sesion = try? almacen.leerCodable(
                 RingSession.self, marca: marca,
-                nombre: GuardadoProveedor.sesion),
-                  let sesion else { return false }
+                nombre: GuardadoProveedor.sesion) else { return false }
             return !sesion.refreshToken.isEmpty
         case .smartThings:
             return (try? almacen.leerCodable(
                 CredencialesSmartThings.self, marca: marca,
-                nombre: GuardadoProveedor.credenciales))??.estaCompleta == true
+                nombre: GuardadoProveedor.credenciales))?.estaCompleta == true
         case .fourHeat, .aristonNet:
             return (try? almacen.leer(
-                clave: AlmacenSeguro.clave(
+                clave: almacen.clave(
                     marca: marca, nombre: GuardadoProveedor.credenciales))) != nil
         case .tuya:
             // La sesión de Tuya vive en HouseSmartLife, no en este almacén.
@@ -186,8 +183,7 @@ public enum FabricaProveedores {
                 var guardadas: [TapoSession] = []
                 if let leidas = try? almacen.leerCodable(
                     [TapoSession].self, marca: .tapo,
-                    nombre: GuardadoProveedor.sesiones),
-                   let leidas {
+                    nombre: GuardadoProveedor.sesiones) {
                     guardadas = leidas
                 }
                 guardadas.removeAll { $0.cloud == sesion.cloud }
@@ -205,15 +201,13 @@ public enum FabricaProveedores {
         var credenciales = CredencialesXiaomi()
         if let leidas = try? almacen.leerCodable(
             CredencialesXiaomi.self, marca: .xiaomi,
-            nombre: GuardadoProveedor.credenciales),
-           let leidas {
+            nombre: GuardadoProveedor.credenciales) {
             credenciales = leidas
         }
         var sesiones: [XiaomiSession] = []
         if let leidas = try? almacen.leerCodable(
             [XiaomiSession].self, marca: .xiaomi,
-            nombre: GuardadoProveedor.sesiones),
-           let leidas {
+            nombre: GuardadoProveedor.sesiones) {
             sesiones = leidas
         }
         let configuracion = XiaomiConfiguration(
@@ -225,7 +219,7 @@ public enum FabricaProveedores {
             sessions: sesiones,
             onSessionsUpdated: { nuevas in
                 if nuevas.isEmpty {
-                    try? almacen.borrar(clave: AlmacenSeguro.clave(
+                    try? almacen.borrar(clave: almacen.clave(
                         marca: .xiaomi, nombre: GuardadoProveedor.sesiones))
                 } else {
                     try? almacen.guardarCodable(
@@ -373,7 +367,7 @@ public enum FabricaProveedores {
             try? almacen.guardarCodable(
                 sesion, marca: marca, nombre: GuardadoProveedor.sesion)
         } else {
-            try? almacen.borrar(clave: AlmacenSeguro.clave(
+            try? almacen.borrar(clave: almacen.clave(
                 marca: marca, nombre: GuardadoProveedor.sesion))
         }
     }

@@ -26,6 +26,12 @@ public extension AlmacenSeguro {
         "\(marca.rawValue)|\(nombre)"
     }
 
+    /// La misma clave desde una instancia: el estático no se puede llamar
+    /// sobre el metatipo del protocolo (`any AlmacenSeguro`).
+    func clave(marca: ProviderID, nombre: String) -> String {
+        Self.clave(marca: marca, nombre: nombre)
+    }
+
     func guardarCodable<T: Codable>(
         _ valor: T, marca: ProviderID, nombre: String
     ) throws {

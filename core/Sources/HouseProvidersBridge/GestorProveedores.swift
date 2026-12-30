@@ -198,15 +198,15 @@ public final class GestorProveedoresDirectos: ObservableObject {
             let c = try? almacen.leerCodable(
                 CredencialesAqara.self, marca: marca,
                 nombre: GuardadoProveedor.credenciales)
-            return ["appId": c??.appId ?? "", "keyId": c??.keyId ?? "",
-                    "cuenta": c??.cuenta ?? "", "urlBase": c??.urlBase ?? ""]
+            return ["appId": c?.appId ?? "", "keyId": c?.keyId ?? "",
+                    "cuenta": c?.cuenta ?? "", "urlBase": c?.urlBase ?? ""]
         case .tapo:
             let c = try? almacen.leerCodable(
                 CredencialesTapo.self, marca: marca,
                 nombre: GuardadoProveedor.credenciales)
-            let identidad = c??.identidades[TapoCloud.tapo.rawValue]
-                ?? c??.identidades[TapoCloud.kasa.rawValue]
-            return ["correo": c??.correo ?? "",
+            let identidad = c?.identidades[TapoCloud.tapo.rawValue]
+                ?? c?.identidades[TapoCloud.kasa.rawValue]
+            return ["correo": c?.correo ?? "",
                     "tipoApp": identidad?.tipoApp ?? "",
                     "versionApp": identidad?.versionApp ?? "",
                     "plataforma": identidad?.plataforma ?? "",
@@ -215,30 +215,30 @@ public final class GestorProveedoresDirectos: ObservableObject {
             let c = try? almacen.leerCodable(
                 CredencialesXiaomi.self, marca: marca,
                 nombre: GuardadoProveedor.credenciales)
-            return ["region": c??.regiones.first?.rawValue ?? XiaomiRegion.europa.rawValue,
-                    "buscarTodas": (c??.buscarTodasLasRegiones == true) ? "si" : ""]
+            return ["region": c?.regiones.first?.rawValue ?? XiaomiRegion.europa.rawValue,
+                    "buscarTodas": (c?.buscarTodasLasRegiones == true) ? "si" : ""]
         case .ring:
             let c = try? almacen.leerCodable(
                 CredencialesRing.self, marca: marca,
                 nombre: GuardadoProveedor.credenciales)
-            return ["correo": c??.correo ?? ""]
+            return ["correo": c?.correo ?? ""]
         case .smartThings:
             let c = try? almacen.leerCodable(
                 CredencialesSmartThings.self, marca: marca,
                 nombre: GuardadoProveedor.credenciales)
-            return ["idCliente": c??.idCliente ?? "",
-                    "urlRedireccion": c??.urlRedireccion ?? ""]
+            return ["idCliente": c?.idCliente ?? "",
+                    "urlRedireccion": c?.urlRedireccion ?? ""]
         case .fourHeat:
             let c = try? almacen.leerCodable(
                 CredencialesCuatroHeat.self, marca: marca,
                 nombre: GuardadoProveedor.credenciales)
-            return ["usuario": c??.usuario ?? "",
-                    "idDispositivo": c??.idsDispositivos.first ?? ""]
+            return ["usuario": c?.usuario ?? "",
+                    "idDispositivo": c?.idsDispositivos.first ?? ""]
         case .aristonNet:
             let c = try? almacen.leerCodable(
                 CredencialesAriston.self, marca: marca,
                 nombre: GuardadoProveedor.credenciales)
-            return ["usuario": c??.usuario ?? ""]
+            return ["usuario": c?.usuario ?? ""]
         case .tuya:
             return [:]
         }
@@ -440,7 +440,7 @@ public final class GestorProveedoresDirectos: ObservableObject {
         let credenciales = CredencialesAqara(
             appId: appId.trimmingCharacters(in: .whitespaces),
             keyId: keyId.trimmingCharacters(in: .whitespaces),
-            appKey: appKey.isEmpty ? (anteriores??.appKey ?? "") : appKey,
+            appKey: appKey.isEmpty ? (anteriores?.appKey ?? "") : appKey,
             cuenta: cuenta.trimmingCharacters(in: .whitespaces),
             urlBase: urlBase.trimmingCharacters(in: .whitespaces))
         guard credenciales.estaCompleta else {
@@ -489,14 +489,14 @@ public final class GestorProveedoresDirectos: ObservableObject {
         let anteriores = try? almacen.leerCodable(
             CredencialesTapo.self, marca: .tapo,
             nombre: GuardadoProveedor.credenciales)
-        var identidades = anteriores??.identidades ?? [:]
+        var identidades = anteriores?.identidades ?? [:]
         if let identidad, identidad.estaCompleta {
             identidades[nubeIdentidad.rawValue] = identidad
         }
         let credenciales = CredencialesTapo(
             correo: correo.trimmingCharacters(in: .whitespaces),
             contrasena: contrasena.isEmpty
-                ? (anteriores??.contrasena ?? "") : contrasena,
+                ? (anteriores?.contrasena ?? "") : contrasena,
             identidades: identidades)
         try almacen.guardarCodable(
             credenciales, marca: .tapo, nombre: GuardadoProveedor.credenciales)
@@ -557,7 +557,7 @@ public final class GestorProveedoresDirectos: ObservableObject {
             nombre: GuardadoProveedor.credenciales)
         try almacen.guardarCodable(
             CredencialesXiaomi(
-                idCliente: anteriores??.idCliente ?? "",
+                idCliente: anteriores?.idCliente ?? "",
                 regiones: [region],
                 buscarTodasLasRegiones: buscarTodasLasRegiones),
             marca: .xiaomi, nombre: GuardadoProveedor.credenciales)
@@ -619,7 +619,7 @@ public final class GestorProveedoresDirectos: ObservableObject {
         let credenciales = CredencialesSmartThings(
             idCliente: idCliente.trimmingCharacters(in: .whitespaces),
             secretoCliente: secretoCliente.isEmpty
-                ? (anteriores??.secretoCliente ?? "") : secretoCliente,
+                ? (anteriores?.secretoCliente ?? "") : secretoCliente,
             urlRedireccion: urlRedireccion.trimmingCharacters(in: .whitespaces))
         guard credenciales.estaCompleta else {
             return .necesitaClaves(detalle:
@@ -682,8 +682,8 @@ public final class GestorProveedoresDirectos: ObservableObject {
         let anteriores = try? almacen.leerCodable(
             CredencialesCuatroHeat.self, marca: .fourHeat,
             nombre: GuardadoProveedor.credenciales)
-        var ids = anteriores??.idsDispositivos ?? []
-        var pines = anteriores??.pines ?? [:]
+        var ids = anteriores?.idsDispositivos ?? []
+        var pines = anteriores?.pines ?? [:]
         let id = idDispositivo.trimmingCharacters(in: .whitespaces)
         if !id.isEmpty {
             if !ids.contains(id) { ids.append(id) }
@@ -692,7 +692,7 @@ public final class GestorProveedoresDirectos: ObservableObject {
         let credenciales = CredencialesCuatroHeat(
             usuario: usuario.trimmingCharacters(in: .whitespaces),
             contrasena: contrasena.isEmpty
-                ? (anteriores??.contrasena ?? "") : contrasena,
+                ? (anteriores?.contrasena ?? "") : contrasena,
             idsDispositivos: ids, pines: pines)
         guard !credenciales.usuario.isEmpty, !credenciales.contrasena.isEmpty else {
             return .necesitaClaves(detalle:
@@ -719,7 +719,7 @@ public final class GestorProveedoresDirectos: ObservableObject {
         let credenciales = CredencialesAriston(
             usuario: usuario.trimmingCharacters(in: .whitespaces),
             contrasena: contrasena.isEmpty
-                ? (anteriores??.contrasena ?? "") : contrasena)
+                ? (anteriores?.contrasena ?? "") : contrasena)
         guard !credenciales.usuario.isEmpty, !credenciales.contrasena.isEmpty else {
             return .necesitaClaves(detalle:
                 "Ariston NET necesita el usuario y la contraseña de tu cuenta.")
