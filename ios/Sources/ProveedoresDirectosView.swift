@@ -878,8 +878,8 @@ struct FilaDispositivoProveedor: View {
                 if let actual { partes.append("\(formato(actual)) °C") }
                 if let objetivo { partes.append("consigna \(formato(objetivo)) °C") }
                 if let modo { partes.append(modo) }
-            case .presence(_, let ocupado, _, _, _):
-                if let ocupado {
+            case .presence(let estado):
+                if let ocupado = estado.occupied {
                     partes.append(ocupado ? "presencia" : "sin presencia")
                 }
             default:

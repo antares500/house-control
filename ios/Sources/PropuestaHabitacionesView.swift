@@ -426,7 +426,8 @@ struct RoborockPlanoView: View {
             let desplazamientoY = (Double(geometria.size.height) - fondo * escala) / 2
             // Del plano (x, z en metros, z hacia el fondo) a la pantalla (y hacia abajo):
             // el fondo de la casa queda arriba, como en el editor.
-            func punto(_ x: Double, _ z: Double) -> CGPoint {
+            // Cierre, no función: dentro del constructor de vistas no caben declaraciones.
+            let punto: (Double, Double) -> CGPoint = { x, z in
                 CGPoint(x: CGFloat(desplazamientoX + (x - minX) * escala),
                         y: CGFloat(desplazamientoY + (fondo - (z - minZ)) * escala))
             }
