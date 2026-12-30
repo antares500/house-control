@@ -109,6 +109,16 @@ public enum ProviderCapabilityMapper {
         var thermostatIndex: Int?
         var fan = FanParts()
         var fanIndex: Int?
+        var appliance = ApplianceState()
+        var applianceIndex: Int?
+        var cameraControl = CameraControlState()
+        var cameraControlIndex: Int?
+        func markAppliance() {
+            if applianceIndex == nil { applianceIndex = result.count }
+        }
+        func markCameraControl() {
+            if cameraControlIndex == nil { cameraControlIndex = result.count }
+        }
 
         for descriptor in descriptors {
             let code = descriptor.code
@@ -189,9 +199,6 @@ public enum ProviderCapabilityMapper {
             case "record_switch", "recording":
                 if cameraIndex == nil { cameraIndex = result.count }
                 camera.recording = bool
-            case "ptz_control", "ptz_stop":
-                if cameraIndex == nil { cameraIndex = result.count }
-                camera.panTilt = true
             case "lock", "door_lock", "switch_lock":
                 result.append(.lock(
                     code: code, isLocked: bool, writable: descriptor.writable
@@ -213,6 +220,89 @@ public enum ProviderCapabilityMapper {
             case "pm25_value", "co2_value", "voc_value", "ch2o_value",
                  "illuminance_value", "pressure_value", "water_level":
                 result.append(.sensor(code: code, value: number, unit: descriptor.unit))
+            case "program", "cycle", "wash_program", "washing_program",
+                 "dry_program", "cooking_program":
+                markAppliance()
+                appliance.program = text
+                appliance.availablePrograms = descriptor.values
+            case "work_status", "work_state", "cycle_status", "phase",
+                 "running_status":
+                markAppliance()
+                appliance.phase = text
+                if let text {
+                    appliance.isRunning = !["idle", "standby", "finished",
+                        "complete", "off"].contains(text.lowercased())
+                    appliance.isPaused = text.lowercased().contains("pause")
+                }
+            case "remaining_time", "remain_time", "countdown",
+                 "time_remaining":
+                markAppliance()
+                // Minutos si la unidad lo dice; si no, segundos declarados.
+                appliance.remainingSeconds = number.map {
+                    (descriptor.unit?.lowercased().hasPrefix("min") == true)
+                        ? $0 * 60 : $0
+                }
+            case "pause", "pause_switch":
+                markAppliance()
+                appliance.isPaused = bool
+                appliance.canPause = descriptor.writable
+                appliance.canResume = descriptor.writable
+            case "door_state", "door_open", "door_switch":
+                markAppliance()
+                appliance.doorOpen = bool ?? text.map {
+                    ["open", "opened", "true"].contains($0.lowercased())
+                }
+            case "fridge_temp", "refrigerator_temp", "freezer_temp",
+                 "fridge_temp_set", "freezer_temp_set":
+                markAppliance()
+                let isFreezer = code.contains("freezer")
+                let isTarget = code.hasSuffix("_set")
+                let id = isFreezer ? "congelador" : "frigorifico"
+                var compartment = appliance.compartments.first { $0.id == id }
+                    ?? CompartmentTemperature(id: id)
+                if isTarget {
+                    compartment.target = number
+                    compartment.range = descriptor.scaledRange
+                    compartment.writable = descriptor.writable
+                } else {
+                    compartment.current = number
+                }
+                appliance.compartments.removeAll { $0.id == id }
+                appliance.compartments.append(compartment)
+            case "ptz_control", "ptz_stop":
+                // Ya marcaba panTilt en camera; además, control PTZ propio.
+                markCameraControl()
+                if cameraControl.ptz == nil { cameraControl.ptz = PTZState() }
+                if cameraIndex == nil { cameraIndex = result.count }
+                camera.panTilt = true
+            case "ptz_preset", "preset_position", "cruise_point":
+                markCameraControl()
+                if cameraControl.ptz == nil { cameraControl.ptz = PTZState() }
+                cameraControl.ptz?.presets = descriptor.values.map {
+                    PTZPreset(id: $0, name: $0)
+                }
+            case "tracking_switch", "motion_tracking", "human_tracking",
+                 "auto_tracking":
+                markCameraControl()
+                cameraControl.tracking = bool
+            case "intercom", "two_way_audio", "talk_switch":
+                markCameraControl()
+                cameraControl.intercom = IntercomState(
+                    session: bool == true ? .active : .idle
+                )
+            case "presence", "presence_state", "occupancy", "human_presence",
+                 "pir", "pir_state":
+                result.append(.presence(PresenceState(
+                    code: code,
+                    occupied: bool ?? text.map {
+                        ["present", "occupied", "detected", "active"]
+                            .contains($0.lowercased())
+                    }
+                )))
+            case "doorbell", "doorbell_ring", "visitor":
+                result.append(.doorViewer(DoorViewerState(
+                    code: code, canChime: descriptor.writable
+                )))
             default:
                 if let channel = channelNumber(in: code) {
                     result.append(.power(code: code, channel: channel, isOn: bool))
@@ -246,6 +336,12 @@ public enum ProviderCapabilityMapper {
             insertions.append((fanIndex, .fan(
                 isOn: fan.isOn, speed: fan.speed, speedRange: fan.speedRange
             )))
+        }
+        if let applianceIndex {
+            insertions.append((applianceIndex, .appliance(appliance)))
+        }
+        if let cameraControlIndex {
+            insertions.append((cameraControlIndex, .cameraControl(cameraControl)))
         }
         for insertion in insertions.sorted(by: { $0.index > $1.index }) {
             result.insert(insertion.capability, at: min(insertion.index, result.count))

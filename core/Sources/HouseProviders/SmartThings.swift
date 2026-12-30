@@ -836,6 +836,9 @@ public actor SmartThingsProvider: DeviceProvider {
     private func mapDevice(_ device: SmartThingsRawDevice) -> ProviderDevice {
         var capabilities: [Capability] = []
         var thermostat: Capability?
+        var appliance = ApplianceState()
+        var hasAppliance = false
+        var presence: PresenceState?
         for comp in device.components {
             for capability in comp.capabilities {
                 let attributes = device.status[comp.id]?[capability] ?? [:]
@@ -963,7 +966,38 @@ public actor SmartThingsProvider: DeviceProvider {
                             availableModes: modes
                         )
                     }
-                case "motionSensor", "contactSensor", "presenceSensor",
+                case "presenceSensor":
+                    presence = PresenceState(
+                        code: code("presence"),
+                        occupied: text("presence").map { $0 == "present" }
+                    )
+                case "washerOperatingState", "dryerOperatingState",
+                     "dishwasherOperatingState", "ovenOperatingState":
+                    hasAppliance = true
+                    appliance.phase = text("machineState")
+                        ?? text("operatingState")
+                    appliance.isRunning = appliance.phase.map {
+                        !["stop", "finished", "idle"].contains($0.lowercased())
+                    }
+                    appliance.isPaused = appliance.phase?.lowercased()
+                        .contains("pause")
+                    appliance.canPause = true
+                    appliance.canResume = true
+                    if let remaining = text("completionTime") {
+                        appliance.phase = appliance.phase ?? remaining
+                    }
+                case "washerMode", "dryerMode", "dishwasherMode",
+                     "ovenMode", "custom.washerCycle", "custom.dryerCycle":
+                    hasAppliance = true
+                    appliance.program = text("washerMode") ?? text("dryerMode")
+                        ?? text("dishwasherMode") ?? text("ovenMode")
+                        ?? attributes.values.compactMap(\.stringValue).first
+                    appliance.availablePrograms = Self.stringList(
+                        attr("supportedWasherModes")
+                    ) + Self.stringList(attr("supportedDryerModes"))
+                case "refrigerator", "custom.refrigerator":
+                    hasAppliance = true
+                case "motionSensor", "contactSensor",
                      "waterSensor", "smokeDetector", "carbonMonoxideDetector":
                     for (attribute, value) in attributes.sorted(by: { $0.key < $1.key }) {
                         capabilities.append(.genericBool(
@@ -1053,6 +1087,26 @@ public actor SmartThingsProvider: DeviceProvider {
         }
         if let thermostat {
             capabilities.append(thermostat)
+        }
+        if hasAppliance {
+            // Compartimentos por componente: frigorífico/congelador/horno
+            // declaran su temperatura en su propio componente.
+            for comp in device.components {
+                guard let temp = device.status[comp.id]?[
+                    "temperatureMeasurement"
+                ]?["temperature"]?.numberValue else { continue }
+                let target = device.status[comp.id]?[
+                    "thermostatCoolingSetpoint"
+                ]?["coolingSetpoint"]?.numberValue
+                appliance.compartments.append(CompartmentTemperature(
+                    id: comp.id, name: comp.id, current: temp,
+                    target: target, writable: target != nil
+                ))
+            }
+            capabilities.append(.appliance(appliance))
+        }
+        if let presence {
+            capabilities.append(.presence(presence))
         }
         if capabilities.isEmpty {
             capabilities.append(.unknown(

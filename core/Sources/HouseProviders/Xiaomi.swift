@@ -1026,6 +1026,22 @@ public actor XiaomiProvider: DeviceProvider {
             return .humidity(code: property.code, value: number)
         case "battery-level", "battery":
             return .battery(code: property.code, percentage: number)
+        case "remaining-time", "left-time":
+            return .appliance(ApplianceState(
+                code: property.code,
+                remainingSeconds: number.map { $0 * 60 },
+                isRunning: number.map { $0 > 0 }
+            ))
+        case "door-state", "door-open":
+            return .appliance(ApplianceState(
+                code: property.code,
+                doorOpen: property.value?.boolValue ?? number.map { $0 != 0 }
+            ))
+        case "occupancy", "presence", "human-presence":
+            return .presence(PresenceState(
+                code: property.code,
+                occupied: property.value?.boolValue ?? number.map { $0 != 0 }
+            ))
         case "electric-power", "power-consumption":
             return .energy(code: property.code, kind: .power, value: number, unit: property.unit)
         default:
