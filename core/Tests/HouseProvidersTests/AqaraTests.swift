@@ -18,7 +18,9 @@ final class AqaraTransporteFalso: AqaraHTTPTransport, @unchecked Sendable {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let body = request.httpBody ?? Data()
         let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
-        let intent = json?["intent"] as? String ?? ""
+        let intent = (request.url?.path.contains("access_token") == true)
+            ? "oauth.access_token"
+            : (json?["intent"] as? String ?? "")
         intents.append(intent)
         cuerpos.append(json ?? [:])
         var headers: [String: String] = [:]
@@ -257,6 +259,41 @@ final class AqaraTests: XCTestCase {
         XCTAssertEqual(transporte.intents, ["config.auth.refreshToken"])
         XCTAssertEqual(sesionGuardada?.accessToken, "token-nuevo")
         XCTAssertEqual(sesionGuardada?.refreshToken, "refresco-nuevo")
+    }
+
+    /// Entrar con la cuenta: URL oficial con usuario y contraseña en la
+    /// página de Aqara y cambio del código por la sesión de siempre.
+    func testAutorizacionConCuentaEIdentidadInyectada() async throws {
+        let reloj = AqaraRelojFalso(Date(timeIntervalSince1970: 1_700_000_000))
+        let transporte = AqaraTransporteFalso()
+        transporte.respuestas["oauth.access_token"] = [
+            #"{"access_token":"token-cuenta","refresh_token":"refresco-cuenta","openId":"open-9","expires_in":604800}"#
+        ]
+        var sesionGuardada: AqaraSession?
+        let identidad = AqaraAppIdentity(
+            appId: "app-de-prueba", keyId: "clave-de-prueba",
+            appKey: "secreto-de-prueba")
+        XCTAssertTrue(identidad.estaCompleta)
+        let proveedor = AqaraProvider(
+            configuration: AqaraConfiguration(
+                identity: identidad, account: ""),
+            transport: transporte,
+            clock: reloj,
+            onSessionUpdated: { sesionGuardada = $0 }
+        )
+        let url = await proveedor.urlAutorizacionCuenta(
+            redirectURI: "housecontrol://aqara", state: "estado-1")
+        XCTAssertEqual(url.host, "open-ger.aqara.com")
+        XCTAssertEqual(url.path, "/v3.0/open/authorize")
+        XCTAssertTrue(url.absoluteString.contains("client_id=app-de-prueba"))
+        XCTAssertTrue(url.absoluteString.contains("response_type=code"))
+        try await proveedor.completarAutorizacionCuenta(
+            codigo: "codigo-1", redirectURI: "housecontrol://aqara")
+        XCTAssertEqual(transporte.intents, ["oauth.access_token"])
+        XCTAssertEqual(sesionGuardada?.accessToken, "token-cuenta")
+        XCTAssertEqual(sesionGuardada?.openId, "open-9")
+        let estado = await proveedor.state
+        XCTAssertEqual(estado, .conectado)
     }
 
     func testVideoNoDisponiblePorAPIOficial() async {

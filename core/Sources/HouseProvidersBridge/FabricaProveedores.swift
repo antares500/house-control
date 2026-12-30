@@ -103,7 +103,7 @@ public enum FabricaProveedores {
         guard let credenciales = try almacen.leerCodable(
             CredencialesAqara.self, marca: .aqara,
             nombre: GuardadoProveedor.credenciales),
-              credenciales.estaCompleta else {
+              credenciales.identidadCompleta else {
             throw ProveedorNoConfigurado.faltanClaves(
                 marca: .aqara,
                 detalle: "Aqara necesita las claves de tu proyecto en la "

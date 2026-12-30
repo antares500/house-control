@@ -23,6 +23,27 @@ import Foundation
 // componente y capacidad, comandos que responden ACCEPTED sin confirmar la
 // ejecución y escenas ejecutables.
 
+/// Identidad de aplicación inyectada desde fuera del repositorio, como en
+/// Tapo y Xiaomi: puede ser la aplicación de acceso propia de la persona
+/// usuaria o, si algún día hay acuerdo con Samsung, la identidad de House
+/// Control invisible para quien conecta, que entonces solo entra con su
+/// cuenta Samsung en la página oficial. Sin valores reales en el código.
+public struct SmartThingsAppIdentity: Equatable, Sendable {
+    public var clientID: String
+    public var clientSecret: String
+    public var redirectURI: String
+
+    public init(clientID: String, clientSecret: String, redirectURI: String) {
+        self.clientID = clientID
+        self.clientSecret = clientSecret
+        self.redirectURI = redirectURI
+    }
+
+    public var estaCompleta: Bool {
+        !clientID.isEmpty && !clientSecret.isEmpty && !redirectURI.isEmpty
+    }
+}
+
 /// Configuración de la cuenta SmartThings. Las credenciales OAuth son de la
 /// aplicación de acceso propia de la persona usuaria; la app las guarda en el
 /// llavero y las inyecta aquí.
@@ -66,6 +87,20 @@ public struct SmartThingsConfiguration: Sendable {
         self.quotaUsedInitially = quotaUsedInitially
         self.pollingPaused = pollingPaused
         self.usesServerSentEvents = usesServerSentEvents
+    }
+
+    /// Con identidad inyectada: quien conecta solo entra con su cuenta.
+    public init(identity: SmartThingsAppIdentity) {
+        self.init(
+            clientID: identity.clientID,
+            clientSecret: identity.clientSecret,
+            redirectURI: identity.redirectURI)
+    }
+
+    public var identity: SmartThingsAppIdentity {
+        SmartThingsAppIdentity(
+            clientID: clientID, clientSecret: clientSecret,
+            redirectURI: redirectURI)
     }
 }
 

@@ -368,11 +368,17 @@ struct VistaMarcaProveedoraMac: View {
             }
         case .necesitaAutorizacion(let url):
             VStack(alignment: .leading, spacing: 10) {
-                Text(verbatim: "Autoriza en Samsung").font(.headline)
-                Text(verbatim: "Abre la autorización, entra en tu cuenta "
-                    + "SmartThings y acepta. Samsung redirigirá a tu URI "
-                    + "registrada con un código: pega aquí ese código o la "
-                    + "URL completa de redirección.")
+                Text(verbatim: marca == .aqara ? "Entra en tu cuenta Aqara" : "Autoriza en Samsung").font(.headline)
+                Text(verbatim: marca == .aqara
+                    ? "Abre la página oficial de Aqara, entra con tu usuario "
+                        + "y contraseña y autoriza. Aqara redirigirá a la "
+                        + "URI registrada con un código: pega aquí ese "
+                        + "código o la URL completa de redirección. Tu "
+                        + "contraseña no pasa por House Control."
+                    : "Abre la autorización, entra en tu cuenta "
+                        + "SmartThings y acepta. Samsung redirigirá a tu "
+                        + "URI registrada con un código: pega aquí ese "
+                        + "código o la URL completa de redirección.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
@@ -514,6 +520,15 @@ struct VistaMarcaProveedoraMac: View {
                         icon: { Image(systemName: iconoBotonConectar) }
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(ocupado)
+            }
+            if marca == .aqara {
+                // Como en la app oficial: usuario y contraseña, en la
+                // página de Aqara. Las claves de arriba solo firman.
+                Button { entrarCuentaAqara() } label: {
+                    Label { Text(verbatim: "Entrar con mi cuenta Aqara") }
+                        icon: { Image(systemName: "person.crop.circle") }
+                }
                 .disabled(ocupado)
             }
             if marca == .xiaomi {
@@ -749,6 +764,16 @@ struct VistaMarcaProveedoraMac: View {
             }
         case .tuya:
             break
+        }
+    }
+
+    private func entrarCuentaAqara() {
+        ejecutar {
+            try await gestor.iniciarAutorizacionAqara(
+                appId: campos["appId"] ?? "", keyId: campos["keyId"] ?? "",
+                appKey: secretos["appKey"] ?? "",
+                cuenta: campos["cuenta"] ?? "",
+                urlBase: campos["urlBase"] ?? "")
         }
     }
 

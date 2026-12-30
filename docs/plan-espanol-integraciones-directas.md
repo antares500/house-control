@@ -187,7 +187,7 @@ requisito visible por defecto.
 
 | Marca | Antes pedía | Ahora pide | Límite que queda |
 |---|---|---|---|
-| Aqara | appId, keyId, appKey, cuenta, base de API y código | Claves y cuenta; base de API plegada opcional | La Open API oficial exige claves de desarrollador; sin acuerdo con Aqara o identidad propia no hay login solo con usuario y contraseña |
+| Aqara | appId, keyId, appKey, cuenta, base de API y código | Entrar con la cuenta (usuario y contraseña en la página oficial de Aqara) o código; identidad inyectada y base de API plegada opcional | La firma exige identidad registrada; hoy es el proyecto de cada persona y con acuerdo sería la de House Control, invisible |
 | Tuya / Smart Life | Código de usuario y QR escaneado con Smart Life | Igual, en su pantalla | Tuya no ofrece login de cuenta a terceros; la vía actual es la de Home Assistant. Pendiente investigar login tipo app oficial |
 | Tapo / TP-Link | Correo, contraseña e identidad de aplicación | Correo y contraseña; identidad plegada avanzada | Sin identidad de aplicación válida (acuerdo TP-Link o compatibilidad no oficial) la nube no acepta el login |
 | 4HEAT | Usuario, contraseña, ID de estufa y PIN | Usuario y contraseña; ID/PIN plegados opcionales solo si la estufa no aparece | Sin listado automático verificado puede tocar el ID una vez |
@@ -230,29 +230,11 @@ requisito visible por defecto.
   nosotros, invisible para la persona usuaria, que solo vería usuario y
   contraseña o la autorización en navegador), o asumir compatibilidad
   no oficial inyectando la identidad de la app oficial fuera del
-  repositorio, como ya se hace con Tapo/Xiaomi. Mientras tanto las
-  claves quedan como están, explicadas en pantalla, sin fingir un login
-  que el servidor rechazaría.
-
-## Casa completa con cartografía pública (España)
-
-- **CartoCiudad (IGN):** geocodificador REST sin claves
-  (`candidates`/`find`/`reverseGeocode`); un portal trae coordenadas y
-  referencia catastral. Datos CC BY 4.0 con atribución al IGN.
-- **Catastro:** servicios libres OVC (datos no protegidos por referencia,
-  dirección o coordenadas: uso, superficie, año) e INSPIRE WFS de parcelas
-  (`GetParcel`) y edificios (`GetBuildingByParcel`: contorno, plantas,
-  superficie oficial, uso, año). CC BY 4.0 con atribución a la Dirección
-  General del Catastro. Ámbito estatal salvo País Vasco y Navarra, con
-  catastros forales: ahí se degrada con aviso, sin inventar contorno.
-- **OpenStreetMap (Overpass):** calles, edificios vecinos con `height` o
-  `building:levels` si están cartografiados y árboles (`natural=tree`) en
-  unos 120 m. ODbL con atribución a los colaboradores; consulta acotada y
-  una por búsqueda, respetando la política de uso razonable.
-- **En la app:** Ajustes → Casa → «Casa completa» en iPhone y Mac. Buscar
-  por dirección o referencia, ver parcela/edificio/entorno en un lienzo
-  norte arriba, y «Usar el contorno como base del plano» lo añade como
-  estancia al este de lo dibujado (o crea la casa con él si no había),
-  guardando referencia y origen. Nada se borra ni se mueve.
-- **Sin verificar** con una referencia real todavía: la forma de las
-  respuestas se probó con datos de ejemplo en `CatastroTests`.
+  repositorio, como ya se hace con Tapo/Xiaomi. El código ya está
+  preparado para identidad inyectada en ambas (`AqaraAppIdentity`,
+  `SmartThingsAppIdentity`) y Aqara suma «Entrar con mi cuenta Aqara»:
+  usuario y contraseña en su página oficial y la misma sesión de siempre.
+  Mapa completo de endpoints y firma en
+  `docs/aqara-smartthings-endpoints.md`. No hizo falta APK/IPA ni Ghidra:
+  los endpoints están documentados en abierto y lo único que el binario
+  añadiría es el secreto de firma de la app oficial, que no se extrae.

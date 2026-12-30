@@ -289,13 +289,21 @@ struct VistaMarcaProveedora: View {
             EmptyView()
         case .necesitaAutorizacion(let url):
             VStack(spacing: 10) {
-                SectionTitle(verbatim: "Autoriza en Samsung")
+                SectionTitle(verbatim: marca == .aqara ? "Entra en tu cuenta Aqara" : "Autoriza en Samsung")
                 Card(padding: 16) {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text(verbatim: "Abre la autorización, entra en tu "
-                            + "cuenta SmartThings y acepta. Samsung redirigirá "
-                            + "a tu URI registrada con un código: pega aquí "
-                            + "ese código o la URL completa de redirección.")
+                        Text(verbatim: marca == .aqara
+                            ? "Abre la página oficial de Aqara, entra con tu "
+                                + "usuario y contraseña y autoriza. Aqara "
+                                + "redirigirá a la URI registrada con un "
+                                + "código: pega aquí ese código o la URL "
+                                + "completa de redirección. Tu contraseña "
+                                + "no pasa por House Control."
+                            : "Abre la autorización, entra en tu "
+                                + "cuenta SmartThings y acepta. Samsung "
+                                + "redirigirá a tu URI registrada con un "
+                                + "código: pega aquí ese código o la URL "
+                                + "completa de redirección.")
                             .font(.system(size: 14)).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
                         Link(destination: url) {
@@ -482,6 +490,17 @@ struct VistaMarcaProveedora: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(ocupado)
                 .padding(.top, 4)
+                if marca == .aqara {
+                    // Como en la app oficial: usuario y contraseña, en la
+                    // página de Aqara. Las claves de arriba solo firman.
+                    Button { entrarCuentaAqara() } label: {
+                        Label {
+                            Text(verbatim: "Entrar con mi cuenta Aqara")
+                        } icon: { Image(systemName: "person.crop.circle") }
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(ocupado)
+                }
             }
         }
     }
@@ -722,6 +741,16 @@ struct VistaMarcaProveedora: View {
             }
         case .tuya:
             break
+        }
+    }
+
+    private func entrarCuentaAqara() {
+        ejecutar {
+            try await gestor.iniciarAutorizacionAqara(
+                appId: campos["appId"] ?? "", keyId: campos["keyId"] ?? "",
+                appKey: secretos["appKey"] ?? "",
+                cuenta: campos["cuenta"] ?? "",
+                urlBase: campos["urlBase"] ?? "")
         }
     }
 

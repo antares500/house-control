@@ -47,6 +47,9 @@ public final class GestorProveedoresDirectos: ObservableObject {
     /// con contraseña, para reenviar la verificación en su campo.
     private var xiaomiPideCaptcha = false
     private var estadoOAuthEnCurso: String?
+    /// Autorización de cuenta Aqara en curso: estado y URI de redirección
+    /// registrados para esa identidad, para validar la vuelta.
+    private var aqaraOAuthEnCurso: (estado: String, urlRedireccion: String)?
     private var desconectarTuya: (@MainActor () -> Void)?
     private var servicios: [ServicioProveedorDirecto] = []
 
@@ -457,6 +460,7 @@ public final class GestorProveedoresDirectos: ObservableObject {
         let proveedor = try FabricaProveedores.construir(
             marca: .aqara, almacen: almacen) as! AqaraProvider
         proveedoresEnCurso[.aqara] = proveedor
+        aqaraOAuthEnCurso = nil
         do {
             try await proveedor.connect()
             return try await adoptar(proveedor, marca: .aqara)
@@ -470,16 +474,75 @@ public final class GestorProveedoresDirectos: ObservableObject {
         }
     }
 
-    /// Aqara, paso 2: confirma el código recibido.
+    /// Aqara, paso 2: confirma el código recibido. Si lo que hay en curso
+    /// es la autorización de cuenta, el código es el de la redirección.
     public func confirmarCodigoAqara(_ codigo: String) async throws -> PasoConexion {
         guard let proveedor = proveedoresEnCurso[.aqara] as? AqaraProvider else {
             throw ProveedorNoConfigurado.faltaSesion(
                 marca: .aqara,
                 detalle: "Vuelve a pedir el código de Aqara para continuar.")
         }
+        if let oauth = aqaraOAuthEnCurso {
+            var valor = codigo.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let componentes = URLComponents(string: valor),
+               let items = componentes.queryItems,
+               let deURL = items.first(where: { $0.name == "code" })?.value {
+                if let estado = items.first(where: { $0.name == "state" })?.value,
+                   estado != oauth.estado {
+                    throw ProveedorNoConfigurado.faltaSesion(
+                        marca: .aqara,
+                        detalle: "Esa autorización no corresponde a la que se "
+                            + "abrió aquí. Vuelve a entrar en Aqara.")
+                }
+                valor = deURL
+            }
+            try await proveedor.completarAutorizacionCuenta(
+                codigo: valor, redirectURI: oauth.urlRedireccion)
+            aqaraOAuthEnCurso = nil
+            return try await adoptar(proveedor, marca: .aqara)
+        }
         try await proveedor.confirmarCodigo(
             codigo.trimmingCharacters(in: .whitespaces))
         return try await adoptar(proveedor, marca: .aqara)
+    }
+
+    /// Aqara entrando con la cuenta: abre la página oficial de Aqara para
+    /// entrar con usuario y contraseña y autorizar, sin que la contraseña
+    /// pase por House Control. La identidad (appId, keyId, appKey) sigue
+    /// haciendo falta porque firma cada petición; hoy es el proyecto propio
+    /// de la persona y mañana podría ser la de House Control si hay acuerdo,
+    /// inyectada sin tocar esta pantalla. La URI de redirección debe ser la
+    /// registrada en ese proyecto.
+    public func iniciarAutorizacionAqara(
+        appId: String, keyId: String, appKey: String, cuenta: String,
+        urlBase: String = "", urlRedireccion: String = "housecontrol://aqara"
+    ) async throws -> PasoConexion {
+        let anteriores = try? almacen.leerCodable(
+            CredencialesAqara.self, marca: .aqara,
+            nombre: GuardadoProveedor.credenciales)
+        let credenciales = CredencialesAqara(
+            appId: appId.trimmingCharacters(in: .whitespaces),
+            keyId: keyId.trimmingCharacters(in: .whitespaces),
+            appKey: appKey.isEmpty ? (anteriores?.appKey ?? "") : appKey,
+            cuenta: cuenta.trimmingCharacters(in: .whitespaces),
+            urlBase: urlBase.trimmingCharacters(in: .whitespaces))
+        guard !credenciales.appId.isEmpty, !credenciales.keyId.isEmpty,
+              !credenciales.appKey.isEmpty else {
+            return .necesitaClaves(detalle:
+                "Faltan claves de Aqara: appId, keyId y appKey de tu "
+                + "proyecto. Con ellas podrás entrar con tu usuario y "
+                + "contraseña en la página oficial de Aqara.")
+        }
+        try almacen.guardarCodable(
+            credenciales, marca: .aqara, nombre: GuardadoProveedor.credenciales)
+        let proveedor = try FabricaProveedores.construir(
+            marca: .aqara, almacen: almacen) as! AqaraProvider
+        proveedoresEnCurso[.aqara] = proveedor
+        let estado = UUID().uuidString
+        aqaraOAuthEnCurso = (estado: estado, urlRedireccion: urlRedireccion)
+        await marcarEstado(.necesitaCodigo, marca: .aqara)
+        return .necesitaAutorizacion(url: await proveedor.urlAutorizacionCuenta(
+            redirectURI: urlRedireccion, state: estado))
     }
 
     /// Tapo: guarda cuenta e identidad (si se aporta) y conecta. Si

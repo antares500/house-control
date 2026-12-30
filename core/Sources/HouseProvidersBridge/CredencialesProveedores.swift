@@ -31,6 +31,13 @@ public struct CredencialesAqara: Codable, Equatable, Sendable {
         ![appId, keyId, appKey, cuenta]
             .contains { $0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
+
+    /// Solo la identidad que firma: basta para entrar con la cuenta en la
+    /// página oficial de Aqara, sin aportar la cuenta por adelantado.
+    public var identidadCompleta: Bool {
+        ![appId, keyId, appKey]
+            .contains { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
 }
 
 /// Identidad de aplicación de TP-Link, en forma guardable. Sin una identidad

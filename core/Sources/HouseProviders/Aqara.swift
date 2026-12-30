@@ -15,6 +15,32 @@ import CryptoKit
 // spec.write.trait; firma MD5 de las cabeceras ordenadas más la appKey, todo
 // en minúsculas.
 
+/// Identidad de aplicación inyectada desde fuera del repositorio, como en
+/// Tapo y Xiaomi: puede ser el proyecto propio de la persona usuaria o, si
+/// algún día hay acuerdo con Aqara, la identidad de House Control invisible
+/// para quien conecta. Sin valores reales en el código: la firma de cada
+/// petición depende de esta identidad y sin ella la nube rechaza el login.
+public struct AqaraAppIdentity: Equatable, Sendable {
+    public var appId: String
+    public var keyId: String
+    public var appKey: String
+    public var baseURL: URL
+
+    public init(
+        appId: String, keyId: String, appKey: String,
+        baseURL: URL = URL(string: "https://open-ger.aqara.com/v3.0/open/api")!
+    ) {
+        self.appId = appId
+        self.keyId = keyId
+        self.appKey = appKey
+        self.baseURL = baseURL
+    }
+
+    public var estaCompleta: Bool {
+        !appId.isEmpty && !keyId.isEmpty && !appKey.isEmpty
+    }
+}
+
 /// Configuración de la cuenta Aqara. Las claves son del proyecto propio de la
 /// persona usuaria; la app las guarda en el llavero y las inyecta aquí.
 public struct AqaraConfiguration: Sendable {
@@ -57,6 +83,19 @@ public struct AqaraConfiguration: Sendable {
         self.quotaUsedInitially = quotaUsedInitially
         self.pollingPaused = pollingPaused
         self.codeResendInterval = codeResendInterval
+    }
+
+    /// Con identidad inyectada: quien conecta solo aporta su cuenta.
+    public init(identity: AqaraAppIdentity, account: String) {
+        self.init(
+            appId: identity.appId, keyId: identity.keyId,
+            appKey: identity.appKey, account: account,
+            baseURL: identity.baseURL)
+    }
+
+    public var identity: AqaraAppIdentity {
+        AqaraAppIdentity(
+            appId: appId, keyId: keyId, appKey: appKey, baseURL: baseURL)
     }
 }
 
@@ -319,6 +358,80 @@ public actor AqaraProvider: DeviceProvider {
         )
         try storeSession(from: result)
         state = .conectado
+    }
+
+    // MARK: - Entrar con la cuenta (usuario y contraseña)
+
+    /// URL de la página oficial de Aqara donde la persona entra con su
+    /// usuario y contraseña y autoriza la cuenta (OAuth 2.0 documentado).
+    /// La contraseña nunca pasa por House Control. Al volver, la redirección
+    /// trae un `code` válido 10 minutos para `completarAutorizacionCuenta`.
+    public func urlAutorizacionCuenta(
+        redirectURI: String, state: String
+    ) -> URL {
+        var componentes = URLComponents(
+            url: configuration.baseURL, resolvingAgainstBaseURL: false)!
+        componentes.path = "/v3.0/open/authorize"
+        componentes.queryItems = [
+            URLQueryItem(name: "client_id", value: configuration.appId),
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "redirect_uri", value: redirectURI),
+            URLQueryItem(name: "state", value: state),
+        ]
+        return componentes.url!
+    }
+
+    /// Cambia el `code` de la autorización por la sesión, reutilizando el
+    /// mismo listado y control por traits de siempre. El secreto que firma
+    /// el cambio es la identidad inyectada, nunca un valor del repositorio.
+    public func completarAutorizacionCuenta(
+        codigo: String, redirectURI: String
+    ) async throws {
+        var componentes = URLComponents(
+            url: configuration.baseURL, resolvingAgainstBaseURL: false)!
+        componentes.path = "/v3.0/open/access_token"
+        var peticion = URLRequest(url: componentes.url!)
+        peticion.httpMethod = "POST"
+        peticion.setValue(
+            "application/x-www-form-urlencoded",
+            forHTTPHeaderField: "Content-Type")
+        let campos: [(String, String)] = [
+            ("client_id", configuration.appId),
+            ("client_secret", configuration.appKey),
+            ("redirect_uri", redirectURI),
+            ("grant_type", "authorization_code"),
+            ("code", codigo),
+        ]
+        peticion.httpBody = Data(campos.map {
+            "\(Self.formEncode($0.0))=\(Self.formEncode($0.1))"
+        }.joined(separator: "&").utf8)
+        let (datos, respuesta) = try await transport.send(peticion)
+        guard (200..<300).contains(respuesta.statusCode),
+              let camposJSON = try? JSONDecoder().decode(
+                [String: JSONValue].self, from: datos),
+              let acceso = camposJSON["access_token"]?.stringValue,
+              let refresco = camposJSON["refresh_token"]?.stringValue
+        else {
+            throw AqaraError.respuestaInvalida(
+                "autorización de cuenta sin access_token o refresh_token")
+        }
+        let expiresIn = camposJSON["expires_in"]?.numberValue
+            ?? camposJSON["expires_in"]?.stringValue.flatMap(Double.init)
+            ?? 7 * 86_400
+        let nueva = AqaraSession(
+            accessToken: acceso, refreshToken: refresco,
+            openId: camposJSON["openId"]?.stringValue,
+            expiresAt: clock.now().addingTimeInterval(expiresIn))
+        session = nueva
+        onSessionUpdated(nueva)
+        state = .conectado
+    }
+
+    static func formEncode(_ texto: String) -> String {
+        var permitidos = CharacterSet.alphanumerics
+        permitidos.insert(charactersIn: "-._~")
+        return texto.addingPercentEncoding(withAllowedCharacters: permitidos)
+            ?? texto
     }
 
     /// Renueva la sesión con el refresh token; la app recibe la nueva por callback.
