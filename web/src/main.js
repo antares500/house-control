@@ -71,7 +71,8 @@ async function boot() {
     onMenu: (anchor, reason) => {
       if (reason === 'escape') post('close');
       else if (reason === 'agent') post('openAgent');
-      else if (isPhone) post('openSettings'); // los planos, la sincronización y el inicio de sesión son pantallas nativas ahí
+      else if (reason === 'home') planMenu(anchor); // tocar la casa despliega las casas, también en el iPhone
+      else if (isPhone) post('openSettings'); // la sincronización y el inicio de sesión son pantallas nativas ahí
       else planMenu(anchor);
     },
   });
@@ -229,13 +230,25 @@ async function boot() {
     }));
     if (window.__HOUSE_BOOT__?.hasCustomPlan) {
       items.unshift({
-        label: t('My home'),
+        label: window.__HOUSE_BOOT__?.customPlanName || t('My home'),
         selected: current === 'custom',
         icon: current === 'custom' ? icon('check', 16, 2.4) : null,
         action: () => post('selectPlan', { plan: 'custom' }),
       });
     }
-    if (isNative) {
+    // Las casas anteriores también se pueden recuperar desde el desplegable.
+    for (const earlier of window.__HOUSE_BOOT__?.earlierHomes ?? []) {
+      items.push({
+        label: earlier.name,
+        action: () => post('restoreEarlier', { id: earlier.id }),
+      });
+    }
+    if (isNative && isPhone) {
+      items.push('-',
+        { label: t('New home…'), action: () => post('newHome') },
+        { label: t('Edit home…'), action: () => post('openEditor') },
+        { label: t('Settings…'), action: () => post('openSettings') });
+    } else if (isNative) {
       items.push('-',
         { label: t('Edit home…'), action: () => post('openEditor') },
         { label: t('AI access…'), action: () => post('openAgent') },

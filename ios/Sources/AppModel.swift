@@ -397,6 +397,14 @@ final class AppModel {
         case "openSettings":
             settingsPath = []
             showSettings = true
+        case "selectPlan":
+            // El desplegable de casas de la cabecera del panel.
+            if let plan = message["plan"] as? String { selectPlan(plan) }
+        case "restoreEarlier":
+            if let id = message["id"] as? String,
+               let home = earlierHomes.first(where: { $0.id == id }) { restoreEarlier(home) }
+        case "newHome":
+            showNewHome = true
         case "openEditor":
             openEditor(section: message["section"] as? String)
         case "camera.snapshot":

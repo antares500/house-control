@@ -169,6 +169,9 @@ public final class PlanStore {
     /// El plano que la interfaz debe dibujar: el JSON personalizado en línea, o el nombre de una demo incluida.
     public func bootPayload() -> [String: Any] {
         var boot: [String: Any] = ["plan": activePlan, "hasCustomPlan": hasCustomPlan]
+        // El desplegable de casas de la cabecera: nombre propio y casas anteriores recuperables.
+        if let customPlanName { boot["customPlanName"] = customPlanName }
+        boot["earlierHomes"] = earlierHomes().prefix(12).map { ["id": $0.id, "name": $0.name] }
         if activePlan == "custom", let plan = customPlan() { boot["config"] = plan }
         return boot
     }

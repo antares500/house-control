@@ -585,6 +585,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 reloadAll()
                 editor?.host.load()
             }
+        case "restoreEarlier":
+            if let id = message["id"] as? String,
+               let home = plans.earlierHomes().first(where: { $0.id == id }) {
+                let item = NSMenuItem()
+                item.representedObject = home.url
+                restoreEarlier(item)
+            }
         case "loadPlan": loadPlan()
         case "openAgent": openAgent()
         case "revealPlan": revealPlan()

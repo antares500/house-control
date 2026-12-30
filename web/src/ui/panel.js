@@ -69,6 +69,13 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
   const canvas = h('canvas', { tabindex: -1 });
   const tooltip = h('div.tooltip');
   const homeSub = h('div.home-sub');
+  // El nombre de la casa es un desplegable: tocarlo abre el menú para cambiar de casa.
+  const home = h('button.home', {
+    title: t('Change home'), 'aria-label': t('Change home'), 'aria-haspopup': 'menu',
+    onclick: () => onMenu(home, 'home'),
+  }, h('div.home-badge', icon('home', 17)),
+    h('div.home-text', h('div.home-name', config.name), homeSub),
+    icon('down', 14, 2.4));
   const power = h('button.round.power', { title: t('Everything on / off'), 'aria-label': t('Toggle everything'), onclick: toggleEverything }, icon('power', 21, 2.2));
   const gear = h('button.round', { title: t('Settings and floor plans'), 'aria-label': t('Settings and floor plans'), onclick: () => onMenu(gear) }, icon('settings', 17));
   // Se muestra mientras un asistente de IA tiene un enlace a esta casa (Acceso IA en el Mac).
@@ -110,8 +117,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     h('div.stage', canvas, floors, viewReset),
     h('div.tint'),
     h('header.top',
-      h('div.home', h('div.home-badge', icon('home', 17)),
-        h('div', h('div.home-name', config.name), homeSub)),
+      home,
       aiBadge, gear, power),
     tooltip, panel, sheet, toastEl);
   const card = h('div.card.booting', h('div.notch'), clip);
