@@ -11,7 +11,16 @@ targetTemplates:
       - path: Resources/SmartLife
 targets:
   HouseControl:
+    # Lista completa y explícita, no solo lo que añade esta edición: si la
+    # fusión de project.yml sustituye en vez de sumar, la aplicación se
+    # queda sin HouseProviders y HouseProvidersBridge y no compila.
     dependencies:
+      - package: HouseCore
+        product: HouseCore
+      - package: HouseCore
+        product: HouseProviders
+      - package: HouseCore
+        product: HouseProvidersBridge
       - package: HouseCore
         product: HouseSmartLife
     info:
@@ -27,6 +36,8 @@ targets:
         HOUSE_APP_GROUP: group.com.tierra0.HouseControlSmartLife
   HouseWidgets:
     dependencies:
+      - package: HouseCore
+        product: HouseCore
       - package: HouseCore
         product: HouseSmartLife
     settings:

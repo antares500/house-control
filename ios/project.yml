@@ -48,7 +48,11 @@ targets:
         type: folder
         buildPhase: resources
     dependencies:
+      # Cada producto que importa el código, declarado de forma explícita:
+      # sin producto, XcodeGen enlaza solo el que se llama como el paquete y
+      # HouseProviders/HouseProvidersBridge quedan sin resolver en AppModel.
       - package: HouseCore
+        product: HouseCore
       # Proveedores directos y su puente con el hub; Smart Life sigue
       # fuera de esta edición.
       - package: HouseCore
@@ -127,6 +131,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: HouseCore
+        product: HouseCore
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
     entitlements:
