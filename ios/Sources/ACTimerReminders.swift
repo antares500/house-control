@@ -1,5 +1,5 @@
 import Foundation
-import UserNotifications
+@preconcurrency import UserNotifications
 
 /// Los temporizadores de apagado automático del aire acondicionado, hasta donde el iPhone puede mantenerlos.
 ///
@@ -13,9 +13,9 @@ import UserNotifications
 final class ACTimerReminders: NSObject, UNUserNotificationCenterDelegate {
     static let shared = ACTimerReminders()
 
-    private static let prefix = "actimer."
-    private static let category = "acTimer"
-    private static let switchOff = "switchOff"
+    nonisolated private static let prefix = "actimer."
+    nonisolated private static let category = "acTimer"
+    nonisolated private static let switchOff = "switchOff"
 
     /// Apaga un aire acondicionado desde una notificación: (id del dispositivo, su estado con `on` a false).
     var onSwitchOff: ((String, [String: Any]) async -> Void)?

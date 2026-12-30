@@ -57,7 +57,7 @@ final class ScanController {
     @ObservationIgnored private var noteTask: Task<Void, Never>?
     @ObservationIgnored private var thermal: NSObjectProtocol?
     @ObservationIgnored private let saveURL: URL?
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "HouseControl", category: "scan")
+    nonisolated private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "HouseControl", category: "scan")
 
     static var isSupported: Bool { RoomCaptureSession.isSupported || previewing }
 
