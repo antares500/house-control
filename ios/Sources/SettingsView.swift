@@ -25,6 +25,7 @@ struct SettingsView: View {
                     smartLifeSection
                     #endif
                     connectionsSection
+                    accesoIASection
                     aboutSection
                 }
                 .padding(.horizontal, 18)
@@ -446,6 +447,29 @@ struct SettingsView: View {
                 : String(localized: "This iPhone switches your Apple Home devices; your paired computer lists them for its editor, but only the iPhone app may use HomeKit.")
         }
         return String(localized: "Home Assistant, Hue, Homebridge and Roborock set up here or on your paired computer work on both, shared over your encrypted link.")
+    }
+
+    // MARK: - Acceso IA
+
+    /// El asistente externo de la persona, con enlace local y apagado por defecto:
+    /// la pantalla explica el consentimiento, el límite de la Wi-Fi y lo de las fotos.
+    private var accesoIASection: some View {
+        VStack(spacing: 10) {
+            SectionTitle("AI Access")
+            Card {
+                NavigationLink(value: SettingsRoute.accesoIA) {
+                    FilaConexion(symbol: "sparkles", tint: Theme.accent,
+                                 title: String(localized: "AI Access"),
+                                 detail: model.accesoIA.isLive
+                                     ? String(localized: "On — link live on this Wi-Fi", comment: "Settings: under AI Access while live")
+                                     : String(localized: "Off — your assistant cannot reach this home", comment: "Settings: under AI Access while off"),
+                                 on: model.accesoIA.isLive)
+                }
+                .buttonStyle(RowButtonStyle())
+            }
+            footnote(String(localized: "Show your assistant (Claude, ChatGPT…) photos of a room in its own app and it can rebuild the room here through a private link on this Wi-Fi. House Control has no AI of its own.",
+                            comment: "Settings: under AI Access"))
+        }
     }
 
     // MARK: - About

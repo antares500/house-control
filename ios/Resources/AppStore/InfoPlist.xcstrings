@@ -46,13 +46,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The camera reads the pairing code shown by House Control on your Mac or PC."
+            "value" : "The camera reads the pairing code shown by House Control on your Mac or PC, and measures your rooms when you scan your home."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La cámara lee el código de enlace que muestra House Control en tu Mac o PC."
+            "value" : "La cámara lee el código de enlace que muestra House Control en tu Mac o PC y mide tus habitaciones cuando escaneas tu casa."
           }
         },
         "fr" : {
@@ -178,13 +178,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "House Control finds your Home Assistant, Hue Bridge, Homebridge and TVs on this Wi-Fi network, and your Mac or PC, to keep your floor plan the same on both."
+            "value" : "House Control finds your Home Assistant, Hue Bridge, Homebridge and TVs on this Wi-Fi network, and your Mac or PC, to keep your floor plan the same on both. Only if you turn on AI Access, your assistant can also reach this device on this network through a private link."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "House Control busca tu Home Assistant, tu Hue Bridge, tu Homebridge y tus televisores en esta red Wi-Fi, y tu Mac o PC, para mantener el plano igual en los dos."
+            "value" : "House Control busca tu Home Assistant, tu Hue Bridge, tu Homebridge y tus televisores en esta red Wi-Fi, y tu Mac o PC, para mantener el plano igual en los dos. Solo si enciendes Acceso IA, tu asistente también puede llegar a este aparato en esta red mediante un enlace privado."
           }
         },
         "fr" : {

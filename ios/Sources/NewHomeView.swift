@@ -56,31 +56,35 @@ struct NewHomeView: View {
                     VStack(spacing: 10) {
                         SectionTitle("Start from")
                         #if ROOM_SCAN
-                        if model.canScan {
-                            Card {
-                                Button { scan = true } label: {
-                                    HStack(spacing: 14) {
-                                        IconBadge(symbol: "cube.transparent.fill", tint: Theme.green)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            HStack(spacing: 7) {
-                                                Text("Scan with LiDAR").font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
-                                                BetaBadge()
-                                            }
-                                            Text("Walk through it with the camera; lamps and ACs pinned on the way")
-                                                .font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+                        // La entrada se ve siempre: sin LiDAR dice qué hace falta en
+                        // vez de esconder que el escaneo existe.
+                        Card {
+                            Button { scan = true } label: {
+                                HStack(spacing: 14) {
+                                    IconBadge(symbol: "cube.transparent.fill", tint: Theme.green)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 7) {
+                                            Text("Scan with LiDAR").font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
+                                            BetaBadge()
                                         }
-                                        Spacer(minLength: 8)
-                                        Image(systemName: scan ? "checkmark.circle.fill" : "circle")
-                                            .font(.system(size: 22))
-                                            .foregroundStyle(scan ? Theme.accent : Theme.faint)
-                                            .contentTransition(.symbolEffect(.replace))
+                                        Text(model.canScan
+                                             ? String(localized: "Walk through it with the camera; lamps and ACs pinned on the way")
+                                             : Device.isPad ? String(localized: "Needs an iPad with a LiDAR camera")
+                                             : String(localized: "Needs an iPhone with a LiDAR camera"))
+                                            .font(.system(size: 13.5)).foregroundStyle(Theme.muted)
                                     }
-                                    .padding(.horizontal, 14)
-                                    .frame(minHeight: 72)
+                                    Spacer(minLength: 8)
+                                    Image(systemName: scan ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 22))
+                                        .foregroundStyle(scan ? Theme.accent : Theme.faint)
+                                        .contentTransition(.symbolEffect(.replace))
                                 }
-                                .buttonStyle(RowButtonStyle())
-                                .accessibilityAddTraits(scan ? .isSelected : [])
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 72)
                             }
+                            .buttonStyle(RowButtonStyle())
+                            .disabled(!model.canScan)
+                            .accessibilityAddTraits(scan ? .isSelected : [])
                         }
                         #endif
                         Card {

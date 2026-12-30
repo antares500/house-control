@@ -13,8 +13,9 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     private let configuration: WKWebViewConfiguration
     private var view: WKWebView?
     private var boot: (() -> [String: Any])?
-    /// Set by the page's "ready" message; a load that never gets there is retried.
-    private var ready = false
+    /// Lo pone el mensaje «ready» de la página; una carga que nunca llega se reintenta.
+    /// El anfitrión de Acceso IA lo espera antes de pasarle peticiones del asistente.
+    private(set) var isReady = false
     private var retries = 0
     private var watchdog: DispatchWorkItem?
 
@@ -84,10 +85,10 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 
         // Right after a cold boot WebKit's processes can be slow enough to drop the first
         // load; a page that has not reported in is loaded again, a couple of times at most.
-        ready = false
+        isReady = false
         watchdog?.cancel()
         let check = DispatchWorkItem { [weak self] in
-            guard let self, !self.ready, self.retries < 2 else { return }
+            guard let self, !self.isReady, self.retries < 2 else { return }
             self.retries += 1
             self.reload()
         }
@@ -118,7 +119,7 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 
     /// Where an iPhone Duo's screen folds, for the page to lay itself out around (FoldWebView).
     private func sendFold() {
-        guard ready, mode == "panel" else { return }
+        guard isReady, mode == "panel" else { return }
         if let fold = (view as? FoldWebView)?.fold {
             call("setFold", ["x": fold.minX, "y": fold.minY, "width": fold.width, "height": fold.height])
         } else {
@@ -129,7 +130,7 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     /// The top corners something covers (iPhone Duo's status bar), as CSS variables the top
     /// bars of the panel and the editor keep their buttons clear of (style.css, editor.css).
     private func sendCorners() {
-        guard ready, let corners = (view as? FoldWebView)?.corners else { return }
+        guard isReady, let corners = (view as? FoldWebView)?.corners else { return }
         let script = """
             (() => { const s = document.documentElement.style;
               s.setProperty('--corner-top', '\(Int(corners.top))px');
@@ -137,6 +138,25 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
               s.setProperty('--corner-right', '\(Int(corners.right))px'); })();
             """
         view?.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    /// Una petición de Acceso IA, ejecutada en la página del panel, donde vive el estado
+    /// de cada dispositivo (`incoming.agent` en web/src/main.js, herramientas en
+    /// web/src/agent/tools.js). Es el mismo puente que usa el Mac en AgentController:
+    /// la casa no tiene modelo propio, la edita el asistente externo de la persona.
+    func agentRequest(_ request: [String: Any]) async throws -> [String: Any] {
+        let raw = try await webView.callAsyncJavaScript("return await window.house.agent(request)",
+                                                        arguments: ["request": request], contentWorld: .page)
+        guard let text = raw as? String, let data = text.data(using: .utf8),
+              let result = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw AgentWebError.notUnderstood
+        }
+        return result
+    }
+
+    enum AgentWebError: LocalizedError {
+        case notUnderstood
+        var errorDescription: String? { "House Control did not understand the request." }
     }
 
     func reply(to message: [String: Any], _ result: Any) {
@@ -152,7 +172,7 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
                 return
             }
             if body["type"] as? String == "ready" {
-                ready = true
+                isReady = true
                 retries = 0
                 if (view as? FoldWebView)?.fold != nil { sendFold() }
                 sendCorners()

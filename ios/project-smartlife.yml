@@ -20,7 +20,8 @@ targets:
         NSPhotoLibraryAddUsageDescription: House Control saves the camera snapshots you take to Photos, and the Smart Life sign-in code, so the Smart Life app on this iPhone can scan it from there.
     settings:
       base:
-        # ROOM_SCAN: escaneo de la casa con LiDAR (Sources/Scan), en beta solo en esta edición.
+        # ROOM_SCAN (escaneo LiDAR) está en ambas ediciones; hay que repetirlo aquí
+        # porque este valor sustituye al de project.yml, no se suma a él.
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) SMART_LIFE ROOM_SCAN
         PRODUCT_BUNDLE_IDENTIFIER: com.tierra0.HouseControlSmartLife
         HOUSE_APP_GROUP: group.com.tierra0.HouseControlSmartLife

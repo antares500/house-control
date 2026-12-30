@@ -218,4 +218,29 @@ final class AgentTests: XCTestCase {
         let (_, missing) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/nope")!)
         XCTAssertEqual((missing as? HTTPURLResponse)?.statusCode, 404)
     }
+
+    /// El alcance de red local (iPhone) sirve la misma pasarela tras el mismo token:
+    /// sin token sigue siendo 404, y las direcciones que se enseñan son privadas.
+    func testLocalNetworkServerEndToEnd() async throws {
+        let server = LoopbackHTTPServer { [unowned self] in await self.gateway.handle($0) }
+        let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
+            server.start(preferredPort: 0, reach: .localNetwork) { continuation.resume(with: $0) }
+        }
+        defer { server.stop() }
+        let (guide, response) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/secret-token")!)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertTrue(String(data: guide, encoding: .utf8)!.hasPrefix("# House Control"))
+        let (_, missing) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/nope")!)
+        XCTAssertEqual((missing as? HTTPURLResponse)?.statusCode, 404)
+        XCTAssertTrue(LoopbackHTTPServer.localNetworkAddresses().allSatisfy { LoopbackHTTPServer.isPrivateIPv4($0) })
+    }
+
+    func testPrivateIPv4Ranges() {
+        for text in ["192.168.1.20", "10.0.0.5", "172.16.0.1", "172.31.255.1"] {
+            XCTAssertTrue(LoopbackHTTPServer.isPrivateIPv4(text), text)
+        }
+        for text in ["172.32.0.1", "8.8.8.8", "192.169.1.1", "127.0.0.1", "nope", ""] {
+            XCTAssertFalse(LoopbackHTTPServer.isPrivateIPv4(text), text)
+        }
+    }
 }

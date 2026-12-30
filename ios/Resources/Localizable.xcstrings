@@ -26851,6 +26851,536 @@
           }
         }
       }
+    },
+    "1. Turn AI Access on here and keep House Control in the foreground, on the same Wi-Fi as the assistant." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. Enciende Acceso IA aquí y mantén House Control en primer plano, en la misma Wi-Fi que el asistente."
+          }
+        }
+      }
+    },
+    "2. Copy the private link (for a chat) or the MCP address (for Claude Code, Cursor or another MCP client on that network)." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. Copia el enlace privado (para un chat) o la dirección MCP (para Claude Code, Cursor u otro cliente MCP de esa red)."
+          }
+        }
+      }
+    },
+    "3. Show your assistant the photos of the room in its own app and ask it to rebuild the room in House Control. It reads the guide, edits the plan and can render the home to check its work." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. Enseña a tu asistente las fotos de la habitación en su propia app y pídele que la reconstruya en House Control. Lee la guía, edita el plano y puede representar la casa para comprobar su trabajo."
+          }
+        }
+      }
+    },
+    "A chat in the cloud (ChatGPT or Claude on the web) cannot open an address on your Wi-Fi, and iOS cannot run the tunnel the Mac uses. For those, use AI Access on the Mac; from this iPhone the assistant has to be on the same network." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un chat en la nube (ChatGPT o Claude en la web) no puede abrir una dirección de tu Wi-Fi, e iOS no puede ejecutar el túnel que usa el Mac. Para esos, usa Acceso IA en el Mac; desde este iPhone el asistente tiene que estar en la misma red."
+          }
+        }
+      }
+    },
+    "AI Access" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceso IA"
+          }
+        }
+      }
+    },
+    "Activity" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actividad"
+          }
+        }
+      }
+    },
+    "After 1 hour" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tras 1 hora"
+          }
+        }
+      }
+    },
+    "After 8 hours" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tras 8 horas"
+          }
+        }
+      }
+    },
+    "Also reachable at" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También se llega por"
+          }
+        }
+      }
+    },
+    "Anyone on this Wi-Fi network who has the link can do what the switches below allow, until you stop it. It is off by default, each start makes a new link, and it stops by itself when the app leaves the foreground." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cualquiera en esta red Wi-Fi que tenga el enlace podrá hacer lo que permitan los interruptores de abajo, hasta que lo detengas. Está apagado por defecto, cada arranque crea un enlace nuevo y se detiene solo cuando la app sale de primer plano."
+          }
+        }
+      }
+    },
+    "Copied" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiado"
+          }
+        }
+      }
+    },
+    "Copy MCP address" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar dirección MCP"
+          }
+        }
+      }
+    },
+    "Copy link" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar enlace"
+          }
+        }
+      }
+    },
+    "Copy token" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar token"
+          }
+        }
+      }
+    },
+    "Edit the floor plan" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar el plano"
+          }
+        }
+      }
+    },
+    "House Control has no AI of its own and does not look at your photos. You show the photos to your assistant (Claude, ChatGPT…) in its own app, and the assistant edits the floor plan here through a private link." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "House Control no tiene IA propia ni mira tus fotos. Tú enseñas las fotos a tu asistente (Claude, ChatGPT…) en su propia app, y el asistente edita el plano aquí mediante un enlace privado."
+          }
+        }
+      }
+    },
+    "How to connect your assistant" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cómo conectar tu asistente"
+          }
+        }
+      }
+    },
+    "It could not start" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo encender"
+          }
+        }
+      }
+    },
+    "It stops by itself at" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se detiene solo a las"
+          }
+        }
+      }
+    },
+    "Keep House Control in the foreground and on the same Wi-Fi as your assistant." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantén House Control en primer plano y en la misma Wi-Fi que tu asistente."
+          }
+        }
+      }
+    },
+    "Let your assistant see and edit this home" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Que tu asistente vea y edite esta casa"
+          }
+        }
+      }
+    },
+    "Lights, climate and scenes" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luces, clima y escenas"
+          }
+        }
+      }
+    },
+    "MCP address" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dirección MCP"
+          }
+        }
+      }
+    },
+    "More ways" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más maneras"
+          }
+        }
+      }
+    },
+    "Never" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nunca"
+          }
+        }
+      }
+    },
+    "New link" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlace nuevo"
+          }
+        }
+      }
+    },
+    "New link — the old one no longer works" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlace nuevo: el anterior ya no funciona"
+          }
+        }
+      }
+    },
+    "No Wi-Fi address was found, so the link only works on this device. Join a Wi-Fi network and start again." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró una dirección Wi-Fi, así que el enlace solo funciona en este aparato. Únete a una red Wi-Fi y vuelve a encenderlo."
+          }
+        }
+      }
+    },
+    "No assistant has connected yet." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no se ha conectado ningún asistente."
+          }
+        }
+      }
+    },
+    "Off — your assistant cannot reach this home" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagado: tu asistente no puede llegar a esta casa"
+          }
+        }
+      }
+    },
+    "Off. Nothing is listening." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagado. Nada está escuchando."
+          }
+        }
+      }
+    },
+    "On this Wi-Fi network" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En esta red Wi-Fi"
+          }
+        }
+      }
+    },
+    "On — link live on this Wi-Fi" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encendido: enlace activo en esta Wi-Fi"
+          }
+        }
+      }
+    },
+    "Opening the private link on this network…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abriendo el enlace privado en esta red…"
+          }
+        }
+      }
+    },
+    "Private link" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlace privado"
+          }
+        }
+      }
+    },
+    "Scanning measures your rooms with the camera. AI Access lets your own assistant (Claude, ChatGPT…) edit the floor plan through a private link on this Wi-Fi — show it the photos in its app and ask it to rebuild a room." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El escaneo mide tus habitaciones con la cámara. Acceso IA permite que tu propio asistente (Claude, ChatGPT…) edite el plano mediante un enlace privado en esta Wi-Fi: enséñale las fotos en su app y pídele que reconstruya una habitación."
+          }
+        }
+      }
+    },
+    "Share link" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir enlace"
+          }
+        }
+      }
+    },
+    "Show your assistant (Claude, ChatGPT…) photos of a room in its own app and it can rebuild the room here through a private link on this Wi-Fi. House Control has no AI of its own." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enseña a tu asistente (Claude, ChatGPT…) fotos de una habitación en su propia app y podrá reconstruirla aquí mediante un enlace privado en esta Wi-Fi. House Control no tiene IA propia."
+          }
+        }
+      }
+    },
+    "Started on this network" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encendido en esta red"
+          }
+        }
+      }
+    },
+    "Starting…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encendiendo…"
+          }
+        }
+      }
+    },
+    "Stop AI Access" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener Acceso IA"
+          }
+        }
+      }
+    },
+    "Stop automatically" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener automáticamente"
+          }
+        }
+      }
+    },
+    "Stopped automatically — the link no longer works" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detenido automáticamente: el enlace ya no funciona"
+          }
+        }
+      }
+    },
+    "Stopped because House Control left the foreground — the link no longer works" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detenido porque House Control salió de primer plano: el enlace ya no funciona"
+          }
+        }
+      }
+    },
+    "Stopped — the link no longer works" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detenido: el enlace ya no funciona"
+          }
+        }
+      }
+    },
+    "The local server could not start. Try again." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor local no pudo arrancar. Inténtalo otra vez."
+          }
+        }
+      }
+    },
+    "The token is already inside the link; you only need it on its own for clients that ask for it separately. Treat the link like a house key." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El token ya va dentro del enlace; solo lo necesitas suelto para clientes que lo pidan por separado. Trata el enlace como una llave de casa."
+          }
+        }
+      }
+    },
+    "Token" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token"
+          }
+        }
+      }
+    },
+    "Turn on AI Access on this network" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encender Acceso IA en esta red"
+          }
+        }
+      }
+    },
+    "Undid the last floor plan change" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deshecho el último cambio del plano"
+          }
+        }
+      }
+    },
+    "Undo home edit" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deshacer edición de la casa"
+          }
+        }
+      }
+    },
+    "What it may do" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qué puede hacer"
+          }
+        }
+      }
+    },
+    "Your assistant cannot reach this home until you turn it on." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu asistente no puede llegar a esta casa hasta que lo enciendas."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

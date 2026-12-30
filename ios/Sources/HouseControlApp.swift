@@ -12,6 +12,9 @@ struct HouseControlApp: App {
                 .environment(model)
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     model.setActive(phase == .active)
+                    // Acceso IA solo vive en primer plano: en segundo plano iOS pausa
+                    // la app y el enlace dejaría de responder sin decirlo.
+                    if phase == .background { model.accesoIA.detenerPorSegundoPlano() }
                 }
         }
     }

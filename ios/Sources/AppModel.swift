@@ -35,6 +35,8 @@ enum SettingsRoute: Hashable, Identifiable {
     case propuestaHabitaciones
     /// La casa a mano de siempre (`NewHomeView`), también dentro de «conectar primero».
     case nuevaCasaManual
+    /// Acceso IA: el anfitrión local para el asistente de la persona (AgentAccess.swift).
+    case accesoIA
 
     var id: Self { self }
 
@@ -70,6 +72,8 @@ final class AppModel {
     @ObservationIgnored let hub: DeviceHub
     @ObservationIgnored let sync: SyncClient
     @ObservationIgnored let web: HomeWeb
+    /// Acceso IA en este iPhone (apagado hasta que la persona lo enciende en su pantalla).
+    let accesoIA = AnfitrionIA()
     /// The Home Screen and Lock Screen widgets, and the Control Center controls.
     @ObservationIgnored let widgets = WidgetBridge()
     /// The menu of the app's icon on the Home Screen.
@@ -221,6 +225,7 @@ final class AppModel {
         widgets.onSnapshot = { [weak self] in self?.quickActions.update(home: $0) }
         QuickActionCenter.handler = { [weak self] id, title in self?.runQuickAction(id, title: title) }
         OpenAppRouter.handler = { [weak self] in self?.open($0) }
+        accesoIA.model = self
         web.onMessage = { [weak self] in self?.handle($0) }
         web.load { [weak self] in self?.bootPayload() ?? [:] }
 
@@ -235,6 +240,7 @@ final class AppModel {
         case "homebridge": showSettings = true; settingsPath = [.homebridge]
         case "roborock": showSettings = true; settingsPath = [.roborock]
         case "devices": showSettings = true; settingsPath = [.devices]
+        case "agent": showSettings = true; settingsPath = [.accesoIA]
         case "language": showSettings = true; settingsPath = [.language]
         case "editor": showEditor = true; openEditor()
         case "connections": showSettings = true
@@ -295,6 +301,8 @@ final class AppModel {
 
     private func bootPayload() -> [String: Any] {
         var boot = plans.bootPayload()
+        // La insignia «IA» del panel sobrevive a la recarga tras editar el plano.
+        boot["agentLive"] = accesoIA.isLive
         #if SMART_LIFE
         boot["smartLife"] = hub.smartLife?.smartLifeInfo
         #endif

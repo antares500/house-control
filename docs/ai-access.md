@@ -40,6 +40,30 @@ assistant ──HTTPS──▶ Cloudflare quick tunnel ──▶ cloudflared on 
 - **This Mac only** skips the tunnel: the link is `http://127.0.0.1:7419/<key>`, for apps running on the Mac
   (Claude Code, Cursor, VS Code, LM Studio, scripts).
 
+## On iPhone and iPad
+
+AI Access also lives in the iOS app (Settings → **AI Access**, and in the new-home flow), with one honest
+difference: iOS cannot run `cloudflared`, so there is no tunnel and no internet link. The link is local:
+
+```
+assistant on the same Wi-Fi ──HTTP──▶ this iPhone (private token in the path) ──▶ the panel page
+```
+
+- It is **off by default**. Turning it on is the consent: the screen says anyone on that Wi-Fi who has the
+  link can do what the switches allow, iOS asks for local-network permission, and the server only listens
+  on the local network (never cellular) while the app is in the foreground. Leaving the foreground stops
+  it, each start makes a new link, and it stops by itself after 1 hour unless you change that.
+- The screen shows the private link, the MCP address and the token (the token is already inside the link).
+  Connect an MCP client running on the same network (Claude Code, Cursor…) with the MCP address, or hand
+  the link to an assistant that can open pages on that network.
+- **Photos work the same way as on the Mac**: show them to your assistant in its own app and ask it to
+  rebuild the room; it edits the plan through the link and checks its work with `render_home`. House
+  Control has no model of its own and never looks at the photos.
+- A cloud chat (ChatGPT or Claude on the web) cannot open an address on your Wi-Fi. For those, use AI
+  Access on the Mac, whose tunnel exists for exactly that.
+- LiDAR scanning is in the main iOS edition too (new home → **Scan with LiDAR**, and Settings): on a device
+  without LiDAR the entry stays visible and says what it needs instead of hiding.
+
 ## Connect an assistant
 
 ### Any chat (paste the link)

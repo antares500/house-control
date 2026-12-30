@@ -119,6 +119,29 @@ usuarios adoptarlo para el mismo modelo o rama. Lo compartido nunca llevará
 código ejecutable ni secretos.
 
 
+## Imágenes e IA en iOS (pieza 3)
+
+Hecho en esta rama: el escaneo LiDAR (`ROOM_SCAN`) entra en la edición principal de
+iOS, con entrada visible en «conectar primero», en casa nueva y en Ajustes, y mensaje
+honesto sin LiDAR. Acceso IA tiene anfitrión en iOS (`AnfitrionIA`): la misma pasarela
+del núcleo (`AgentGateway`/`AgentHTTP`) y el mismo puente al panel (`incoming.agent`)
+que en el Mac, servidos en la red local solo con consentimiento explícito en pantalla,
+apagado por defecto, token en la ruta, parada automática y parada al salir a segundo
+plano. La foto→casa sigue siendo del asistente externo: la persona le enseña las fotos
+en su app y el asistente edita el plano por MCP/enlace.
+
+Huecos documentados, no fingidos:
+
+- **Foto→plano nativo dentro de la app no existe.** House Control no tiene modelo
+  propio ni mira fotos; si algún día se hace, necesitará elegir fotos en la app y un
+  modelo (en el aparato o del usuario) que produzca operaciones de `edit_floor_plan`.
+  El sitio de enganche es `AnfitrionIA`, que ya sabe guardar y deshacer planos.
+- **Sin túnel en iOS.** `cloudflared` solo corre en el Mac; un chat en la nube no puede
+  abrir la dirección Wi-Fi del iPhone. Para eso sigue Acceso IA del Mac. Un relevo
+  HTTPS propio sería infraestructura nueva (cuenta, servidor) y no se simula.
+- **Sin compilar aquí**: no hay Xcode en este entorno; la verificación es contra el
+  código y los tests del núcleo quedan para cuando se compile.
+
 ## Orden de trabajo
 
 1. Arquitectura común de cuentas y capacidades, con pantallas de conexión en macOS e iOS.

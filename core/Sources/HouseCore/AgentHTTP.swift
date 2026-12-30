@@ -59,10 +59,21 @@ public struct HTTPResponse {
     }
 }
 
-/// A deliberately small HTTP/1.1 server for the AI gateway. It listens on the loopback
-/// interface only: the outside world reaches it through the tunnel process (which runs
-/// on this Mac and connects to 127.0.0.1), never directly, and nothing on the local
-/// network can see it.
+/// Hasta dónde escucha el servidor HTTP de la pasarela IA.
+///
+/// - `loopback`: solo 127.0.0.1. Es lo del Mac: el mundo exterior llega por el proceso
+///   del túnel, que corre en el propio Mac, y nada de la red local lo ve.
+/// - `localNetwork`: también la red local (Wi-Fi), sin datos móviles. Es lo del iPhone,
+///   donde no puede correr `cloudflared`: solo se usa con el consentimiento explícito
+///   de la persona en la interfaz, apagado por defecto y siempre tras el token de la
+///   pasarela (sin token, todo responde 404).
+public enum AgentHTTPReach {
+    case loopback
+    case localNetwork
+}
+
+/// Un servidor HTTP/1.1 deliberadamente pequeño para la pasarela IA. Por defecto escucha
+/// solo en loopback; el alcance de red local hay que pedirlo expresamente al arrancar.
 @MainActor
 public final class LoopbackHTTPServer {
     public typealias Handler = @MainActor (HTTPRequest) async -> HTTPResponse
@@ -80,26 +91,49 @@ public final class LoopbackHTTPServer {
     public var port: UInt16? { listener?.port?.rawValue }
     public var isRunning: Bool { listener != nil }
 
-    /// Starts listening on 127.0.0.1, on `preferredPort` if it is free and on any port
-    /// otherwise. Calls back with the port once the listener is ready.
-    public func start(preferredPort: UInt16 = 0, ready: @escaping @MainActor (Result<UInt16, Error>) -> Void) {
+    /// Empieza a escuchar en `preferredPort` si está libre y en cualquier puerto si no.
+    /// `reach` es loopback salvo que quien llama pida la red local a propósito.
+    /// Avisa con el puerto en cuanto el listener está listo.
+    public func start(preferredPort: UInt16 = 0, reach: AgentHTTPReach = .loopback,
+                      ready: @escaping @MainActor (Result<UInt16, Error>) -> Void) {
         stop()
         do {
-            let listener = try makeListener(port: preferredPort)
-            install(listener, preferredPort: preferredPort, ready: ready)
+            let listener = try makeListener(port: preferredPort, reach: reach)
+            install(listener, preferredPort: preferredPort, reach: reach, ready: ready)
         } catch {
-            if preferredPort != 0 { start(preferredPort: 0, ready: ready) } else { ready(.failure(error)) }
+            if preferredPort != 0 { start(preferredPort: 0, reach: reach, ready: ready) } else { ready(.failure(error)) }
         }
     }
 
-    private func makeListener(port: UInt16) throws -> NWListener {
+    private func makeListener(port: UInt16, reach: AgentHTTPReach) throws -> NWListener {
         let parameters = NWParameters.tcp
         parameters.allowLocalEndpointReuse = true
-        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port) ?? .any)
-        return try NWListener(using: parameters)
+        switch reach {
+        case .loopback:
+            parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port) ?? .any)
+        case .localNetwork:
+            // Red local sí, datos móviles no: el enlace es para la misma Wi-Fi.
+            parameters.prohibitedInterfaceTypes = [.cellular]
+            if port != 0 {
+                parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.any), port: NWEndpoint.Port(rawValue: port) ?? .any)
+            }
+        }
+        let listener = try NWListener(using: parameters)
+        if reach == .localNetwork {
+            // Anunciarse por Bonjour con tipo propio (declarado en NSBonjourServices)
+            // hace que iOS pida el permiso de red local al encenderlo, que es justo el
+            // consentimiento que la interfaz promete; no se mezcla con el tipo de la
+            // sincronización con el Mac (`_housecontrol._tcp`).
+            listener.service = NWListener.Service(name: "House Control AI", type: Self.bonjourType)
+        }
+        return listener
     }
 
-    private func install(_ listener: NWListener, preferredPort: UInt16, ready: @escaping @MainActor (Result<UInt16, Error>) -> Void) {
+    /// Tipo Bonjour del acceso IA en red local; debe estar en `NSBonjourServices`.
+    public static let bonjourType = "_housecontrol-ai._tcp"
+
+    private func install(_ listener: NWListener, preferredPort: UInt16, reach: AgentHTTPReach,
+                         ready: @escaping @MainActor (Result<UInt16, Error>) -> Void) {
         var reported = false
         listener.stateUpdateHandler = { [weak self, weak listener] state in
             MainActor.assumeIsolated {
@@ -112,7 +146,7 @@ public final class LoopbackHTTPServer {
                     if !reported {
                         reported = true
                         // The preferred port is taken: any free one will do.
-                        if preferredPort != 0 { self.start(preferredPort: 0, ready: ready) } else { ready(.failure(error)) }
+                        if preferredPort != 0 { self.start(preferredPort: 0, reach: reach, ready: ready) } else { ready(.failure(error)) }
                     }
                 default:
                     break
@@ -185,6 +219,43 @@ public final class LoopbackHTTPServer {
                 if close { connection.cancel() } else { self?.read(connection, buffer: rest) }
             }
         })
+    }
+}
+
+extension LoopbackHTTPServer {
+    /// Las direcciones IPv4 privadas de este aparato en la red local (Wi-Fi o cable),
+    /// para construir el enlace que se enseña en la interfaz. Sin Wi-Fi devuelve vacío:
+    /// la interfaz lo dice tal cual en vez de inventar una dirección.
+    nonisolated public static func localNetworkAddresses() -> [String] {
+        var addresses: [String] = []
+        var interfaces: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&interfaces) == 0, let first = interfaces else { return [] }
+        defer { freeifaddrs(interfaces) }
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = cursor {
+            defer { cursor = current.pointee.ifa_next }
+            let flags = Int32(current.pointee.ifa_flags)
+            guard flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0,
+                  let address = current.pointee.ifa_addr,
+                  address.pointee.sa_family == sa_family_t(AF_INET) else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(address, socklen_t(address.pointee.sa_len), &host, socklen_t(host.count),
+                              nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let text = String(cString: host)
+            if isPrivateIPv4(text), !addresses.contains(text) { addresses.append(text) }
+        }
+        return addresses
+    }
+
+    /// 10/8, 172.16/12 y 192.168/16: lo que una Wi-Fi doméstica reparte.
+    nonisolated static func isPrivateIPv4(_ text: String) -> Bool {
+        let parts = text.split(separator: ".").compactMap { Int($0) }
+        guard parts.count == 4 else { return false }
+        switch parts[0] {
+        case 10, 192: return parts[0] == 10 || parts[1] == 168
+        case 172: return (16...31).contains(parts[1])
+        default: return false
+        }
     }
 }
 

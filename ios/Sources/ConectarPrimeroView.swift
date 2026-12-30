@@ -23,6 +23,7 @@ struct DestinoAjustes: View {
         case .language: LanguagePage()
         case .propuestaHabitaciones: PropuestaHabitacionesView()
         case .nuevaCasaManual: NewHomeView(incrustada: true)
+        case .accesoIA: AccesoIAView()
         }
     }
 }
@@ -135,6 +136,41 @@ struct ConectarPrimeroView: View {
                         .buttonStyle(SecondaryButtonStyle())
                         Footnote(text: String(localized: "By hand starts from one room or a layout to adapt, as before. The suggested rooms start from your connected accounts, with their lights and air conditioners already linked.",
                                               comment: "Connect first: under the two ways to create the home"))
+                    }
+                    VStack(spacing: 10) {
+                        SectionTitle("More ways")
+                        Card {
+                            #if ROOM_SCAN
+                            // Medir la casa con LiDAR, también en la edición principal:
+                            // sin LiDAR la fila se ve igual y dice qué hace falta.
+                            Button { model.openScan() } label: {
+                                FilaConexion(symbol: "cube.transparent.fill", tint: Theme.green,
+                                             title: String(localized: "Scan with LiDAR"),
+                                             detail: model.canScan
+                                                 ? String(localized: "Walk through your home, pin lamps and ACs as you go", comment: "Settings: under Scan with LiDAR")
+                                                 : Device.isPad ? String(localized: "Needs an iPad with a LiDAR camera")
+                                                 : String(localized: "Needs an iPhone with a LiDAR camera"),
+                                             on: false)
+                            }
+                            .buttonStyle(RowButtonStyle())
+                            .disabled(!model.canScan)
+                            RowDivider()
+                            #endif
+                            // El asistente externo edita el plano (también desde las fotos
+                            // que la persona le enseña en su app); aquí solo se enciende
+                            // el enlace local, apagado por defecto.
+                            NavigationLink(value: SettingsRoute.accesoIA) {
+                                FilaConexion(symbol: "sparkles", tint: Theme.accent,
+                                             title: String(localized: "AI Access"),
+                                             detail: model.accesoIA.isLive
+                                                 ? String(localized: "On — link live on this Wi-Fi", comment: "Settings: under AI Access while live")
+                                                 : String(localized: "Off — your assistant cannot reach this home", comment: "Settings: under AI Access while off"),
+                                             on: model.accesoIA.isLive)
+                            }
+                            .buttonStyle(RowButtonStyle())
+                        }
+                        Footnote(text: String(localized: "Scanning measures your rooms with the camera. AI Access lets your own assistant (Claude, ChatGPT…) edit the floor plan through a private link on this Wi-Fi — show it the photos in its app and ask it to rebuild a room.",
+                                              comment: "Connect first: under Scan with LiDAR and AI Access"))
                     }
                 }
                 .padding(.horizontal, 18)
