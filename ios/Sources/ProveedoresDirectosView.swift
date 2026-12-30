@@ -98,6 +98,7 @@ struct VistaMarcaProveedora: View {
     @State private var appTuya = "smartLife"
     @State private var buscarTodasXiaomi = false
     @State private var encendidoPorConfirmar: ProviderDevice?
+    @State private var dispositivoAbierto: ProviderDevice?
     @FocusState private var foco: String?
 
     var body: some View {
@@ -122,6 +123,9 @@ struct VistaMarcaProveedora: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
         .navigationTitle(marca.displayName)
+        .sheet(item: $dispositivoAbierto) { dispositivo in
+            VistaFamiliaDispositivo(dispositivo: dispositivo, gestor: gestor)
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.background, for: .navigationBar)
         .task {
@@ -224,6 +228,8 @@ struct VistaMarcaProveedora: View {
                             alCambiarEncendido: { encendido in
                                 cambiarEncendido(dispositivo, encendido: encendido)
                             })
+                            .contentShape(Rectangle())
+                            .onTapGesture { dispositivoAbierto = dispositivo }
                     }
                 }
             }
@@ -924,16 +930,9 @@ struct FilaDispositivoProveedor: View {
     }
 
     private var simbolo: String {
-        switch ServicioProveedorDirecto.tipoServicio(dispositivo) {
-        case .camera: return "video.fill"
-        case .ac: return "air.conditioner.horizontal.fill"
-        case .sensor: return "sensor.fill"
-        case .vacuum: return ConnectionLook.robotVacuum
-        case .tv: return "tv"
-        case .light:
-            return dispositivo.parentID != nil
-                ? "powerplug.fill" : "lightbulb.fill"
-        }
+        // Icono de la familia canónica: el mismo tipo se ve igual
+        // venga de la marca que venga.
+        dispositivo.familia.simbolo
     }
 
     private var encendido: Bool? {

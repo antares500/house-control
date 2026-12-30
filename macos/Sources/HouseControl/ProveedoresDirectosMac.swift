@@ -70,16 +70,8 @@ struct FilaDispositivoProveedorMac: View {
     }
 
     private var simbolo: String {
-        switch ServicioProveedorDirecto.tipoServicio(dispositivo) {
-        case .camera: return "video.fill"
-        case .ac: return "air.conditioner.horizontal.fill"
-        case .sensor: return "sensor.fill"
-        case .vacuum: return "fan.fill"
-        case .tv: return "tv"
-        case .light:
-            return dispositivo.parentID != nil
-                ? "powerplug.fill" : "lightbulb.fill"
-        }
+        // Icono de la familia canónica, igual que en el iPhone.
+        dispositivo.familia.simbolo
     }
 
     private var encendido: Bool? {
@@ -178,6 +170,7 @@ struct VistaMarcaProveedoraMac: View {
     @State private var appTuya = "smartLife"
     @State private var buscarTodasXiaomi = false
     @State private var encendidoPorConfirmar: ProviderDevice?
+    @State private var dispositivoAbierto: ProviderDevice?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -185,7 +178,7 @@ struct VistaMarcaProveedoraMac: View {
                 VStack(alignment: .leading, spacing: 18) {
                     estado
                     if let paso { pasoGuiado(paso) }
-                    if gestor.estaConectada(marca) { dispositivos }
+                    if gestor.estaConectada(marca) { dispositivos; hojaDispositivo }
                     formulario
                     notaHonesta
                     if gestor.estaConectada(marca) || gestor.estaConfigurada(marca) {
@@ -287,6 +280,8 @@ struct VistaMarcaProveedoraMac: View {
                         alCambiarEncendido: { encendido in
                             cambiarEncendido(dispositivo, encendido: encendido)
                         })
+                        .contentShape(Rectangle())
+                        .onTapGesture { dispositivoAbierto = dispositivo }
                     Divider()
                 }
             }
@@ -297,6 +292,14 @@ struct VistaMarcaProveedoraMac: View {
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var hojaDispositivo: some View {
+        EmptyView()
+            .sheet(item: $dispositivoAbierto) { dispositivo in
+                VistaFamiliaDispositivoMac(
+                    dispositivo: dispositivo, gestor: gestor)
+            }
     }
 
     private var botonDesconectar: some View {

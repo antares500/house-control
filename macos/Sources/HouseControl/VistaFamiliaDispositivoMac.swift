@@ -1,0 +1,482 @@
+import SwiftUI
+import HouseProviders
+import HouseProvidersBridge
+
+/// Supercomponente de familia: la misma pantalla para una cámara, un
+/// enchufe o una luz sea de la marca que sea. Muestra solo las
+/// capacidades que el dispositivo declara (perfil unificado); lo que
+/// una marca no da, simplemente no aparece. Los controles escriben por
+/// el gestor común, que traduce la acción a cada protocolo.
+struct VistaFamiliaDispositivoMac: View {
+    let dispositivo: ProviderDevice
+    @ObservedObject var gestor: GestorProveedoresDirectos
+    @Environment(\.dismiss) private var cerrar
+    @State private var ocupado = false
+    @State private var problema: String?
+    @State private var confirmarSensible: DeviceAction?
+
+    private var perfil: PerfilDispositivo { dispositivo.perfil }
+    private var marca: ProviderID { dispositivo.provider }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 14) {
+                    cabecera
+                    if let problema {
+                        Text(verbatim: problema)
+                            .font(.system(size: 14)).foregroundStyle(.red)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    encendido
+                    luz
+                    camara
+                    clima
+                    resto
+                    genericos
+                }
+                .padding(16)
+            }
+            .frame(minWidth: 420, minHeight: 480)
+            .navigationTitle(dispositivo.name)
+                        .toolbar {
+                ToolbarItem(placement: .automatic) {
+                    Button("Cerrar") { cerrar() }
+                }
+            }
+            .confirmationDialog(
+                "¿Seguro?", isPresented: Binding(
+                    get: { confirmarSensible != nil },
+                    set: { if !$0 { confirmarSensible = nil } })
+            ) {
+                Button("Confirmar") {
+                    if let accion = confirmarSensible {
+                        ejecutar(accion, confirmada: true)
+                    }
+                    confirmarSensible = nil
+                }
+                Button("Cancelar", role: .cancel) { confirmarSensible = nil }
+            } message: {
+                Text(verbatim: "Esta acción es sensible (caldera, "
+                    + "cerradura o cámara). Se ejecuta una sola vez.")
+            }
+        }
+    }
+
+    private var cabecera: some View {
+        GroupBox {
+            HStack(spacing: 14) {
+                Image(systemName: perfil.familia.simbolo)
+                    .font(.title2)
+                    .foregroundStyle(AspectoMarcaMac.tinte(marca))
+                    .frame(width: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: perfil.familia.nombre)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(verbatim: detalle)
+                        .font(.system(size: 13.5)).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if ocupado { ProgressView() }
+            }
+        }
+    }
+
+    private var detalle: String {
+        var partes = [marca.displayName]
+        if let habitacion = dispositivo.roomName, !habitacion.isEmpty {
+            partes.append(habitacion)
+        }
+        if dispositivo.isOnline == false { partes.append("sin conexión") }
+        if let bateria = perfil.bateria {
+            partes.append("batería \(formato(bateria)) %")
+        }
+        return partes.joined(separator: " · ")
+    }
+
+    @ViewBuilder private var encendido: some View {
+        if !perfil.canales.isEmpty {
+            seccion("Encendido") {
+                ForEach(Array(perfil.canales.enumerated()), id: \.offset) {
+                    _, canal in
+                    filaInterruptor(
+                        titulo: canal.canal.map { "Canal \($0)" } ?? "Encendido",
+                        encendido: canal.encendido
+                    ) { valor in
+                        pedir(.setPower(channel: canal.canal, isOn: valor),
+                              sensible: marca == .fourHeat && valor)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var luz: some View {
+        if perfil.brillo != nil || perfil.temperaturaColor != nil
+            || perfil.color != nil {
+            seccion("Luz") {
+                if let brillo = perfil.brillo {
+                    filaDeslizador(titulo: "Brillo", valor: brillo.valor,
+                                   rango: brillo.rango) {
+                        ejecutar(.setBrightness($0))
+                    }
+                }
+                if let temperatura = perfil.temperaturaColor {
+                    filaDeslizador(titulo: "Temperatura de color",
+                                   valor: temperatura.valor,
+                                   rango: temperatura.rango) {
+                        ejecutar(.setColorTemperature($0))
+                    }
+                }
+                if let color = perfil.color {
+                    filaDato(titulo: "Color", valor: color)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var camara: some View {
+        if let camara = perfil.camara {
+            seccion("Cámara") {
+                if let privacidad = camara.privacidad {
+                    filaInterruptor(titulo: "Privacidad",
+                                    encendido: privacidad) {
+                        pedir(.setCameraPrivacy($0), sensible: true)
+                    }
+                }
+                if let nocturna = camara.visionNocturna {
+                    filaInterruptor(titulo: "Visión nocturna",
+                                    encendido: nocturna) {
+                        pedir(.setCameraNightVision($0), sensible: true)
+                    }
+                }
+                if let movimiento = camara.movimiento {
+                    filaInterruptor(titulo: "Detección de movimiento",
+                                    encendido: movimiento) {
+                        pedir(.setCameraMotionDetection($0), sensible: true)
+                    }
+                }
+                if camara.ptz {
+                    HStack(spacing: 10) {
+                        botonPTZ("chevron.left", pan: -1, tilt: 0)
+                        botonPTZ("chevron.up", pan: 0, tilt: 1)
+                        botonPTZ("chevron.down", pan: 0, tilt: -1)
+                        botonPTZ("chevron.right", pan: 1, tilt: 0)
+                    }
+                }
+                if let control = perfil.controlCamara,
+                   let seguimiento = control.tracking {
+                    filaInterruptor(titulo: "Seguimiento",
+                                    encendido: seguimiento) {
+                        pedir(.setCameraTracking($0), sensible: true)
+                    }
+                }
+            }
+        }
+    }
+
+    private func botonPTZ(_ simbolo: String, pan: Double,
+                          tilt: Double) -> some View {
+        Button {
+            ejecutar(.ptzMove(pan: pan, tilt: tilt, zoom: 0))
+        } label: {
+            Image(systemName: simbolo)
+                .frame(maxWidth: .infinity).padding(.vertical, 8)
+        }
+        .buttonStyle(.bordered)
+        .disabled(ocupado)
+    }
+
+    @ViewBuilder private var clima: some View {
+        if let termostato = perfil.termostato {
+            seccion("Clima") {
+                if let actual = termostato.actual {
+                    filaDato(titulo: "Temperatura",
+                             valor: "\(formato(actual)) °C")
+                }
+                if let consigna = termostato.consigna {
+                    Stepper(value: Binding(
+                        get: { consigna },
+                        set: { ejecutar(.setThermostatTarget($0)) }),
+                        in: termostato.rango ?? 5...35, step: 0.5) {
+                        Text(verbatim: "Consigna \(formato(consigna)) °C")
+                    }
+                    .disabled(ocupado)
+                }
+                if !termostato.modos.isEmpty {
+                    Picker("Modo", selection: Binding(
+                        get: { termostato.modo ?? "" },
+                        set: { ejecutar(.setThermostatMode($0)) })) {
+                        ForEach(termostato.modos, id: \.self) {
+                            Text(verbatim: $0).tag($0)
+                        }
+                    }
+                    .disabled(ocupado)
+                }
+            }
+        }
+        if !perfil.circuitos.isEmpty {
+            seccion("Circuitos") {
+                ForEach(perfil.circuitos, id: \.id) { circuito in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: circuito.name ?? circuito.id)
+                            .font(.system(size: 15, weight: .semibold))
+                        if let actual = circuito.currentTemperature {
+                            filaDato(titulo: "Temperatura",
+                                     valor: "\(formato(actual)) °C")
+                        }
+                        if let consigna = circuito.targetTemperature,
+                           circuito.writable {
+                            Stepper(value: Binding(
+                                get: { consigna },
+                                set: {
+                                    ejecutar(.setCircuitTarget(
+                                        circuit: circuito.id, value: $0))
+                                }),
+                                in: circuito.targetRange ?? 5...80,
+                                step: 0.5) {
+                                Text(verbatim: "Consigna \(formato(consigna)) °C")
+                            }
+                            .disabled(ocupado)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var resto: some View {
+        if perfil.cerradura != nil || perfil.persiana != nil
+            || perfil.ventilador != nil || perfil.volumen != nil
+            || !perfil.energia.isEmpty || perfil.temperatura != nil
+            || perfil.humedad != nil || perfil.electrodomestico != nil
+            || perfil.presencia != nil || !perfil.sensores.isEmpty {
+            seccion(perfil.familia.nombre) {
+                if let cerradura = perfil.cerradura {
+                    filaInterruptor(titulo: "Cerrada",
+                                    encendido: cerradura.cerrada) {
+                        pedir(.setLock(isLocked: $0), sensible: true)
+                    }
+                    .disabled(!cerradura.escribible)
+                }
+                if let persiana = perfil.persiana {
+                    filaDeslizador(titulo: "Posición",
+                                   valor: persiana.posicion,
+                                   rango: persiana.rango) {
+                        ejecutar(.setCoverPosition($0))
+                    }
+                    .disabled(!persiana.escribible)
+                }
+                if let ventilador = perfil.ventilador {
+                    if let encendido = ventilador.encendido {
+                        filaInterruptor(titulo: "Ventilador",
+                                        encendido: encendido) {
+                            ejecutar(.setFanPower(isOn: $0))
+                        }
+                    }
+                    if let velocidad = ventilador.velocidad,
+                       let rango = ventilador.rango {
+                        filaDeslizador(titulo: "Velocidad",
+                                       valor: velocidad, rango: rango) {
+                            ejecutar(.setFanSpeed($0))
+                        }
+                    }
+                }
+                if let volumen = perfil.volumen {
+                    filaDeslizador(titulo: "Volumen", valor: volumen.valor,
+                                   rango: volumen.rango ?? 0...100) {
+                        ejecutar(.genericNumber(code: volumen.codigo,
+                                                value: $0))
+                    }
+                    .disabled(!volumen.escribible)
+                }
+                ForEach(Array(perfil.energia.enumerated()), id: \.offset) {
+                    _, energia in
+                    if let valor = energia.valor {
+                        filaDato(titulo: nombreEnergia(energia.magnitud),
+                                 valor: "\(formato(valor)) \(energia.unidad ?? "")")
+                    }
+                }
+                if let temperatura = perfil.temperatura,
+                   let valor = temperatura.valor {
+                    filaDato(titulo: "Temperatura",
+                             valor: "\(formato(valor)) \(temperatura.unidad ?? "°C")")
+                }
+                if let humedad = perfil.humedad {
+                    filaDato(titulo: "Humedad",
+                             valor: "\(formato(humedad)) %")
+                }
+                if let presencia = perfil.presencia,
+                   let ocupadoAhora = presencia.occupied {
+                    filaDato(titulo: "Presencia",
+                             valor: ocupadoAhora ? "hay alguien" : "sin nadie")
+                }
+                if let aparato = perfil.electrodomestico {
+                    if let programa = aparato.program {
+                        filaDato(titulo: "Programa", valor: programa)
+                    }
+                    if let fase = aparato.phase {
+                        filaDato(titulo: "Fase", valor: fase)
+                    }
+                    if let restante = aparato.remainingSeconds {
+                        filaDato(titulo: "Tiempo restante",
+                                 valor: "\(Int(restante / 60)) min")
+                    }
+                    ForEach(aparato.compartments, id: \.id) { compartimento in
+                        if let actual = compartimento.current {
+                            filaDato(titulo: compartimento.name ?? compartimento.id,
+                                     valor: "\(formato(actual)) °C")
+                        }
+                    }
+                    if aparato.canPause {
+                        Button("Pausar") { ejecutar(.pauseAppliance) }
+                            .disabled(ocupado)
+                    }
+                    if aparato.canResume {
+                        Button("Reanudar") { ejecutar(.resumeAppliance) }
+                            .disabled(ocupado)
+                    }
+                }
+                ForEach(Array(perfil.sensores.enumerated()), id: \.offset) {
+                    _, sensor in
+                    if let valor = sensor.valor {
+                        filaDato(titulo: sensor.codigo,
+                                 valor: "\(formato(valor)) \(sensor.unidad ?? "")")
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var genericos: some View {
+        if !perfil.genericos.isEmpty {
+            seccion("Más controles") {
+                ForEach(Array(perfil.genericos.enumerated()), id: \.offset) {
+                    _, capacidad in
+                    switch capacidad {
+                    case .genericBool(let codigo, let valor, let escribible):
+                        filaInterruptor(titulo: codigo, encendido: valor) {
+                            ejecutar(.genericBool(code: codigo, value: $0))
+                        }
+                        .disabled(!escribible)
+                    case .genericNumber(let codigo, let valor, let rango,
+                                        _, let escribible):
+                        filaDeslizador(titulo: codigo, valor: valor,
+                                       rango: rango ?? 0...100) {
+                            ejecutar(.genericNumber(code: codigo, value: $0))
+                        }
+                        .disabled(!escribible)
+                    case .genericEnum(let codigo, let valor, let valores,
+                                      let escribible):
+                        Picker(codigo, selection: Binding(
+                            get: { valor ?? "" },
+                            set: {
+                                ejecutar(.genericEnum(code: codigo,
+                                                      value: $0))
+                            })) {
+                            ForEach(valores, id: \.self) {
+                                Text(verbatim: $0).tag($0)
+                            }
+                        }
+                        .disabled(!escribible || ocupado)
+                    case .genericText(let codigo, let valor, _):
+                        filaDato(titulo: codigo, valor: valor ?? "—")
+                    default:
+                        EmptyView()
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Piezas
+
+    private func seccion<Contenido: View>(
+        _ titulo: String, @ViewBuilder contenido: () -> Contenido
+    ) -> some View {
+        VStack(spacing: 10) {
+            Text(verbatim: titulo)
+                .font(.headline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            GroupBox {
+                VStack(alignment: .leading, spacing: 12) { contenido() }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func filaInterruptor(
+        titulo: String, encendido: Bool?,
+        alCambiar: @escaping (Bool) -> Void
+    ) -> some View {
+        Toggle(isOn: Binding(
+            get: { encendido ?? false }, set: alCambiar)) {
+            Text(verbatim: titulo)
+        }
+        .disabled(ocupado || encendido == nil)
+    }
+
+    private func filaDeslizador(
+        titulo: String, valor: Double?, rango: ClosedRange<Double>,
+        alCambiar: @escaping (Double) -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(verbatim: titulo)
+                Spacer()
+                Text(verbatim: valor.map(formato) ?? "—")
+                    .foregroundStyle(.secondary)
+            }
+            Slider(value: Binding(
+                get: { valor ?? rango.lowerBound }, set: alCambiar),
+                in: rango)
+                .disabled(ocupado || valor == nil)
+        }
+    }
+
+    private func filaDato(titulo: String, valor: String) -> some View {
+        HStack {
+            Text(verbatim: titulo)
+            Spacer()
+            Text(verbatim: valor).foregroundStyle(.secondary)
+        }
+    }
+
+    private func nombreEnergia(_ magnitud: EnergyKind) -> String {
+        switch magnitud {
+        case .power: return "Potencia"
+        case .voltage: return "Tensión"
+        case .current: return "Corriente"
+        case .totalConsumption: return "Consumo"
+        }
+    }
+
+    private func formato(_ valor: Double) -> String {
+        valor.formatted(.number.precision(.fractionLength(0...1)))
+    }
+
+    private func pedir(_ accion: DeviceAction, sensible: Bool) {
+        if sensible {
+            confirmarSensible = accion
+        } else {
+            ejecutar(accion)
+        }
+    }
+
+    private func ejecutar(_ accion: DeviceAction,
+                          confirmada: Bool = false) {
+        ocupado = true
+        problema = nil
+        Task { @MainActor in
+            defer { ocupado = false }
+            do {
+                try await gestor.accion(
+                    accion, marca: marca, dispositivoID: dispositivo.id,
+                    confirmada: confirmada)
+            } catch {
+                problema = error.localizedDescription
+            }
+        }
+    }
+}
