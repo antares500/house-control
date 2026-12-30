@@ -413,9 +413,9 @@ struct ConectarPrimeroView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var camino: [SettingsRoute] = []
-    /// La tarjeta de dispositivos despliega las marcas dentro del modal:
-    /// conectar primero y ver las habitaciones sugeridas sin salir.
-    @State private var mostrarMarcas = false
+    /// La tarjeta de dispositivos abre la ventana de añadir
+    /// conexión; nada se despliega abajo en este modal.
+    @State private var nuevaConexion = false
 
     var body: some View {
         NavigationStack(path: $camino) {
@@ -423,7 +423,10 @@ struct ConectarPrimeroView: View {
                 VStack(spacing: 10) {
                     cabecera
                     tarjetaDispositivos
-                    if mostrarMarcas { marcasDesplegadas }
+                    NavigationLink(value: SettingsRoute.propuestaHabitaciones) {
+                        Label("See suggested rooms", systemImage: "square.grid.2x2.fill")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
                     NavigationLink {
                         NewHomeView(incrustada: true)
                     } label: {
@@ -485,7 +488,6 @@ struct ConectarPrimeroView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 32)
                 .readableWidth()
-                .animation(.snappy, value: mostrarMarcas)
             }
             .background(Theme.background)
             .navigationTitle("New home")
@@ -497,6 +499,9 @@ struct ConectarPrimeroView: View {
             .navigationDestination(for: SettingsRoute.self) { ruta in
                 DestinoAjustes(ruta: ruta)
             }
+        }
+        .sheet(isPresented: $nuevaConexion) {
+            VistaNuevaConexion().environment(model)
         }
         .presentationBackground(Theme.background)
         .presentationDragIndicator(.visible)
@@ -521,39 +526,16 @@ struct ConectarPrimeroView: View {
 
     /// La vía recomendada si ya hay cuentas: saben en qué habitación
     /// está cada dispositivo, así que la casa nace con esas habitaciones.
+    /// Tocar abre la ventana de añadir conexión, no despliega nada abajo.
     private var tarjetaDispositivos: some View {
-        Button {
-            withAnimation(.snappy) { mostrarMarcas.toggle() }
-        } label: {
+        Button { nuevaConexion = true } label: {
             ContenidoTarjetaDescriptiva(
                 symbol: "lightbulb.2.fill", tint: Theme.warm,
                 title: "Desde tus dispositivos",
-                detail: "Conecta tus cuentas y la casa empieza con las habitaciones que ya conocen, con sus luces y aires enlazados de verdad. Toca para ver todas las marcas juntas.",
+                detail: "Conecta tus cuentas y la casa empieza con las habitaciones que ya conocen, con sus luces y aires enlazados de verdad. Se abre una ventana con todas las marcas juntas.",
                 badge: "Recomendado")
-                .overlay(alignment: .topTrailing) {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Theme.faint)
-                        .rotationEffect(.degrees(mostrarMarcas ? 180 : 0))
-                        .padding(14)
-                }
         }
         .buttonStyle(TarjetaBotonStyle())
-        .accessibilityAddTraits(mostrarMarcas ? .isSelected : [])
-    }
-
-    private var marcasDesplegadas: some View {
-        VStack(spacing: 12) {
-            MarcasUnificadas(gestor: model.gestorProveedores) {
-                abrirTelevisores()
-            }
-            NavigationLink(value: SettingsRoute.propuestaHabitaciones) {
-                Label("See suggested rooms", systemImage: "square.grid.2x2.fill")
-            }
-            .buttonStyle(PrimaryButtonStyle())
-            Footnote(text: "Conecta las que tengas —dentro de cada marca eliges la vía fácil o la segura— y después revisa las habitaciones sugeridas antes de crear nada.")
-        }
-        .transition(.opacity.combined(with: .move(edge: .top)))
     }
 
     private func abrirTelevisores() {
@@ -565,5 +547,354 @@ struct ConectarPrimeroView: View {
             try? await Task.sleep(nanoseconds: 450_000_000)
             model.openEditor(section: "service:tv")
         }
+    }
+}
+
+// MARK: - Añadir conexión (ventana nueva)
+
+// «Añadir conexión» es una ventana propia, nunca un desplegado abajo
+// en Ajustes: dentro están todas las marcas juntas, tocar una lleva
+// a su pantalla de cuenta y, si se añade con éxito, la ventana pasa
+// a enseñar solo el dispositivo añadido con sus opciones de
+// «Añadir a…» (una casa o una habitación). Salir cierra la ventana
+// y se vuelve al listado de conexiones, ya con la nueva dentro y
+// el botón de añadir otra.
+
+struct VistaNuevaConexion: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var camino: [SettingsRoute] = []
+    /// Marca directa recién añadida: la ventana enseña solo su
+    /// dispositivo y el «Añadir a…».
+    @State private var marcaAnadida: ProviderID?
+    /// Conexión clásica recién añadida (Home Assistant, Hue,
+    /// Homebridge, Roborock, Smart Life, Apple Home): mismo modal,
+    /// con su nombre; sus dispositivos se asignan en el plano.
+    @State private var nombreAnadido: String?
+    /// Qué ya estaba conectado al abrir, para no celebrar como
+    /// nuevo lo que ya estaba.
+    @State private var yaConectadas: Set<String> = []
+
+    var body: some View {
+        NavigationStack(path: $camino) {
+            Group {
+                if let marcaAnadida {
+                    VistaConexionAnadida(
+                        marca: marcaAnadida,
+                        gestor: model.gestorProveedores) { dismiss() }
+                } else if let nombreAnadido {
+                    VistaConexionAnadida(
+                        nombre: nombreAnadido) { dismiss() }
+                } else {
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            MarcasUnificadas(gestor: model.gestorProveedores) {
+                                abrirTelevisores()
+                            }
+                            Footnote(text: "Todas las marcas juntas, sin repetir ninguna: toca una para conectarla y dentro eliges la vía fácil o la segura. Las credenciales quedan en el llavero de este dispositivo.")
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 8)
+                        .padding(.bottom, 32)
+                        .readableWidth()
+                    }
+                }
+            }
+            .background(Theme.background)
+            .navigationTitle(marcaAnadida == nil && nombreAnadido == nil
+                ? "Añadir conexión" : "Conexión añadida")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.background, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(marcaAnadida == nil && nombreAnadido == nil
+                        ? "Cancel" : "Salir") { dismiss() }
+                }
+            }
+            .navigationDestination(for: SettingsRoute.self) { ruta in
+                if case .proveedor(let marca) = ruta {
+                    VistaMarcaProveedora(
+                        marca: marca, gestor: model.gestorProveedores) {
+                        // Éxito: fuera el formulario, solo el
+                        // dispositivo añadido y su «Añadir a…».
+                        camino = []
+                        withAnimation(.snappy) { marcaAnadida = marca }
+                    }
+                } else {
+                    DestinoAjustes(ruta: ruta)
+                }
+            }
+        }
+        .presentationBackground(Theme.background)
+        .presentationDragIndicator(.visible)
+        .preferredColorScheme(.dark)
+        .onAppear { yaConectadas = conexionesActuales }
+        .onChange(of: model.homeAssistantName) { _, _ in revisarClasicas() }
+        .onChange(of: model.hueName) { _, _ in revisarClasicas() }
+        .onChange(of: model.homebridgeName) { _, _ in revisarClasicas() }
+        .onChange(of: model.roborockName) { _, _ in revisarClasicas() }
+        .onChange(of: model.smartLifeConnected) { _, _ in revisarClasicas() }
+        .onChange(of: model.homeKit) { _, _ in revisarClasicas() }
+    }
+
+    private var conexionesActuales: Set<String> {
+        var actuales: Set<String> = []
+        if model.homeAssistantName != nil { actuales.insert("homeAssistant") }
+        if model.hueName != nil { actuales.insert("hue") }
+        if model.homebridgeName != nil { actuales.insert("homebridge") }
+        if model.roborockName != nil { actuales.insert("roborock") }
+        if model.smartLifeConnected { actuales.insert("smartLife") }
+        if case .ready = model.homeKit { actuales.insert("appleHome") }
+        return actuales
+    }
+
+    /// Una conexión clásica que no estaba al abrir y ahora sí: el
+    /// mismo modal de éxito, solo con ella y salir al listado.
+    private func revisarClasicas() {
+        guard marcaAnadida == nil, nombreAnadido == nil else { return }
+        let nuevas = conexionesActuales.subtracting(yaConectadas)
+        guard let nueva = nuevas.first else { return }
+        camino = []
+        withAnimation(.snappy) {
+            switch nueva {
+            case "homeAssistant": nombreAnadido = "Home Assistant"
+            case "hue": nombreAnadido = "Philips Hue"
+            case "homebridge": nombreAnadido = "Homebridge"
+            case "roborock": nombreAnadido = "Roborock"
+            case "smartLife": nombreAnadido = "Smart Life"
+            default: nombreAnadido = "Apple Home"
+            }
+        }
+    }
+
+    private func abrirTelevisores() {
+        dismiss()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            model.openEditor(section: "service:tv")
+        }
+    }
+}
+
+/// El modal de éxito: solo el dispositivo añadido (o los de la
+/// cuenta, si trae varios) y, en cada uno, «Añadir a…» para ponerlo
+/// en una casa o una habitación, crearlas si no existen, o dejarlo
+/// sin asignar. Salir vuelve al listado de conexiones.
+struct VistaConexionAnadida: View {
+    var marca: ProviderID? = nil
+    var nombre: String? = nil
+    var gestor: GestorProveedoresDirectos? = nil
+    let alSalir: () -> Void
+
+    @State private var textoAlerta = ""
+    @State private var alerta: AlertaAnadir?
+    @State private var asignado: [String: String] = [:]
+
+    private enum AlertaAnadir: Identifiable {
+        case nuevaCasa(ProviderDevice)
+        case nuevaHabitacion(ProviderDevice, Casa)
+
+        var id: String {
+            switch self {
+            case .nuevaCasa(let d): return "casa-\(d.id)"
+            case .nuevaHabitacion(let d, let c): return "hab-\(d.id)-\(c.id)"
+            }
+        }
+        var titulo: String {
+            switch self {
+            case .nuevaCasa: return "Nueva casa"
+            case .nuevaHabitacion: return "Nueva habitación"
+            }
+        }
+    }
+
+    private var titulo: String { marca?.displayName ?? nombre ?? "" }
+    private var dispositivos: [ProviderDevice] {
+        guard let marca, let gestor else { return [] }
+        return gestor.dispositivos(de: marca)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                cabecera
+                if let gestor, !dispositivos.isEmpty {
+                    Card {
+                        ForEach(Array(dispositivos.enumerated()),
+                                id: \.element.id) { indice, dispositivo in
+                            if indice > 0 { RowDivider() }
+                            filaDispositivo(dispositivo, gestor: gestor)
+                        }
+                    }
+                    Footnote(text: "Añádelo a una casa o a una habitación ahora, o sal y hazlo cuando quieras en «Casas y dispositivos». Nada se mueve en la cuenta de la marca.")
+                } else if marca != nil {
+                    Card(padding: 16) {
+                        Text(verbatim: "La cuenta está conectada, pero aún no ha devuelto dispositivos. Aparecerán en el listado de conexiones en cuanto la marca los entregue.")
+                            .font(.system(size: 14)).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    Card(padding: 16) {
+                        Text(verbatim: "Ya aparece en tu listado de conexiones. Sus dispositivos se enlazan en el plano y en «Casas y dispositivos».")
+                            .font(.system(size: 14)).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Button { alSalir() } label: {
+                    Label("Salir", systemImage: "checkmark")
+                }
+                .buttonStyle(PrimaryButtonStyle())
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, 32)
+            .readableWidth()
+        }
+        .alert(alerta?.titulo ?? "",
+               isPresented: Binding(get: { alerta != nil },
+                                    set: { if !$0 { alerta = nil } })) {
+            TextField("Nombre", text: $textoAlerta)
+            Button("Guardar") { guardarAlerta() }
+            Button("Cancelar", role: .cancel) { alerta = nil }
+        }
+    }
+
+    private var cabecera: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 44))
+                .foregroundStyle(Theme.green)
+            Text(verbatim: titulo)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(Theme.text)
+            Text(verbatim: dispositivos.count == 1
+                ? "Dispositivo añadido. ¿Dónde lo ponemos?"
+                : "Conexión añadida.")
+                .font(.system(size: 15)).foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+    }
+
+    private func filaDispositivo(
+        _ dispositivo: ProviderDevice,
+        gestor: GestorProveedoresDirectos
+    ) -> some View {
+        HStack(spacing: 4) {
+            FilaDispositivoProveedor(dispositivo: dispositivo)
+            VStack(alignment: .trailing, spacing: 4) {
+                Menu {
+                    menuAnadirA(dispositivo, gestor: gestor)
+                } label: {
+                    Label("Añadir a…", systemImage: "plus.circle.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(Theme.accent.opacity(0.14),
+                                    in: Capsule())
+                }
+                if let donde = asignado[dispositivo.id]
+                    ?? dondeEsta(dispositivo, gestor: gestor) {
+                    Text(verbatim: donde)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.green)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.trailing, 12)
+        }
+    }
+
+    @ViewBuilder
+    private func menuAnadirA(
+        _ dispositivo: ProviderDevice,
+        gestor: GestorProveedoresDirectos
+    ) -> some View {
+        ForEach(gestor.organizacion.casas) { casa in
+            Menu {
+                Button {
+                    gestor.asignar(dispositivo, aCasa: casa.id)
+                    asignado[dispositivo.id] = casa.nombre
+                } label: {
+                    Label { Text(verbatim: "Sin habitación") }
+                        icon: { Image(systemName: "house") }
+                }
+                ForEach(gestor.organizacion.habitaciones(de: casa.id)) { habitacion in
+                    Button(habitacion.nombre) {
+                        gestor.asignar(dispositivo, aCasa: casa.id,
+                                       habitacionID: habitacion.id)
+                        asignado[dispositivo.id] =
+                            "\(casa.nombre) · \(habitacion.nombre)"
+                    }
+                }
+                Button {
+                    textoAlerta = ""
+                    alerta = .nuevaHabitacion(dispositivo, casa)
+                } label: {
+                    Label { Text(verbatim: "Nueva habitación…") }
+                        icon: { Image(systemName: "plus") }
+                }
+            } label: {
+                Label { Text(verbatim: casa.nombre) }
+                    icon: { Image(systemName: "house.fill") }
+            }
+        }
+        Button {
+            textoAlerta = ""
+            alerta = .nuevaCasa(dispositivo)
+        } label: {
+            Label { Text(verbatim: "Nueva casa…") }
+                icon: { Image(systemName: "house.badge.plus") }
+        }
+        Divider()
+        Button {
+            gestor.asignar(dispositivo, aCasa: nil)
+            asignado[dispositivo.id] = OrganizacionCasas.sinAsignar
+        } label: {
+            Label { Text(verbatim: OrganizacionCasas.sinAsignar) }
+                icon: { Image(systemName: "tray") }
+        }
+    }
+
+    private func dondeEsta(
+        _ dispositivo: ProviderDevice,
+        gestor: GestorProveedoresDirectos
+    ) -> String? {
+        guard let asignacion = gestor.organizacion.asignacion(de: dispositivo),
+              let casa = gestor.organizacion.casas
+                .first(where: { $0.id == asignacion.casaID })
+        else { return nil }
+        if let habitacionID = asignacion.habitacionID,
+           let habitacion = gestor.organizacion.habitaciones(de: casa.id)
+            .first(where: { $0.id == habitacionID }) {
+            return "\(casa.nombre) · \(habitacion.nombre)"
+        }
+        return casa.nombre
+    }
+
+    private func guardarAlerta() {
+        guard let alerta, let gestor else { return }
+        let nombre = textoAlerta.trimmingCharacters(in: .whitespaces)
+        guard !nombre.isEmpty else { self.alerta = nil; return }
+        switch alerta {
+        case .nuevaCasa(let dispositivo):
+            gestor.crearCasa(nombre: nombre)
+            if let casa = gestor.organizacion.casas
+                .first(where: { $0.nombre == nombre }) {
+                gestor.asignar(dispositivo, aCasa: casa.id)
+                asignado[dispositivo.id] = casa.nombre
+            }
+        case .nuevaHabitacion(let dispositivo, let casa):
+            gestor.crearHabitacion(casaID: casa.id, nombre: nombre)
+            if let habitacion = gestor.organizacion.habitaciones(de: casa.id)
+                .first(where: { $0.nombre == nombre }) {
+                gestor.asignar(dispositivo, aCasa: casa.id,
+                               habitacionID: habitacion.id)
+                asignado[dispositivo.id] = "\(casa.nombre) · \(habitacion.nombre)"
+            }
+        }
+        self.alerta = nil
+        textoAlerta = ""
     }
 }

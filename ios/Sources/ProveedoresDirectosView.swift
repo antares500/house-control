@@ -62,6 +62,10 @@ struct TarjetaMarcaProveedora: View {
 struct VistaMarcaProveedora: View {
     let marca: ProviderID
     @ObservedObject var gestor: GestorProveedoresDirectos
+    /// En la ventana de «Añadir conexión», al conectar con éxito se
+    /// pasa al modal del dispositivo añadido; en el listado de
+    /// conexiones es `nil` y la pantalla se queda como está.
+    var alConectar: (() -> Void)? = nil
     @Environment(\.insideEditor) private var dentroDelEditor
 
     @State private var campos: [String: String] = [:]
@@ -770,6 +774,7 @@ struct VistaMarcaProveedora: View {
                     secretos = [:]
                     codigo = ""
                     Haptics.shared.play("success")
+                    alConectar?()
                 }
             } catch {
                 problema = error.localizedDescription

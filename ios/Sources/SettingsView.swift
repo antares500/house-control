@@ -20,8 +20,9 @@ struct SettingsView: View {
     /// Orden de «Tus casas» tal como lo dejó la persona con Editar. Solo
     /// ordena este listado; qué casa se muestra lo decide tocarla.
     @AppStorage("ordenCasasAjustes") private var ordenCasas = ""
-    /// «Añadir conexión» despliega las marcas dentro de su zona.
-    @State private var mostrarMarcas = false
+    /// «Añadir conexión» abre su propia ventana; nada se despliega
+    /// abajo en Ajustes.
+    @State private var nuevaConexion = false
     /// Deslizamiento lateral de la fila de tu casa (swipe para eliminar).
     @State private var desplazamientoCasa: CGFloat = 0
 
@@ -73,6 +74,9 @@ struct SettingsView: View {
         // «Nueva casa» abre su ventana: tarjetas descriptivas con
         // cada vía (dispositivos, plano, ejemplos, LiDAR, IA).
         .sheet(isPresented: $newHome) { ConectarPrimeroView().environment(model) }
+        .sheet(isPresented: $nuevaConexion) {
+            VistaNuevaConexion().environment(model)
+        }
         .sheet(isPresented: $editandoCasa) {
             EditarCasaView(
                 nombre: model.customPlanName
@@ -581,10 +585,10 @@ struct SettingsView: View {
 
     // MARK: - Conexiones
 
-    /// Conexiones: un solo botón, «Añadir conexión», que despliega
-    /// todas las marcas juntas (dentro de cada una se elige la vía
-    /// fácil o la segura). Las casas de tus cuentas, en una fila
-    /// tranquila del contenedor; la salud, en la zona App.
+    /// Conexiones: el listado de las que ya hay y un único botón,
+    /// «Añadir conexión», que abre una ventana nueva con todas las
+    /// marcas juntas. Nada se despliega abajo: al salir de la
+    /// ventana se vuelve a este listado, ya con la nueva dentro.
     private var connectionsSection: some View {
         VStack(spacing: 10) {
             SectionTitle(verbatim: "Conexiones")
@@ -596,25 +600,103 @@ struct SettingsView: View {
                                   on: model.gestorProveedores.algunaConectada)
                 }
                 .buttonStyle(RowButtonStyle())
+                ForEach(conexionesListadas) { conexion in
+                    RowDivider()
+                    NavigationLink(value: conexion.ruta) {
+                        filaTranquila(symbol: conexion.symbol, tint: conexion.tint,
+                                      title: conexion.title,
+                                      detail: conexion.detail, on: conexion.on)
+                    }
+                    .buttonStyle(RowButtonStyle())
+                }
+                if conexionesListadas.isEmpty {
+                    RowDivider()
+                    filaTranquila(symbol: "link", tint: Theme.muted,
+                                  title: "Sin conexiones todavía",
+                                  detail: "Añade la primera con el botón de abajo")
+                }
             }
-            Button {
-                withAnimation(.snappy) { mostrarMarcas.toggle() }
-            } label: {
-                Label(mostrarMarcas ? "Ocultar marcas" : "Añadir conexión",
-                      systemImage: mostrarMarcas ? "minus" : "plus")
+            Button { nuevaConexion = true } label: {
+                Label("Añadir conexión", systemImage: "plus")
             }
             .buttonStyle(PrimaryButtonStyle())
-            .accessibilityAddTraits(mostrarMarcas ? .isSelected : [])
-            if mostrarMarcas {
-                MarcasUnificadas(gestor: model.gestorProveedores) {
-                    model.openEditor(section: "service:tv")
-                }
-                .transition(.opacity.combined(with: .move(edge: .top)))
-                footnote("Todas las marcas juntas, sin repetir ninguna: toca una para conectarla y dentro eliges la vía fácil o la segura. Las credenciales quedan en el llavero de este dispositivo.")
-            }
             footnote(homeKitFootnote)
         }
-        .animation(.snappy, value: mostrarMarcas)
+    }
+
+    /// Una conexión ya existente del listado de Ajustes.
+    private struct ConexionListada: Identifiable {
+        let id: String
+        let ruta: SettingsRoute
+        let symbol: String
+        let tint: Color
+        let title: String
+        let detail: String
+        let on: Bool
+    }
+
+    /// Las conexiones que ya hay: marcas directas conectadas o
+    /// configuradas y los servicios clásicos enlazados. Las que no
+    /// están solo aparecen dentro de la ventana de añadir.
+    private var conexionesListadas: [ConexionListada] {
+        var lista: [ConexionListada] = []
+        for marca in model.gestorProveedores.marcas
+        where model.gestorProveedores.estaConectada(marca)
+            || model.gestorProveedores.estaConfigurada(marca) {
+            lista.append(ConexionListada(
+                id: "proveedor-\(marca.rawValue)",
+                ruta: .proveedor(marca),
+                symbol: AspectoMarca.simbolo(marca),
+                tint: AspectoMarca.tinte(marca),
+                title: marca.displayName,
+                detail: model.gestorProveedores.textoEstado(marca),
+                on: model.gestorProveedores.estaConectada(marca)))
+        }
+        if let nombre = model.homeAssistantName {
+            lista.append(ConexionListada(
+                id: "homeAssistant", ruta: .homeAssistant,
+                symbol: "server.rack", tint: ConnectionLook.homeAssistant,
+                title: "Home Assistant", detail: nombre, on: true))
+        }
+        if let nombre = model.hueName {
+            lista.append(ConexionListada(
+                id: "hue", ruta: .hue, symbol: "lightbulb.led.fill",
+                tint: ConnectionLook.hue, title: "Philips Hue",
+                detail: nombre, on: true))
+        }
+        if let nombre = model.homebridgeName {
+            lista.append(ConexionListada(
+                id: "homebridge", ruta: .homebridge,
+                symbol: ConnectionLook.symbol("homebridge"),
+                tint: ConnectionLook.homebridge, title: "Homebridge",
+                detail: model.homebridgeExpired
+                    ? String(localized: "Sign in again", comment: "Ajustes: bajo Homebridge cuando su sesión se acabó")
+                    : nombre,
+                on: !model.homebridgeExpired))
+        }
+        if let nombre = model.roborockName {
+            lista.append(ConexionListada(
+                id: "roborock", ruta: .roborock,
+                symbol: ConnectionLook.symbol("roborock"),
+                tint: ConnectionLook.roborock, title: "Roborock",
+                detail: model.roborockNeedsSignIn
+                    ? String(localized: "Sign in again", comment: "Ajustes: bajo Homebridge cuando su sesión se acabó")
+                    : nombre,
+                on: !model.roborockNeedsSignIn))
+        }
+        #if SMART_LIFE
+        if model.smartLifeConnected {
+            lista.append(ConexionListada(
+                id: "smartLife", ruta: .smartLife,
+                symbol: ConnectionLook.symbol("smartlife"),
+                tint: ConnectionLook.smartLife, title: "Smart Life",
+                detail: model.smartLifeExpired
+                    ? String(localized: "Sign in again", comment: "Ajustes: bajo Homebridge cuando su sesión se acabó")
+                    : model.smartLifeAccount,
+                on: !model.smartLifeExpired))
+        }
+        #endif
+        return lista
     }
 
     private var homeKitFootnote: String {
