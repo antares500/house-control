@@ -52,6 +52,8 @@ public enum Capability: Codable, Equatable, Sendable {
     case cameraControl(CameraControlState)
     /// Mirilla de puerta: cámara con timbre y eventos de visita.
     case doorViewer(DoorViewerState)
+    /// Robot aspirador con estado, succión, agua y base declarados.
+    case vacuum(VacuumState)
     /// Presencia/ocupación declarada por el proveedor, con historial si lo da.
     case presence(PresenceState)
     /// Sensor con serie histórica consultable, igual que energía.
@@ -97,6 +99,7 @@ public enum Capability: Codable, Equatable, Sendable {
         case .climateCircuit(let state): return state.code
         case .cameraControl(let state): return state.code
         case .doorViewer(let state): return state.code
+        case .vacuum(let state): return state.code
         case .presence(let state): return state.code
         case .sensorHistory(let state): return state.code
         case .energyHistory(let state): return state.code
@@ -135,6 +138,9 @@ public enum Capability: Codable, Equatable, Sendable {
                 || state.automations.contains { $0.writable }
         case .doorViewer(let state):
             return state.intercom != nil || state.canChime
+        case .vacuum(let state):
+            return state.codigoEmpezar != nil || state.codigoPausar != nil
+                || state.codigoBase != nil || state.codigoSuccion != nil
         case .presence, .sensorHistory, .energyHistory,
              .energy, .temperature, .humidity, .battery, .sensor, .unknown:
             return false

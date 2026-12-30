@@ -105,10 +105,21 @@ public struct PTZState: Codable, Equatable, Sendable {
     public var canTilt: Bool
     public var canZoom: Bool
     public var presets: [PTZPreset]
+    /// Límites de giro en grados si la cuenta los declara (una PTZ
+    /// solo horizontal declara pan y no tilt; los límites acotan los
+    /// botones de la pantalla de familia).
+    public var panRange: ClosedRange<Double>?
+    public var tiltRange: ClosedRange<Double>?
+    public var zoomRange: ClosedRange<Double>?
     public init(canPan: Bool = true, canTilt: Bool = true,
-                canZoom: Bool = false, presets: [PTZPreset] = []) {
+                canZoom: Bool = false, presets: [PTZPreset] = [],
+                panRange: ClosedRange<Double>? = nil,
+                tiltRange: ClosedRange<Double>? = nil,
+                zoomRange: ClosedRange<Double>? = nil) {
         self.canPan = canPan; self.canTilt = canTilt
         self.canZoom = canZoom; self.presets = presets
+        self.panRange = panRange; self.tiltRange = tiltRange
+        self.zoomRange = zoomRange
     }
 }
 
@@ -275,5 +286,32 @@ public struct SensorHistoryState: Codable, Equatable, Sendable {
                 resolutions: [HistoryResolution] = [], maxRangeDays: Int? = nil) {
         self.code = code; self.kind = kind; self.unit = unit
         self.resolutions = resolutions; self.maxRangeDays = maxRangeDays
+    }
+}
+
+/// Robot aspirador: estado, succión, agua y base tal como los declara
+/// la cuenta. Los códigos de acción son los declarados por la marca
+/// (empezar/pausar/base), para escribir solo lo que ella expone.
+public struct VacuumState: Codable, Equatable, Sendable {
+    public var code: String?
+    public var estado: String?
+    public var bateria: Double?
+    public var succion: String?
+    public var succiones: [String]
+    public var codigoSuccion: String?
+    public var agua: String?
+    public var codigoEmpezar: String?
+    public var codigoPausar: String?
+    public var codigoBase: String?
+    public init(code: String? = nil, estado: String? = nil,
+                bateria: Double? = nil, succion: String? = nil,
+                succiones: [String] = [], codigoSuccion: String? = nil,
+                agua: String? = nil, codigoEmpezar: String? = nil,
+                codigoPausar: String? = nil, codigoBase: String? = nil) {
+        self.code = code; self.estado = estado; self.bateria = bateria
+        self.succion = succion; self.succiones = succiones
+        self.codigoSuccion = codigoSuccion; self.agua = agua
+        self.codigoEmpezar = codigoEmpezar; self.codigoPausar = codigoPausar
+        self.codigoBase = codigoBase
     }
 }

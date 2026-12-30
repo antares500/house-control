@@ -117,6 +117,12 @@ public enum ProviderCapabilityMapper {
             if applianceIndex == nil { applianceIndex = result.count }
             if appliance.code == nil { appliance.code = code }
         }
+        var vacuum = VacuumState()
+        var vacuumIndex: Int?
+        func markVacuum(_ code: String) {
+            if vacuumIndex == nil { vacuumIndex = result.count }
+            if vacuum.code == nil { vacuum.code = code }
+        }
         func markCameraControl(_ code: String) {
             if cameraControlIndex == nil { cameraControlIndex = result.count }
             if cameraControl.code == nil { cameraControl.code = code }
@@ -301,6 +307,27 @@ public enum ProviderCapabilityMapper {
                             .contains($0.lowercased())
                     }
                 )))
+            case "power_go", "clean_start", "start_clean", "vacuum_start":
+                markVacuum(code)
+                if descriptor.writable { vacuum.codigoEmpezar = code }
+            case "pause_clean", "vacuum_pause":
+                markVacuum(code)
+                if descriptor.writable { vacuum.codigoPausar = code }
+            case "return_charge", "charge_go", "dock", "return_dock",
+                 "vacuum_dock":
+                markVacuum(code)
+                if descriptor.writable { vacuum.codigoBase = code }
+            case "suction", "suction_power", "fan_suction", "clean_power":
+                markVacuum(code)
+                vacuum.succion = text
+                vacuum.succiones = descriptor.values
+                if descriptor.writable { vacuum.codigoSuccion = code }
+            case "water_output", "water_level_mop", "mop_water":
+                markVacuum(code)
+                vacuum.agua = text
+            case "vacuum_status", "clean_status", "robot_status":
+                markVacuum(code)
+                vacuum.estado = text
             case "doorbell", "doorbell_ring", "visitor":
                 result.append(.doorViewer(DoorViewerState(
                     code: code, canChime: descriptor.writable
@@ -344,6 +371,9 @@ public enum ProviderCapabilityMapper {
         }
         if let cameraControlIndex {
             insertions.append((cameraControlIndex, .cameraControl(cameraControl)))
+        }
+        if let vacuumIndex {
+            insertions.append((vacuumIndex, .vacuum(vacuum)))
         }
         for insertion in insertions.sorted(by: { $0.index > $1.index }) {
             result.insert(insertion.capability, at: min(insertion.index, result.count))

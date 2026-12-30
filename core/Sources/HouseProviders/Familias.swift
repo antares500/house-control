@@ -177,6 +177,7 @@ extension ProviderDevice {
             case .lock: return .cerradura
             case .cover: return .persiana
             case .appliance: return .electrodomestico
+            case .vacuum: return .aspirador
             case .climateCircuit: return .clima
             case .thermostat: return .clima
             case .fan: return .ventilador
@@ -257,6 +258,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
     public let ventilador: (encendido: Bool?, velocidad: Double?,
                             rango: ClosedRange<Double>?)?
     public let electrodomestico: ApplianceState?
+    public let aspirador: VacuumState?
     public let presencia: PresenceState?
     /// Volumen de altavoz/timbre si la cuenta lo declara (genérico
     /// escribible con código de volumen), con su rango si lo da.
@@ -286,6 +288,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
         var persiana: (Double?, ClosedRange<Double>, Bool)?
         var ventilador: (Bool?, Double?, ClosedRange<Double>?)?
         var electrodomestico: ApplianceState?
+        var aspirador: VacuumState?
         var presencia: PresenceState?
         var volumen: (String, Double?, ClosedRange<Double>?, Bool)?
         var genericos: [Capability] = []
@@ -329,6 +332,8 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 ventilador = (encendido, velocidad, rango)
             case .appliance(let estado):
                 electrodomestico = estado
+            case .vacuum(let estado):
+                aspirador = estado
             case .presence(let estado):
                 presencia = estado
             case .sensor(let codigo, let valor, let unidad):
@@ -360,6 +365,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
         self.persiana = persiana
         self.ventilador = ventilador
         self.electrodomestico = electrodomestico
+        self.aspirador = aspirador
         self.presencia = presencia
         self.volumen = volumen
         self.genericos = genericos

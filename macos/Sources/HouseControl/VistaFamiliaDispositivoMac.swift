@@ -32,6 +32,7 @@ struct VistaFamiliaDispositivoMac: View {
                     luz
                     camara
                     clima
+                    aspirador
                     resto
                     genericos
                 }
@@ -157,13 +158,43 @@ struct VistaFamiliaDispositivoMac: View {
                         pedir(.setCameraMotionDetection($0), sensible: true)
                     }
                 }
-                if camara.ptz {
+                // PTZ por ejes declarados: una cámara solo horizontal
+                // no enseña botones verticales que fallarían.
+                if let ptz = dispositivo.variantesCamara.ptz {
                     HStack(spacing: 10) {
-                        botonPTZ("chevron.left", pan: -1, tilt: 0)
-                        botonPTZ("chevron.up", pan: 0, tilt: 1)
-                        botonPTZ("chevron.down", pan: 0, tilt: -1)
-                        botonPTZ("chevron.right", pan: 1, tilt: 0)
+                        if ptz.canPan {
+                            botonPTZ("chevron.left", pan: -1, tilt: 0)
+                            botonPTZ("chevron.right", pan: 1, tilt: 0)
+                        }
+                        if ptz.canTilt {
+                            botonPTZ("chevron.up", pan: 0, tilt: 1)
+                            botonPTZ("chevron.down", pan: 0, tilt: -1)
+                        }
+                        if ptz.canZoom {
+                            botonPTZ("minus.magnifyingglass", pan: 0, tilt: 0, zoom: -1)
+                            botonPTZ("plus.magnifyingglass", pan: 0, tilt: 0, zoom: 1)
+                        }
                     }
+                    ForEach(ptz.presets, id: \.id) { preset in
+                        Button(preset.name ?? preset.id) {
+                            ejecutar(.ptzGoToPreset(preset.id))
+                        }
+                        .disabled(ocupado)
+                    }
+                }
+                filaDato(titulo: "Vídeo",
+                         valor: dispositivo.variantesCamara.formatoVideo.nombre)
+                if dispositivo.variantesCamara.almacenamiento != .desconocido {
+                    filaDato(
+                        titulo: "Grabación",
+                        valor: textoAlmacenamiento(
+                            dispositivo.variantesCamara.almacenamiento))
+                }
+                if dispositivo.variantesCamara.intercomunicacion != .desconocida {
+                    filaDato(
+                        titulo: "Intercomunicación",
+                        valor: textoIntercom(
+                            dispositivo.variantesCamara.intercomunicacion))
                 }
                 if let control = perfil.controlCamara,
                    let seguimiento = control.tracking {
@@ -177,9 +208,9 @@ struct VistaFamiliaDispositivoMac: View {
     }
 
     private func botonPTZ(_ simbolo: String, pan: Double,
-                          tilt: Double) -> some View {
+                          tilt: Double, zoom: Double = 0) -> some View {
         Button {
-            ejecutar(.ptzMove(pan: pan, tilt: tilt, zoom: 0))
+            ejecutar(.ptzMove(pan: pan, tilt: tilt, zoom: zoom))
         } label: {
             Image(systemName: simbolo)
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
@@ -241,6 +272,55 @@ struct VistaFamiliaDispositivoMac: View {
                             .disabled(ocupado)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var aspirador: some View {
+        if let aspirador = perfil.aspirador {
+            seccion("Aspirador") {
+                if let estado = aspirador.estado {
+                    filaDato(titulo: "Estado", valor: estado)
+                }
+                HStack(spacing: 10) {
+                    if let codigo = aspirador.codigoEmpezar {
+                        Button("Empezar") {
+                            ejecutar(.genericBool(code: codigo, value: true))
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(ocupado)
+                    }
+                    if let codigo = aspirador.codigoPausar {
+                        Button("Pausar") {
+                            ejecutar(.genericBool(code: codigo, value: true))
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(ocupado)
+                    }
+                    if let codigo = aspirador.codigoBase {
+                        Button("A la base") {
+                            ejecutar(.genericBool(code: codigo, value: true))
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(ocupado)
+                    }
+                }
+                if let codigo = aspirador.codigoSuccion,
+                   !aspirador.succiones.isEmpty {
+                    Picker("Succión", selection: Binding(
+                        get: { aspirador.succion ?? "" },
+                        set: {
+                            ejecutar(.genericEnum(code: codigo, value: $0))
+                        })) {
+                        ForEach(aspirador.succiones, id: \.self) {
+                            Text(verbatim: $0).tag($0)
+                        }
+                    }
+                    .disabled(ocupado)
+                }
+                if let agua = aspirador.agua {
+                    filaDato(titulo: "Agua de fregado", valor: agua)
                 }
             }
         }
@@ -440,6 +520,27 @@ struct VistaFamiliaDispositivoMac: View {
             Text(verbatim: titulo)
             Spacer()
             Text(verbatim: valor).foregroundStyle(.secondary)
+        }
+    }
+
+    private func textoAlmacenamiento(
+        _ valor: AlmacenamientoCamara
+    ) -> String {
+        switch valor {
+        case .tarjetaSD: return "tarjeta SD"
+        case .nube: return "nube"
+        case .ambos: return "SD y nube"
+        case .sinGrabacion: return "sin grabación"
+        case .desconocido: return "por declarar"
+        }
+    }
+
+    private func textoIntercom(_ valor: Intercomunicacion) -> String {
+        switch valor {
+        case .bidireccional: return "hablar y escuchar"
+        case .soloEscuchar: return "solo escuchar"
+        case .sinIntercomunicacion: return "sin intercomunicación"
+        case .desconocida: return "por declarar"
         }
     }
 

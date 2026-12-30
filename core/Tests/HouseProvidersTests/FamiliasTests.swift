@@ -115,3 +115,38 @@ final class FamiliasTests: XCTestCase {
         XCTAssertEqual(altavoz.genericos.count, 1)
     }
 }
+
+extension FamiliasTests {
+    /// Variantes de cámara: PTZ solo horizontal, nocturno automático,
+    /// grabación en SD y formato de vídeo por marca, sin inventar.
+    func testVariantesCamara() {
+        let camara = ProviderDevice(
+            provider: .tapo, id: "1", name: "Cámara patio",
+            category: "SMART.IPCAMERA",
+            capabilities: [
+                .camera(privacy: false, nightVision: true,
+                        motionDetection: true, recording: true, panTilt: true),
+                .cameraControl(CameraControlState(
+                    code: "ptz",
+                    ptz: PTZState(canPan: true, canTilt: false,
+                                  panRange: -90...90),
+                    tracking: true,
+                    intercom: IntercomState(session: .idle, canTalk: true),
+                    detections: ["persona"])),
+                .genericEnum(code: "nightvision_mode", value: "auto",
+                             values: ["auto", "on", "off"], writable: true),
+                .genericEnum(code: "record_storage", value: "sd",
+                             values: ["sd", "cloud"], writable: true),
+            ])
+        let variantes = camara.variantesCamara
+        XCTAssertEqual(variantes.ptz?.canPan, true)
+        XCTAssertEqual(variantes.ptz?.canTilt, false)
+        XCTAssertEqual(variantes.ptz?.panRange, -90...90)
+        XCTAssertEqual(variantes.nocturno, .automatico)
+        XCTAssertEqual(variantes.almacenamiento, .tarjetaSD)
+        XCTAssertEqual(variantes.intercomunicacion, .bidireccional)
+        XCTAssertEqual(variantes.formatoVideo, .mpegTS)
+        XCTAssertEqual(FormatoVideo.esperado(marca: .ring), .webRTC)
+        XCTAssertEqual(FormatoVideo.esperado(marca: .aqara), .sinDirecto)
+    }
+}
