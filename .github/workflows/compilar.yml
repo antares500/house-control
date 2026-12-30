@@ -1,0 +1,84 @@
+# Compila todo en las máquinas de GitHub en cada subida a la rama de trabajo,
+# para cazar errores de compilación y de pruebas antes de que lleguen al Mac
+# de Andres. No publica nada: de eso ya se encarga release.yml con las
+# etiquetas v<versión>, y este flujo no lo duplica.
+#
+# Qué comprueba, en orden:
+#   1. La interfaz web (npm ci + npm run build en web/).
+#   2. Las pruebas del núcleo compartido (core/: HouseCore, HouseSmartLife,
+#      HouseProviders y HouseProvidersBridge).
+#   3. La aplicación de macOS (swift build en macos/).
+#   4. La aplicación de iOS para simulador, sin firma: se genera el proyecto
+#      con XcodeGen desde ios/project.yml y se compila con xcodebuild.
+#
+# Si un paso falla, el flujo se detiene ahí y el registro de Actions muestra
+# el primer error completo, igual que lo vería Xcode.
+
+name: Compilar
+
+on:
+  push:
+    branches: [espanol-integraciones-directas]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Una compilación por rama: si llega otra subida, la anterior se cancela.
+concurrency:
+  group: compilar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    name: Web, núcleo, macOS e iOS
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # Los widgets y los controles necesitan el SDK de macOS 26; la imagen
+      # trae Xcode 16 por defecto (mismo paso que release.yml).
+      - name: Usar Xcode 26
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+          swift --version
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      # La web primero: la aplicación de iOS la mete en el paquete como
+      # carpeta dist, así que sin compilarla el proyecto ni se genera bien.
+      - name: Compilar la interfaz web
+        run: |
+          npm ci --prefix web --no-audit --no-fund
+          npm run build --prefix web
+
+      - name: Pruebas del núcleo compartido
+        run: swift test --package-path core
+
+      - name: Compilar la aplicación de macOS
+        run: swift build --package-path macos
+
+      # Sin firma y para simulador genérico: no hace falta equipo ni
+      # certificados, solo que el código compile y enlace.
+      - name: Generar el proyecto de iOS y compilar para simulador
+        run: |
+          cd ios
+          xcodegen generate
+          xcodebuild \
+            -project HouseControl.xcodeproj \
+            -scheme HouseControl \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            build
