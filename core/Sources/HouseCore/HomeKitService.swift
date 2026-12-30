@@ -148,6 +148,9 @@ public final class HomeKitService: NSObject, DeviceService {
             let label = entry.service.name.isEmpty ? entry.accessory.name : entry.service.name
             let room = entry.accessory.room.map { several ? "\(entry.home.name) · \($0.name)" : $0.name }
             var device = ServiceDevice(id: entry.service.uniqueIdentifier.uuidString, name: label, kind: entry.kind.device, room: room)
+            // La casa de origen viaja aparte: la propuesta de habitaciones quita con ella el
+            // prefijo «casa · » y la ofrece como nombre de la casa nueva.
+            device.homeName = entry.home.name
             device.online = entry.accessory.isReachable
             if entry.kind == .light { device.capabilities = HomeKitMapper.capabilities(characteristics) }
             if entry.kind.device == .ac {

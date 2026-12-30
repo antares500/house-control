@@ -39,6 +39,10 @@ public final class RemoteCatalogService: DeviceService {
             guard let id = d["id"] as? String, let name = d["name"] as? String,
                   let kind = DeviceKind(rawValue: d["kind"] as? String ?? "") else { return nil }
             var device = ServiceDevice(id: id, name: name, kind: kind, room: d["room"] as? String)
+            // La casa de origen y las habitaciones del mapa sobreviven al viaje entre
+            // dispositivos: la propuesta de habitaciones las lee igual venga de donde venga.
+            device.homeName = d["homeName"] as? String
+            device.features = d["features"] as? [String: Any]
             device.online = d["online"] as? Bool ?? true
             device.capabilities = d["capabilities"] as? [String] ?? []
             if let lo = d.double("min"), let hi = d.double("max") { device.range = (lo, hi) }

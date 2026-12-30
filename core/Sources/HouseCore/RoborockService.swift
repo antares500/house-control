@@ -478,8 +478,15 @@ public final class RoborockService: DeviceService {
     /// listed, offline, so the owner sees why they cannot be linked.
     public func devices() async throws -> [ServiceDevice] {
         let home = try await loadHome(force: true)
+        // Las habitaciones de la cuenta viajan con cada aspiradora (`features.rooms`): son
+        // las que la propuesta de habitaciones ofrece al crear la casa, aunque todavía no
+        // tengan ningún dispositivo. Los segmentos del mapa siguen siendo cosa de `read`.
+        let habitaciones = home.rooms
+            .map { ["id": $0.key, "name": $0.value] }
+            .sorted { ($0["name"] ?? "") < ($1["name"] ?? "") }
         return home.robots.values.filter(\.isVacuum).sorted { $0.name < $1.name }.map { robot in
             var device = ServiceDevice(id: robot.duid, name: robot.name, kind: .vacuum)
+            if !habitaciones.isEmpty { device.features = ["rooms": habitaciones] }
             device.online = robot.supported && robot.online
             let product = robot.productName.isEmpty ? "Roborock" : robot.productName
             let what = [product, robot.model].filter { !$0.isEmpty }.joined(separator: " · ")

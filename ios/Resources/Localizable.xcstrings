@@ -4356,6 +4356,17 @@
         }
       }
     },
+    "By hand starts from one room or a layout to adapt, as before. The suggested rooms start from your connected accounts, with their lights and air conditioners already linked." : {
+      "comment" : "Connect first: under the two ways to create the home",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A mano se empieza desde una habitación o una distribución para adaptar, como antes. Las habitaciones propuestas parten de tus cuentas conectadas, con sus luces y aires acondicionados ya enlazados."
+          }
+        }
+      }
+    },
     "Camera access is off" : {
       "localizations" : {
         "de" : {
@@ -5470,6 +5481,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在「設定」中連接 Smart Life、Home Assistant、Philips Hue、Homebridge 或 Apple Home，它們的裝置就會出現在這裡供你挑選。"
+          }
+        }
+      }
+    },
+    "Connect the ones you have. You can also connect them later, in Settings; nothing is created until you confirm the rooms." : {
+      "comment" : "Connect first: under the connections list",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conecta las que tengas. También podrás conectarlas después, en Ajustes; no se crea nada hasta que confirmes las habitaciones."
+          }
+        }
+      }
+    },
+    "Connect your accounts first" : {
+      "comment" : "Connect first: title over the connections list",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conecta primero tus cuentas"
           }
         }
       }
@@ -6595,6 +6628,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "建立並編輯"
+          }
+        }
+      }
+    },
+    "Create home by hand" : {
+      "comment" : "Connect first: the manual alternative, and suggested rooms when there are none",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crear casa a mano"
+          }
+        }
+      }
+    },
+    "Create home with these rooms" : {
+      "comment" : "Suggested rooms: creates the home from the ticked rooms",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crear la casa con estas habitaciones"
           }
         }
       }
@@ -11315,6 +11370,17 @@
         }
       }
     },
+    "Lights and air conditioners of the ticked rooms are placed already linked. Sensors, cameras, TVs and robot vacuums are not placed yet; add them from the editor." : {
+      "comment" : "Suggested rooms: under the create button",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las luces y los aires acondicionados de las habitaciones marcadas se colocan ya enlazados. Los sensores, las cámaras, los televisores y los robots aspiradores aún no se colocan; añádelos desde el editor."
+          }
+        }
+      }
+    },
     "Lights and plugs" : {
       "localizations" : {
         "de" : {
@@ -11777,6 +11843,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "再找一次"
+          }
+        }
+      }
+    },
+    "Looking at your connected accounts…" : {
+      "comment" : "Suggested rooms: while the devices of every connected account are read",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mirando tus cuentas conectadas…"
           }
         }
       }
@@ -13126,6 +13203,17 @@
         }
       }
     },
+    "No devices yet" : {
+      "comment" : "Suggested rooms: a room a robot vacuum knows but no device is in yet",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin dispositivos todavía"
+          }
+        }
+      }
+    },
     "No homes yet. Set one up in the Home app" : {
       "localizations" : {
         "de" : {
@@ -13420,6 +13508,17 @@
         }
       }
     },
+    "No rooms found yet" : {
+      "comment" : "Suggested rooms: no connected account knows any room",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no se han encontrado habitaciones"
+          }
+        }
+      }
+    },
     "Nobody pressed the button in time. Try again." : {
       "comment" : "Hue: pairing timed out waiting for the bridge's button",
       "localizations" : {
@@ -13534,6 +13633,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無"
+          }
+        }
+      }
+    },
+    "None of your connected accounts says which room its devices are in, so there is nothing to suggest. Connect an account that knows its rooms, or create the home by hand." : {
+      "comment" : "Suggested rooms: under No rooms found yet",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna de tus cuentas conectadas dice en qué habitación están sus dispositivos, así que no hay nada que proponer. Conecta una cuenta que conozca sus habitaciones o crea la casa a mano."
           }
         }
       }
@@ -19265,6 +19375,17 @@
         }
       }
     },
+    "See suggested rooms" : {
+      "comment" : "Connect first: button to the suggested rooms",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver habitaciones propuestas"
+          }
+        }
+      }
+    },
     "Send a new code" : {
       "comment" : "Roborock: button that asks for another sign-in code",
       "localizations" : {
@@ -21389,6 +21510,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "套房格局"
+          }
+        }
+      }
+    },
+    "Suggested rooms" : {
+      "comment" : "Suggested rooms: screen title",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Habitaciones propuestas"
           }
         }
       }
@@ -23565,6 +23697,28 @@
         }
       }
     },
+    "These are the rooms your connected accounts know. Untick the ones you don't want and rename any of them; the home is created only when you confirm." : {
+      "comment" : "Suggested rooms: under the rooms list",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estas son las habitaciones que conocen tus cuentas conectadas. Desmarca las que no quieras y renombra las que haga falta; la casa se crea solo cuando lo confirmes."
+          }
+        }
+      }
+    },
+    "These devices don't say which room they are in, so they are not placed. You can link them later, in Settings → Devices or in the editor." : {
+      "comment" : "Suggested rooms: under the unassigned devices",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estos dispositivos no dicen en qué habitación están, así que no se colocan. Podrás enlazarlos después, en Ajustes → Dispositivos o en el editor."
+          }
+        }
+      }
+    },
     "They are spread over the room; drag them into place later in the editor." : {
       "localizations" : {
         "de" : {
@@ -24631,6 +24785,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "雙重認證碼"
+          }
+        }
+      }
+    },
+    "Unassigned" : {
+      "comment" : "Suggested rooms: devices with no known room",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin asignar"
           }
         }
       }
@@ -26104,6 +26269,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "整個家"
+          }
+        }
+      }
+    },
+    "Your accounts already know which room each device is in. Connect them first and the home can start with those rooms, instead of drawing them from scratch." : {
+      "comment" : "Connect first: under the title",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus cuentas ya saben en qué habitación está cada dispositivo. Conéctalas primero y la casa puede empezar con esas habitaciones, en vez de dibujarlas desde cero."
           }
         }
       }

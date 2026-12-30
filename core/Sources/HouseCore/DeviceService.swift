@@ -55,6 +55,14 @@ public struct ServiceDevice {
     public var name: String
     public var kind: DeviceKind
     public var room: String?
+    /// Nombre de la casa en la plataforma de origen, cuando lo sabe (Apple Home y, en su
+    /// día, los proveedores directos): sirve para proponer el nombre de la casa nueva y
+    /// para quitar el prefijo «casa · » de la habitación. Viaja como `homeName`.
+    public var homeName: String?
+    /// Lo que el dispositivo sabe hacer y no cabe en los campos comunes; en una aspiradora,
+    /// `rooms` con las habitaciones de su mapa (`[{"id": …, "name": …}]`), que la propuesta
+    /// de habitaciones recoge aunque estén vacías. Viaja como `features`.
+    public var features: [String: Any]?
     public var online = true
     /// For lights: which of "brightness", "temp", "color" it supports.
     public var capabilities: [String] = []
@@ -74,6 +82,8 @@ public struct ServiceDevice {
         var out: [String: Any] = ["service": service, "id": id, "name": name, "kind": kind.rawValue,
                                   "online": online, "capabilities": capabilities, "detail": detail]
         if let room { out["room"] = room }
+        if let homeName { out["homeName"] = homeName }
+        if let features { out["features"] = features }
         if let range { out["min"] = range.min; out["max"] = range.max }
         return out
     }

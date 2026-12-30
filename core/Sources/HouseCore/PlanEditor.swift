@@ -311,15 +311,26 @@ public struct PlanEditor {
     /// Adds a room east of the others (on the first floor of a home with several); returns its id.
     @discardableResult
     public mutating func addRoom(named name: String, width: Double = 4, depth: Double = 3.5) -> String {
-        var rooms = plan["rooms"] as? [[String: Any]] ?? []
         let ground = levels.first?.id
+        let rooms = plan["rooms"] as? [[String: Any]] ?? []
         let rects = rooms.filter { ground == nil || ($0["level"] as? String ?? ground) == ground }
             .compactMap { ($0["rect"] as? [NSNumber])?.map(\.doubleValue) }.filter { $0.count == 4 }
         let maxX = rects.map { $0[0] + $0[2] }.max() ?? 0
         let minZ = rects.map { $0[1] }.min() ?? 0
+        return addRoom(named: name, x: maxX, z: minZ, width: width, depth: depth)
+    }
+
+    /// Añade una habitación en el sitio indicado del plano (esquina `x`, `z`, en metros) y
+    /// devuelve su identificador. Lo usa la propuesta de habitaciones para repartir las
+    /// habitaciones aceptadas en filas en vez de encadenarlas todas hacia el este.
+    @discardableResult
+    public mutating func addRoom(named name: String, x: Double, z: Double,
+                                 width: Double = 4, depth: Double = 3.5) -> String {
+        var rooms = plan["rooms"] as? [[String: Any]] ?? []
+        let ground = levels.first?.id
         let base = Self.slug(name)
         let id = uniqueId(base, taken: allIds)
-        var room: [String: Any] = ["id": id, "name": name, "rect": [Self.fix(maxX), Self.fix(minZ), width, depth], "floor": "oak"]
+        var room: [String: Any] = ["id": id, "name": name, "rect": [Self.fix(x), Self.fix(z), width, depth], "floor": "oak"]
         if let ground { room["level"] = ground }
         rooms.append(room)
         plan["rooms"] = rooms

@@ -24,7 +24,9 @@ struct RootView: View {
         // the model then stops the app ("No Observable object of type AppModel found").
         .sheet(isPresented: $model.showSettings) { SettingsView().environment(model) }
         .sheet(isPresented: $model.showWelcome) { WelcomeView().environment(model) }
-        .sheet(isPresented: $model.showNewHome) { NewHomeView().environment(model) }
+        // Crear la casa empieza conectando las cuentas («conectar primero»); la casa a mano
+        // es una alternativa dentro de esa pantalla, no la primera que se ve.
+        .sheet(isPresented: $model.showNewHome) { ConectarPrimeroView().environment(model) }
         .fullScreenCover(isPresented: $model.showEditor, onDismiss: { model.editorClosed() }) { EditorScreen().environment(model) }
         .alert("Which home do you keep?", isPresented: Binding(get: { model.planChoice != nil && !model.showEditor },
                                                                set: { if !$0, model.planChoice != nil { model.planChoice = nil } }),

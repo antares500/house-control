@@ -42,27 +42,14 @@ struct SettingsView: View {
                 }
             }
             .navigationDestination(for: SettingsRoute.self) { route in
-                switch route {
-                case .pairing: PairingView()
-                #if SMART_LIFE
-                case .smartLife: SmartLifeView()
-                #else
-                case .smartLife: EmptyView()
-                #endif
-                case .quickActions: QuickActionsView()
-                case .homeAssistant: HomeAssistantView()
-                case .hue: HueView()
-                case .homebridge: HomebridgeView()
-                case .roborock: RoborockView()
-                case .devices: DevicesView()
-                case .language: LanguagePage()
-                }
+                DestinoAjustes(ruta: route)
             }
         }
         .presentationBackground(Theme.background)
         .presentationDragIndicator(.visible)
         .preferredColorScheme(.dark)
-        .sheet(isPresented: $newHome) { NewHomeView().environment(model) }
+        // «Casa nueva» también pasa por conectar primero, con la casa a mano a la vista.
+        .sheet(isPresented: $newHome) { ConectarPrimeroView().environment(model) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             do { try model.importPlan(from: try result.get()) }
             catch { problem = error.localizedDescription }
@@ -409,19 +396,19 @@ struct SettingsView: View {
             if AppModel.includesSmartLife { SectionTitle("More connections") } else { SectionTitle("Connections") }
             Card {
                 NavigationLink(value: SettingsRoute.homeAssistant) {
-                    serviceRow(symbol: "server.rack", tint: ConnectionLook.homeAssistant, title: "Home Assistant",
+                    FilaConexion(symbol: "server.rack", tint: ConnectionLook.homeAssistant, title: "Home Assistant",
                                detail: model.homeAssistantName ?? String(localized: "Connect your server", comment: "Settings: under Home Assistant while not connected"), on: model.homeAssistantName != nil)
                 }
                 .buttonStyle(RowButtonStyle())
                 RowDivider()
                 NavigationLink(value: SettingsRoute.hue) {
-                    serviceRow(symbol: "lightbulb.led.fill", tint: ConnectionLook.hue, title: "Philips Hue",
+                    FilaConexion(symbol: "lightbulb.led.fill", tint: ConnectionLook.hue, title: "Philips Hue",
                                detail: model.hueName ?? String(localized: "Pair your Hue Bridge", comment: "Settings: under Philips Hue while not connected"), on: model.hueName != nil)
                 }
                 .buttonStyle(RowButtonStyle())
                 RowDivider()
                 NavigationLink(value: SettingsRoute.homebridge) {
-                    serviceRow(symbol: ConnectionLook.symbol("homebridge"), tint: ConnectionLook.homebridge, title: "Homebridge",
+                    FilaConexion(symbol: ConnectionLook.symbol("homebridge"), tint: ConnectionLook.homebridge, title: "Homebridge",
                                detail: model.homebridgeExpired ? String(localized: "Sign in again", comment: "Settings: under Homebridge when its session ran out")
                                    : model.homebridgeName ?? String(localized: "Plugins for hundreds of brands", comment: "Settings: under Homebridge while not connected"),
                                on: model.homebridgeName != nil && !model.homebridgeExpired)
@@ -429,7 +416,7 @@ struct SettingsView: View {
                 .buttonStyle(RowButtonStyle())
                 RowDivider()
                 NavigationLink(value: SettingsRoute.roborock) {
-                    serviceRow(symbol: ConnectionLook.symbol("roborock"), tint: ConnectionLook.roborock, title: "Roborock",
+                    FilaConexion(symbol: ConnectionLook.symbol("roborock"), tint: ConnectionLook.roborock, title: "Roborock",
                                detail: model.roborockNeedsSignIn ? String(localized: "Sign in again", comment: "Settings: under Homebridge when its session ran out")
                                    : model.roborockName ?? String(localized: "Robot vacuums from your Roborock app", comment: "Settings: under Roborock while not connected"),
                                on: model.roborockName != nil && !model.roborockNeedsSignIn)
@@ -438,7 +425,7 @@ struct SettingsView: View {
                 RowDivider()
                 // TVs are paired in the editor's Connections, where the code on the TV is typed.
                 Button { model.openEditor(section: "service:tv") } label: {
-                    serviceRow(symbol: "tv", tint: ConnectionLook.tv, title: String(localized: "TVs", comment: "Settings: the TV connection's title"),
+                    FilaConexion(symbol: "tv", tint: ConnectionLook.tv, title: String(localized: "TVs", comment: "Settings: the TV connection's title"),
                                detail: model.tvCount > 0
                                    ? String(localized: "\(model.tvCount) paired", comment: "Settings: under TVs; the placeholder is how many TVs are paired")
                                    : String(localized: "Android TV, Samsung, LG, Roku", comment: "Settings: under TVs while none is paired"),
@@ -446,69 +433,9 @@ struct SettingsView: View {
                 }
                 .buttonStyle(RowButtonStyle())
                 RowDivider()
-                homeKitRow
+                FilaAppleHome()
             }
             footnote(homeKitFootnote)
-        }
-    }
-
-    private func serviceRow(symbol: String, tint: Color, title: String, detail: String, on: Bool) -> some View {
-        HStack(spacing: 14) {
-            IconBadge(symbol: symbol, tint: tint)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
-                HStack(spacing: 7) {
-                    if on { StatusDot(color: Theme.green, pulsing: false) }
-                    Text(detail).font(.system(size: 13.5)).foregroundStyle(Theme.muted).lineLimit(2)
-                }
-            }
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.faint)
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 70)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-
-    private var homeKitRow: some View {
-        HStack(spacing: 14) {
-            IconBadge(symbol: "homekit", tint: Color(red: 1, green: 0.7, blue: 0.25))
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Apple Home").font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
-                HStack(spacing: 7) {
-                    if case .ready = model.homeKit { StatusDot(color: Theme.green, pulsing: false) }
-                    Text(homeKitDetail).font(.system(size: 13.5)).foregroundStyle(Theme.muted).lineLimit(2)
-                }
-            }
-            Spacer(minLength: 8)
-            switch model.homeKit {
-            case .off:
-                Button("Connect") { model.connectHomeKit() }.buttonStyle(PillButtonStyle())
-            case .waiting:
-                ProgressView().tint(Theme.muted)
-            case .denied:
-                Button("Allow") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                }.buttonStyle(PillButtonStyle())
-            case .ready:
-                Button("Turn off") { model.disconnectHomeKit() }.buttonStyle(PillButtonStyle(tint: Theme.muted))
-            }
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 70)
-        .animation(.snappy, value: model.homeKit)
-    }
-
-    private var homeKitDetail: String {
-        switch model.homeKit {
-        case .off: return String(localized: "Lamps, ACs and sensors from the Home app", comment: "Settings: under Apple Home while not connected")
-        case .waiting: return String(localized: "Opening your homes…", comment: "Settings: under Apple Home while HomeKit loads")
-        case .denied: return String(localized: "Not allowed. Turn on House Control in Settings → Privacy → HomeKit", comment: "Settings: under Apple Home; the path is in iOS Settings")
-        case .ready(let homes, let accessories):
-            if homes.isEmpty { return String(localized: "No homes yet. Set one up in the Home app") }
-            let count = String(localized: "\(accessories) accessories", comment: "Settings: under Apple Home; how many HomeKit accessories it has. The names of the homes follow")
-            return ([count] + homes).joined(separator: " · ")
         }
     }
 

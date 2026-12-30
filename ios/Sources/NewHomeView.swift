@@ -1,7 +1,10 @@
 import SwiftUI
 
 /// Starts the user's own home on this phone: a name and something to start drawing from.
+/// Dentro de «conectar primero» va empujada en su pila (`incrustada`), sin pila propia ni
+/// botón de cancelar: atrás vuelve a las conexiones.
 struct NewHomeView: View {
+    var incrustada = false
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var name = String(localized: "My home", comment: "Name of the user's own home while it has none")
@@ -23,7 +26,19 @@ struct NewHomeView: View {
     ]
 
     var body: some View {
-        NavigationStack {
+        Group {
+            if incrustada {
+                contenido
+            } else {
+                NavigationStack { contenido }
+                    .presentationBackground(Theme.background)
+                    .presentationDragIndicator(.visible)
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private var contenido: some View {
             ScrollView {
                 VStack(spacing: 26) {
                     VStack(spacing: 10) {
@@ -120,12 +135,11 @@ struct NewHomeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.background, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                // Incrustada manda el botón atrás de la pila; suelta, cancelar cierra la hoja.
+                if !incrustada {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                }
             }
-        }
-        .presentationBackground(Theme.background)
-        .presentationDragIndicator(.visible)
-        .preferredColorScheme(.dark)
     }
 
     private var replaceMessage: String {

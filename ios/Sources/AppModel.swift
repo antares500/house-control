@@ -31,6 +31,10 @@ enum SettingsRoute: Hashable, Identifiable {
     case roborock
     case devices
     case language
+    /// Las habitaciones propuestas tras conectar las cuentas, dentro de «conectar primero».
+    case propuestaHabitaciones
+    /// La casa a mano de siempre (`NewHomeView`), también dentro de «conectar primero».
+    case nuevaCasaManual
 
     var id: Self { self }
 
@@ -235,7 +239,7 @@ final class AppModel {
         case "editor": showEditor = true; openEditor()
         case "connections": showSettings = true
         case "welcome": showWelcome = true
-        case "newhome": showNewHome = true
+        case "newhome", "connectfirst": showNewHome = true
         #if ROOM_SCAN
         case "scan": showScan = true
         #endif
@@ -450,6 +454,29 @@ final class AppModel {
             try? await Task.sleep(nanoseconds: 450_000_000)
             openEditor()
         }
+    }
+
+    /// Crea la casa desde la propuesta de habitaciones: el plano nace con las habitaciones
+    /// aceptadas y sus luces y aires ya enlazados, se guarda como la casa de este teléfono
+    /// (y viaja al ordenador emparejado) y el editor se abre encima para ajustarlo.
+    /// Devuelve `false` si no se pudo guardar, para que la pantalla no se cierre.
+    @discardableResult
+    func crearCasaDesdePropuesta(nombre: String,
+                                 habitaciones: [(nombre: String, dispositivos: [[String: Any]])]) -> Bool {
+        let plan = PropuestaHabitaciones.crearPlano(nombre: nombre, habitaciones: habitaciones)
+        do {
+            try savePlan(plan)
+        } catch {
+            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not create the home", comment: "Banner"), tint: Theme.red))
+            return false
+        }
+        showSettings = false
+        showNewHome = false
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            openEditor()
+        }
+        return true
     }
 
     // MARK: - Editor
@@ -1065,7 +1092,9 @@ final class AppModel {
         showWelcome = false
         guard choice != .demo else { return }
         if choice == .pair { settingsPath = [.pairing] }
-        // One sheet has to be gone before the next can come up.
+        // One sheet has to be gone before the next can come up. «Configurar mi casa» abre
+        // conectar primero: las cuentas conectadas ya saben las habitaciones, y la casa a
+        // mano queda como alternativa visible dentro de esa misma pantalla.
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 450_000_000)
             if choice == .pair { showSettings = true } else { showNewHome = true }
