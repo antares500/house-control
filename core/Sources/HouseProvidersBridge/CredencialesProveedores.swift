@@ -211,6 +211,57 @@ public struct CredencialesAriston: Codable, Equatable, Sendable {
     }
 }
 
+/// Cuenta Tuya / Smart Life: solo usuario, prefijo de país y aplicación
+/// elegida, para rellenar la pantalla. La contraseña no se guarda en
+/// ningún sitio; la sesión móvil vive en HouseSmartLife (llavero en iOS,
+/// archivo privado 0600 en Mac) y la identidad de aplicación la inyecta
+/// la compilación, nunca la persona en pantalla.
+public struct CredencialesTuya: Codable, Equatable, Sendable {
+    public var usuario: String
+    /// Prefijo de país sin «+» (España: «34»).
+    public var pais: String
+    /// «smartLife» o «tuyaSmart», como texto para no acoplar el puente a
+    /// HouseSmartLife.
+    public var app: String
+
+    public init(usuario: String = "", pais: String = "",
+                app: String = "smartLife") {
+        self.usuario = usuario
+        self.pais = pais
+        self.app = app
+    }
+
+    public init(from decoder: Decoder) throws {
+        let contenedor = try decoder.container(keyedBy: CodingKeys.self)
+        usuario = try contenedor.decodeIfPresent(
+            String.self, forKey: .usuario) ?? ""
+        pais = try contenedor.decodeIfPresent(
+            String.self, forKey: .pais) ?? ""
+        app = try contenedor.decodeIfPresent(
+            String.self, forKey: .app) ?? "smartLife"
+    }
+}
+
+/// Prefijo de país según el locale, para prerrellenar el formulario Tuya
+/// (editable: la cuenta puede ser de otro país que el teléfono).
+public enum PaisTuya {
+    public static func codigoLocale() -> String {
+        let region = Locale.current.region?.identifier ?? "ES"
+        return codigos[region] ?? "34"
+    }
+
+    private static let codigos: [String: String] = [
+        "ES": "34", "PT": "351", "FR": "33", "IT": "39", "DE": "49",
+        "GB": "44", "IE": "353", "NL": "31", "BE": "32", "CH": "41",
+        "AT": "43", "PL": "48", "SE": "46", "NO": "47", "DK": "45",
+        "FI": "358", "GR": "30", "CZ": "420", "HU": "36", "RO": "40",
+        "US": "1", "CA": "1", "MX": "52", "AR": "54", "BR": "55",
+        "CL": "56", "CO": "57", "PE": "51", "VE": "58", "CN": "86",
+        "IN": "91", "JP": "81", "KR": "82", "AU": "61", "NZ": "64",
+        "TR": "90", "RU": "7", "UA": "380", "MA": "212", "DZ": "213",
+    ]
+}
+
 /// Nombres de lo guardado por marca en el almacén seguro. Centralizados para
 /// que fábrica, gestor y pantallas lean y escriban lo mismo.
 public enum GuardadoProveedor {

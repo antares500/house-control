@@ -182,4 +182,66 @@ final class PuenteTests: XCTestCase {
         XCTAssertEqual(resumen["appId"], "app")
         XCTAssertFalse(resumen.values.contains("secreto-que-no-sale"))
     }
+
+    /// Proveedor Tuya falso para el login inyectado del gestor.
+    @MainActor
+    private final class ProveedorTuyaFalso: DeviceProvider {
+        var providerID: ProviderID { .tuya }
+        func connect() async throws {}
+        func discoverDevices() async throws -> [ProviderDevice] {
+            [ProviderDevice(provider: .tuya, id: "lampara-1",
+                            name: "Lámpara", homeName: "Casa",
+                            isOnline: true,
+                            capabilities: [.power(code: "switch_led",
+                                                  channel: nil,
+                                                  isOn: true)])]
+        }
+        func refresh(deviceIDs: [String]) async throws -> [ProviderDevice] {
+            try await discoverDevices()
+        }
+        func perform(_ action: DeviceAction, on deviceID: String) async throws {}
+        func disconnect() async {}
+    }
+
+    /// Tuya con usuario y contraseña: el cierre inyectado entra, el
+    /// proveedor se adopta al momento y la contraseña no se guarda.
+    @MainActor
+    func testConectarTuyaAdoptaYNoGuardaContrasena() async throws {
+        let almacen = AlmacenSeguroEnMemoria()
+        let gestor = GestorProveedoresDirectos(
+            almacen: almacen,
+            organizacionURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("casas-\(UUID().uuidString).json"),
+            fuentes: [])
+        var intentos: [(String, String, String, String, String?)] = []
+        gestor.anadirProveedorTuya(
+            ProveedorTuyaFalso(),
+            conectar: { usuario, contrasena, pais, app, codigo in
+                intentos.append((usuario, contrasena, pais, app, codigo))
+                return codigo == nil
+                    ? .necesitaCodigo(detalle: "código")
+                    : .conectado
+            })
+        let pasoCodigo = try await gestor.conectarTuya(
+            usuario: "persona@ejemplo.es", contrasena: "secreta",
+            pais: "34", app: "smartLife")
+        guard case .necesitaCodigo = pasoCodigo else {
+            return XCTFail("debía pedir código, llegó \(pasoCodigo)")
+        }
+        let paso = try await gestor.conectarTuya(
+            usuario: "persona@ejemplo.es", contrasena: "secreta",
+            pais: "34", app: "smartLife", codigo: "123456")
+        XCTAssertEqual(paso, .conectado)
+        XCTAssertEqual(intentos.count, 2)
+        XCTAssertTrue(gestor.estaConectada(.tuya))
+        XCTAssertEqual(gestor.dispositivos(de: .tuya).count, 1)
+        let resumen = gestor.resumenConfiguracion(.tuya)
+        XCTAssertEqual(resumen["usuario"], "persona@ejemplo.es")
+        XCTAssertEqual(resumen["pais"], "34")
+        XCTAssertFalse(resumen.values.contains("secreta"))
+        let guardado = try almacen.leerCodable(
+            CredencialesTuya.self, marca: .tuya,
+            nombre: GuardadoProveedor.credenciales)
+        XCTAssertEqual(guardado?.app, "smartLife")
+    }
 }

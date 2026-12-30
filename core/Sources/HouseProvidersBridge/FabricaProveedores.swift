@@ -93,7 +93,7 @@ public enum FabricaProveedores {
         case .tuya:
             throw ProveedorNoConfigurado.faltaSesion(
                 marca: .tuya,
-                detalle: "Tuya se conecta con el código QR de Smart Life.")
+                detalle: "Tuya se conecta con usuario y contraseña de Smart Life o Tuya Smart, en su pantalla.")
         }
     }
 

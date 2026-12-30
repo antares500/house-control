@@ -141,7 +141,8 @@ final class AppModel {
     #endif
     private(set) var smartLifeConnected = false
     private(set) var smartLifeAccount = ""
-    /// Smart Life dejó de aceptar la sesión de este iPhone: necesita un inicio QR nuevo.
+    /// Smart Life dejó de aceptar la sesión de este iPhone: toca entrar
+    /// otra vez con usuario y contraseña.
     private(set) var smartLifeExpired = false
     /// El User Code escrito en el Mac, ofrecido aquí para no tener que escribirlo otra vez.
     private(set) var suggestedUserCode = ""
@@ -201,11 +202,34 @@ final class AppModel {
                         serviciosExtra: gestorProveedores.serviciosParaHub())
         // Tuya ya vive en Smart Life: su proveedor generalizado entra en
         // el gestor para el listado unificado y las casas, reutilizando
-        // la misma sesión QR sin duplicarla en el hub.
+        // la misma sesión sin duplicarla en el hub. El login con usuario
+        // y contraseña va inyectado como cierre: el puente no conoce
+        // HouseSmartLife y la edición App Store no enlaza este módulo.
         if let plataforma = hub.smartLife {
             gestorProveedores.anadirProveedorTuya(
                 plataforma.proveedorDirecto(),
-                desconectar: { [weak self] in self?.signOut() })
+                desconectar: { [weak self] in self?.signOut() },
+                conectar: { usuario, contrasena, pais, app, codigo in
+                    do {
+                        try await plataforma.conectarConContrasena(
+                            usuario: usuario, contrasena: contrasena,
+                            pais: pais,
+                            app: TuyaApp(rawValue: app) ?? .smartLife,
+                            codigo: codigo)
+                        return .conectado
+                    } catch ErrorTuyaMovil.necesitaCodigoMFA {
+                        return .necesitaCodigo(detalle:
+                            "Tuya pide un código de verificación para "
+                            + "esta cuenta. Introdúcelo y confirma; no "
+                            + "se pide en bucle.")
+                    } catch let error as ErrorTuyaMovil {
+                        if case .faltaIdentidad = error {
+                            return .necesitaClaves(
+                                detalle: error.localizedDescription)
+                        }
+                        throw error
+                    }
+                })
         }
         #else
         hub = DeviceHub(directory: directory, secret: secret, homeKit: homeKitService,
@@ -1062,6 +1086,37 @@ final class AppModel {
     /// Siempre ahí en las compilaciones que incluyen Smart Life.
     private var smartLife: SmartLifePlatform { hub.smartLife! }
 
+    /// Login principal en este iPhone: usuario y contraseña, código solo
+    /// si Tuya exige MFA. Pasa por el gestor para adoptar el proveedor
+    /// en el listado unificado al momento.
+    func conectarSmartLife(
+        usuario: String, contrasena: String, pais: String,
+        app: String, codigo: String? = nil
+    ) async throws -> PasoConexion {
+        let paso = try await gestorProveedores.conectarTuya(
+            usuario: usuario, contrasena: contrasena, pais: pais,
+            app: app, codigo: codigo)
+        if paso == .conectado {
+            smartLifeConnected = smartLife.isSmartLifeConnected
+            smartLifeAccount = smartLife.account
+            smartLifeExpired = false
+            sync.sendConnections(hub.shareableConnections,
+                                 userCode: smartLifeUserCode)
+            editorWeb?.call("servicesChanged", hub.servicesInfo)
+            Haptics.shared.play("success")
+            startPolling()
+        }
+        return paso
+    }
+
+    /// Usuario, país y aplicación guardados del último login, o el
+    /// prefijo del locale para prerrellenar el formulario.
+    var smartLifeLoginGuardado: [String: String] {
+        gestorProveedores.resumenConfiguracion(.tuya)
+    }
+
+    /// QR secundario (solo tiene sentido mostrando el código en otra
+    /// pantalla); en el iPhone la vía principal es usuario y contraseña.
     func beginLogin(userCode: String) async throws -> (token: String, qrContent: String) {
         try await smartLife.beginLogin(userCode: userCode)
     }

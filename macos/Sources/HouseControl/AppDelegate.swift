@@ -86,6 +86,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 connectionsChanged()
                 editor?.host.call("smartLifeChanged", smartLife.smartLifeInfo)
                 editor?.host.call("servicesChanged", hub.servicesInfo)
+            },
+            conectar: { [weak self] usuario, contrasena, pais, app, codigo in
+                guard let self else {
+                    return .necesitaClaves(detalle: "House Control se "
+                        + "está cerrando; vuelve a abrirlo e inténtalo.")
+                }
+                do {
+                    try await smartLife.conectarConContrasena(
+                        usuario: usuario, contrasena: contrasena,
+                        pais: pais,
+                        app: TuyaApp(rawValue: app) ?? .smartLife,
+                        codigo: codigo)
+                    connectionsChanged()
+                    editor?.host.call("smartLifeChanged",
+                                      smartLife.smartLifeInfo)
+                    editor?.host.call("servicesChanged", hub.servicesInfo)
+                    return .conectado
+                } catch ErrorTuyaMovil.necesitaCodigoMFA {
+                    return .necesitaCodigo(detalle:
+                        "Tuya pide un código de verificación para esta "
+                        + "cuenta. Introdúcelo y confirma; no se pide "
+                        + "en bucle.")
+                } catch let error as ErrorTuyaMovil {
+                    if case .faltaIdentidad = error {
+                        return .necesitaClaves(
+                            detalle: error.localizedDescription)
+                    }
+                    throw error
+                }
             })
         // Smart Life dejó de aceptar la sesión de este Mac, o volvió a aceptarla tras entrar de nuevo.
         smartLife.onSmartLifeExpiredChange = { [weak self] _ in
@@ -1085,7 +1114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let signInAgain = cadena("Sign in again")
         model.connections = [
             .init(id: "smartlife", name: "Smart Life", symbol: "bolt.horizontal.fill", tint: .orange,
-                  detail: smartLife.isSmartLifeExpired ? cadena("Sign-in expired: scan the QR code again")
+                  detail: smartLife.isSmartLifeExpired ? cadena("Sesión caducada: vuelve a entrar con usuario y contraseña")
                     : connected("smartlife") ? cadena("Signed in") : cadena("Not signed in"),
                   connected: connected("smartlife"), expired: smartLife.isSmartLifeExpired),
             .init(id: "homeassistant", name: "Home Assistant", symbol: "house.and.flag.fill", tint: .blue,

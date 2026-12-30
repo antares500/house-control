@@ -36,7 +36,7 @@ Consecuencias por marca:
 
 | Marca | Vía prevista | Observaciones |
 | --- | --- | --- |
-| Tuya / Smart Life | Completar el servicio existente | Home Assistant usa código de usuario y QR de la aplicación oficial. Hay que auditar cámaras, luces, interruptores y escenas. |
+| Tuya / Smart Life | Usuario y contraseña en la propia aplicación (API móvil atop), QR solo secundario en Mac | Identidad de aplicación aislada e inyectada fuera del repo; auditar cámaras, luces, interruptores y escenas con cuenta real. |
 | Tapo | Nube TP-Link con la cuenta | Listado y control desde la cuenta, sin red local. API no pública: hay que verificarla y asumir que puede cambiar. |
 | Aqara | Nube Aqara con la cuenta | Código de verificación y claves de desarrollador resueltas en la aplicación o con claves propias del usuario en el llavero. Nada de HomeKit como requisito. |
 | SmartThings | OAuth oficial de Samsung | Puede requerir plan de API activo en la cuenta. Se informará antes de conectar. |
@@ -89,8 +89,10 @@ antes de dar cualquier tanda por cerrada.
 | Xiaomi Mi Home | Usuario y contraseña como vía principal, captcha/código solo si Xiaomi lo exige y sin bucles, QR como alternativa secundaria en Mac, sesiones simultáneas por región de la misma cuenta (Singapur, China y Europa a la vez, token por región), clave did+región, una región caída no tumba las demás, catálogo MIoT, escritura validada por rango | Compilación, login con usuario y contraseña y catálogo contra la nube real, vídeo P2P |
 | SmartThings | OAuth con credenciales propias del usuario, listado paginado multicomponente, comandos ACCEPTED como pendientes hasta relectura, escenas, cuota mensual | Compilación, cuenta real, plan de API de pago y disponibilidad por país |
 
-Tuya/Smart Life ya existía en el proyecto y falta generalizarlo al modelo
-común de capacidades.
+| Tuya / Smart Life | Login con usuario y contraseña como vía principal (correo o teléfono, país prerrellenado, Smart Life o Tuya Smart a elegir, código solo si Tuya exige MFA), sesión persistida sin contraseña y autoconexión, listado/control por schema al modelo común, QR secundario en Mac y proyecto cloud avanzado | Compilación, login y control contra cuenta real, identidad de aplicación inyectada, forma exacta de `dp.publish`, relleno RSA y derivación de `chKey` |
+
+Tuya/Smart Life ya existía en el proyecto; queda generalizado al modelo
+común de capacidades con el login de usuario y contraseña delante del QR.
 
 ## Casas y habitaciones propias, multifabricante
 
@@ -188,7 +190,7 @@ requisito visible por defecto.
 | Marca | Antes pedía | Ahora pide | Límite que queda |
 |---|---|---|---|
 | Aqara | appId, keyId, appKey, cuenta, base de API y código | Entrar con la cuenta (usuario y contraseña en la página oficial de Aqara) o código; identidad inyectada y base de API plegada opcional | La firma exige identidad registrada; hoy es el proyecto de cada persona y con acuerdo sería la de House Control, invisible |
-| Tuya / Smart Life | Código de usuario y QR escaneado con Smart Life | Igual, en su pantalla | Tuya no ofrece login de cuenta a terceros; la vía actual es la de Home Assistant. Pendiente investigar login tipo app oficial |
+| Tuya / Smart Life | Código de usuario y QR escaneado con Smart Life | Usuario y contraseña, país y aplicación; código solo si Tuya exige MFA; QR solo secundario en Mac | Identidad de aplicación inyectada fuera del repo (puede caducar; implicaciones de condiciones de uso/App Store); sin verificar con cuenta real |
 | Tapo / TP-Link | Correo, contraseña e identidad de aplicación | Correo y contraseña; identidad plegada avanzada | Sin identidad de aplicación válida (acuerdo TP-Link o compatibilidad no oficial) la nube no acepta el login |
 | 4HEAT | Usuario, contraseña, ID de estufa y PIN | Usuario y contraseña; ID/PIN plegados opcionales solo si la estufa no aparece | Sin listado automático verificado puede tocar el ID una vez |
 | SmartThings | clientId, clientSecret, URI de redirección y código pegado | clientId y clientSecret; URI plegada opcional | Samsung exige aplicación OAuth registrada; sin acuerdo no hay login solo con cuenta Samsung |
@@ -238,3 +240,44 @@ requisito visible por defecto.
   `docs/aqara-smartthings-endpoints.md`. No hizo falta APK/IPA ni Ghidra:
   los endpoints están documentados en abierto y lo único que el binario
   añadiría es el secreto de firma de la app oficial, que no se extrae.
+
+### Tuya / Smart Life: usuario y contraseña como vía principal
+
+- **Vía principal:** login con usuario y contraseña en la propia
+  aplicación, como en la oficial (correo o teléfono, prefijo de país
+  prerrellenado desde el locale y editable, Smart Life o Tuya Smart a
+  elegir explícitamente y nunca probar ambas tras un fallo). Código
+  solo si Tuya exige MFA (`MFA_NEED_SEND_CODE`, con ticket nuevo);
+  captcha o cuenta social dan error claro sin bucle. Sin QR en iPhone;
+  el QR de device-sharing queda secundario en Mac y el proyecto Tuya
+  Cloud como opción avanzada. Precedencia: sesión móvil, luego QR,
+  luego proyecto cloud. Desconectar cierra sesión móvil y QR; el
+  proyecto cloud queda como estaba y se documenta en pantalla.
+- **Cómo:** API móvil privada atop con sobre firmado (HMAC-SHA256,
+  postData sustituido por su MD5 reordenado), cifrado et=3
+  (AES-128-GCM con clave de petición derivada) y ticket RSA de un solo
+  uso para la contraseña. Hosts bootstrap por país (EU/US/CN/IN) y
+  después el `mobileApiUrl` del login. Listado por casas y dispositivos
+  con schema -> códigos/estado/descriptores del modelo común; control
+  por `dp.publish`. Nada de control local LAN como requisito.
+- **Identidad aislada:** presentarse como la app oficial exige su
+  identidad (clientId, appSecret, certificado, clave embebida, paquete,
+  versiones, ttid, chKey, et, prefijo de acciones). Vive en un único
+  tipo inyectado (`TuyaPerfilApp`) desde Info.plist/xcconfig fuera del
+  repositorio, como Tapo/Xiaomi: sin secretos en el repo y sin pedir
+  nada extra a la persona. Sin perfil, error honesto «falta identidad
+  de aplicación».
+- **Persistencia:** sesión (sid/ecode/uid/mobileApiUrl/deviceId/app/
+  país/usuario) en el llavero de iOS o el archivo privado 0600 de Mac,
+  nunca la contraseña; autoconexión al arrancar. Sin refresco en atop:
+  si la sesión muere, estado honesto y volver a entrar. Aviso en
+  pantalla: entrar aquí puede cerrar la sesión en la app oficial por
+  límite de sesiones.
+- **Límites sin verificar:** sin cuenta real no se afirma login
+  verificado ni compilación. Pendientes de cuenta real: forma exacta
+  de `dp.publish`, relleno RSA PKCS#1 v1.5 sobre el MD5 de la
+  contraseña, derivación de `chKey`, respuesta gzip y vídeo de cámaras
+  por esta vía. El perfil de identidad puede caducar cuando Tuya rote
+  su aplicación, y suplantar la identidad oficial tiene implicaciones
+  de condiciones de uso y de revisión de la App Store: la edición App
+  Store de iOS sigue sin enlazar HouseSmartLife.

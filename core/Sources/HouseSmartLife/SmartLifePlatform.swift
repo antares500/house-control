@@ -2,27 +2,45 @@ import Foundation
 import HouseCore
 import HouseProviders
 
-/// Smart Life para el concentrador de dispositivos: la cuenta enlazada por QR cuando la hay,
-/// si no un proyecto Tuya Cloud («Advanced»). Las compilaciones que incluyen este módulo
-/// pasan `SmartLifePlatform.init` a `DeviceHub(cloud:)`; la compilación App Store de la app
-/// iPhone lo deja fuera.
+/// Smart Life para el concentrador de dispositivos: primero la sesión móvil
+/// de usuario y contraseña (la vía principal, como en la app oficial), si no
+/// la cuenta enlazada por QR (alternativa secundaria), si no un proyecto
+/// Tuya Cloud («Advanced»). Las compilaciones que incluyen este módulo pasan
+/// `SmartLifePlatform.init` a `DeviceHub(cloud:)`; la compilación App Store
+/// de la app iPhone lo deja fuera.
 @MainActor
 public final class SmartLifePlatform: LinkedCloud {
     private let tuya: TuyaService
     private let smartLife: SmartLifeService
+    private let movil: TuyaMovilService
     private let infrared = InfraredRemote()
     private let infraredTV = InfraredTV()
 
-    /// `secret("smartlife")` guarda la sesión; el proyecto Tuya Cloud vive en `directory`.
-    public init(directory: URL, secret: (String) -> SecretStore) {
-        tuya = TuyaService(directory: directory)
-        smartLife = SmartLifeService(vault: secret("smartlife"))
+    /// `secret("smartlife")` guarda la sesión QR y `secret("tuya-movil")`
+    /// la móvil de usuario y contraseña (llavero en iOS, archivo 0600 en
+    /// Mac); el proyecto Tuya Cloud vive en `directory`. Los perfiles de
+    /// identidad salen del Info.plist de la compilación si no se inyectan.
+    public convenience init(directory: URL,
+                            secret: (String) -> SecretStore) {
+        self.init(directory: directory, secret: secret,
+                  perfiles: TuyaPerfilApp.desdeInfoPlist())
     }
 
-    /// El backend por el que se llega a los dispositivos reales: la cuenta Smart Life enlazada
-    /// por QR cuando la hay, si no un proyecto Tuya Cloud, si no nada (simulación).
+    public init(directory: URL, secret: (String) -> SecretStore,
+                perfiles: [TuyaApp: TuyaPerfilApp]) {
+        tuya = TuyaService(directory: directory)
+        smartLife = SmartLifeService(vault: secret("smartlife"))
+        movil = TuyaMovilService(vault: secret("tuya-movil"),
+                                 perfiles: perfiles)
+    }
+
+    /// El backend por el que se llega a los dispositivos reales: la sesión
+    /// móvil de usuario y contraseña primero, luego la cuenta enlazada por
+    /// QR, luego un proyecto Tuya Cloud, si no nada (simulación).
     private var active: DeviceCloud? {
-        smartLife.isConfigured ? smartLife : (tuya.isConfigured ? tuya : nil)
+        if movil.isConfigured { return movil }
+        return smartLife.isConfigured ? smartLife
+            : (tuya.isConfigured ? tuya : nil)
     }
 
     public var isConnected: Bool { active != nil }
@@ -31,14 +49,17 @@ public final class SmartLifePlatform: LinkedCloud {
     var nubeActiva: DeviceCloud? { active }
 
     /// Tuya en el modelo común de proveedores, reutilizando esta misma
-    /// sesión QR o proyecto Tuya Cloud: no hay segundo login ni duplicado
-    /// en el hub, porque Smart Life ya entra como nube enlazada.
+    /// sesión (móvil, QR o proyecto Tuya Cloud): no hay segundo login ni
+    /// duplicado en el hub, porque Smart Life ya entra como nube enlazada.
     public func proveedorDirecto() -> any DeviceProvider {
         ProveedorTuya(plataforma: self)
     }
 
     public var info: [String: Any] {
-        smartLife.publicInfo.merging(["connected": isConnected]) { $1 }
+        let base = movil.sesion != nil ? movil.publicInfo
+            : smartLife.publicInfo
+        return base.merging(["connected": isConnected,
+                             "expired": isSmartLifeExpired]) { $1 }
     }
 
     // MARK: - LinkedCloud
@@ -50,7 +71,7 @@ public final class SmartLifePlatform: LinkedCloud {
             await cloud.prepare(deviceId)
             let usesScenes = (link["keys"] as? [String: Any])?.isEmpty == false
             if usesScenes, !smartLife.isConfigured {
-                throw SmartLifeService.Failure(message: "Conecta Smart Life por código QR para usar teclas IR aprendidas")
+                throw SmartLifeService.Failure(message: "Las teclas IR aprendidas necesitan la sesión QR secundaria (en Mac, escaneando con el móvil); con usuario y contraseña no están disponibles")
             }
             let what = patch.keys.sorted().map { "\($0)=\(patch[$0] ?? "")" }.joined(separator: " ")
             do {
@@ -243,23 +264,58 @@ public final class SmartLifePlatform: LinkedCloud {
 
     /// Instantánea de solo lectura de lo que Smart Life informa de los dispositivos dados.
     public func diagnostics(for ids: [String]) async -> [String: Any] {
-        await smartLife.diagnostics(for: ids)
+        guard smartLife.isConfigured else { return [:] }
+        return await smartLife.diagnostics(for: ids)
     }
 
     // MARK: - Cuenta Smart Life
 
     /// Lo que la interfaz puede saber de la sesión: nunca los tokens.
-    public var smartLifeInfo: [String: Any] { smartLife.publicInfo }
-    public var isSmartLifeConnected: Bool { smartLife.isConfigured }
-    /// Verdadero cuando Smart Life ya no acepta la sesión: la cuenta necesita un inicio QR nuevo.
-    public var isSmartLifeExpired: Bool { smartLife.isExpired }
+    public var smartLifeInfo: [String: Any] { info }
+    public var isSmartLifeConnected: Bool {
+        movil.isConfigured || smartLife.isConfigured
+    }
+    /// Verdadero cuando la sesión activa murió: toca entrar otra vez con
+    /// usuario y contraseña (o con el QR secundario en Mac).
+    public var isSmartLifeExpired: Bool {
+        if movil.isConfigured { return false }
+        if movil.isExpired { return true }
+        return smartLife.isExpired
+    }
     /// Se llama con true cuando la sesión muere, false cuando vuelve a funcionar (o tras un inicio nuevo).
     public var onSmartLifeExpiredChange: ((Bool) -> Void)? {
         get { smartLife.onExpiredChange }
-        set { smartLife.onExpiredChange = newValue }
+        set {
+            smartLife.onExpiredChange = newValue
+            movil.onExpiredChange = newValue
+        }
     }
     public var userCode: String { smartLife.session?.userCode ?? "" }
-    public var account: String { smartLife.session?.username ?? "" }
+    public var account: String {
+        movil.sesion?.usuario ?? smartLife.session?.username ?? ""
+    }
+    /// Usuario, país y aplicación del último login móvil, para rellenar
+    /// el formulario sin guardar nunca la contraseña.
+    public var loginMovilGuardado: (usuario: String, pais: String,
+                                    app: TuyaApp)? {
+        guard let sesion = movil.sesion else { return nil }
+        return (sesion.usuario, sesion.countryCode, sesion.app)
+    }
+    public func tienePerfilMovil(_ app: TuyaApp) -> Bool {
+        movil.tienePerfil(app)
+    }
+
+    /// Login principal: usuario y contraseña de la aplicación elegida,
+    /// código solo si Tuya exige MFA. Lanza `ErrorTuyaMovil`; en
+    /// particular `necesitaCodigoMFA` es el paso del código y
+    /// `faltaIdentidad` que esta compilación no lleva perfil.
+    public func conectarConContrasena(
+        usuario: String, contrasena: String, pais: String,
+        app: TuyaApp, codigo: String? = nil
+    ) async throws {
+        try await movil.login(usuario: usuario, contrasena: contrasena,
+                              pais: pais, app: app, codigo: codigo)
+    }
 
     /// Pide a Tuya un ticket de inicio; `qrContent` es lo que debe contener el código QR.
     public func beginLogin(userCode: String) async throws -> (token: String, qrContent: String) {
@@ -271,7 +327,14 @@ public final class SmartLifePlatform: LinkedCloud {
         (try? await smartLife.finishLogin(token: token, userCode: userCode)) ?? false
     }
 
-    public func signOut() { smartLife.signOut() }
+    /// Cierra la sesión móvil y la QR. El proyecto Tuya Cloud avanzado
+    /// queda como estaba: es otra vía, con sus propias credenciales, y
+    /// se quita desde su propio apartado; así «desconectado» no miente
+    /// sobre la cuenta, pero tampoco borra el proyecto sin avisar.
+    public func signOut() {
+        movil.signOut()
+        smartLife.signOut()
+    }
 
     /// Las escenas Tap-to-Run de la cuenta, para teclas aprendidas por un emisor IR.
     public func smartLifeScenes() async throws -> [[String: Any]] {

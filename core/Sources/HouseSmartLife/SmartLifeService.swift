@@ -30,7 +30,11 @@ extension TuyaService: DeviceCloud {
 
 /// El código de error de Tuya tras una petición fallida, lo haya lanzado el backend que sea.
 func tuyaCode(of error: Error) -> String {
-    (error as? SmartLifeService.Failure)?.code ?? (error as? TuyaService.Failure)?.code ?? ""
+    if let movil = error as? ErrorTuyaMovil, case .fallo(_, let codigo) = movil {
+        return codigo
+    }
+    return (error as? SmartLifeService.Failure)?.code
+        ?? (error as? TuyaService.Failure)?.code ?? ""
 }
 
 /// Acceso a la cuenta Smart Life sin un proyecto de desarrollador Tuya: el usuario aprueba un
@@ -52,7 +56,7 @@ final class SmartLifeService: DeviceCloud {
         var endpoint: String
         var username: String
         /// Se pone cuando la pasarela dejó de aceptar esta sesión incluso tras una lectura nueva y un
-        /// refresco: solo un inicio QR nuevo la trae de vuelta.
+        /// refresco: solo entrar otra vez (usuario y contraseña, o el QR secundario) la trae de vuelta.
         var expired: Bool?
     }
 
@@ -60,7 +64,7 @@ final class SmartLifeService: DeviceCloud {
     /// "sign invalid" (la firma se clavea en un token de refresco que ya no conoce) y
     /// "token invalid".
     static let sessionCodes: Set<String> = ["-9999999", "1010"]
-    static let expiredMessage = "La sesión de Smart Life caducó. Abre Ajustes › Smart Life y escanea el código QR otra vez."
+    static let expiredMessage = "La sesión de Smart Life caducó. Vuelve a entrar con usuario y contraseña."
 
     struct Failure: LocalizedError {
         let message: String

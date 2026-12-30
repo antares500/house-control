@@ -9,7 +9,8 @@ public enum PasoConexion: Equatable, Sendable {
     case conectado
     /// Código de verificación (Aqara, MFA de Tapo, Ring).
     case necesitaCodigo(detalle: String)
-    /// Contenido a mostrar como código QR (Xiaomi; Tuya usa su pantalla).
+    /// Contenido a mostrar como código QR (Xiaomi en Mac; Tuya entra con
+    /// usuario y contraseña y su QR solo es secundario en Mac).
     case necesitaQR(contenido: String)
     /// Autorización en el navegador (SmartThings OAuth).
     case necesitaAutorizacion(url: URL)
@@ -28,6 +29,17 @@ public enum PasoConexion: Equatable, Sendable {
 ///
 /// Tuya entra inyectado desde HouseSmartLife (`anadirProveedorTuya`), porque
 /// su sesión ya vive allí; el resto de marcas se construyen con la fábrica.
+/// El puente no conoce HouseSmartLife: el login de Tuya llega como cierre
+/// inyectado que devuelve el paso guiado (conectado, código MFA o falta
+/// identidad), igual que el cierre de desconexión.
+/// Login de Tuya inyectado desde la aplicación (HouseSmartLife):
+/// usuario, contraseña, prefijo de país, aplicación elegida
+/// («smartLife»/«tuyaSmart») y código MFA si Tuya lo pidió.
+public typealias ConectarTuya = @MainActor (
+    _ usuario: String, _ contrasena: String, _ pais: String,
+    _ app: String, _ codigo: String?
+) async throws -> PasoConexion
+
 @MainActor
 public final class GestorProveedoresDirectos: ObservableObject {
     @Published public private(set) var estados: [ProviderID: EstadoMarca] = [:]
@@ -53,6 +65,10 @@ public final class GestorProveedoresDirectos: ObservableObject {
     /// registrados para esa identidad, para validar la vuelta.
     private var aqaraOAuthEnCurso: (estado: String, urlRedireccion: String)?
     private var desconectarTuya: (@MainActor () -> Void)?
+    private var conectarTuyaInyectado: ConectarTuya?
+    /// El proveedor Tuya inyectado, para adoptarlo tras el login sin
+    /// esperar al siguiente arranque (antes quedaba sin adoptar).
+    private var proveedorTuyaInyectado: (any DeviceProvider)?
     private var servicios: [ServicioProveedorDirecto] = []
 
     public init(
@@ -85,11 +101,14 @@ public final class GestorProveedoresDirectos: ObservableObject {
     }
 
     /// Inyecta el proveedor de Tuya de HouseSmartLife antes de arrancar.
-    /// `desconectar` cierra la sesión de Smart Life de verdad; sin él,
-    /// desconectar Tuya aquí solo lo saca del listado.
+    /// `desconectar` cierra las sesiones de Smart Life de verdad (móvil y
+    /// QR; el proyecto cloud avanzado queda como estaba); sin él,
+    /// desconectar Tuya aquí solo lo saca del listado. `conectar` es el
+    /// login con usuario y contraseña de esa misma plataforma.
     public func anadirProveedorTuya(
         _ proveedor: any DeviceProvider,
-        desconectar: (@MainActor () -> Void)? = nil
+        desconectar: (@MainActor () -> Void)? = nil,
+        conectar: ConectarTuya? = nil
     ) {
         guard !arrancado else { return }
         fuentes.removeAll { $0.marca == .tuya }
@@ -99,6 +118,8 @@ public final class GestorProveedoresDirectos: ObservableObject {
         ) { _ in proveedor })
         coordinador = CoordinadorAutoconexion(fuentes: fuentes, almacen: almacen)
         desconectarTuya = desconectar
+        conectarTuyaInyectado = conectar
+        proveedorTuyaInyectado = proveedor
     }
 
     // MARK: - Arranque y sondeo
@@ -142,8 +163,9 @@ public final class GestorProveedoresDirectos: ObservableObject {
         // eso no es un fallo: es que faltan claves, identidad o sesión.
         for (marca, estado) in nuevosEstados {
             if case .error = estado, !estaConfigurada(marca) {
-                nuevosEstados[marca] = marca == .tuya
-                    ? .necesitaQR : .necesitaClaves
+                // Tuya sin sesión no es un error ni pide QR: pide entrar
+                // con usuario y contraseña.
+                nuevosEstados[marca] = .necesitaClaves
             }
         }
         estados = nuevosEstados
@@ -176,8 +198,15 @@ public final class GestorProveedoresDirectos: ObservableObject {
     /// Si hay credenciales o sesión guardadas con las que conectar solo.
     public func estaConfigurada(_ marca: ProviderID) -> Bool {
         if marca == .tuya {
-            return estaConectada(.tuya)
-                || dispositivosPorMarca[.tuya] != nil
+            // La sesión vive en HouseSmartLife; aquí solo consta que se
+            // entró alguna vez (usuario/país/app guardados, sin contraseña)
+            // o que ya hay dispositivos.
+            if estaConectada(.tuya)
+                || dispositivosPorMarca[.tuya] != nil { return true }
+            let guardado = try? almacen.leerCodable(
+                CredencialesTuya.self, marca: marca,
+                nombre: GuardadoProveedor.credenciales)
+            return !(guardado?.usuario ?? "").isEmpty
         }
         return FabricaProveedores.estaConfigurada(marca, almacen: almacen)
     }
@@ -194,6 +223,9 @@ public final class GestorProveedoresDirectos: ObservableObject {
         case .necesitaQR:
             return "Falta escanear el código QR"
         case .necesitaClaves:
+            if marca == .tuya {
+                return "Entra con usuario y contraseña"
+            }
             return marca == .tapo
                 ? "Falta la identidad de la aplicación"
                 : "Faltan las claves de conexión"
@@ -305,7 +337,14 @@ public final class GestorProveedoresDirectos: ObservableObject {
                 nombre: GuardadoProveedor.credenciales)
             return ["usuario": c?.usuario ?? ""]
         case .tuya:
-            return [:]
+            let c = try? almacen.leerCodable(
+                CredencialesTuya.self, marca: marca,
+                nombre: GuardadoProveedor.credenciales)
+            return ["usuario": c?.usuario ?? "",
+                    "pais": (c?.pais ?? "").isEmpty
+                        ? PaisTuya.codigoLocale() : (c?.pais ?? ""),
+                    "app": (c?.app ?? "").isEmpty
+                        ? "smartLife" : (c?.app ?? "")]
         }
     }
 
@@ -670,6 +709,58 @@ public final class GestorProveedoresDirectos: ObservableObject {
                 + "correo. Introdúcelo para terminar.")
         }
         return try await adoptar(proveedor, marca: .tapo)
+    }
+
+    /// Tuya / Smart Life: usuario y contraseña en la propia aplicación,
+    /// como vía principal y como en la oficial. La contraseña no se
+    /// guarda; solo usuario, país y aplicación para rellenar la pantalla.
+    /// El código solo se pide si Tuya exige MFA, y al confirmarlo se
+    /// reintenta una vez con ticket nuevo (dentro del cierre inyectado).
+    /// Tras entrar, el proveedor inyectado se adopta al momento.
+    public func conectarTuya(
+        usuario: String, contrasena: String, pais: String,
+        app: String, codigo: String? = nil
+    ) async throws -> PasoConexion {
+        let usuarioLimpio = usuario.trimmingCharacters(in: .whitespaces)
+        let paisLimpio = pais.filter { $0.isNumber }
+        guard !usuarioLimpio.isEmpty, !contrasena.isEmpty,
+              !paisLimpio.isEmpty else {
+            throw ProveedorNoConfigurado.faltaSesion(
+                marca: .tuya,
+                detalle: "Introduce tu usuario y contraseña de "
+                    + "Smart Life o Tuya Smart y el prefijo de tu país.")
+        }
+        try almacen.guardarCodable(
+            CredencialesTuya(usuario: usuarioLimpio, pais: paisLimpio,
+                             app: app),
+            marca: .tuya, nombre: GuardadoProveedor.credenciales)
+        guard let conectarTuyaInyectado else {
+            await marcarEstado(.necesitaClaves, marca: .tuya)
+            return .necesitaClaves(detalle:
+                "Falta la identidad de aplicación de Tuya en esta "
+                + "compilación de House Control, así que no se puede "
+                + "entrar con usuario y contraseña. No es algo que "
+                + "puedas rellenar aquí.")
+        }
+        let paso = try await conectarTuyaInyectado(
+            usuarioLimpio, contrasena, paisLimpio, app,
+            codigo?.trimmingCharacters(in: .whitespaces))
+        switch paso {
+        case .conectado:
+            if let proveedorTuyaInyectado {
+                return try await adoptar(
+                    proveedorTuyaInyectado, marca: .tuya)
+            }
+            return .conectado
+        case .necesitaCodigo:
+            await marcarEstado(.necesitaCodigo, marca: .tuya)
+            return paso
+        case .necesitaClaves:
+            await marcarEstado(.necesitaClaves, marca: .tuya)
+            return paso
+        default:
+            return paso
+        }
     }
 
     /// Xiaomi: usuario y contraseña en la propia aplicación, como vía

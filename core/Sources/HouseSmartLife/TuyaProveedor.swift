@@ -3,8 +3,9 @@ import HouseCore
 import HouseProviders
 
 // Tuya generalizado al modelo común de HouseProviders, reutilizando la
-// sesión que ya vive en HouseSmartLife: QR de Smart Life o proyecto Tuya
-// Cloud avanzado, lo que esté activo. No hay segundo login, no se duplica
+// sesión que ya vive en HouseSmartLife: usuario y contraseña (vía
+// principal), QR de Smart Life o proyecto Tuya Cloud avanzado, lo que
+// esté activo. No hay segundo login, no se duplica
 // el servicio del hub (Smart Life ya entra como nube enlazada) y el
 // proveedor alimenta el listado unificado, las casas multifabricante y
 // las acciones por capacidad.
@@ -27,15 +28,18 @@ import HouseProviders
 
 /// Errores del proveedor Tuya con mensaje listo para la interfaz.
 public enum ErrorProveedorTuya: Error, Equatable, LocalizedError, Sendable {
+    /// Sin sesión: se entra con usuario y contraseña en su pantalla.
+    case necesitaLogin
+    /// Nombre anterior, conservado por compatibilidad; ya no se lanza.
     case necesitaQR
     case dispositivoNoEncontrado(String)
     case accionNoDisponible(String)
 
     public var errorDescription: String? {
         switch self {
-        case .necesitaQR:
-            return "Tuya se conecta escaneando el código QR con la "
-                + "aplicación Smart Life, en su pantalla."
+        case .necesitaLogin, .necesitaQR:
+            return "Tuya se conecta con tu usuario y contraseña de "
+                + "Smart Life o Tuya Smart, en su pantalla."
         case .dispositivoNoEncontrado(let id):
             return "No se encuentra el dispositivo \(id) en tu cuenta Tuya."
         case .accionNoDisponible(let detalle):
@@ -67,19 +71,18 @@ public final class ProveedorTuya: DeviceProvider {
 
     public func connect() async throws {
         guard let plataforma, plataforma.nubeActiva != nil else {
-            throw ErrorProveedorTuya.necesitaQR
+            throw ErrorProveedorTuya.necesitaLogin
         }
-        if plataforma.isSmartLifeExpired {
-            throw ErrorProveedorTuya.necesitaQR
+        // Caducada solo bloquea si no queda otro backend activo (el
+        // proyecto cloud avanzado sigue valiendo aunque la sesión muera).
+        if plataforma.isSmartLifeExpired, plataforma.nubeActiva == nil {
+            throw ErrorProveedorTuya.necesitaLogin
         }
     }
 
     public func discoverDevices() async throws -> [ProviderDevice] {
         guard let plataforma, let nube = plataforma.nubeActiva else {
-            throw ErrorProveedorTuya.necesitaQR
-        }
-        if plataforma.isSmartLifeExpired {
-            throw ErrorProveedorTuya.necesitaQR
+            throw ErrorProveedorTuya.necesitaLogin
         }
         let listado = try await nube.listDevices()
         ultimoListado = listado
@@ -99,7 +102,7 @@ public final class ProveedorTuya: DeviceProvider {
             return try await discoverDevices()
         }
         guard let plataforma, let nube = plataforma.nubeActiva else {
-            throw ErrorProveedorTuya.necesitaQR
+            throw ErrorProveedorTuya.necesitaLogin
         }
         // Los hijos de canal se refrescan desde su padre.
         let padres = Array(Set(deviceIDs.map { Self.padreDeCanal($0).padre }))
@@ -146,7 +149,7 @@ public final class ProveedorTuya: DeviceProvider {
 
     public func perform(_ action: DeviceAction, on deviceID: String) async throws {
         guard let plataforma, let nube = plataforma.nubeActiva else {
-            throw ErrorProveedorTuya.necesitaQR
+            throw ErrorProveedorTuya.necesitaLogin
         }
         let (padre, codigoCanal) = Self.padreDeCanal(deviceID)
         await nube.prepare(padre)

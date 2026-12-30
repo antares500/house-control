@@ -4,8 +4,9 @@ import HouseProviders
 import HouseProvidersBridge
 
 // Pantallas de conexión de los proveedores directos (Aqara, Tapo, Xiaomi,
-// Ring, SmartThings, 4HEAT, Ariston NET; Tuya sigue en su pantalla QR de
-// Smart Life). Reutilizan las piezas de Ajustes y «conectar primero»:
+// Ring, SmartThings, 4HEAT, Ariston NET y Tuya con usuario y contraseña,
+// como en su app oficial; sin QR en el iPhone). Reutilizan las piezas de
+// Ajustes y «conectar primero»:
 // misma fila, mismas tarjetas, mismos campos. Textos nuevos en español;
 // la traducción completa va en un commit aparte y no se pisa aquí.
 
@@ -54,8 +55,10 @@ struct FilaMarcaProveedora: View {
 }
 
 /// Filas de las marcas directas, con divisores, para insertar en la
-/// tarjeta de conexiones. Tuya no se repite aquí: ya tiene su fila QR de
-/// Smart Life, aunque sus dispositivos sí entran en el listado unificado.
+/// tarjeta de conexiones. Tuya no se repite aquí: ya tiene su fila de
+/// Smart Life, aunque sus dispositivos sí entran en el listado unificado
+/// y su formulario de usuario y contraseña vive en esta misma pantalla
+/// cuando se llega a ella desde «conectar primero».
 struct FilasMarcasDirectas: View {
     @ObservedObject var gestor: GestorProveedoresDirectos
 
@@ -92,6 +95,7 @@ struct VistaMarcaProveedora: View {
     @State private var mostrarClaves = false
     @State private var nubeIdentidadTapo = TapoCloud.tapo
     @State private var regionXiaomi = XiaomiRegion.europa
+    @State private var appTuya = "smartLife"
     @State private var buscarTodasXiaomi = false
     @State private var encendidoPorConfirmar: ProviderDevice?
     @FocusState private var foco: String?
@@ -127,6 +131,7 @@ struct VistaMarcaProveedora: View {
                     regionXiaomi = region
                 }
                 buscarTodasXiaomi = campos["buscarTodas"] == "si"
+                if let app = campos["app"], !app.isEmpty { appTuya = app }
             }
         }
         .confirmationDialog(
@@ -505,13 +510,35 @@ struct VistaMarcaProveedora: View {
                         campoSecreto("contrasena", titulo: "Contraseña Ariston NET",
                                      prompt: secretoGuardado)
                     case .tuya:
-                        Text(verbatim: "Tuya se conecta escaneando el código "
-                            + "QR con la aplicación Smart Life, en su pantalla.")
-                            .font(.system(size: 14)).foregroundStyle(Theme.muted)
+                        // Como en la app oficial: usuario y contraseña,
+                        // país y qué aplicación usa la cuenta. Sin QR en
+                        // el iPhone y sin pedir nada más.
+                        campo("usuario",
+                              titulo: "Usuario (correo o teléfono)",
+                              prompt: "tu@correo.es", secreto: false,
+                              teclado: .emailAddress)
+                        campoSecreto("contrasena",
+                                     titulo: "Contraseña",
+                                     prompt: "No se guarda")
+                        campo("pais", titulo: "Prefijo de país",
+                              prompt: "34", secreto: false,
+                              teclado: .numberPad)
+                        Picker("Aplicación de tu cuenta",
+                               selection: $appTuya) {
+                            Text(verbatim: "Smart Life").tag("smartLife")
+                            Text(verbatim: "Tuya Smart").tag("tuyaSmart")
+                        }
+                        .pickerStyle(.segmented)
+                        Text(verbatim: "Entrar aquí puede cerrar la "
+                            + "sesión en la aplicación oficial por el "
+                            + "límite de sesiones de Tuya.")
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            if marca != .tuya {
+            Group {
                 Button { conectar() } label: {
                     if ocupado { ProgressView().tint(.white) }
                     else {
@@ -622,10 +649,15 @@ struct VistaMarcaProveedora: View {
                 + "sondeo es cada cinco minutos. La contraseña se guarda "
                 + "en el llavero para renovar la sesión sin molestarte."
         case .tuya:
-            texto = "Tuya entra por Smart Life con código QR, sin cuenta "
-                + "de desarrollador. Sus canales, enchufes, regletas, "
-                + "energía y sensores aparecen también en el listado "
-                + "unificado de casas."
+            texto = "Compatibilidad no oficial con la nube móvil de "
+                + "Tuya: se entra con tu usuario y contraseña aquí "
+                + "mismo, como en Smart Life o Tuya Smart, sin cuenta "
+                + "de desarrollador y sin guardar la contraseña. El "
+                + "código solo se pide si Tuya exige verificación. "
+                + "Entrar aquí puede cerrar la sesión en la aplicación "
+                + "oficial. Sus canales, enchufes, regletas, energía y "
+                + "sensores aparecen también en el listado unificado "
+                + "de casas."
         }
         return VStack(spacing: 10) {
             Card(padding: 16) {
@@ -772,7 +804,13 @@ struct VistaMarcaProveedora: View {
                     contrasena: secretos["contrasena"] ?? "")
             }
         case .tuya:
-            break
+            ejecutar {
+                try await gestor.conectarTuya(
+                    usuario: campos["usuario"] ?? "",
+                    contrasena: secretos["contrasena"] ?? "",
+                    pais: campos["pais"] ?? "", app: appTuya,
+                    codigo: codigo.isEmpty ? nil : codigo)
+            }
         }
     }
 
@@ -792,9 +830,9 @@ struct VistaMarcaProveedora: View {
             ejecutar { try await gestor.confirmarCodigoAqara(codigo) }
         case .tapo:
             ejecutar { try await gestor.confirmarCodigoTapo(codigo) }
-        case .ring, .xiaomi:
-            // Ring y Xiaomi reintentan el login con contraseña y la
-            // verificación (código o captcha) a la vez, una sola vez.
+        case .ring, .xiaomi, .tuya:
+            // Ring, Xiaomi y Tuya reintentan el login con contraseña y
+            // la verificación (código o captcha) a la vez, una sola vez.
             conectar()
         case .smartThings:
             ejecutar {

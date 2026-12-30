@@ -5,19 +5,41 @@ todos los dispositivos del plano están simulados.
 
 ## Iniciar sesión
 
-Necesitas la app del teléfono con tus dispositivos ya añadidos. No hace falta cuenta de desarrollador de Tuya.
+La vía principal es **usuario y contraseña**, como en la aplicación oficial, sin salir de House Control y sin
+cuenta de desarrollador de Tuya:
 
-1. En la app del teléfono: **Yo → ⚙ Ajustes → Cuenta y seguridad**. Copia el **código de usuario** al final de la pantalla.
-2. En House Control: clic derecho en el icono de la barra de menús → **Editar casa… → Conexiones → Smart Life**. Introduce el código de usuario y pulsa **Mostrar código QR**.
-3. Escanea el código con la app del teléfono (el icono del escáner en su pestaña de inicio) y confirma.
-4. El editor lista los dispositivos de la cuenta.
+1. En House Control, abre la conexión de Tuya / Smart Life (en el iPhone, Ajustes → Smart Life; en el Mac, la
+   hoja de la marca en proveedores directos).
+2. Introduce tu usuario (correo o teléfono), tu contraseña, el prefijo de tu país (prerrellenado según el
+   idioma del dispositivo) y elige si tu cuenta es de **Smart Life** o de **Tuya Smart**.
+3. Solo si Tuya exige verificación, introduce el código que te envíe. Nada más: ningún QR en el iPhone,
+   ninguna clave que pegar.
 
-Es el inicio de sesión que usa la integración de Tuya de Home Assistant. `SmartLifeService.swift` es un port a Swift del
+La contraseña no se guarda. Quedan el usuario, el país, la aplicación y la sesión (llavero en iPhone;
+archivo privado legible solo por tu usuario en Mac), así que al volver a abrir House Control conecta solo.
+Si la sesión caduca no hay refresco: toca entrar otra vez con usuario y contraseña. Entrar aquí puede
+cerrar la sesión en la aplicación oficial por el límite de sesiones de Tuya.
+
+Esto usa la API móvil privada de Tuya presentándose con la identidad de la aplicación oficial elegida. Esa
+identidad no va en el repositorio: la inyecta la compilación (Info.plist/xcconfig fuera del repo, tipo
+`TuyaPerfilApp` en `TuyaMovil.swift`); sin ella, la pantalla dice que falta la identidad de aplicación y no
+pide nada a la persona. Es compatibilidad no oficial: el perfil puede caducar, presentarse con la identidad
+de otra aplicación tiene implicaciones de condiciones de uso y de revisión de la App Store, y la forma
+exacta de publicar comandos (`dp.publish`), el relleno RSA de la contraseña y la derivación de `chKey`
+están pendientes de verificar con una cuenta real. Las cuentas creadas con inicio social (Google, Apple…)
+necesitan ponerse una contraseña en la app oficial primero; un captcha solo se puede resolver allí.
+
+### Alternativa secundaria: código QR (Mac)
+
+El inicio por QR de device-sharing sigue disponible como alternativa, con sentido solo donde hay otro
+dispositivo para escanear: en el Mac, mostrando el código en el editor y escaneándolo con el móvil. Es el
+inicio que usa la integración de Tuya de Home Assistant. `SmartLifeService.swift` es un port a Swift del
 [`tuya-device-sharing-sdk`](https://github.com/tuya/tuya-device-sharing-sdk) de código abierto de Tuya y presenta
 el mismo identificador de cliente a Tuya. Las peticiones van cifradas con AES-GCM y firmadas con HMAC-SHA256.
 
-La sesión se guarda en `~/Library/Application Support/HouseControl/smartlife.json`, legible solo por tu
-usuario, y se refresca automáticamente. **Cerrar sesión** en el editor la borra.
+La sesión QR se guarda en `~/Library/Application Support/HouseControl/smartlife.json`, legible solo por tu
+usuario, y se refresca automáticamente. **Cerrar sesión** borra la sesión móvil y la QR; el proyecto Tuya
+Cloud avanzado queda como estaba y se quita desde su propio apartado.
 
 ## Enlazar dispositivos al plano
 
@@ -104,14 +126,15 @@ Si tienes un proyecto en la nube en [platform.tuya.com](https://platform.tuya.co
 a él (**Devices → Link App Account**), puedes usar sus credenciales en su lugar: **Editar casa… → Smart Life →
 Avanzado**. Introduce el Access ID, el Access Secret y el centro de datos del proyecto.
 
-El inicio de sesión con QR tiene precedencia cuando ambos están puestos. El cliente del proyecto en la nube (`TuyaService.swift`) cubre los
-mismos dispositivos pero ha tenido mucho menos uso real que la vía del QR.
+Precedencia: sesión móvil de usuario y contraseña primero, luego el QR, luego el proyecto en la nube. El cliente del proyecto (`TuyaService.swift`) cubre los
+mismos dispositivos pero ha tenido mucho menos uso real que las otras vías.
 
 ## Cómo está montado
 
 | Archivo | Papel |
 | --- | --- |
-| `SmartLifeService.swift` | Inicio de sesión con QR, refresco de token, la envoltura cifrada de peticiones, lista / estado / especificación / comandos de dispositivos |
+| `TuyaMovil.swift` | Login con usuario y contraseña (API móvil atop): identidad de aplicación aislada e inyectada, sobre firmado, cifrado et=3, ticket RSA, MFA, sesión persistida sin contraseña, listado/control por schema |
+| `SmartLifeService.swift` | Inicio de sesión con QR (secundario), refresco de token, la envoltura cifrada de peticiones, lista / estado / especificación / comandos de dispositivos |
 | `TuyaService.swift` | El cliente del proyecto Tuya Cloud, y `TuyaMapper`, que traduce entre el estado de la app y los puntos de datos de Tuya |
 | `InfraredRemote.swift` | Secuenciación de teclas para aires por infrarrojos |
 | `AppDelegate.swift` | Encola comandos por dispositivo, sondea el estado, reporta resultados al panel |

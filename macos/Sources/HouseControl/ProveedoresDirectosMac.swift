@@ -175,6 +175,7 @@ struct VistaMarcaProveedoraMac: View {
     @State private var mostrarClaves = false
     @State private var nubeIdentidadTapo = TapoCloud.tapo
     @State private var regionXiaomi = XiaomiRegion.europa
+    @State private var appTuya = "smartLife"
     @State private var buscarTodasXiaomi = false
     @State private var encendidoPorConfirmar: ProviderDevice?
 
@@ -211,6 +212,7 @@ struct VistaMarcaProveedoraMac: View {
                     regionXiaomi = region
                 }
                 buscarTodasXiaomi = campos["buscarTodas"] == "si"
+                if let app = campos["app"], !app.isEmpty { appTuya = app }
             }
         }
         .confirmationDialog(
@@ -533,11 +535,28 @@ struct VistaMarcaProveedoraMac: View {
                 campoSecreto("contrasena", titulo: "Contraseña Ariston NET",
                              prompt: secretoGuardado)
             case .tuya:
-                Text(verbatim: "Tuya se conecta escaneando el código QR con "
-                    + "la aplicación Smart Life, en el editor.")
+                // Como en la app oficial: usuario y contraseña, país y
+                // qué aplicación usa la cuenta. El QR queda como
+                // alternativa secundaria en el editor, escaneándolo con
+                // el móvil; aquí no se pide nada más.
+                campo("usuario", titulo: "Usuario (correo o teléfono)",
+                      prompt: "tu@correo.es")
+                campoSecreto("contrasena", titulo: "Contraseña",
+                             prompt: "No se guarda")
+                campo("pais", titulo: "Prefijo de país", prompt: "34")
+                Picker("Aplicación de tu cuenta", selection: $appTuya) {
+                    Text(verbatim: "Smart Life").tag("smartLife")
+                    Text(verbatim: "Tuya Smart").tag("tuyaSmart")
+                }
+                .pickerStyle(.segmented)
+                Text(verbatim: "Entrar aquí puede cerrar la sesión en "
+                    + "la aplicación oficial por el límite de sesiones "
+                    + "de Tuya. Si prefieres el código QR, sigue en el "
+                    + "editor como alternativa secundaria.")
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            if marca != .tuya {
+            Group {
                 Button { conectar() } label: {
                     Label { Text(verbatim: tituloBotonConectar) }
                         icon: { Image(systemName: iconoBotonConectar) }
@@ -650,9 +669,15 @@ struct VistaMarcaProveedoraMac: View {
                 + "archivo privado de conexiones para renovar la sesión sin "
                 + "molestarte."
         case .tuya:
-            texto = "Tuya entra por Smart Life con código QR, sin cuenta de "
-                + "desarrollador. Sus canales, enchufes, regletas, energía "
-                + "y sensores aparecen también en el listado unificado de "
+            texto = "Compatibilidad no oficial con la nube móvil de "
+                + "Tuya: se entra con tu usuario y contraseña aquí "
+                + "mismo, como en Smart Life o Tuya Smart, sin cuenta de "
+                + "desarrollador y sin guardar la contraseña. El código "
+                + "solo se pide si Tuya exige verificación, y el QR "
+                + "queda como alternativa secundaria en el editor. "
+                + "Entrar aquí puede cerrar la sesión en la aplicación "
+                + "oficial. Sus canales, enchufes, regletas, energía y "
+                + "sensores aparecen también en el listado unificado de "
                 + "casas."
         }
         return VStack(alignment: .leading, spacing: 8) {
@@ -786,7 +811,13 @@ struct VistaMarcaProveedoraMac: View {
                     contrasena: secretos["contrasena"] ?? "")
             }
         case .tuya:
-            break
+            ejecutar {
+                try await gestor.conectarTuya(
+                    usuario: campos["usuario"] ?? "",
+                    contrasena: secretos["contrasena"] ?? "",
+                    pais: campos["pais"] ?? "", app: appTuya,
+                    codigo: codigo.isEmpty ? nil : codigo)
+            }
         }
     }
 
@@ -806,7 +837,7 @@ struct VistaMarcaProveedoraMac: View {
             ejecutar { try await gestor.confirmarCodigoAqara(codigo) }
         case .tapo:
             ejecutar { try await gestor.confirmarCodigoTapo(codigo) }
-        case .ring, .xiaomi:
+        case .ring, .xiaomi, .tuya:
             conectar()
         case .smartThings:
             ejecutar { try await gestor.confirmarAutorizacionSmartThings(codigo) }
