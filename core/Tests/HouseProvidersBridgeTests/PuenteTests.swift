@@ -1,0 +1,185 @@
+import XCTest
+import HouseCore
+import HouseProviders
+@testable import HouseProvidersBridge
+
+/// Puente entre HouseProviders y las aplicaciones: almacén sobre el secreto
+/// de siempre, fábrica sin fingir conexión, correspondencia con el plano y
+/// casas multifabricante del gestor.
+final class PuenteTests: XCTestCase {
+
+    /// El almacén de marcas vive en un solo secreto y desconectar una marca
+    /// borra solo lo suyo.
+    func testAlmacenSobreSecretoExistente() throws {
+        let secreto = MemorySecretStore()
+        let almacen = AlmacenSeguroEnSecretStore(secreto: secreto)
+        try almacen.guardarTexto("token-aqara", marca: .aqara, nombre: "sesion")
+        try almacen.guardarTexto("token-ring", marca: .ring, nombre: "sesion")
+        XCTAssertEqual(
+            try almacen.leerTexto(marca: .aqara, nombre: "sesion"), "token-aqara")
+        try almacen.borrarMarca(.aqara)
+        XCTAssertNil(try almacen.leerTexto(marca: .aqara, nombre: "sesion"))
+        XCTAssertEqual(
+            try almacen.leerTexto(marca: .ring, nombre: "sesion"), "token-ring")
+        XCTAssertEqual(almacen.claves, ["ring|sesion"])
+        // Otro almacén sobre el mismo secreto ve lo mismo (otro proceso).
+        let otro = AlmacenSeguroEnSecretStore(secreto: secreto)
+        XCTAssertEqual(
+            try otro.leerTexto(marca: .ring, nombre: "sesion"), "token-ring")
+    }
+
+    /// Sin claves ni identidad la fábrica no construye nada ni toca la red:
+    /// cada marca queda en su estado honesto.
+    func testFabricaSinConfigurarNoFinge() {
+        let almacen = AlmacenSeguroEnMemoria()
+        for marca in [ProviderID.aqara, .tapo, .ring, .smartThings,
+                      .fourHeat, .aristonNet] {
+            XCTAssertThrowsError(
+                try FabricaProveedores.construir(marca: marca, almacen: almacen)
+            ) { error in
+                XCTAssertTrue(error is ProveedorNoConfigurado, "\(marca): \(error)")
+            }
+            XCTAssertFalse(FabricaProveedores.estaConfigurada(marca, almacen: almacen))
+        }
+        // Xiaomi se construye sin sesión: conectar pedirá el QR, sin red.
+        XCTAssertNoThrow(
+            try FabricaProveedores.construir(marca: .xiaomi, almacen: almacen))
+    }
+
+    /// Tapo con cuenta pero sin identidad: falta identidad, dicho claro.
+    func testTapoSinIdentidad() throws {
+        let almacen = AlmacenSeguroEnMemoria()
+        try almacen.guardarCodable(
+            CredencialesTapo(correo: "a@b.c", contrasena: "secreta"),
+            marca: .tapo, nombre: GuardadoProveedor.credenciales)
+        XCTAssertThrowsError(
+            try FabricaProveedores.construir(marca: .tapo, almacen: almacen)
+        ) { error in
+            guard case ProveedorNoConfigurado.faltaIdentidad = error else {
+                return XCTFail("se esperaba faltaIdentidad, llegó \(error)")
+            }
+        }
+        XCTAssertFalse(FabricaProveedores.estaConfigurada(.tapo, almacen: almacen))
+    }
+
+    /// Un canal de regleta se enlaza como luz con su padre en features; un
+    /// termostato como aire; un sensor de temperatura como sensor.
+    func testCorrespondenciaConElPlano() {
+        let canal = ProviderDevice(
+            provider: .tapo, id: "regleta#2", parentID: "regleta",
+            name: "Regleta · canal 2", homeName: "Casa", roomName: "Salón",
+            category: "pc", isOnline: true,
+            capabilities: [
+                .power(code: "switch_2", channel: 2, isOn: true),
+                .energy(code: "cur_power", kind: .power, value: 42, unit: "W"),
+            ])
+        XCTAssertEqual(ServicioProveedorDirecto.tipoServicio(canal), .light)
+        let servicio = ServicioProveedorDirecto.dispositivoServicio(canal)
+        XCTAssertEqual(servicio.room, "Salón")
+        XCTAssertEqual(servicio.homeName, "Casa")
+        XCTAssertEqual(servicio.features?["parentId"] as? String, "regleta")
+        XCTAssertEqual(
+            ServicioProveedorDirecto.lectura(canal).light?["on"] as? Bool, true)
+        XCTAssertEqual(
+            ServicioProveedorDirecto.acciones(
+                patch: ["on": false], dispositivo: canal),
+            [.setPower(channel: 2, isOn: false)])
+
+        let termostato = ProviderDevice(
+            provider: .aristonNet, id: "zona-1", name: "Zona 1",
+            capabilities: [
+                .thermostat(currentTemperature: 19, targetTemperature: 21,
+                            targetRange: 5...30, mode: "heat",
+                            availableModes: ["heat", "off"]),
+            ])
+        XCTAssertEqual(ServicioProveedorDirecto.tipoServicio(termostato), .ac)
+        XCTAssertEqual(
+            ServicioProveedorDirecto.lectura(termostato).ac?["target"] as? Double,
+            21)
+        XCTAssertEqual(
+            ServicioProveedorDirecto.acciones(
+                patch: ["target": 22.0], dispositivo: termostato),
+            [.setThermostatTarget(22)])
+
+        let sensor = ProviderDevice(
+            provider: .aqara, id: "temp-1", name: "Termómetro",
+            capabilities: [.temperature(code: "temperature", value: 20.5, unit: "°C")])
+        XCTAssertEqual(ServicioProveedorDirecto.tipoServicio(sensor), .sensor)
+        XCTAssertEqual(ServicioProveedorDirecto.lectura(sensor).temperature, 20.5)
+    }
+
+    /// El brillo del panel (0…1) se escala al rango que declara la marca.
+    func testBrilloEscaladoAlRangoDeclarado() {
+        let luz = ProviderDevice(
+            provider: .xiaomi, id: "luz-1", name: "Luz",
+            capabilities: [
+                .power(code: "switch", channel: nil, isOn: true),
+                .brightness(code: "bright_value_v2", range: 10...1000, value: 505),
+            ])
+        let lectura = ServicioProveedorDirecto.lectura(luz)
+        XCTAssertEqual(lectura.light?["brightness"] as? Double ?? 0, 0.5, accuracy: 0.01)
+        XCTAssertEqual(
+            ServicioProveedorDirecto.acciones(
+                patch: ["brightness": 0.5], dispositivo: luz),
+            [.setBrightness(505)])
+    }
+
+    /// Casas multifabricante: la propuesta importa sin pisar lo organizado,
+    /// y mover un dispositivo entre casas no toca al proveedor.
+    @MainActor
+    func testCasasMultifabricanteDelGestor() throws {
+        let directorio = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directorio, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directorio) }
+        let gestor = GestorProveedoresDirectos(
+            almacen: AlmacenSeguroEnMemoria(),
+            organizacionURL: directorio.appendingPathComponent("casas.json"),
+            fuentes: [])
+        gestor.crearCasa(nombre: "Casa principal")
+        let casa = try XCTUnwrap(gestor.organizacion.casas.first)
+        gestor.crearHabitacion(casaID: casa.id, nombre: "Salón")
+        let habitacion = try XCTUnwrap(gestor.organizacion.habitaciones.first)
+
+        let enchufe = ProviderDevice(
+            provider: .tapo, id: "enchufe-1", name: "Enchufe",
+            homeName: "Otra casa", roomName: "Cocina")
+        gestor.asignar(enchufe, aCasa: casa.id, habitacionID: habitacion.id)
+        // La propuesta del proveedor no pisa la asignación manual.
+        var organizacion = gestor.organizacion
+        organizacion.importarPropuesta(de: [enchufe])
+        XCTAssertEqual(
+            organizacion.asignacion(de: enchufe)?.casaID, casa.id)
+        XCTAssertEqual(gestor.organizacion.casas.count, 1)
+
+        // La organización persiste sin secretos y se relee igual.
+        let releido = GestorProveedoresDirectos(
+            almacen: AlmacenSeguroEnMemoria(),
+            organizacionURL: directorio.appendingPathComponent("casas.json"),
+            fuentes: [])
+        XCTAssertEqual(releido.organizacion, gestor.organizacion)
+
+        gestor.asignar(enchufe, aCasa: nil)
+        XCTAssertNil(gestor.organizacion.asignacion(de: enchufe))
+    }
+
+    /// El resumen de configuración nunca enseña secretos guardados.
+    @MainActor
+    func testResumenSinSecretos() throws {
+        let almacen = AlmacenSeguroEnMemoria()
+        try almacen.guardarCodable(
+            CredencialesAqara(appId: "app", keyId: "key",
+                              appKey: "secreto-que-no-sale",
+                              cuenta: "a@b.c"),
+            marca: .aqara, nombre: GuardadoProveedor.credenciales)
+        let gestor = GestorProveedoresDirectos(
+            almacen: almacen,
+            organizacionURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("casas-\(UUID().uuidString).json"),
+            fuentes: [])
+        let resumen = gestor.resumenConfiguracion(.aqara)
+        XCTAssertEqual(resumen["appId"], "app")
+        XCTAssertFalse(resumen.values.contains("secreto-que-no-sale"))
+    }
+}

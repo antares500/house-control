@@ -235,7 +235,8 @@ struct DevicePicker: View {
                     option(nil, name: kind == "sensor" ? String(localized: "None — estimated", comment: "Thermometer picker: no thermometer, the temperature is estimated")
                                            : String(localized: "Not linked — simulated", comment: "Device picker: no real device"), detail: nil, symbol: "circle.dashed")
                 }
-                ForEach(["smartlife", "homeassistant", "hue", "homebridge", "homekit"], id: \.self) { service in
+                ForEach(["smartlife", "homeassistant", "hue", "homebridge", "homekit",
+                                 "aqara", "tapo", "xiaomi", "ring", "smartThings", "4heat", "aristonNet"], id: \.self) { service in
                     let list = candidates.filter { $0.service == service }
                     if !list.isEmpty {
                         Section(ConnectionLook.title(service)) {

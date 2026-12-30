@@ -2,12 +2,25 @@ import AppKit
 import UniformTypeIdentifiers
 import HouseCore
 import HouseSmartLife
+import HouseProviders
+import HouseProvidersBridge
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let plans = PlanStore()
+    /// Proveedores directos (Aqara, Tapo, Xiaomi, Ring, SmartThings,
+    /// 4HEAT, Ariston NET y Tuya): credenciales en el archivo privado de
+    /// conexiones y organización de casas sin secretos, junto al plano.
+    private lazy var gestorProveedores = GestorProveedoresDirectos(
+        almacen: AlmacenSeguroEnSecretStore(
+            secreto: FileSecretStore(
+                url: plans.directory.appendingPathComponent("proveedores.json"))),
+        organizacionURL: plans.directory.appendingPathComponent(
+            "casas-proveedores.json"))
     /// El lado Smart Life / Tuya: enlaces de dispositivos, comandos y estado.
-    private lazy var hub = DeviceHub(directory: plans.directory, cloud: SmartLifePlatform.init)
+    private lazy var hub = DeviceHub(
+        directory: plans.directory, cloud: SmartLifePlatform.init,
+        serviciosExtra: gestorProveedores.serviciosParaHub())
     /// Smart Life siempre forma parte de la aplicación de Mac.
     private var smartLife: SmartLifePlatform { hub.smartLife! }
     /// Entrega el plano a los iPhone emparejados en la red local.
@@ -23,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var editorSection: String?
     private var settings: SettingsWindowController?
     private var pollTimer: Timer?
+    private var proveedoresTimer: Timer?
     /// Acceso IA: el enlace privado que usa un asistente de IA para controlar la casa.
     private lazy var agent: AgentController = {
         let agent = AgentController(plans: plans, panel: { [unowned self] in self.panel.host }, reloadAll: { [unowned self] in
@@ -77,6 +91,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         reloadLinks()
         host.load()
         startSync()
+        // Autoconexión de proveedores directos en paralelo; una marca que
+        // necesite código, QR o claves deja su estado en Ajustes y no
+        // bloquea a las demás. Después, sondeo prudente por marca.
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await gestorProveedores.arrancar()
+            refreshSettings()
+            editor?.host.call("servicesChanged", hub.servicesInfo)
+        }
+        proveedoresTimer = Timer.scheduledTimer(
+            withTimeInterval: 60, repeats: true
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                Task { @MainActor in
+                    await self.gestorProveedores.sondearSiToca()
+                    self.refreshSettings()
+                }
+            }
+        }
         if islandEnabled { showIsland() }
         LoginItem.followMove()
 
@@ -969,7 +1003,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.editHome = { [weak self] in self?.openEditor() }
             model.loadPlan = { [weak self] in self?.loadPlan() }
             model.revealPlan = { [weak self] in self?.revealPlan() }
-            model.openConnection = { [weak self] id in self?.showEditor(section: "service:\(id)") }
+            model.gestorProveedores = gestorProveedores
+            model.alCambiarProveedores = { [weak self] in
+                guard let self else { return }
+                connectionsChanged()
+                editor?.host.call("servicesChanged", hub.servicesInfo)
+            }
+            model.openConnection = { [weak self] id in
+                guard let self else { return }
+                // Las marcas directas y las casas abren su hoja nativa;
+                // el resto sigue en el editor web de siempre.
+                if id == "casas-proveedores" {
+                    settings?.model.mostrarCasasProveedores = true
+                } else if let marca = ProviderID(rawValue: id), marca != .tuya {
+                    settings?.model.marcaEnHoja = marca
+                } else {
+                    showEditor(section: "service:\(id)")
+                }
+            }
             model.pairPhone = { [weak self] in self?.pairPhone() }
             model.openAgent = { [weak self] in self?.openAgent() }
             model.stopAgent = { [weak self] in self?.agent.stop() }
@@ -1025,6 +1076,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                              comment: "Apple Home in Settings: how many devices, and the paired iPhone that listed them")
                     : cadena("Comes from a paired iPhone"), connected: connected("homekit")),
         ]
+        // Marcas directas y casas multifabricante, con su estado honesto.
+        // Tuya no se duplica: ya es la fila Smart Life.
+        for marca in gestorProveedores.marcas where marca != .tuya {
+            let estado = gestorProveedores.estado(marca)
+            let necesitaPaso: Bool
+            switch estado {
+            case .necesitaCodigo, .necesitaQR, .necesitaClaves:
+                necesitaPaso = true
+            default:
+                necesitaPaso = false
+            }
+            model.connections.append(.init(
+                id: marca.rawValue, name: marca.displayName,
+                symbol: AspectoMarcaMac.simbolo(marca),
+                tint: AspectoMarcaMac.tinte(marca),
+                detail: gestorProveedores.textoEstado(marca),
+                connected: gestorProveedores.estaConectada(marca),
+                expired: necesitaPaso))
+        }
+        model.connections.append(.init(
+            id: "casas-proveedores", name: "Casas y dispositivos",
+            symbol: "house.fill", tint: .brown,
+            detail: "Listado unificado y casas multifabricante",
+            connected: gestorProveedores.algunaConectada))
         model.phones = sync.connectedDevices
         model.aiLive = agent.isLive
     }

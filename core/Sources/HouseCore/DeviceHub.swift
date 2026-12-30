@@ -17,8 +17,17 @@ public final class DeviceHub {
     public let tvs: TVService
     /// Apple Home: HomeKit itself on the iPhone, the iPhone's catalog on the Mac.
     public let homeKit: DeviceService
+    /// Servicios inyectados por la aplicación (los proveedores directos de
+    /// HouseProvidersBridge: Aqara, Tapo, Xiaomi, Ring, SmartThings, 4HEAT,
+    /// Ariston NET). HouseCore no conoce esas marcas; entran como
+    /// `DeviceService` y participan en el listado, el sondeo del plano y
+    /// los comandos igual que el resto. Sus credenciales no viajan entre
+    /// dispositivos emparejados: cada aplicación conecta las suyas.
+    public let serviciosExtra: [DeviceService]
     /// The platforms other than Smart Life, by the id a plan's `link.service` uses.
-    public var services: [DeviceService] { [homeAssistant, hue, homebridge, roborock, tvs, homeKit] }
+    public var services: [DeviceService] {
+        [homeAssistant, hue, homebridge, roborock, tvs, homeKit] + serviciosExtra
+    }
     private func service(_ id: String) -> DeviceService? { services.first { $0.id == id } }
     /// Smart Life when it is part of this build and signed in.
     private var connectedCloud: LinkedCloud? { cloud?.isConnected == true ? cloud : nil }
@@ -48,7 +57,8 @@ public final class DeviceHub {
     /// is HomeKit on the iPhone; without one, Apple Home is the catalog a paired iPhone sent.
     /// `cloud` makes the Smart Life client (`SmartLifePlatform.init` where it is built in).
     public init(directory: URL, secret: ((String) -> SecretStore)? = nil, homeKit: DeviceService? = nil,
-                cloud: (@MainActor (URL, (String) -> SecretStore) -> LinkedCloud)? = nil) {
+                cloud: (@MainActor (URL, (String) -> SecretStore) -> LinkedCloud)? = nil,
+                serviciosExtra: [DeviceService] = []) {
         let vault = secret ?? { FileSecretStore(url: directory.appendingPathComponent("\($0).json")) }
         log = EventLog(directory: directory)
         stampsURL = directory.appendingPathComponent("connections-sync.json")
@@ -60,6 +70,7 @@ public final class DeviceHub {
         tvs = TVService(vault: vault("tvs"))
         self.homeKit = homeKit ?? RemoteCatalogService(id: "homekit", title: "Apple Home",
                                                        file: directory.appendingPathComponent("homekit-devices.json"))
+        self.serviciosExtra = serviciosExtra
         for service in services {
             service.onChange = { [weak self] in self?.scheduleRefresh() }
         }

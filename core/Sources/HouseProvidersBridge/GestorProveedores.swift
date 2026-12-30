@@ -1,0 +1,736 @@
+import Foundation
+import Combine
+import HouseCore
+import HouseProviders
+
+/// Paso siguiente de una conexión guiada: lo que la pantalla debe pedir
+/// ahora. Conectado no pide nada; el resto son estados, no errores.
+public enum PasoConexion: Equatable, Sendable {
+    case conectado
+    /// Código de verificación (Aqara, MFA de Tapo, Ring).
+    case necesitaCodigo(detalle: String)
+    /// Contenido a mostrar como código QR (Xiaomi; Tuya usa su pantalla).
+    case necesitaQR(contenido: String)
+    /// Autorización en el navegador (SmartThings OAuth).
+    case necesitaAutorizacion(url: URL)
+    /// Falta identidad o claves que solo la persona puede aportar.
+    case necesitaClaves(detalle: String)
+}
+
+/// Gestor de los proveedores directos para las aplicaciones de Mac e iPhone.
+///
+/// Al arrancar restaura lo guardado y cada marca conecta sola en paralelo
+/// (coordinador de autoconexión); una que falle deja su estado y no tumba a
+/// las demás. El listado unificado junta los dispositivos de todas las
+/// marcas conectadas y la organización de casas/habitaciones es propia de
+/// House Control, multifabricante: se persiste aparte, sin secretos, y
+/// mover un dispositivo entre casas no toca la cuenta del proveedor.
+///
+/// Tuya entra inyectado desde HouseSmartLife (`anadirProveedorTuya`), porque
+/// su sesión ya vive allí; el resto de marcas se construyen con la fábrica.
+@MainActor
+public final class GestorProveedoresDirectos: ObservableObject {
+    @Published public private(set) var estados: [ProviderID: EstadoMarca] = [:]
+    @Published public private(set) var dispositivosPorMarca: [ProviderID: [ProviderDevice]] = [:]
+    @Published public private(set) var organizacion = OrganizacionCasas()
+    @Published public private(set) var arrancado = false
+
+    private let almacen: any AlmacenSeguro
+    private let organizacionURL: URL
+    private var coordinador: CoordinadorAutoconexion
+    private var fuentes: [FuenteMarca]
+    /// Proveedor a mitad de un paso guiado (código, QR, OAuth): el mismo
+    /// objeto debe completar el paso que empezó.
+    private var proveedoresEnCurso: [ProviderID: any DeviceProvider] = [:]
+    private var nubeMFAEnCurso: TapoCloud?
+    private var estadoOAuthEnCurso: String?
+    private var desconectarTuya: (@MainActor () -> Void)?
+    private var servicios: [ServicioProveedorDirecto] = []
+
+    public init(
+        almacen: any AlmacenSeguro,
+        organizacionURL: URL,
+        fuentes: [FuenteMarca]? = nil
+    ) {
+        self.almacen = almacen
+        self.organizacionURL = organizacionURL
+        self.fuentes = fuentes ?? FabricaProveedores.fuentes()
+        self.coordinador = CoordinadorAutoconexion(
+            fuentes: self.fuentes, almacen: almacen)
+        if let datos = try? Data(contentsOf: organizacionURL),
+           let guardada = try? JSONDecoder().decode(
+               OrganizacionCasas.self, from: datos) {
+            organizacion = guardada
+        }
+    }
+
+    /// Marcas con pantalla en las aplicaciones, en orden de presentación.
+    /// Tuya solo aparece si la aplicación inyectó su proveedor (edición con
+    /// Smart Life en iPhone; siempre en Mac).
+    public var marcas: [ProviderID] {
+        var lista: [ProviderID] = []
+        if fuentes.contains(where: { $0.marca == .tuya }) { lista.append(.tuya) }
+        lista += FabricaProveedores.marcas.filter { marca in
+            fuentes.contains { $0.marca == marca }
+        }
+        return lista
+    }
+
+    /// Inyecta el proveedor de Tuya de HouseSmartLife antes de arrancar.
+    /// `desconectar` cierra la sesión de Smart Life de verdad; sin él,
+    /// desconectar Tuya aquí solo lo saca del listado.
+    public func anadirProveedorTuya(
+        _ proveedor: any DeviceProvider,
+        desconectar: (@MainActor () -> Void)? = nil
+    ) {
+        guard !arrancado else { return }
+        fuentes.removeAll { $0.marca == .tuya }
+        fuentes.append(FuenteMarca(
+            marca: .tuya,
+            intervaloSondeo: FabricaProveedores.intervaloSondeo(.tuya)
+        ) { _ in proveedor })
+        coordinador = CoordinadorAutoconexion(fuentes: fuentes, almacen: almacen)
+        desconectarTuya = desconectar
+    }
+
+    // MARK: - Arranque y sondeo
+
+    /// Restaura y conecta todas las marcas configuradas, en paralelo.
+    public func arrancar() async {
+        guard !arrancado else { return }
+        arrancado = true
+        _ = await coordinador.arrancar()
+        await sincronizarPublicado()
+        importarPropuestaDeCasas()
+    }
+
+    /// Sondeo adaptativo: cada marca a su ritmo, con espera tras fallos.
+    /// Las aplicaciones lo llaman una vez por minuto; el coordinador decide
+    /// a quién le toca.
+    public func sondearSiToca() async {
+        guard arrancado else { return }
+        await coordinador.sondearSiToca()
+        await sincronizarPublicado()
+    }
+
+    /// Refresca una marca ahora (botón de la pantalla), descubriendo de
+    /// nuevo si el refresco no trae nada.
+    public func refrescar(marca: ProviderID) async throws {
+        do {
+            _ = try await coordinador.refrescar(marca: marca)
+        } catch {
+            await sincronizarPublicado()
+            throw error
+        }
+        await sincronizarPublicado()
+        importarPropuestaDeCasas()
+    }
+
+    private func sincronizarPublicado() async {
+        var nuevosEstados = await coordinador.estados
+        dispositivosPorMarca = await coordinador.dispositivos
+        // La fábrica lanza «no configurado» antes de tocar la red; el
+        // coordinador lo clasifica como error genérico. Para la interfaz
+        // eso no es un fallo: es que faltan claves, identidad o sesión.
+        for (marca, estado) in nuevosEstados {
+            if case .error = estado, !estaConfigurada(marca) {
+                nuevosEstados[marca] = marca == .tuya
+                    ? .necesitaQR : .necesitaClaves
+            }
+        }
+        estados = nuevosEstados
+        for servicio in servicios { servicio.notificarCambio() }
+    }
+
+    // MARK: - Estado para la interfaz
+
+    public func estado(_ marca: ProviderID) -> EstadoMarca {
+        estados[marca] ?? .desconectado
+    }
+
+    public func estaConectada(_ marca: ProviderID) -> Bool {
+        estado(marca) == .conectado
+    }
+
+    public var algunaConectada: Bool {
+        marcas.contains { estaConectada($0) }
+    }
+
+    /// Si hay credenciales o sesión guardadas con las que conectar solo.
+    public func estaConfigurada(_ marca: ProviderID) -> Bool {
+        if marca == .tuya {
+            return estaConectada(.tuya)
+                || dispositivosPorMarca[.tuya] != nil
+        }
+        return FabricaProveedores.estaConfigurada(marca, almacen: almacen)
+    }
+
+    /// Texto corto del estado, para filas de Ajustes y «conectar primero».
+    public func textoEstado(_ marca: ProviderID) -> String {
+        switch estado(marca) {
+        case .conectado:
+            let cuenta = dispositivosPorMarca[marca]?.count ?? 0
+            return cuenta == 1 ? "Conectado · 1 dispositivo"
+                : "Conectado · \(cuenta) dispositivos"
+        case .necesitaCodigo:
+            return "Falta el código de verificación"
+        case .necesitaQR:
+            return "Falta escanear el código QR"
+        case .necesitaClaves:
+            return marca == .tapo
+                ? "Falta la identidad de la aplicación"
+                : "Faltan las claves de conexión"
+        case .bloqueadoHasta(let fecha):
+            return "En espera hasta las "
+                + fecha.formatted(date: .omitted, time: .shortened)
+        case .error(let mensaje):
+            return estaConfigurada(marca) ? mensaje : "Sin conectar"
+        case .desconectado:
+            return estaConfigurada(marca) ? "Desconectado" : "Sin conectar"
+        }
+    }
+
+    /// Campos no secretos ya guardados, para rellenar la pantalla sin
+    /// enseñar nunca una contraseña o clave secreta guardada.
+    public func resumenConfiguracion(_ marca: ProviderID) -> [String: String] {
+        switch marca {
+        case .aqara:
+            let c = try? almacen.leerCodable(
+                CredencialesAqara.self, marca: marca,
+                nombre: GuardadoProveedor.credenciales)
+            return ["appId": c??.appId ?? "", "keyId": c??.keyId ?? "",
+                    "cuenta": c??.cuenta ?? "", "urlBase": c??.urlBase ?? ""]
+        case .tapo:
+            let c = try? almacen.leerCodable(
+                CredencialesTapo.self, marca: marca,
+                nombre: GuardadoProveedor.credenciales)
+            let identidad = c??.identidades[TapoCloud.tapo.rawValue]
+                ?? c??.identidades[TapoCloud.kasa.rawValue]
+            return ["correo": c??.correo ?? "",
+                    "tipoApp": identidad?.tipoApp ?? "",
+                    "versionApp": identidad?.versionApp ?? "",
+                    "plataforma": identidad?.plataforma ?? "",
+                    "urlBase": identidad?.urlBase ?? ""]
+        case .xiaomi:
+            let c = try? almacen.leerCodable(
+                CredencialesXiaomi.self, marca: marca,
+                nombre: GuardadoProveedor.credenciales)
+            return ["region": c??.regiones.first?.rawValue ?? XiaomiRegion.europa.rawValue,
+                    "buscarTodas": (c??.buscarTodasLasRegiones == true) ? "si" : ""]
+        case .ring:
+            let c = try? almacen.leerCodable(
+                CredencialesRing.self, marca: marca,
+                nombre: GuardadoProveedor.credenciales)
+            return ["correo": c??.correo ?? ""]
+        case .smartThings:
+            let c = try? almacen.leerCodable(
+                CredencialesSmartThings.self, marca: marca,
+                nombre: GuardadoProveedor.credenciales)
+            return ["idCliente": c??.idCliente ?? "",
+                    "urlRedireccion": c??.urlRedireccion ?? ""]
+        case .fourHeat:
+            let c = try? almacen.leerCodable(
+                CredencialesCuatroHeat.self, marca: marca,
+                nombre: GuardadoProveedor.credenciales)
+            return ["usuario": c??.usuario ?? "",
+                    "idDispositivo": c??.idsDispositivos.first ?? ""]
+        case .aristonNet:
+            let c = try? almacen.leerCodable(
+                CredencialesAriston.self, marca: marca,
+                nombre: GuardadoProveedor.credenciales)
+            return ["usuario": c??.usuario ?? ""]
+        case .tuya:
+            return [:]
+        }
+    }
+
+    // MARK: - Listado unificado y casas
+
+    /// Todos los dispositivos de las marcas conectadas, ordenados por
+    /// nombre. Los hijos/canal­es van con su `parentID`.
+    public var dispositivosTodos: [ProviderDevice] {
+        marcas.flatMap { dispositivosPorMarca[$0] ?? [] }
+            .sorted {
+                $0.name.localizedStandardCompare($1.name) == .orderedAscending
+            }
+    }
+
+    public func dispositivos(de marca: ProviderID) -> [ProviderDevice] {
+        (dispositivosPorMarca[marca] ?? []).sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
+
+    /// Importa casas y habitaciones de los proveedores como propuesta
+    /// editable, solo para dispositivos aún sin asignar. Lo ya organizado
+    /// por la persona no se pisa.
+    public func importarPropuestaDeCasas() {
+        var copia = organizacion
+        copia.importarPropuesta(de: dispositivosTodos)
+        if copia != organizacion {
+            organizacion = copia
+            guardarOrganizacion()
+        }
+    }
+
+    public func crearCasa(nombre: String) {
+        let limpio = nombre.trimmingCharacters(in: .whitespaces)
+        guard !limpio.isEmpty else { return }
+        organizacion.crearCasa(nombre: limpio)
+        guardarOrganizacion()
+    }
+
+    public func renombrarCasa(id: String, nombre: String) {
+        let limpio = nombre.trimmingCharacters(in: .whitespaces)
+        guard !limpio.isEmpty else { return }
+        organizacion.renombrarCasa(id: id, nombre: limpio)
+        guardarOrganizacion()
+    }
+
+    public func unirCasas(destinoID: String, absorbidaID: String) {
+        if organizacion.unirCasas(destinoID: destinoID, absorbidaID: absorbidaID) {
+            guardarOrganizacion()
+        }
+    }
+
+    public func borrarCasa(id: String) {
+        organizacion.borrarCasa(id: id)
+        guardarOrganizacion()
+    }
+
+    public func crearHabitacion(casaID: String, nombre: String) {
+        let limpio = nombre.trimmingCharacters(in: .whitespaces)
+        guard !limpio.isEmpty else { return }
+        _ = organizacion.crearHabitacion(casaID: casaID, nombre: limpio)
+        guardarOrganizacion()
+    }
+
+    public func renombrarHabitacion(id: String, nombre: String) {
+        let limpio = nombre.trimmingCharacters(in: .whitespaces)
+        guard !limpio.isEmpty else { return }
+        organizacion.renombrarHabitacion(id: id, nombre: limpio)
+        guardarOrganizacion()
+    }
+
+    public func borrarHabitacion(id: String) {
+        organizacion.borrarHabitacion(id: id)
+        guardarOrganizacion()
+    }
+
+    /// Asigna o mueve un dispositivo; casa `nil` lo deja «Sin asignar».
+    public func asignar(
+        _ dispositivo: ProviderDevice, aCasa casaID: String?,
+        habitacionID: String? = nil
+    ) {
+        if let casaID {
+            _ = organizacion.asignar(
+                dispositivo, aCasa: casaID, habitacionID: habitacionID)
+        } else {
+            organizacion.desasignar(ClaveDispositivo(dispositivo))
+        }
+        guardarOrganizacion()
+    }
+
+    private func guardarOrganizacion() {
+        guard let datos = try? JSONEncoder().encode(organizacion) else { return }
+        try? datos.write(to: organizacionURL, options: .atomic)
+        try? FileManager.default.setAttributes(
+            [.posixPermissions: 0o600], ofItemAtPath: organizacionURL.path)
+    }
+
+    // MARK: - Servicios para el hub (plano, editor, propuesta)
+
+    /// Un servicio por marca (sin Tuya, que ya entra en el hub como Smart
+    /// Life) para que sus dispositivos se puedan enlazar en el plano igual
+    /// que Home Assistant o Hue. Se crean una sola vez.
+    public func serviciosParaHub() -> [ServicioProveedorDirecto] {
+        if servicios.isEmpty {
+            servicios = FabricaProveedores.marcas
+                .filter { marca in fuentes.contains { $0.marca == marca } }
+                .map { ServicioProveedorDirecto(marca: $0, gestor: self) }
+        }
+        return servicios
+    }
+
+    // MARK: - Acciones
+
+    /// Ejecuta una acción y refresca la marca. `confirmada` es la
+    /// confirmación explícita que exigen encender una caldera 4HEAT o
+    /// actuar sobre cerraduras y cámaras de Aqara/SmartThings; sin ella
+    /// esos proveedores lanzan su error y no se escribe nada.
+    public func accion(
+        _ accion: DeviceAction, marca: ProviderID, dispositivoID: String,
+        confirmada: Bool = false
+    ) async throws {
+        if confirmada, let proveedor = await coordinador.proveedor(marca: marca) {
+            if let caldera = proveedor as? FourHeatProvider {
+                try await caldera.perform(
+                    accion, on: dispositivoID, confirmandoEncendido: true)
+                try await refrescar(marca: marca)
+                return
+            }
+            if let aqara = proveedor as? AqaraProvider {
+                try await aqara.perform(
+                    accion, on: dispositivoID, confirmada: true)
+                try await refrescar(marca: marca)
+                return
+            }
+            if let smartThings = proveedor as? SmartThingsProvider {
+                try await smartThings.perform(
+                    accion, on: dispositivoID, confirmada: true)
+                try await refrescar(marca: marca)
+                return
+            }
+        }
+        try await coordinador.perform(
+            accion, marca: marca, deviceID: dispositivoID)
+        try await refrescar(marca: marca)
+    }
+
+    /// Serie histórica si la marca la expone (energía o sensor).
+    public func historico(
+        marca: ProviderID, dispositivoID: String, codigo: String?,
+        consulta: HistoryQuery
+    ) async throws -> HistorySeries? {
+        guard let proveedor = await coordinador.proveedor(marca: marca) else {
+            return nil
+        }
+        return try await proveedor.history(
+            deviceID: dispositivoID, code: codigo, query: consulta)
+    }
+
+    /// Desconecta una marca y borra sus secretos guardados. La organización
+    /// de casas se conserva: al volver a conectar, cada dispositivo
+    /// recupera su casa y habitación.
+    public func desconectar(marca: ProviderID) async {
+        proveedoresEnCurso[marca] = nil
+        if marca == .tuya { desconectarTuya?() }
+        await coordinador.desconectar(marca: marca)
+        await sincronizarPublicado()
+    }
+
+    // MARK: - Conexión guiada por marca
+
+    private func adoptar(
+        _ proveedor: any DeviceProvider, marca: ProviderID
+    ) async throws -> PasoConexion {
+        let dispositivos = try await proveedor.discoverDevices()
+        await coordinador.adoptar(
+            marca: marca, proveedor: proveedor, dispositivos: dispositivos)
+        proveedoresEnCurso[marca] = nil
+        await sincronizarPublicado()
+        importarPropuestaDeCasas()
+        return .conectado
+    }
+
+    private func marcarEstado(_ estado: EstadoMarca, marca: ProviderID) async {
+        await coordinador.marcarEstado(estado, marca: marca)
+        await sincronizarPublicado()
+    }
+
+    /// Aqara, paso 1: guarda las claves y pide el código a la cuenta.
+    /// La clave secreta vacía conserva la ya guardada.
+    public func conectarAqara(
+        appId: String, keyId: String, appKey: String, cuenta: String,
+        urlBase: String = ""
+    ) async throws -> PasoConexion {
+        let anteriores = try? almacen.leerCodable(
+            CredencialesAqara.self, marca: .aqara,
+            nombre: GuardadoProveedor.credenciales)
+        let credenciales = CredencialesAqara(
+            appId: appId.trimmingCharacters(in: .whitespaces),
+            keyId: keyId.trimmingCharacters(in: .whitespaces),
+            appKey: appKey.isEmpty ? (anteriores??.appKey ?? "") : appKey,
+            cuenta: cuenta.trimmingCharacters(in: .whitespaces),
+            urlBase: urlBase.trimmingCharacters(in: .whitespaces))
+        guard credenciales.estaCompleta else {
+            return .necesitaClaves(detalle:
+                "Faltan claves de Aqara: appId, keyId, appKey y la cuenta "
+                + "que recibirá el código.")
+        }
+        try almacen.guardarCodable(
+            credenciales, marca: .aqara, nombre: GuardadoProveedor.credenciales)
+        let proveedor = try FabricaProveedores.construir(
+            marca: .aqara, almacen: almacen) as! AqaraProvider
+        proveedoresEnCurso[.aqara] = proveedor
+        do {
+            try await proveedor.connect()
+            return try await adoptar(proveedor, marca: .aqara)
+        } catch AqaraError.necesitaCodigo {
+            // connect() ya pidió el código al no haber sesión.
+            await marcarEstado(.necesitaCodigo, marca: .aqara)
+            return .necesitaCodigo(detalle:
+                "Aqara ha enviado un código a \(credenciales.cuenta). "
+                + "Introdúcelo para autorizar la cuenta; no hace falta "
+                + "tu contraseña de Aqara Home.")
+        }
+    }
+
+    /// Aqara, paso 2: confirma el código recibido.
+    public func confirmarCodigoAqara(_ codigo: String) async throws -> PasoConexion {
+        guard let proveedor = proveedoresEnCurso[.aqara] as? AqaraProvider else {
+            throw ProveedorNoConfigurado.faltaSesion(
+                marca: .aqara,
+                detalle: "Vuelve a pedir el código de Aqara para continuar.")
+        }
+        try await proveedor.confirmarCodigo(
+            codigo.trimmingCharacters(in: .whitespaces))
+        return try await adoptar(proveedor, marca: .aqara)
+    }
+
+    /// Tapo: guarda cuenta e identidad (si se aporta) y conecta. Si
+    /// TP-Link exige MFA, devuelve el paso del código por correo. La
+    /// contraseña o la identidad vacías conservan las ya guardadas.
+    public func conectarTapo(
+        correo: String, contrasena: String,
+        identidad: IdentidadTapoGuardada? = nil,
+        nubeIdentidad: TapoCloud = .tapo
+    ) async throws -> PasoConexion {
+        let anteriores = try? almacen.leerCodable(
+            CredencialesTapo.self, marca: .tapo,
+            nombre: GuardadoProveedor.credenciales)
+        var identidades = anteriores??.identidades ?? [:]
+        if let identidad, identidad.estaCompleta {
+            identidades[nubeIdentidad.rawValue] = identidad
+        }
+        let credenciales = CredencialesTapo(
+            correo: correo.trimmingCharacters(in: .whitespaces),
+            contrasena: contrasena.isEmpty
+                ? (anteriores??.contrasena ?? "") : contrasena,
+            identidades: identidades)
+        try almacen.guardarCodable(
+            credenciales, marca: .tapo, nombre: GuardadoProveedor.credenciales)
+        let proveedor: TapoProvider
+        do {
+            proveedor = try FabricaProveedores.construir(
+                marca: .tapo, almacen: almacen) as! TapoProvider
+        } catch let falta as ProveedorNoConfigurado {
+            await marcarEstado(.necesitaClaves, marca: .tapo)
+            return .necesitaClaves(detalle: falta.errorDescription ?? "")
+        }
+        proveedoresEnCurso[.tapo] = proveedor
+        do {
+            try await proveedor.connect()
+            return try await adoptar(proveedor, marca: .tapo)
+        } catch TapoError.necesitaCodigoMFA(let nube) {
+            nubeMFAEnCurso = nube
+            await marcarEstado(.necesitaCodigo, marca: .tapo)
+            return .necesitaCodigo(detalle:
+                "TP-Link ha enviado un código de verificación a "
+                + "\(credenciales.correo) para la nube \(nube.displayName). "
+                + "Introdúcelo para terminar de conectar.")
+        }
+    }
+
+    /// Tapo, paso MFA: confirma el código del correo.
+    public func confirmarCodigoTapo(_ codigo: String) async throws -> PasoConexion {
+        guard let proveedor = proveedoresEnCurso[.tapo] as? TapoProvider,
+              let nube = nubeMFAEnCurso else {
+            throw ProveedorNoConfigurado.faltaSesion(
+                marca: .tapo,
+                detalle: "Vuelve a conectar Tapo para que TP-Link envíe "
+                    + "un código nuevo.")
+        }
+        try await proveedor.completeMFA(
+            cloud: nube, code: codigo.trimmingCharacters(in: .whitespaces))
+        nubeMFAEnCurso = nil
+        // La otra nube puede seguir pidiendo su propio MFA.
+        do {
+            try await proveedor.connect()
+        } catch TapoError.necesitaCodigoMFA(let otra) {
+            nubeMFAEnCurso = otra
+            await marcarEstado(.necesitaCodigo, marca: .tapo)
+            return .necesitaCodigo(detalle:
+                "La nube \(otra.displayName) también pide su código por "
+                + "correo. Introdúcelo para terminar.")
+        }
+        return try await adoptar(proveedor, marca: .tapo)
+    }
+
+    /// Xiaomi, paso 1: guarda región y pide el QR de Mi Home. Sin
+    /// contraseña: se escanea con la aplicación de Xiaomi.
+    public func conectarXiaomi(
+        region: XiaomiRegion, buscarTodasLasRegiones: Bool = false
+    ) async throws -> PasoConexion {
+        let anteriores = try? almacen.leerCodable(
+            CredencialesXiaomi.self, marca: .xiaomi,
+            nombre: GuardadoProveedor.credenciales)
+        try almacen.guardarCodable(
+            CredencialesXiaomi(
+                idCliente: anteriores??.idCliente ?? "",
+                regiones: [region],
+                buscarTodasLasRegiones: buscarTodasLasRegiones),
+            marca: .xiaomi, nombre: GuardadoProveedor.credenciales)
+        let proveedor = try FabricaProveedores.construir(
+            marca: .xiaomi, almacen: almacen) as! XiaomiProvider
+        proveedoresEnCurso[.xiaomi] = proveedor
+        if await !proveedor.connectedRegions.isEmpty {
+            try await proveedor.connect()
+            return try await adoptar(proveedor, marca: .xiaomi)
+        }
+        let contenido = try await proveedor.beginQRLogin()
+        await marcarEstado(.necesitaQR, marca: .xiaomi)
+        return .necesitaQR(contenido: contenido)
+    }
+
+    /// Xiaomi, paso 2: espera a que Mi Home confirme el QR escaneado.
+    public func completarQRXiaomi() async throws -> PasoConexion {
+        guard let proveedor = proveedoresEnCurso[.xiaomi] as? XiaomiProvider else {
+            throw ProveedorNoConfigurado.faltaSesion(
+                marca: .xiaomi,
+                detalle: "Vuelve a pedir el código QR de Xiaomi.")
+        }
+        try await proveedor.completarLoginQR()
+        return try await adoptar(proveedor, marca: .xiaomi)
+    }
+
+    /// Ring: correo y contraseña; si Ring exige verificación, devuelve el
+    /// paso del código y la pantalla reintenta con él. La contraseña no
+    /// se guarda en ningún sitio.
+    public func conectarRing(
+        correo: String, contrasena: String, codigo: String? = nil
+    ) async throws -> PasoConexion {
+        let proveedor = try FabricaProveedores.construirRingParaLogin(
+            correo: correo.trimmingCharacters(in: .whitespaces),
+            almacen: almacen)
+        proveedoresEnCurso[.ring] = proveedor
+        do {
+            try await proveedor.login(
+                username: correo.trimmingCharacters(in: .whitespaces),
+                password: contrasena,
+                code: codigo?.trimmingCharacters(in: .whitespaces))
+        } catch RingError.necesitaCodigoVerificacion {
+            await marcarEstado(.necesitaCodigo, marca: .ring)
+            return .necesitaCodigo(detalle:
+                "Ring ha enviado un código de verificación. Introdúcelo "
+                + "junto a tu contraseña para terminar de conectar.")
+        }
+        return try await adoptar(proveedor, marca: .ring)
+    }
+
+    /// SmartThings, paso 1: guarda las claves y da la URL de autorización
+    /// para abrir en el navegador. El secreto vacío conserva el guardado.
+    public func conectarSmartThings(
+        idCliente: String, secretoCliente: String, urlRedireccion: String
+    ) async throws -> PasoConexion {
+        let anteriores = try? almacen.leerCodable(
+            CredencialesSmartThings.self, marca: .smartThings,
+            nombre: GuardadoProveedor.credenciales)
+        let credenciales = CredencialesSmartThings(
+            idCliente: idCliente.trimmingCharacters(in: .whitespaces),
+            secretoCliente: secretoCliente.isEmpty
+                ? (anteriores??.secretoCliente ?? "") : secretoCliente,
+            urlRedireccion: urlRedireccion.trimmingCharacters(in: .whitespaces))
+        guard credenciales.estaCompleta else {
+            return .necesitaClaves(detalle:
+                "Faltan las claves de tu aplicación de acceso de "
+                + "SmartThings: clientId, clientSecret y URI de redirección.")
+        }
+        try almacen.guardarCodable(
+            credenciales, marca: .smartThings,
+            nombre: GuardadoProveedor.credenciales)
+        let proveedor = try FabricaProveedores.construir(
+            marca: .smartThings, almacen: almacen) as! SmartThingsProvider
+        proveedoresEnCurso[.smartThings] = proveedor
+        do {
+            try await proveedor.connect()
+            return try await adoptar(proveedor, marca: .smartThings)
+        } catch SmartThingsError.necesitaAutorizacion {
+            let estado = UUID().uuidString
+            estadoOAuthEnCurso = estado
+            await marcarEstado(.necesitaCodigo, marca: .smartThings)
+            return .necesitaAutorizacion(
+                url: await proveedor.authorizationURL(state: estado))
+        }
+    }
+
+    /// SmartThings, paso 2: código de autorización, o la URL completa a la
+    /// que Samsung redirigió (se extrae el código y se comprueba el estado).
+    public func confirmarAutorizacionSmartThings(
+        _ codigoOURL: String
+    ) async throws -> PasoConexion {
+        guard let proveedor = proveedoresEnCurso[.smartThings]
+                as? SmartThingsProvider else {
+            throw ProveedorNoConfigurado.faltaSesion(
+                marca: .smartThings,
+                detalle: "Vuelve a abrir la autorización de SmartThings.")
+        }
+        var codigo = codigoOURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let componentes = URLComponents(string: codigo),
+           let items = componentes.queryItems,
+           let deURL = items.first(where: { $0.name == "code" })?.value {
+            if let estado = items.first(where: { $0.name == "state" })?.value,
+               let esperado = estadoOAuthEnCurso, estado != esperado {
+                throw ProveedorNoConfigurado.faltaSesion(
+                    marca: .smartThings,
+                    detalle: "Esa autorización no corresponde a la que se "
+                        + "abrió aquí. Vuelve a autorizar SmartThings.")
+            }
+            codigo = deURL
+        }
+        try await proveedor.completarAutorizacion(codigo: codigo)
+        estadoOAuthEnCurso = nil
+        return try await adoptar(proveedor, marca: .smartThings)
+    }
+
+    /// 4HEAT: usuario, contraseña, identificador de la estufa y su PIN.
+    /// Contraseña o PIN vacíos conservan los ya guardados.
+    public func conectarCuatroHeat(
+        usuario: String, contrasena: String,
+        idDispositivo: String, pin: String
+    ) async throws -> PasoConexion {
+        let anteriores = try? almacen.leerCodable(
+            CredencialesCuatroHeat.self, marca: .fourHeat,
+            nombre: GuardadoProveedor.credenciales)
+        var ids = anteriores??.idsDispositivos ?? []
+        var pines = anteriores??.pines ?? [:]
+        let id = idDispositivo.trimmingCharacters(in: .whitespaces)
+        if !id.isEmpty {
+            if !ids.contains(id) { ids.append(id) }
+            if !pin.isEmpty { pines[id] = pin }
+        }
+        let credenciales = CredencialesCuatroHeat(
+            usuario: usuario.trimmingCharacters(in: .whitespaces),
+            contrasena: contrasena.isEmpty
+                ? (anteriores??.contrasena ?? "") : contrasena,
+            idsDispositivos: ids, pines: pines)
+        guard !credenciales.usuario.isEmpty, !credenciales.contrasena.isEmpty else {
+            return .necesitaClaves(detalle:
+                "4HEAT necesita el usuario y la contraseña de tu cuenta.")
+        }
+        try almacen.guardarCodable(
+            credenciales, marca: .fourHeat,
+            nombre: GuardadoProveedor.credenciales)
+        let proveedor = try FabricaProveedores.construir(
+            marca: .fourHeat, almacen: almacen) as! FourHeatProvider
+        proveedoresEnCurso[.fourHeat] = proveedor
+        try await proveedor.connect()
+        return try await adoptar(proveedor, marca: .fourHeat)
+    }
+
+    /// Ariston NET: usuario y contraseña. La contraseña vacía conserva la
+    /// ya guardada.
+    public func conectarAriston(
+        usuario: String, contrasena: String
+    ) async throws -> PasoConexion {
+        let anteriores = try? almacen.leerCodable(
+            CredencialesAriston.self, marca: .aristonNet,
+            nombre: GuardadoProveedor.credenciales)
+        let credenciales = CredencialesAriston(
+            usuario: usuario.trimmingCharacters(in: .whitespaces),
+            contrasena: contrasena.isEmpty
+                ? (anteriores??.contrasena ?? "") : contrasena)
+        guard !credenciales.usuario.isEmpty, !credenciales.contrasena.isEmpty else {
+            return .necesitaClaves(detalle:
+                "Ariston NET necesita el usuario y la contraseña de tu cuenta.")
+        }
+        try almacen.guardarCodable(
+            credenciales, marca: .aristonNet,
+            nombre: GuardadoProveedor.credenciales)
+        let proveedor = try FabricaProveedores.construir(
+            marca: .aristonNet, almacen: almacen) as! AristonNetProvider
+        proveedoresEnCurso[.aristonNet] = proveedor
+        try await proveedor.connect()
+        return try await adoptar(proveedor, marca: .aristonNet)
+    }
+}

@@ -4,7 +4,7 @@ import Foundation
 ///
 /// El valor crudo es estable y se usa para guardar la cuenta en el llavero y para
 /// identificar el origen de cada dispositivo; no debe cambiar entre versiones.
-public enum ProviderID: String, Codable, CaseIterable, Equatable, Sendable {
+public enum ProviderID: String, Codable, CaseIterable, Equatable, Hashable, Sendable {
     case aqara
     case tuya
     case tapo

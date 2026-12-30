@@ -25,6 +25,12 @@ struct EditorScreen: View {
                     case .hue: HueView()
                     case .homebridge: HomebridgeView()
                     case .roborock: RoborockView()
+                    case .proveedor(let marca):
+                        // Proveedores directos también desde el editor.
+                        VistaMarcaProveedora(
+                            marca: marca, gestor: model.gestorProveedores)
+                    case .casasProveedores:
+                        VistaCasasProveedores(gestor: model.gestorProveedores)
                     default: EmptyView()
                     }
                 }

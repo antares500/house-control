@@ -367,11 +367,8 @@ public actor CoordinadorAutoconexion {
                     }
                 }
             }
-            for await (marca, estado, dispositivos, proveedor) in grupo {
+            for await (marca, estado, dispositivos) in grupo {
                 estados[marca] = estado
-                if let proveedor {
-                    proveedores[marca] = proveedor
-                }
                 ultimoSondeo[marca] = now()
                 if let dispositivos {
                     self.dispositivos[marca] = dispositivos
@@ -380,6 +377,56 @@ public actor CoordinadorAutoconexion {
                     fallosSeguidos[marca] = (fallosSeguidos[marca] ?? 0) + 1
                 }
             }
+        }
+    }
+
+    /// Proveedor vivo de una marca, si ya conectó o se adoptó uno guiado.
+    public func proveedor(marca: ProviderID) -> (any DeviceProvider)? {
+        proveedores[marca]
+    }
+
+    /// Adopta un proveedor que completó su paso guiado en la interfaz
+    /// (código, QR, OAuth): queda registrado para sondeos y acciones, con
+    /// su listado ya descubierto.
+    public func adoptar(
+        marca: ProviderID,
+        proveedor: any DeviceProvider,
+        dispositivos nuevos: [ProviderDevice]
+    ) {
+        proveedores[marca] = proveedor
+        dispositivos[marca] = nuevos
+        estados[marca] = .conectado
+        ultimoSondeo[marca] = now()
+        fallosSeguidos[marca] = 0
+    }
+
+    /// Deja el estado de un paso guiado en curso, para que las filas de
+    /// ajustes digan qué falta sin esperar al siguiente arranque.
+    public func marcarEstado(_ estado: EstadoMarca, marca: ProviderID) {
+        estados[marca] = estado
+    }
+
+    /// Refresca una marca ahora; si el refresco falla o no trae nada,
+    /// redescubre el listado completo una vez. Devuelve lo descubierto.
+    @discardableResult
+    public func refrescar(marca: ProviderID) async throws -> [ProviderDevice] {
+        guard let proveedor = proveedores[marca] else {
+            throw AlmacenSeguroError.noDisponible
+        }
+        do {
+            var nuevos = try await proveedor.refresh(deviceIDs: [])
+            if nuevos.isEmpty {
+                nuevos = try await proveedor.discoverDevices()
+            }
+            dispositivos[marca] = nuevos
+            estados[marca] = .conectado
+            ultimoSondeo[marca] = now()
+            fallosSeguidos[marca] = 0
+            return nuevos
+        } catch {
+            estados[marca] = Self.clasificar(error, now: now)
+            fallosSeguidos[marca] = (fallosSeguidos[marca] ?? 0) + 1
+            throw error
         }
     }
 
@@ -411,16 +458,20 @@ public actor CoordinadorAutoconexion {
     ) -> EstadoMarca {
         switch error {
         case AqaraError.necesitaCodigo, RingError.necesitaCodigoVerificacion,
-             TapoError.necesitaCodigoMFA, XiaomiError.necesitaCodigo,
+             TapoError.necesitaCodigoMFA(_), XiaomiError.necesitaCodigo,
+             XiaomiError.necesitaCaptcha,
              SmartThingsError.necesitaAutorizacion:
             return .necesitaCodigo
         case XiaomiError.necesitaLogin, XiaomiError.sesionCaducada:
             return .necesitaQR
-        case AqaraError.sinSesion, SmartThingsError.sinSesion:
+        case AqaraError.sinSesion, SmartThingsError.sinSesion,
+             RingError.faltaConexion, TapoError.faltaConexion,
+             FourHeatError.sinSesion:
             return .necesitaClaves
         case AristonNetError.bloqueado(let segundos),
              RingError.bloqueado(let segundos),
-             TapoError.bloqueado(let segundos):
+             TapoError.bloqueado(let segundos),
+             FourHeatError.bloqueado(let segundos):
             return .bloqueadoHasta(now().addingTimeInterval(TimeInterval(segundos)))
         case XiaomiError.regionEnEspera(_, let segundos):
             return .bloqueadoHasta(now().addingTimeInterval(TimeInterval(segundos)))

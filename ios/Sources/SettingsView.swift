@@ -437,6 +437,25 @@ struct SettingsView: View {
                 FilaAppleHome()
             }
             footnote(homeKitFootnote)
+            // Proveedores directos, sin Home Assistant: cada marca con su
+            // pantalla de conexión y su estado honesto.
+            SectionTitle(verbatim: "Marcas directas")
+            Card {
+                FilasMarcasDirectas(gestor: model.gestorProveedores)
+                RowDivider()
+                NavigationLink(value: SettingsRoute.casasProveedores) {
+                    FilaConexion(
+                        symbol: "house.fill", tint: Theme.warm,
+                        title: "Casas y dispositivos",
+                        detail: "Listado unificado y casas multifabricante",
+                        on: model.gestorProveedores.algunaConectada)
+                }
+                .buttonStyle(RowButtonStyle())
+            }
+            footnote("Aqara, Tapo, Xiaomi, Ring, SmartThings, 4HEAT y "
+                + "Ariston NET se conectan directamente con tu cuenta, sin "
+                + "Home Assistant. Las credenciales quedan en el llavero "
+                + "de este dispositivo.")
         }
     }
 

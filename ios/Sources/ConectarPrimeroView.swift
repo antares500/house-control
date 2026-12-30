@@ -5,6 +5,7 @@ import SwiftUI
 /// queden viejos cuando una conexión cambie de pantalla.
 struct DestinoAjustes: View {
     let ruta: SettingsRoute
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         switch ruta {
@@ -21,6 +22,20 @@ struct DestinoAjustes: View {
         case .roborock: RoborockView()
         case .devices: DevicesView()
         case .language: LanguagePage()
+        case .proveedor(let marca):
+            // Tuya se conecta en su pantalla QR de Smart Life de siempre.
+            if marca == .tuya {
+                #if SMART_LIFE
+                SmartLifeView()
+                #else
+                EmptyView()
+                #endif
+            } else {
+                VistaMarcaProveedora(
+                    marca: marca, gestor: model.gestorProveedores)
+            }
+        case .casasProveedores:
+            VistaCasasProveedores(gestor: model.gestorProveedores)
         case .propuestaHabitaciones: PropuestaHabitacionesView()
         case .nuevaCasaManual: NewHomeView(incrustada: true)
         case .accesoIA: AccesoIAView()
@@ -210,8 +225,8 @@ struct ConectarPrimeroView: View {
     }
 
     /// Las conexiones de hoy, en el mismo orden que en Ajustes y reutilizando sus pantallas.
-    /// Cuando los proveedores directos (Aqara, Tapo…) tengan interfaz, sus filas entran aquí
-    /// igual y sus dispositivos llegan a la propuesta con `room`/`homeName`.
+    /// Los proveedores directos (Aqara, Tapo…) entran aquí igual y sus
+    /// dispositivos llegan a la propuesta con `room`/`homeName`.
     @ViewBuilder
     private var conexiones: some View {
         #if SMART_LIFE
@@ -264,6 +279,8 @@ struct ConectarPrimeroView: View {
         .buttonStyle(RowButtonStyle())
         RowDivider()
         FilaAppleHome()
+        RowDivider()
+        FilasMarcasDirectas(gestor: model.gestorProveedores)
     }
 
     #if SMART_LIFE

@@ -1,0 +1,197 @@
+import Foundation
+import HouseProviders
+
+// Credenciales de cada marca, tal como se guardan en el almacén seguro.
+// Nunca van al repositorio ni a la organización de casas: solo viven en el
+// llavero (iOS) o en el archivo privado de secretos (Mac). Las contraseñas
+// solo se guardan donde el proveedor las necesita para volver a entrar solo
+// (Tapo, 4HEAT, Ariston NET); Ring y Xiaomi no guardan contraseña, y Aqara
+// y SmartThings usan claves de desarrollador propias de la persona usuaria.
+
+/// Claves del proyecto propio en la plataforma de Aqara y cuenta que recibe
+/// el código de verificación. Sin contraseña de Aqara Home.
+public struct CredencialesAqara: Codable, Equatable, Sendable {
+    public var appId: String
+    public var keyId: String
+    public var appKey: String
+    public var cuenta: String
+    /// Base de la Open API; Europa si se deja vacía.
+    public var urlBase: String
+
+    public init(appId: String, keyId: String, appKey: String,
+                cuenta: String, urlBase: String = "") {
+        self.appId = appId
+        self.keyId = keyId
+        self.appKey = appKey
+        self.cuenta = cuenta
+        self.urlBase = urlBase
+    }
+
+    public var estaCompleta: Bool {
+        ![appId, keyId, appKey, cuenta]
+            .contains { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+}
+
+/// Identidad de aplicación de TP-Link, en forma guardable. Sin una identidad
+/// válida TP-Link rechaza el login: las constantes reales de la aplicación
+/// oficial no viven en el repositorio, así que la aporta la persona usuaria
+/// desde su configuración privada o la marca queda sin conectar, dicho claro.
+public struct IdentidadTapoGuardada: Codable, Equatable, Sendable {
+    public var claveAcceso: String
+    public var claveSecreta: String
+    public var tipoApp: String
+    public var versionApp: String
+    public var plataforma: String
+    public var urlBase: String
+    public var parametrosIdentidad: [String: String]
+    public var rutaRenovacion: String
+    public var urlNBU: String
+
+    public init(claveAcceso: String, claveSecreta: String, tipoApp: String,
+                versionApp: String, plataforma: String, urlBase: String,
+                parametrosIdentidad: [String: String] = [:],
+                rutaRenovacion: String = "api/v2/account/refreshToken",
+                urlNBU: String = "") {
+        self.claveAcceso = claveAcceso
+        self.claveSecreta = claveSecreta
+        self.tipoApp = tipoApp
+        self.versionApp = versionApp
+        self.plataforma = plataforma
+        self.urlBase = urlBase
+        self.parametrosIdentidad = parametrosIdentidad
+        self.rutaRenovacion = rutaRenovacion
+        self.urlNBU = urlNBU
+    }
+
+    public var estaCompleta: Bool {
+        ![claveAcceso, claveSecreta, tipoApp, urlBase]
+            .contains { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+            && URL(string: urlBase) != nil
+    }
+
+    public func identidad() -> TapoAppIdentity? {
+        guard estaCompleta, let base = URL(string: urlBase) else { return nil }
+        return TapoAppIdentity(
+            accessKey: claveAcceso,
+            secretKey: claveSecreta,
+            appType: tipoApp,
+            appVersion: versionApp.isEmpty ? "1.0" : versionApp,
+            platform: plataforma.isEmpty ? "iOS" : plataforma,
+            baseURL: base,
+            queryIdentity: parametrosIdentidad,
+            refreshPath: rutaRenovacion.isEmpty
+                ? "api/v2/account/refreshToken" : rutaRenovacion,
+            nbuBaseURL: urlNBU.isEmpty ? nil : URL(string: urlNBU)
+        )
+    }
+}
+
+/// Cuenta TP-Link (Tapo/Kasa). La contraseña se guarda porque la renovación
+/// de sesión puede exigir un nuevo login, que a su vez puede pedir MFA.
+public struct CredencialesTapo: Codable, Equatable, Sendable {
+    public var correo: String
+    public var contrasena: String
+    /// Identidad por nube («tapo» / «kasa»): pueden ser distintas.
+    public var identidades: [String: IdentidadTapoGuardada]
+
+    public init(correo: String, contrasena: String,
+                identidades: [String: IdentidadTapoGuardada] = [:]) {
+        self.correo = correo
+        self.contrasena = contrasena
+        self.identidades = identidades
+    }
+
+    public var tieneIdentidad: Bool {
+        identidades.values.contains { $0.estaCompleta }
+    }
+}
+
+/// Cuenta Xiaomi: sin contraseña guardada (QR primero). La identidad de
+/// cliente va vacía salvo que Xiaomi conceda una propia; la compatibilidad
+/// es no oficial y la interfaz lo dice.
+public struct CredencialesXiaomi: Codable, Equatable, Sendable {
+    public var idCliente: String
+    public var regiones: [XiaomiRegion]
+    public var buscarTodasLasRegiones: Bool
+
+    public init(idCliente: String = "",
+                regiones: [XiaomiRegion] = [.europa],
+                buscarTodasLasRegiones: Bool = false) {
+        self.idCliente = idCliente
+        self.regiones = regiones
+        self.buscarTodasLasRegiones = buscarTodasLasRegiones
+    }
+}
+
+/// Cuenta Ring: solo el identificador de hardware estable. La contraseña
+/// existe únicamente mientras se teclea en la pantalla de conexión; lo que
+/// se guarda es el refresh token de la sesión, aparte.
+public struct CredencialesRing: Codable, Equatable, Sendable {
+    public var correo: String
+    public var idHardware: String
+
+    public init(correo: String = "", idHardware: String) {
+        self.correo = correo
+        self.idHardware = idHardware
+    }
+}
+
+/// Aplicación de acceso propia en SmartThings: clientId, clientSecret y la
+/// URI de redirección registrada en ella. Sin esas claves no hay OAuth, y
+/// desde diciembre de 2026 el plan de API puede ser de pago según el país.
+public struct CredencialesSmartThings: Codable, Equatable, Sendable {
+    public var idCliente: String
+    public var secretoCliente: String
+    public var urlRedireccion: String
+
+    public init(idCliente: String, secretoCliente: String,
+                urlRedireccion: String = "housecontrol://smartthings") {
+        self.idCliente = idCliente
+        self.secretoCliente = secretoCliente
+        self.urlRedireccion = urlRedireccion
+    }
+
+    public var estaCompleta: Bool {
+        ![idCliente, secretoCliente, urlRedireccion]
+            .contains { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+}
+
+/// Cuenta 4HEAT/TiEmme, con los identificadores de estufa y el PIN de
+/// emparejamiento de cada una (solo para descargar su mapa de parámetros).
+public struct CredencialesCuatroHeat: Codable, Equatable, Sendable {
+    public var usuario: String
+    public var contrasena: String
+    public var idsDispositivos: [String]
+    public var pines: [String: String]
+
+    public init(usuario: String, contrasena: String,
+                idsDispositivos: [String] = [], pines: [String: String] = [:]) {
+        self.usuario = usuario
+        self.contrasena = contrasena
+        self.idsDispositivos = idsDispositivos
+        self.pines = pines
+    }
+}
+
+/// Cuenta Ariston NET. La contraseña se guarda porque el token caduca y la
+/// nube responde 405: toca iniciar sesión de nuevo sin molestar a nadie.
+public struct CredencialesAriston: Codable, Equatable, Sendable {
+    public var usuario: String
+    public var contrasena: String
+
+    public init(usuario: String, contrasena: String) {
+        self.usuario = usuario
+        self.contrasena = contrasena
+    }
+}
+
+/// Nombres de lo guardado por marca en el almacén seguro. Centralizados para
+/// que fábrica, gestor y pantallas lean y escriban lo mismo.
+public enum GuardadoProveedor {
+    public static let credenciales = "credenciales"
+    public static let sesion = "sesion"
+    public static let sesiones = "sesiones"
+    public static let idTerminal = "terminalUUID"
+}

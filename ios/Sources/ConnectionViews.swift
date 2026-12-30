@@ -952,6 +952,14 @@ enum ConnectionLook {
         case "hue": hue
         case "homebridge": homebridge
         case "roborock": roborock
+        // Proveedores directos, por su ProviderID.
+        case "aqara": Color(red: 0.35, green: 0.75, blue: 1)
+        case "tapo": Color(red: 1, green: 0.62, blue: 0.25)
+        case "xiaomi": Color(red: 1, green: 0.45, blue: 0.3)
+        case "ring": Color(red: 0.3, green: 0.65, blue: 1)
+        case "smartThings": Color(red: 0.45, green: 0.55, blue: 1)
+        case "4heat": Color(red: 1, green: 0.5, blue: 0.35)
+        case "aristonNet": Color(red: 0.9, green: 0.35, blue: 0.4)
         default: homeKit
         }
     }
@@ -963,6 +971,13 @@ enum ConnectionLook {
         case "hue": "lightbulb.led.fill"
         case "homebridge": "point.3.connected.trianglepath.dotted"
         case "roborock": robotVacuum
+        case "aqara": "sensor.fill"
+        case "tapo": "powerplug.portrait.fill"
+        case "xiaomi": "house.and.flag.fill"
+        case "ring": "bell.fill"
+        case "smartThings": "square.grid.2x2.fill"
+        case "4heat": "flame.fill"
+        case "aristonNet": "thermometer.medium"
         default: "homekit"
         }
     }
@@ -974,6 +989,13 @@ enum ConnectionLook {
         case "hue": "Philips Hue"
         case "homebridge": "Homebridge"
         case "roborock": "Roborock"
+        case "aqara": "Aqara"
+        case "tapo": "Tapo"
+        case "xiaomi": "Xiaomi Mi Home"
+        case "ring": "Ring"
+        case "smartThings": "SmartThings"
+        case "4heat": "4HEAT"
+        case "aristonNet": "Ariston NET"
         default: "Apple Home"
         }
     }

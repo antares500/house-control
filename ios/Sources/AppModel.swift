@@ -1,5 +1,7 @@
 import SwiftUI
 import HouseCore
+import HouseProviders
+import HouseProvidersBridge
 #if SMART_LIFE
 import HouseSmartLife
 #endif
@@ -31,6 +33,10 @@ enum SettingsRoute: Hashable, Identifiable {
     case roborock
     case devices
     case language
+    /// Pantalla de conexión de un proveedor directo (Aqara, Tapo…).
+    case proveedor(ProviderID)
+    /// Listado unificado y casas multifabricante de los proveedores.
+    case casasProveedores
     /// Las habitaciones propuestas tras conectar las cuentas, dentro de «conectar primero».
     case propuestaHabitaciones
     /// La casa a mano de siempre (`NewHomeView`), también dentro de «conectar primero».
@@ -48,7 +54,12 @@ enum SettingsRoute: Hashable, Identifiable {
         case "hue": self = .hue
         case "homebridge": self = .homebridge
         case "roborock": self = .roborock
-        default: return nil
+        case "smartlife" where !AppModel.includesSmartLife: return nil
+        default:
+            // Los proveedores directos se nombran por su ProviderID.
+            guard let marca = ProviderID(rawValue: service), marca != .tuya
+            else { return nil }
+            self = .proveedor(marca)
         }
     }
 }
@@ -69,6 +80,9 @@ struct PlanChoice: Identifiable {
 @Observable
 final class AppModel {
     @ObservationIgnored let plans = PlanStore()
+    /// Proveedores directos (Aqara, Tapo, Xiaomi, Ring, SmartThings,
+    /// 4HEAT, Ariston NET y Tuya): autoconexión, listado unificado y casas.
+    @ObservationIgnored let gestorProveedores: GestorProveedoresDirectos
     @ObservationIgnored let hub: DeviceHub
     @ObservationIgnored let sync: SyncClient
     @ObservationIgnored let web: HomeWeb
@@ -81,6 +95,7 @@ final class AppModel {
     /// A quick action picked before the page was up.
     @ObservationIgnored private var pendingQuick: [(HomeAction, String)] = []
     @ObservationIgnored private var pollTimer: Timer?
+    @ObservationIgnored private var proveedoresTimer: Timer?
     @ObservationIgnored private var bannerTask: Task<Void, Never>?
     @ObservationIgnored private var pageReady = false
     @ObservationIgnored private var active = false
@@ -169,10 +184,20 @@ final class AppModel {
                       : KeychainSecretStore(service: Bundle.main.bundleIdentifier ?? "HouseControl", account: name,
                                             lockDirectory: group)
         }
+        // Los proveedores directos guardan credenciales y sesiones en el
+        // llavero (secreto «proveedores») y su organización de casas, sin
+        // secretos, junto al plano. Sus servicios entran en el hub para
+        // enlazarlos en el plano como cualquier otra plataforma.
+        gestorProveedores = GestorProveedoresDirectos(
+            almacen: AlmacenSeguroEnSecretStore(secreto: secret("proveedores")),
+            organizacionURL: directory.appendingPathComponent("casas-proveedores.json"))
         #if SMART_LIFE
-        hub = DeviceHub(directory: directory, secret: secret, homeKit: homeKitService, cloud: SmartLifePlatform.init)
+        hub = DeviceHub(directory: directory, secret: secret, homeKit: homeKitService,
+                        cloud: SmartLifePlatform.init,
+                        serviciosExtra: gestorProveedores.serviciosParaHub())
         #else
-        hub = DeviceHub(directory: directory, secret: secret, homeKit: homeKitService)
+        hub = DeviceHub(directory: directory, secret: secret, homeKit: homeKitService,
+                        serviciosExtra: gestorProveedores.serviciosParaHub())
         #endif
         sync = SyncClient(store: secret("sync"))
         web = HomeWeb(persistent: !sandboxed)
@@ -206,6 +231,16 @@ final class AppModel {
         }
         reloadLinks()
         refreshConnections()
+        // Autoconexión de proveedores directos: cada marca configurada
+        // conecta sola en paralelo; las que necesiten código, QR o claves
+        // quedan en su estado en Ajustes, sin bloquear a las demás.
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await gestorProveedores.arrancar()
+            refreshConnections()
+            editorWeb?.call("servicesChanged", hub.servicesInfo)
+            startPolling()
+        }
         // A phone paired before plans travelled both ways holds the Mac's plan as it was sent.
         if sync.isPaired, syncedRevision == nil { syncedRevision = plans.customPlanRevision }
 
@@ -277,12 +312,31 @@ final class AppModel {
             sync.stop()
             pollTimer?.invalidate()
             pollTimer = nil
+            proveedoresTimer?.invalidate()
+            proveedoresTimer = nil
         }
     }
 
     private func startPolling() {
         pollTimer?.invalidate()
         pollTimer = nil
+        proveedoresTimer?.invalidate()
+        proveedoresTimer = nil
+        if active {
+            // Una vez por minuto se pregunta al coordinador; cada marca
+            // sondea a su ritmo prudente (cuotas y bloqueos incluidos).
+            proveedoresTimer = Timer.scheduledTimer(
+                withTimeInterval: 60, repeats: true
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    Task { @MainActor in
+                        await self.gestorProveedores.sondearSiToca()
+                        self.refreshConnections()
+                    }
+                }
+            }
+        }
         guard active, pageReady, hub.canPoll else { return }
         poll()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 12, repeats: true) { [weak self] _ in
@@ -1040,6 +1094,13 @@ final class AppModel {
     }
 
     func disconnect(service: String) {
+        if let marca = ProviderID(rawValue: service), marca != .tuya {
+            Task { @MainActor in
+                await gestorProveedores.desconectar(marca: marca)
+                connectionsChanged()
+            }
+            return
+        }
         hub.disconnect(service: service)
         connectionsChanged()
     }
@@ -1060,6 +1121,7 @@ final class AppModel {
     var hasAnyConnection: Bool {
         if case .ready = homeKit { return true }
         return smartLifeConnected || homeAssistantName != nil || hueName != nil || homebridgeName != nil || roborockName != nil
+            || gestorProveedores.algunaConectada
     }
     var hueInfo: [String: Any] { hub.hue.info }
     var homebridgeInfo: [String: Any] { hub.homebridge.info }

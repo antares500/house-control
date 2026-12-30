@@ -285,6 +285,9 @@ public actor XiaomiProvider: DeviceProvider {
     private var urnByModel: [String: String] = [:]
     private var requestTimestamps: [Date] = []
     private var lastRefreshAt: Date?
+    /// URL de confirmación del QR en curso («lp» de la respuesta): la
+    /// interfaz solo ve el QR a escanear, nunca esta URL con su token.
+    private var urlConfirmacionQR: String?
 
     public init(
         configuration: XiaomiConfiguration = XiaomiConfiguration(),
@@ -424,8 +427,22 @@ public actor XiaomiProvider: DeviceProvider {
         guard let qr = json["qr"]?.stringValue ?? json["loginUrl"]?.stringValue else {
             throw XiaomiError.respuestaInvalida("login QR sin URL")
         }
+        urlConfirmacionQR = json["lp"]?.stringValue
+            ?? json["pollUrl"]?.stringValue
         state = .esperandoQR(url: qr)
         return qr
+    }
+
+    /// Completa el login por QR empezado con `beginQRLogin()`, usando la
+    /// URL de confirmación guardada de esa misma respuesta. Sin ella no se
+    /// finge: toca pedir un QR nuevo.
+    public func completarLoginQR(region: XiaomiRegion? = nil) async throws {
+        guard let urlConfirmacionQR else {
+            throw XiaomiError.respuestaInvalida(
+                "login QR sin URL de confirmación; pide un código nuevo")
+        }
+        try await completeQRLogin(pollURL: urlConfirmacionQR, region: region)
+        self.urlConfirmacionQR = nil
     }
 
     /// Completa el login cuando Mi Home confirma el QR. La respuesta trae la

@@ -1,6 +1,8 @@
 import AppKit
 import SwiftUI
 import HouseCore
+import HouseProviders
+import HouseProvidersBridge
 
 /// Lo que muestra la ventana de Ajustes. El delegado de la aplicación lo rellena cuando la ventana aparece
 /// o cambia algo de lo que muestra, y lleva a cabo lo que pide.
@@ -29,6 +31,11 @@ final class SettingsModel: ObservableObject {
     @Published var connections: [Connection] = []
     @Published var phones: [String] = []
     @Published var aiLive = false
+    /// Proveedores directos: su hoja nativa se abre desde Conexiones.
+    var gestorProveedores: GestorProveedoresDirectos?
+    @Published var marcaEnHoja: ProviderID?
+    @Published var mostrarCasasProveedores = false
+    var alCambiarProveedores: () -> Void = {}
 
     var setOpenAtLogin: (Bool) -> Void = { _ in }
     var setIsland: (Bool) -> Void = { _ in }
@@ -199,6 +206,33 @@ private struct ConnectionsPane: View {
                 }
             } footer: {
                 Footnote("Connections are set up in the editor, where you also link each lamp, AC and robot vacuum to its real device. Home Assistant, Hue, Homebridge and Roborock are shared with a paired phone.")
+            }
+            // Las marcas directas se conectan en su hoja nativa, sin Home
+            // Assistant; sus credenciales no viajan al teléfono emparejado.
+            Section {
+                Text(verbatim: "Aqara, Tapo, Xiaomi, Ring, SmartThings, "
+                    + "4HEAT y Ariston NET se conectan directamente con tu "
+                    + "cuenta desde su fila. «Casas y dispositivos» junta "
+                    + "todas las marcas y permite asignarlas a tus casas.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { model.marcaEnHoja != nil },
+            set: { if !$0 { model.marcaEnHoja = nil } })
+        ) {
+            if let marca = model.marcaEnHoja,
+               let gestor = model.gestorProveedores {
+                VistaMarcaProveedoraMac(
+                    marca: marca, gestor: gestor,
+                    alCambiar: model.alCambiarProveedores)
+            }
+        }
+        .sheet(isPresented: $model.mostrarCasasProveedores) {
+            if let gestor = model.gestorProveedores {
+                VistaCasasProveedoresMac(
+                    gestor: gestor, alCambiar: model.alCambiarProveedores)
             }
         }
     }

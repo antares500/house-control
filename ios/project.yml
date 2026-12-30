@@ -49,6 +49,12 @@ targets:
         buildPhase: resources
     dependencies:
       - package: HouseCore
+      # Proveedores directos y su puente con el hub; Smart Life sigue
+      # fuera de esta edición.
+      - package: HouseCore
+        product: HouseProviders
+      - package: HouseCore
+        product: HouseProvidersBridge
       - target: HouseWidgets
         embed: true
     entitlements:
