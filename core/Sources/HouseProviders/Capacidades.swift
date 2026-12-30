@@ -108,8 +108,13 @@ public enum Capability: Codable, Equatable, Sendable {
     /// Si la interfaz puede ofrecer un control para cambiar esta capacidad.
     public var isWritable: Bool {
         switch self {
-        case .power, .brightness, .colorTemperature, .color, .camera, .thermostat:
+        case .power, .brightness, .colorTemperature, .color, .thermostat:
             return true
+        case .camera(let privacy, let nightVision, let motionDetection, let recording, _):
+            // Solo si la cuenta declara algún control; una cámara de solo
+            // lectura no debe ofrecer interruptores que fallarán.
+            return privacy != nil || nightVision != nil
+                || motionDetection != nil || recording != nil
         case .lock(_, _, let writable),
              .cover(_, _, _, let writable),
              .genericBool(_, _, let writable),

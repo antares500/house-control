@@ -259,7 +259,7 @@ extension LoopbackHTTPServer {
     }
 }
 
-/// Parses HTTP/1.1 requests out of a byte buffer (fixed length and chunked bodies).
+/// Analiza peticiones HTTP/1.1 desde un búfer de bytes (cuerpos de longitud fija y por trozos).
 enum HTTPParser {
     enum Result {
         case incomplete

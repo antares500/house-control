@@ -160,11 +160,16 @@ public struct OrganizacionCasas: Codable, Equatable, Sendable {
         dispositivos.filter { asignacion(de: $0)?.habitacionID == habitacionID }
     }
 
-    /// Dispositivos sin casa asignada: quedan en «Sin asignar».
+    /// Dispositivos sin casa asignada: quedan en «Sin asignar». También
+    /// los asignados a una casa que ya no existe (organización restaurada
+    /// de una copia antigua): sin esto quedarían invisibles en todas partes.
     public func sinAsignar(
         de dispositivos: [ProviderDevice]
     ) -> [ProviderDevice] {
-        dispositivos.filter { asignacion(de: $0) == nil }
+        dispositivos.filter { dispositivo in
+            guard let asignacion = asignacion(de: dispositivo) else { return true }
+            return casa(id: asignacion.casaID) == nil
+        }
     }
 
     // MARK: - Edición

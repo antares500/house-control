@@ -113,11 +113,13 @@ public enum ProviderCapabilityMapper {
         var applianceIndex: Int?
         var cameraControl = CameraControlState()
         var cameraControlIndex: Int?
-        func markAppliance() {
+        func markAppliance(_ code: String) {
             if applianceIndex == nil { applianceIndex = result.count }
+            if appliance.code == nil { appliance.code = code }
         }
-        func markCameraControl() {
+        func markCameraControl(_ code: String) {
             if cameraControlIndex == nil { cameraControlIndex = result.count }
+            if cameraControl.code == nil { cameraControl.code = code }
         }
 
         for descriptor in descriptors {
@@ -222,12 +224,12 @@ public enum ProviderCapabilityMapper {
                 result.append(.sensor(code: code, value: number, unit: descriptor.unit))
             case "program", "cycle", "wash_program", "washing_program",
                  "dry_program", "cooking_program":
-                markAppliance()
+                markAppliance(code)
                 appliance.program = text
                 appliance.availablePrograms = descriptor.values
             case "work_status", "work_state", "cycle_status", "phase",
                  "running_status":
-                markAppliance()
+                markAppliance(code)
                 appliance.phase = text
                 if let text {
                     appliance.isRunning = !["idle", "standby", "finished",
@@ -236,25 +238,25 @@ public enum ProviderCapabilityMapper {
                 }
             case "remaining_time", "remain_time", "countdown",
                  "time_remaining":
-                markAppliance()
+                markAppliance(code)
                 // Minutos si la unidad lo dice; si no, segundos declarados.
                 appliance.remainingSeconds = number.map {
                     (descriptor.unit?.lowercased().hasPrefix("min") == true)
                         ? $0 * 60 : $0
                 }
             case "pause", "pause_switch":
-                markAppliance()
+                markAppliance(code)
                 appliance.isPaused = bool
                 appliance.canPause = descriptor.writable
                 appliance.canResume = descriptor.writable
             case "door_state", "door_open", "door_switch":
-                markAppliance()
+                markAppliance(code)
                 appliance.doorOpen = bool ?? text.map {
                     ["open", "opened", "true"].contains($0.lowercased())
                 }
             case "fridge_temp", "refrigerator_temp", "freezer_temp",
                  "fridge_temp_set", "freezer_temp_set":
-                markAppliance()
+                markAppliance(code)
                 let isFreezer = code.contains("freezer")
                 let isTarget = code.hasSuffix("_set")
                 let id = isFreezer ? "congelador" : "frigorifico"
@@ -271,22 +273,22 @@ public enum ProviderCapabilityMapper {
                 appliance.compartments.append(compartment)
             case "ptz_control", "ptz_stop":
                 // Ya marcaba panTilt en camera; además, control PTZ propio.
-                markCameraControl()
+                markCameraControl(code)
                 if cameraControl.ptz == nil { cameraControl.ptz = PTZState() }
                 if cameraIndex == nil { cameraIndex = result.count }
                 camera.panTilt = true
             case "ptz_preset", "preset_position", "cruise_point":
-                markCameraControl()
+                markCameraControl(code)
                 if cameraControl.ptz == nil { cameraControl.ptz = PTZState() }
                 cameraControl.ptz?.presets = descriptor.values.map {
                     PTZPreset(id: $0, name: $0)
                 }
             case "tracking_switch", "motion_tracking", "human_tracking",
                  "auto_tracking":
-                markCameraControl()
+                markCameraControl(code)
                 cameraControl.tracking = bool
             case "intercom", "two_way_audio", "talk_switch":
-                markCameraControl()
+                markCameraControl(code)
                 cameraControl.intercom = IntercomState(
                     session: bool == true ? .active : .idle
                 )

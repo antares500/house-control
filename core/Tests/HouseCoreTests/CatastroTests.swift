@@ -12,31 +12,54 @@ final class CatastroTests: XCTestCase {
     }
 
     func testCandidatos() {
+        // Recorte de la respuesta real de CartoCiudad para Plaza de Cibeles 1,
+        // Madrid: el municipio viene en «muni»/«poblacion», no «municipality».
         let json = """
-        [{"address":"PLAZA ESPAÑA 1, Lorca","municipality":"Lorca",
-          "postalCode":"30800","lat":37.67,"lng":-1.70,
-          "refCatastral":"5225043DE7052N"}]
+        [{"address":"PLAZA CIBELES 1, Madrid","muni":"Madrid","poblacion":"Madrid",
+          "postalCode":"28014","lat":40.41897093930806,"lng":-3.692142764863085,
+          "refCatastral":"1446401VK4714E"}]
         """
         let candidatos = Catastro.analizarCandidatos(Data(json.utf8))
         XCTAssertEqual(candidatos.count, 1)
-        XCTAssertEqual(candidatos[0].referencia, "5225043DE7052N")
-        XCTAssertEqual(candidatos[0].punto?.lat, 37.67)
+        XCTAssertEqual(candidatos[0].municipio, "Madrid")
+        XCTAssertEqual(candidatos[0].codigoPostal, "28014")
+        XCTAssertEqual(candidatos[0].referencia, "1446401VK4714E")
+        XCTAssertEqual(candidatos[0].punto?.lat ?? 0, 40.41897093930806, accuracy: 0.0000001)
     }
 
     func testParcelaYEdificiosGML() {
         let gml = """
-        <cp:CadastralParcel><gml:posList>39.47 -0.37 39.47 -0.369 39.471 -0.369 39.47 -0.37</gml:posList></cp:CadastralParcel>
+        <cp:CadastralParcel><gml:posList>40.419432 -3.691323 40.419400 -3.691300 40.419350 -3.691350 40.419432 -3.691323</gml:posList></cp:CadastralParcel>
         """
         XCTAssertEqual(Catastro.analizarParcela(Data(gml.utf8)).count, 4)
+        // Recorte del GML BU real de esa parcela: la geometría va en
+        // BuildingGeometry y los metadatos tras ella; officialArea y
+        // dateOfConstruction son elementos complejos (value/beginning) y
+        // numberOfFloorsAboveGround viene xsi:nil en origen.
         let bu = """
-        <bu:Building><bu:numberOfFloorsAboveGround>3</bu:numberOfFloorsAboveGround>
-        <bu:officialArea>240</bu:officialArea><bu:currentUse>residential</bu:currentUse>
-        <gml:posList>39.47 -0.37 39.47 -0.3695 39.4705 -0.3695 39.47 -0.37</gml:posList></bu:Building>
+        <wfs:member><bu-ext2d:Building gml:id="ES.SDGC.BU.1446401VK4714E">
+        <bu-ext2d:geometry><bu-core2d:BuildingGeometry><bu-core2d:geometry>
+        <gml:Polygon><gml:exterior><gml:LinearRing>
+        <gml:posList>40.419432 -3.691323 40.419400 -3.691300 40.419350 -3.691350 40.419432 -3.691323</gml:posList>
+        </gml:LinearRing></gml:exterior></gml:Polygon>
+        </bu-core2d:geometry></bu-core2d:BuildingGeometry></bu-ext2d:geometry>
+        <bu-ext2d:currentUse>4_1_office</bu-ext2d:currentUse>
+        <bu-ext2d:numberOfFloorsAboveGround xsi:nil="true" nilReason="unpopulated"/>
+        <bu-ext2d:officialArea><bu-ext2d:OfficialArea>
+        <bu-ext2d:value uom="m2">52949</bu-ext2d:value>
+        </bu-ext2d:OfficialArea></bu-ext2d:officialArea>
+        <bu-core2d:dateOfConstruction><bu-core2d:DateOfEvent>
+        <bu-core2d:beginning>1975-01-01T00:00:00</bu-core2d:beginning>
+        </bu-core2d:DateOfEvent></bu-core2d:dateOfConstruction>
+        </bu-ext2d:Building></wfs:member>
         """
         let edificios = Catastro.analizarEdificios(Data(bu.utf8))
         XCTAssertEqual(edificios.count, 1)
-        XCTAssertEqual(edificios[0].plantas, 3)
-        XCTAssertEqual(edificios[0].superficie, 240)
+        XCTAssertEqual(edificios[0].contorno.count, 4)
+        XCTAssertNil(edificios[0].plantas)
+        XCTAssertEqual(edificios[0].superficie, 52949)
+        XCTAssertEqual(edificios[0].uso, "Oficinas")
+        XCTAssertEqual(edificios[0].ano, 1975)
     }
 
     func testEntornoOSM() {

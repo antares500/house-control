@@ -801,7 +801,8 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             refreshed.append(contentsOf: devices)
         }
         // La caché del listado refleja el estado recién leído.
-        let byID = Dictionary(uniqueKeysWithValues: refreshed.map { ($0.id, $0) })
+        // Un id repetido al refrescar no debe tumbar la app: gana el último.
+        let byID = Dictionary(refreshed.map { ($0.id, $0) }, uniquingKeysWith: { _, nuevo in nuevo })
         cachedList = cachedList.map { byID[$0.id] ?? $0 }
         for device in refreshed where !cachedList.contains(where: { $0.id == device.id }) {
             cachedList.append(device)

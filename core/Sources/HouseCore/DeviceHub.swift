@@ -24,7 +24,7 @@ public final class DeviceHub {
     /// los comandos igual que el resto. Sus credenciales no viajan entre
     /// dispositivos emparejados: cada aplicación conecta las suyas.
     public let serviciosExtra: [DeviceService]
-    /// The platforms other than Smart Life, by the id a plan's `link.service` uses.
+    /// Las plataformas que no son Smart Life, por el id que usa `link.service` del plano.
     public var services: [DeviceService] {
         [homeAssistant, hue, homebridge, roborock, tvs, homeKit] + serviciosExtra
     }

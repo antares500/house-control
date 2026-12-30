@@ -312,7 +312,13 @@ public actor AqaraProvider: DeviceProvider {
         guard let current = session else {
             // Sin sesión se pide el código directamente y se deja el estado
             // esperando código, para que la interfaz solo tenga que pedirlo.
-            try await solicitarCodigo()
+            // Sin cuenta (entrar con la cuenta por OAuth) no hay a dónde
+            // enviarlo: se deja el estado y no se gasta cuota a ciegas.
+            if !configuration.account.trimmingCharacters(in: .whitespaces).isEmpty {
+                try await solicitarCodigo()
+            } else {
+                state = .necesitaCodigo
+            }
             throw AqaraError.necesitaCodigo
         }
         if current.expiresAt.timeIntervalSince(clock.now()) < 86_400 {
@@ -546,7 +552,8 @@ public actor AqaraProvider: DeviceProvider {
         try await loadConfigurations(for: &found)
         try await loadValues(for: &found)
 
-        devices = Dictionary(uniqueKeysWithValues: found.map { ($0.did, $0) })
+        // Un did repetido en el listado no debe tumbar la app: gana el último.
+        devices = Dictionary(found.map { ($0.did, $0) }, uniquingKeysWith: { _, nuevo in nuevo })
         deviceOrder = found.map(\.did)
         return found.map(mapDevice)
     }

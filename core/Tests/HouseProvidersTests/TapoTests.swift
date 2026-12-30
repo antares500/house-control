@@ -332,19 +332,7 @@ final class TapoTests: XCTestCase {
             URL(string: "https://tplinkcloud.com.ejemplo.es")!
         ))
     }
-}
 
-/// Contador seguro para el transporte falso.
-final class Counter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = 0
-
-    func next() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        value += 1
-        return value
-    }
 
     /// Sesión guardada a punto de caducar: renueva por anticipado al
     /// conectar; si el refresh muere, un único re-login sin MFA si no lo pide.
@@ -383,4 +371,17 @@ final class Counter: @unchecked Sendable {
         XCTAssertEqual(sesiones.last?.token, "token-ejemplo")
     }
 
+}
+
+/// Contador seguro para el transporte falso.
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+
+    func next() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        value += 1
+        return value
+    }
 }

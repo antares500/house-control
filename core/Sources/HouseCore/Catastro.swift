@@ -106,10 +106,24 @@ public enum Catastro {
 
     // MARK: - Red
 
+    /// Trae una URL pública. El OVC del Catastro cierra a veces la conexión
+    /// sin responder y contesta al reintentar (probado en vivo), así que un
+    /// error de conexión se reintenta una sola vez tras una espera breve
+    /// antes de degradar con aviso. Un HTTP de error no se reintenta: es
+    /// una respuesta del servicio, no un corte.
     private static func traer(_ url: URL) async throws -> Data {
         var peticion = URLRequest(url: url)
         peticion.setValue("HouseControl/1.0 (cartografia publica)", forHTTPHeaderField: "User-Agent")
         peticion.timeoutInterval = 25
+        do {
+            return try await traerUnaVez(peticion)
+        } catch let error as URLError where error.code != .cancelled {
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            return try await traerUnaVez(peticion)
+        }
+    }
+
+    private static func traerUnaVez(_ peticion: URLRequest) async throws -> Data {
         let (datos, respuesta) = try await URLSession.shared.data(for: peticion)
         if let http = respuesta as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw Fallo.servicio("El servicio respondió \(http.statusCode). Inténtalo de nuevo en un rato.")
@@ -197,9 +211,16 @@ public enum Catastro {
     /// Referencia catastral desde coordenadas (OVCCoordenadas), para ubicar
     /// la propiedad dentro de su edificio partiendo de un punto del mapa.
     public static func referenciaEn(_ punto: Punto) async throws -> String {
-        let datos = try await traer(url(
+        let datos: Data
+        do {
+            datos = try await traer(url(
             "https://ovc.catastro.meh.es/ovcservweb/OVCSWLocalizacionRC/OVCCoordenadas.asmx/Consulta_RCCOOR",
             [("SRS", "EPSG:4326"), ("Coordenada_X", "\(punto.lon)"), ("Coordenada_Y", "\(punto.lat)")]))
+        } catch let fallo as Fallo {
+            throw fallo
+        } catch {
+            throw Fallo.servicio("El Catastro no respondió al buscar la referencia de ese punto. Inténtalo de nuevo en un rato.")
+        }
         let texto = String(decoding: datos, as: UTF8.self)
         guard let ref = extraer(texto, etiqueta: "pc1").flatMap({ pc1 in
             extraer(texto, etiqueta: "pc2").map { pc1 + $0 }
@@ -245,7 +266,8 @@ public enum Catastro {
             let lon = (item["lng"] as? NSNumber)?.doubleValue
             return Candidato(
                 direccion: direccion,
-                municipio: item["municipality"] as? String,
+                municipio: (item["muni"] as? String) ?? (item["poblacion"] as? String)
+                    ?? (item["municipality"] as? String),
                 codigoPostal: item["postalCode"] as? String,
                 punto: lat.flatMap { la in lon.map { Punto(lat: la, lon: $0) } },
                 referencia: (item["refCatastral"] as? String).flatMap(normalizarReferencia))
@@ -262,19 +284,76 @@ public enum Catastro {
     /// cada `Building`/`BuildingPart`.
     public static func analizarEdificios(_ datos: Data) -> [Edificio] {
         let texto = String(decoding: datos, as: UTF8.self)
-        // Cada edificio empieza en su etiqueta; se corta el GML por ellas.
-        let trozos = texto.components(separatedBy: ":Building")
-            .filter { $0.contains("posList") }
-        return trozos.compactMap { trozo in
+        // Cada edificio empieza en su etiqueta de apertura. Ojo: cortar por
+        // «:Building» a secas también parte «BuildingGeometry» y separa la
+        // geometría de los metadatos que van tras ella (uso, superficie y
+        // año salían siempre vacíos con el GML real); se corta solo por la
+        // apertura de Building/BuildingPart, con o sin atributos.
+        return trozosDeEdificio(texto).compactMap { trozo in
             guard let contorno = posLists(trozo).first, contorno.count >= 3 else { return nil }
             return Edificio(
                 contorno: contorno,
                 plantas: extraer(trozo, etiqueta: "numberOfFloorsAboveGround").flatMap { Int($0) },
-                superficie: extraer(trozo, etiqueta: "officialArea").flatMap { Double($0) },
-                uso: extraer(trozo, etiqueta: "currentUse"),
-                ano: extraer(trozo, etiqueta: "dateOfConstruction")
+                // officialArea es complejo: el valor va en su hijo value.
+                superficie: extraerAnidado(trozo, padre: "officialArea", hijo: "value")
+                    .flatMap { Double($0) }
+                    ?? extraer(trozo, etiqueta: "officialArea").flatMap { Double($0) },
+                uso: extraer(trozo, etiqueta: "currentUse").map(usoLegible),
+                // dateOfConstruction es complejo: el año va en beginning.
+                ano: (extraerAnidado(trozo, padre: "dateOfConstruction", hijo: "beginning")
+                    ?? extraer(trozo, etiqueta: "dateOfConstruction"))
                     .flatMap { Int($0.prefix(4)) })
         }
+    }
+
+    /// Trozos del GML BU, uno por edificio o parte de edificio.
+    static func trozosDeEdificio(_ texto: String) -> [String] {
+        var inicios: [String.Index] = []
+        var resto = texto[...]
+        while let apertura = resto.range(of: "<") {
+            let desde = apertura.lowerBound
+            // Nombre local de la etiqueta: tras el prefijo, hasta «>» o espacio.
+            let nombre = resto[resto.index(after: desde)...]
+                .prefix { $0 != ">" && $0 != " " && $0 != "/" }
+            let local = nombre.split(separator: ":").last.map(String.init) ?? ""
+            if local == "Building" || local == "BuildingPart" {
+                inicios.append(desde)
+            }
+            resto = resto[resto.index(after: desde)...]
+        }
+        return inicios.enumerated().map { indice, inicio in
+            let fin = indice + 1 < inicios.count ? inicios[indice + 1] : texto.endIndex
+            return String(texto[inicio..<fin])
+        }.filter { $0.contains("posList") }
+    }
+
+    /// El texto de una etiqueta hija dentro de su etiqueta padre compleja
+    /// (p. ej. value dentro de officialArea, beginning dentro de
+    /// dateOfConstruction), buscando solo dentro del padre.
+    static func extraerAnidado(_ texto: String, padre: String, hijo: String) -> String? {
+        for patron in ["<\(padre)>", ":\(padre)>", ":\(padre) "] {
+            guard let inicio = texto.range(of: patron) else { continue }
+            let interior = String(texto[inicio.upperBound...])
+            if let valor = extraer(interior, etiqueta: hijo) { return valor }
+        }
+        return nil
+    }
+
+    /// El uso INSPIRE llega como código («4_1_office»); se enseña en
+    /// español cuando se conoce y tal cual cuando no, sin inventar.
+    static func usoLegible(_ codigo: String) -> String {
+        let limpio = codigo.trimmingCharacters(in: .whitespacesAndNewlines)
+        let conocidos = [
+            "residential": "Residencial",
+            "1_residential": "Residencial",
+            "2_agriculture": "Agricultura",
+            "3_industrial": "Industrial",
+            "4_1_office": "Oficinas",
+            "4_2_trade": "Comercio",
+            "4_3_publicServices": "Servicios públicos",
+            "5_other": "Otro uso",
+        ]
+        return conocidos[limpio] ?? limpio
     }
 
     /// Datos no protegidos del inmueble (Consulta_DNPRC, XML).
@@ -335,7 +414,7 @@ public enum Catastro {
             let bloque = resto[inicio.lowerBound..<cierre.lowerBound]
             if let mayor = bloque.firstIndex(of: ">") {
                 let numeros = bloque[bloque.index(after: mayor)...]
-                    .split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" })
+                    .split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" || $0 == "\r" })
                     .compactMap { Double($0) }
                 var puntos: [Punto] = []
                 var i = 0
@@ -356,13 +435,21 @@ public enum Catastro {
 
     /// El texto de la primera etiqueta con ese nombre local, con o sin prefijo.
     static func extraer(_ texto: String, etiqueta: String) -> String? {
-        for patron in ["<\(etiqueta)>", ":\(etiqueta)>"] {
-            if let inicio = texto.range(of: patron),
-               let cierre = texto.range(of: "</", range: inicio.upperBound..<texto.endIndex) {
-                let valor = texto[inicio.upperBound..<cierre.lowerBound]
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                if !valor.isEmpty { return valor }
-            }
+        // Con o sin prefijo y con o sin atributos («value uom="m2"»):
+        // tras el nombre se salta hasta el «>» de la apertura. Una etiqueta
+        // autocerrada («... xsi:nil="true"/>») no tiene texto: no cuenta.
+        for patron in ["<\(etiqueta)>", ":\(etiqueta)>",
+                       "<\(etiqueta) ", ":\(etiqueta) "] {
+            guard let inicio = texto.range(of: patron),
+                  let mayor = texto.range(
+                    of: ">", range: inicio.upperBound..<texto.endIndex),
+                  texto[texto.index(before: mayor.lowerBound)] != "/",
+                  let cierre = texto.range(
+                    of: "</", range: mayor.upperBound..<texto.endIndex)
+            else { continue }
+            let valor = texto[mayor.upperBound..<cierre.lowerBound]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !valor.isEmpty { return valor }
         }
         return nil
     }

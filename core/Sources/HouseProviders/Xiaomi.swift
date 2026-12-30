@@ -4,7 +4,8 @@ import CryptoKit
 // Xiaomi Mi Home en la nube, sin vías locales.
 //
 // Todo ocurre dentro de las aplicaciones hablando HTTPS con la cuenta Xiaomi:
-// sesión por QR primero, sesiones simultáneas por región de una misma cuenta
+// sesión con usuario y contraseña en la propia aplicación (QR solo como
+// alternativa en Mac), sesiones simultáneas por región de una misma cuenta
 // (p. ej. Singapur, China y Europa a la vez, cada una con su token guardado),
 // listado completo por región y catálogo MIoT-Spec en
 // tiempo de ejecución, de modo que un modelo nuevo queda soportado sin

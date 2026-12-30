@@ -43,9 +43,11 @@ public enum FabricaProveedores {
     ) -> Bool {
         switch marca {
         case .aqara:
+            // Entrando con la cuenta (OAuth) puede no haber cuenta guardada:
+            // basta la identidad que firma, como al construir el proveedor.
             return (try? almacen.leerCodable(
                 CredencialesAqara.self, marca: marca,
-                nombre: GuardadoProveedor.credenciales))?.estaCompleta == true
+                nombre: GuardadoProveedor.credenciales))?.identidadCompleta == true
         case .tapo:
             guard let credenciales = try? almacen.leerCodable(
                 CredencialesTapo.self, marca: marca,
