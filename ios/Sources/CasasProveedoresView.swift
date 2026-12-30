@@ -55,6 +55,10 @@ struct VistaCasasProveedores: View {
                 if gestor.dispositivosTodos.isEmpty {
                     sinDispositivos
                 }
+                ForEach(gestor.marcas.filter { gestor.estaConectada($0) },
+                        id: \.self) { marca in
+                    SeccionEnlazarCasasMarca(gestor: gestor, marca: marca)
+                }
                 ForEach(gestor.organizacion.casas) { casa in
                     seccionCasa(casa)
                 }
@@ -318,6 +322,12 @@ struct VistaCasasProveedores: View {
                             habitacionID: habitacion.id)
                     }
                 }
+                Button {
+                    abrirAlerta(.nuevaHabitacion(casa), texto: "")
+                } label: {
+                    Label { Text(verbatim: "Nueva habitación…") }
+                        icon: { Image(systemName: "plus") }
+                }
             } label: {
                 Label { Text(verbatim: casa.nombre) }
                     icon: { Image(systemName: "house.fill") }
@@ -398,6 +408,109 @@ struct VistaCasasProveedores: View {
                 Haptics.shared.play("error")
             }
         }
+    }
+}
+
+
+/// Casas que devuelve una cuenta, con enlace opcional a un plano:
+/// conectar no enlaza ni crea nada; la persona elige una casa, varias
+/// o ninguna, y puede quedarse con una sola.
+struct SeccionEnlazarCasasMarca: View {
+    @ObservedObject var gestor: GestorProveedoresDirectos
+    let marca: ProviderID
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let casas = gestor.casasDeMarca(marca)
+        if gestor.estaConectada(marca), !casas.isEmpty {
+            VStack(spacing: 10) {
+                SectionTitle(verbatim: "Casas de tu cuenta \(marca.displayName)")
+                Card {
+                    ForEach(Array(casas.enumerated()), id: \.element.id) { indice, casa in
+                        if indice > 0 { RowDivider() }
+                        fila(casa)
+                    }
+                }
+                Footnote(text: "Enlazar es opcional: elige una casa y "
+                    + "deja las demás fuera, o no enlaces ninguna. "
+                    + "Puedes quedarte con una sola casa. Al enlazar, "
+                    + "sus dispositivos caen en ese plano y en sus "
+                    + "habitaciones, junto a los de otras marcas; en "
+                    + "«Casas y dispositivos» puedes moverlos o "
+                    + "crear habitaciones cuando quieras.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func fila(_ casa: GestorProveedoresDirectos.CasaDeMarca) -> some View {
+        let enlazada = gestor.casaEnlazada(casa)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                IconBadge(symbol: "house.fill", tint: Theme.warm)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: casa.nombre)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                    Text(verbatim: detalle(casa, enlazada: enlazada))
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            if enlazada?.planoID != nil {
+                Button {
+                    gestor.enlazarCasaDeMarca(casa, planoID: nil)
+                } label: {
+                    Label { Text(verbatim: "Desenlazar del plano") }
+                        icon: { Image(systemName: "link.badge.minus") }
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            } else if model.plans.hasCustomPlan {
+                Button {
+                    gestor.enlazarCasaDeMarca(casa, planoID: "custom")
+                } label: {
+                    Label {
+                        Text(verbatim: "Enlazar a mi plano"
+                            + (model.customPlanName.map { " «\($0)»" } ?? ""))
+                    } icon: { Image(systemName: "link") }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+            } else {
+                Button {
+                    let habitaciones = casa.habitaciones.map {
+                        (nombre: $0, dispositivos: [[String: Any]]())
+                    }
+                    if model.crearCasaDesdePropuesta(
+                        nombre: casa.nombre,
+                        habitaciones: habitaciones.isEmpty
+                            ? [(nombre: "Salón", dispositivos: [])]
+                            : habitaciones) {
+                        gestor.enlazarCasaDeMarca(casa, planoID: "custom")
+                    }
+                } label: {
+                    Label {
+                        Text(verbatim: "Crear plano con sus habitaciones")
+                    } icon: { Image(systemName: "house.badge.plus") }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+            }
+        }
+        .padding(14)
+    }
+
+    private func detalle(
+        _ casa: GestorProveedoresDirectos.CasaDeMarca,
+        enlazada: Casa?
+    ) -> String {
+        var partes = ["\(casa.dispositivos.count) dispositivos"]
+        if !casa.habitaciones.isEmpty {
+            partes.append(casa.habitaciones.joined(separator: ", "))
+        }
+        partes.append(enlazada?.planoID != nil
+            ? "enlazada a tu plano" : "sin enlazar")
+        return partes.joined(separator: " · ")
     }
 }
 

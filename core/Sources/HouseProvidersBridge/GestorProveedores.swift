@@ -89,15 +89,12 @@ public final class GestorProveedoresDirectos: ObservableObject {
     }
 
     /// Marcas con pantalla en las aplicaciones, en orden de presentación.
-    /// Tuya solo aparece si la aplicación inyectó su proveedor (edición con
-    /// Smart Life en iPhone; siempre en Mac).
+    /// Todas visibles siempre, igual que Philips Hue o Roborock:
+    /// ninguna marca soportada se esconde tras una edición. Si a una
+    /// compilación le falta identidad inyectada, su pantalla lo dice
+    /// con claridad en vez de desaparecer.
     public var marcas: [ProviderID] {
-        var lista: [ProviderID] = []
-        if fuentes.contains(where: { $0.marca == .tuya }) { lista.append(.tuya) }
-        lista += FabricaProveedores.marcas.filter { marca in
-            fuentes.contains { $0.marca == marca }
-        }
-        return lista
+        [.tuya] + FabricaProveedores.marcas
     }
 
     /// Inyecta el proveedor de Tuya de HouseSmartLife antes de arrancar.
@@ -130,7 +127,6 @@ public final class GestorProveedoresDirectos: ObservableObject {
         arrancado = true
         _ = await coordinador.arrancar()
         await sincronizarPublicado()
-        importarPropuestaDeCasas()
     }
 
     /// Sondeo adaptativo: cada marca a su ritmo, con espera tras fallos.
@@ -152,7 +148,6 @@ public final class GestorProveedoresDirectos: ObservableObject {
             throw error
         }
         await sincronizarPublicado()
-        importarPropuestaDeCasas()
     }
 
     private func sincronizarPublicado() async {
@@ -223,7 +218,7 @@ public final class GestorProveedoresDirectos: ObservableObject {
         case .necesitaQR:
             return "Falta escanear el código QR"
         case .necesitaClaves:
-            if marca == .tuya {
+            if marca == .tuya || marca == .xiaomi {
                 return "Entra con usuario y contraseña"
             }
             return marca == .tapo
@@ -311,9 +306,13 @@ public final class GestorProveedoresDirectos: ObservableObject {
             let c = try? almacen.leerCodable(
                 CredencialesXiaomi.self, marca: marca,
                 nombre: GuardadoProveedor.credenciales)
-            return ["usuario": c?.usuario ?? "",
-                    "region": c?.regiones.first?.rawValue ?? XiaomiRegion.europa.rawValue,
-                    "buscarTodas": (c?.buscarTodasLasRegiones == true) ? "si" : ""]
+            let usuarioGuardado = XiaomiProvider.normalizarUsuario(c?.usuario ?? "")
+            let regionGuardada = c?.regiones.first ?? .europa
+            return ["usuario": usuarioGuardado,
+                    "region": (usuarioGuardado.hasPrefix("+34")
+                        && regionGuardada == .singapur
+                        ? XiaomiRegion.europa : regionGuardada).rawValue,
+                    "buscarTodas": (c?.buscarTodasLasRegiones == false) ? "no" : "si"]
         case .ring:
             let c = try? almacen.leerCodable(
                 CredencialesRing.self, marca: marca,
@@ -375,6 +374,99 @@ public final class GestorProveedoresDirectos: ObservableObject {
             organizacion = copia
             guardarOrganizacion()
         }
+    }
+
+    /// Una casa tal como la devuelve la cuenta de una marca, con sus
+    /// habitaciones y dispositivos, para ofrecer enlazarla a un plano.
+    public struct CasaDeMarca: Identifiable, Equatable {
+        public var marca: ProviderID
+        public var nombre: String
+        public var habitaciones: [String]
+        public var dispositivos: [ProviderDevice]
+        public var id: String { "\(marca.rawValue)|\(nombre)" }
+    }
+
+    /// Casas que devuelve la cuenta de una marca. Sin casa declarada,
+    /// sus dispositivos se agrupan como una sola casa de la marca.
+    public func casasDeMarca(_ marca: ProviderID) -> [CasaDeMarca] {
+        var orden: [String] = []
+        var grupos: [String: [ProviderDevice]] = [:]
+        for dispositivo in dispositivos(de: marca) {
+            let nombre = dispositivo.homeName.flatMap {
+                $0.isEmpty ? nil : $0
+            } ?? "Casa de \(marca.displayName)"
+            if grupos[nombre] == nil { orden.append(nombre) }
+            grupos[nombre, default: []].append(dispositivo)
+        }
+        return orden.map { nombre in
+            let lista = grupos[nombre] ?? []
+            let habitaciones = Array(Set(lista.compactMap {
+                $0.roomName.flatMap { $0.isEmpty ? nil : $0 }
+            })).sorted()
+            return CasaDeMarca(
+                marca: marca, nombre: nombre,
+                habitaciones: habitaciones, dispositivos: lista)
+        }
+    }
+
+    /// Casa de House Control ya enlazada a esa casa de marca, si la hay.
+    public func casaEnlazada(_ casaDeMarca: CasaDeMarca) -> Casa? {
+        organizacion.casas.first {
+            $0.origenProveedor == casaDeMarca.marca
+                && $0.nombreOrigen == casaDeMarca.nombre
+        }
+    }
+
+    /// Enlaza una casa de marca a un plano, solo cuando la persona lo
+    /// pide: crea o reutiliza su casa en House Control, reutiliza o
+    /// crea las habitaciones que declara la marca y asigna sus
+    /// dispositivos. Con `planoID` nil desenlaza del plano sin borrar
+    /// la casa ni las asignaciones. Nada de esto toca la cuenta.
+    @discardableResult
+    public func enlazarCasaDeMarca(
+        _ casaDeMarca: CasaDeMarca, planoID: String?
+    ) -> Casa {
+        var casa = casaEnlazada(casaDeMarca)
+        if casa == nil {
+            let nueva = Casa(
+                nombre: casaDeMarca.nombre,
+                origenProveedor: casaDeMarca.marca,
+                nombreOrigen: casaDeMarca.nombre)
+            organizacion.casas.append(nueva)
+            casa = nueva
+        }
+        guard let casa else { return Casa(nombre: casaDeMarca.nombre) }
+        organizacion.enlazarCasa(id: casa.id, planoID: planoID)
+        if planoID != nil {
+            for dispositivo in casaDeMarca.dispositivos {
+                var habitacionID: String?
+                if let roomName = dispositivo.roomName, !roomName.isEmpty {
+                    if let existente = organizacion.habitaciones(de: casa.id)
+                        .first(where: {
+                            $0.nombreOrigen == roomName
+                                || $0.nombre == roomName
+                        }) {
+                        habitacionID = existente.id
+                    } else {
+                        habitacionID = organizacion.crearHabitacion(
+                            casaID: casa.id, nombre: roomName)?.id
+                        if let habitacionID,
+                           let indice = organizacion.habitaciones
+                               .firstIndex(where: { $0.id == habitacionID }) {
+                            organizacion.habitaciones[indice]
+                                .origenProveedor = casaDeMarca.marca
+                            organizacion.habitaciones[indice]
+                                .nombreOrigen = roomName
+                        }
+                    }
+                }
+                organizacion.asignar(
+                    dispositivo, aCasa: casa.id,
+                    habitacionID: habitacionID)
+            }
+        }
+        guardarOrganizacion()
+        return organizacion.casa(id: casa.id) ?? casa
     }
 
     public func crearCasa(nombre: String) {
@@ -513,6 +605,23 @@ public final class GestorProveedoresDirectos: ObservableObject {
         await sincronizarPublicado()
     }
 
+    /// «Eliminar todo»: desconecta todas las marcas (borrando sus
+    /// credenciales y sesiones guardadas) y olvida la organización de
+    /// casas y habitaciones. No toca las cuentas de las marcas ni sus
+    /// aplicaciones oficiales: solo lo que esta app guardaba.
+    public func eliminarTodo() async {
+        for marca in marcas { await desconectar(marca: marca) }
+        proveedoresEnCurso = [:]
+        nubeMFAEnCurso = nil
+        estadoOAuthEnCurso = nil
+        aqaraOAuthEnCurso = nil
+        organizacion = OrganizacionCasas()
+        try? FileManager.default.removeItem(at: organizacionURL)
+        dispositivosPorMarca = [:]
+        saludPorMarca = [:]
+        await sincronizarPublicado()
+    }
+
     // MARK: - Conexión guiada por marca
 
     private func adoptar(
@@ -523,7 +632,6 @@ public final class GestorProveedoresDirectos: ObservableObject {
             marca: marca, proveedor: proveedor, dispositivos: dispositivos)
         proveedoresEnCurso[marca] = nil
         await sincronizarPublicado()
-        importarPropuestaDeCasas()
         return .conectado
     }
 
@@ -549,8 +657,9 @@ public final class GestorProveedoresDirectos: ObservableObject {
             urlBase: urlBase.trimmingCharacters(in: .whitespaces))
         guard credenciales.estaCompleta else {
             return .necesitaClaves(detalle:
-                "Faltan claves de Aqara: appId, keyId, appKey y la cuenta "
-                + "que recibirá el código.")
+                "Aqara aún no se puede conectar desde House Control: "
+                + "falta la identidad de aplicación que Aqara exige a "
+                + "terceros y no tienes que conseguir nada.")
         }
         try almacen.guardarCodable(
             credenciales, marca: .aqara, nombre: GuardadoProveedor.credenciales)
@@ -626,9 +735,11 @@ public final class GestorProveedoresDirectos: ObservableObject {
         guard !credenciales.appId.isEmpty, !credenciales.keyId.isEmpty,
               !credenciales.appKey.isEmpty else {
             return .necesitaClaves(detalle:
-                "Faltan claves de Aqara: appId, keyId y appKey de tu "
-                + "proyecto. Con ellas podrás entrar con tu usuario y "
-                + "contraseña en la página oficial de Aqara.")
+                "Aqara aún no se puede conectar desde House Control: "
+                + "falta la identidad de aplicación que Aqara exige a "
+                + "terceros y no tienes que conseguir nada. Cuando "
+                + "esté, entrarás con tu usuario y contraseña en la "
+                + "página oficial de Aqara.")
         }
         try almacen.guardarCodable(
             credenciales, marca: .aqara, nombre: GuardadoProveedor.credenciales)
@@ -777,7 +888,11 @@ public final class GestorProveedoresDirectos: ObservableObject {
         let anteriores = try? almacen.leerCodable(
             CredencialesXiaomi.self, marca: .xiaomi,
             nombre: GuardadoProveedor.credenciales)
-        let usuarioLimpio = usuario.trimmingCharacters(in: .whitespaces)
+        let usuarioLimpio = XiaomiProvider.normalizarUsuario(usuario)
+        // Cuenta española con región Singapur guardada de un intento
+        // anterior: Mi Home España vive en Europa; se corrige sola.
+        let region = (usuarioLimpio.hasPrefix("+34") && region == .singapur)
+            ? XiaomiRegion.europa : region
         try almacen.guardarCodable(
             CredencialesXiaomi(
                 usuario: usuarioLimpio.isEmpty
@@ -903,8 +1018,11 @@ public final class GestorProveedoresDirectos: ObservableObject {
             urlRedireccion: urlRedireccion.trimmingCharacters(in: .whitespaces))
         guard credenciales.estaCompleta else {
             return .necesitaClaves(detalle:
-                "Faltan las claves de tu aplicación de acceso de "
-                + "SmartThings: clientId, clientSecret y URI de redirección.")
+                "SmartThings aún no se puede conectar desde House "
+                + "Control: falta la identidad de aplicación que "
+                + "Samsung exige a terceros y no tienes que conseguir "
+                + "nada. Cuando esté, entrarás con tu cuenta Samsung "
+                + "en la página oficial, como en su app.")
         }
         try almacen.guardarCodable(
             credenciales, marca: .smartThings,

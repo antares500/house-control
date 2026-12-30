@@ -49,6 +49,8 @@ final class SettingsModel: ObservableObject {
     var openAgent: () -> Void = {}
     var stopAgent: () -> Void = {}
     var revealLog: () -> Void = {}
+    /// «Eliminar todo»: devuelve la app a como recién instalada.
+    var eliminarTodo: () -> Void = {}
     /// Aplica el contorno catastral al plano sin pisar lo dibujado.
     var aplicarContorno: (Catastro.CasaCompleta) -> Bool = { _ in false }
     @Published var mostrarCasaCompleta = false
@@ -194,8 +196,10 @@ private struct ConnectionsPane: View {
 
     var body: some View {
         Pane {
-            Section {
-                ForEach(model.connections) { connection in
+            Section("Marcas de domótica") {
+                ForEach(model.connections.filter {
+                    $0.id != "casas-proveedores"
+                }) { connection in
                     LabeledContent {
                         Button(connection.expired ? cadena("Reconnect…") : connection.connected ? cadena("Manage…") : cadena("Connect…")) { model.openConnection(connection.id) }
                     } label: {
@@ -215,15 +219,32 @@ private struct ConnectionsPane: View {
             } footer: {
                 Footnote("Connections are set up in the editor, where you also link each lamp, AC and robot vacuum to its real device. Home Assistant, Hue, Homebridge and Roborock are shared with a paired phone.")
             }
-            // Las marcas directas se conectan en su hoja nativa, sin Home
-            // Assistant; sus credenciales no viajan al teléfono emparejado.
-            Section {
-                Text(verbatim: "Aqara, Tapo, Xiaomi, Ring, SmartThings, "
-                    + "4HEAT y Ariston NET se conectan directamente con tu "
-                    + "cuenta desde su fila. «Casas y dispositivos» junta "
-                    + "todas las marcas y permite asignarlas a tus casas.")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            // No son marcas: tu organización y la gestión de la app,
+            // en grupos propios.
+            Section("Tus casas y dispositivos") {
+                ForEach(model.connections.filter {
+                    $0.id == "casas-proveedores"
+                }) { connection in
+                    LabeledContent {
+                        Button("Abrir…") {
+                            model.openConnection(connection.id)
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Badge(symbol: connection.symbol,
+                                  tint: connection.tint)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(connection.name)
+                                Text("Enlaza casas de tus cuentas a tu "
+                                    + "plano y asigna habitaciones")
+                                    .foregroundStyle(.secondary)
+                                    .font(.callout)
+                            }
+                        }
+                    }
+                }
+            }
+            Section("Gestión de la app") {
                 if model.gestorProveedores != nil {
                     Button {
                         model.mostrarSaludConexiones = true
@@ -310,6 +331,8 @@ private struct AgentPane: View {
 
 private struct AboutPane: View {
     @EnvironmentObject var model: SettingsModel
+    @State private var confirmDeleteAll = false
+    @State private var confirmDeleteAllAgain = false
     private let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
     private let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
 
@@ -332,12 +355,30 @@ private struct AboutPane: View {
                 LinkRow(symbol: "globe", title: "Website", url: About.website)
                 LinkRow(symbol: "questionmark.circle", title: "Support", url: About.support)
                 LinkRow(symbol: "hand.raised", title: "Privacy Policy", url: About.privacy)
-                LinkRow(symbol: "shippingbox", title: "Source Code", url: About.source)
-                LinkRow(symbol: "at", title: "\(About.developer) on X", url: About.x)
             }
             Section {
                 ActionRow(symbol: "doc.text.magnifyingglass", title: "Reveal Device Log", detail: "What was sent to your devices, for a bug report", action: model.revealLog)
             }
+            Section {
+                Button(role: .destructive) { confirmDeleteAll = true } label: {
+                    Label(cadena("Delete everything"), systemImage: "trash")
+                        .foregroundStyle(.red)
+                }
+            } footer: {
+                Footnote("Deletes your homes and floor plans, linked devices, brand sessions and credentials, paired phones and every setting on this Mac, back to a brand-new app. Your brand accounts and their official apps are not touched.")
+            }
+        }
+        .alert(cadena("Delete everything?"), isPresented: $confirmDeleteAll) {
+            Button(cadena("Cancel"), role: .cancel) {}
+            Button(cadena("Continue"), role: .destructive) { confirmDeleteAllAgain = true }
+        } message: {
+            Text(cadena("Your homes, floor plans, linked devices, brand sessions and credentials, paired phones and every setting will be deleted from this Mac. This cannot be undone."))
+        }
+        .alert(cadena("Really delete everything?"), isPresented: $confirmDeleteAllAgain) {
+            Button(cadena("Cancel"), role: .cancel) {}
+            Button(cadena("Delete everything"), role: .destructive) { model.eliminarTodo() }
+        } message: {
+            Text(cadena("The app will go back to how it was when first installed. Your brand accounts and their official apps stay as they are."))
         }
     }
 }

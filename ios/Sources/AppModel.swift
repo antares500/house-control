@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 import HouseCore
 import HouseProviders
 import HouseProvidersBridge
@@ -520,6 +521,56 @@ final class AppModel {
     func removeCustomPlan() {
         plans.removeCustom()
         reloadHome()
+    }
+
+    /// «Eliminar todo»: devuelve la app a como recién instalada. Borra
+    /// casas y planos, dispositivos enlazados, sesiones y credenciales de
+    /// todas las marcas en el llavero, el enlace con el Mac, ajustes y
+    /// datos web. No toca las cuentas de las marcas ni sus aplicaciones
+    /// oficiales: solo lo que esta app guardaba en este iPhone.
+    func eliminarTodo() async {
+        accesoIA.stop()
+        await gestorProveedores.eliminarTodo()
+        for servicio in hub.services { hub.disconnect(service: servicio.id) }
+        #if SMART_LIFE
+        signOut()
+        #endif
+        disconnectHomeKit()
+        unpair()
+        // Secretos del llavero, cuenta a cuenta (proveedores y enlace ya
+        // salieron arriba; esto cubre también sesiones a medias).
+        let servicio = Bundle.main.bundleIdentifier ?? "HouseControl"
+        for cuenta in ["proveedores", "sync", "smartlife", "tuya-movil",
+                       "homeassistant", "hue", "homebridge", "roborock", "tvs"] {
+            KeychainSecretStore(service: servicio, account: cuenta).write(nil)
+        }
+        plans.borrarTodo()
+        // Instantánea y cola de los widgets, en el contenedor compartido.
+        if let grupo = SharedHome.groupContainer() {
+            let fm = FileManager.default
+            for url in (try? fm.contentsOfDirectory(at: grupo, includingPropertiesForKeys: nil)) ?? [] {
+                try? fm.removeItem(at: url)
+            }
+        }
+        // Ajustes propios fuera; el idioma del dispositivo se vuelve a
+        // anotar para que «igual que el iPhone» siga funcionando.
+        if let id = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: id)
+        }
+        AppLanguage.noteDevice()
+        // Estado guardado del panel web (localStorage y demás).
+        await WKWebsiteDataStore.default().removeData(
+            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+            modifiedSince: .distantPast)
+        smartLifeConnected = false
+        smartLifeAccount = ""
+        smartLifeExpired = false
+        settingsPath = []
+        showSettings = false
+        showEditor = false
+        refreshConnections()
+        reloadHome()
+        showWelcome = true
     }
 
     /// El plano que muestra el teléfono ahora mismo, tal como está guardado: el propio del usuario, o una demostración de la app.

@@ -160,6 +160,18 @@ public final class PlanStore {
         try saveCustom(Self.validate(try Data(contentsOf: url)))
     }
 
+    /// «Eliminar todo»: vacía la carpeta de datos entera (plano, casas
+    /// anteriores, ajustes, organización de proveedores, registros y los
+    /// archivos de sesión que vivan aquí) y vuelve a la demo incluida,
+    /// como recién instalada. Las sesiones del llavero las borra la app.
+    public func borrarTodo() {
+        let fm = FileManager.default
+        for url in (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
+            try? fm.removeItem(at: url)
+        }
+        activePlan = "home"
+    }
+
     /// Olvida el plano del usuario y vuelve a la demo incluida.
     public func removeCustom() {
         try? FileManager.default.removeItem(at: customPlanURL)

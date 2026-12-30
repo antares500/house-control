@@ -18,17 +18,23 @@ public struct Casa: Identifiable, Codable, Equatable, Sendable {
     public var origenProveedor: ProviderID?
     /// Nombre de la casa en el proveedor cuando se importó, como referencia.
     public var nombreOrigen: String?
+    /// Plano de House Control al que la persona enlazó esta casa, si
+    /// quiso enlazarla: «custom» para su plano propio. `nil` = sin
+    /// enlazar; conectar una marca nunca enlaza nada por sí solo.
+    public var planoID: String?
 
     public init(
         id: String = UUID().uuidString,
         nombre: String,
         origenProveedor: ProviderID? = nil,
-        nombreOrigen: String? = nil
+        nombreOrigen: String? = nil,
+        planoID: String? = nil
     ) {
         self.id = id
         self.nombre = nombre
         self.origenProveedor = origenProveedor
         self.nombreOrigen = nombreOrigen
+        self.planoID = planoID
     }
 }
 
@@ -190,6 +196,14 @@ public struct OrganizacionCasas: Codable, Equatable, Sendable {
         let habitacion = Habitacion(casaID: casaID, nombre: nombre)
         habitaciones.append(habitacion)
         return habitacion
+    }
+
+    /// Enlaza (o desenlaza, con `nil`) una casa a un plano de House
+    /// Control. Varias casas de marcas distintas pueden apuntar al
+    /// mismo plano; el enlace es solo de la persona.
+    public mutating func enlazarCasa(id: String, planoID: String?) {
+        guard let index = casas.firstIndex(where: { $0.id == id }) else { return }
+        casas[index].planoID = planoID
     }
 
     public mutating func renombrarCasa(id: String, nombre: String) {

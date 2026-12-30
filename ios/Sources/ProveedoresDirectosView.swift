@@ -61,9 +61,14 @@ struct FilaMarcaProveedora: View {
 /// cuando se llega a ella desde «conectar primero».
 struct FilasMarcasDirectas: View {
     @ObservedObject var gestor: GestorProveedoresDirectos
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        ForEach(Array(gestor.marcas.filter { $0 != .tuya }.enumerated()),
+        ForEach(Array(gestor.marcas.filter {
+            // Con la edición Smart Life, Tuya ya tiene su fila propia
+            // arriba; sin ella, entra aquí como las demás marcas.
+            $0 != .tuya || !AppModel.includesSmartLife
+        }.enumerated()),
                 id: \.element) { indice, marca in
             if indice > 0 { RowDivider() }
             NavigationLink(value: SettingsRoute.proveedor(marca)) {
@@ -71,6 +76,21 @@ struct FilasMarcasDirectas: View {
             }
             .buttonStyle(RowButtonStyle())
         }
+        // Roborock entra con su cuenta como las demás marcas: visible
+        // aquí, no escondido entre las conexiones heredadas.
+        RowDivider()
+        NavigationLink(value: SettingsRoute.roborock) {
+            FilaConexion(
+                symbol: ConnectionLook.symbol("roborock"),
+                tint: ConnectionLook.roborock, title: "Roborock",
+                detail: model.roborockNeedsSignIn
+                    ? "Vuelve a entrar"
+                    : model.roborockName
+                        ?? "Aspiradoras de tu cuenta Roborock",
+                on: model.roborockName != nil
+                    && !model.roborockNeedsSignIn)
+        }
+        .buttonStyle(RowButtonStyle())
     }
 }
 
@@ -96,7 +116,7 @@ struct VistaMarcaProveedora: View {
     @State private var nubeIdentidadTapo = TapoCloud.tapo
     @State private var regionXiaomi = XiaomiRegion.europa
     @State private var appTuya = "smartLife"
-    @State private var buscarTodasXiaomi = false
+    @State private var buscarTodasXiaomi = true
     @State private var encendidoPorConfirmar: ProviderDevice?
     @State private var dispositivoAbierto: ProviderDevice?
     @FocusState private var foco: String?
@@ -108,6 +128,7 @@ struct VistaMarcaProveedora: View {
                 if let paso { pasoGuiado(paso) }
                 if gestor.estaConectada(marca) {
                     dispositivos
+                    SeccionEnlazarCasasMarca(gestor: gestor, marca: marca)
                 }
                 formulario
                 notaHonesta
@@ -134,7 +155,7 @@ struct VistaMarcaProveedora: View {
                 if let region = campos["region"].flatMap(XiaomiRegion.init(rawValue:)) {
                     regionXiaomi = region
                 }
-                buscarTodasXiaomi = campos["buscarTodas"] == "si"
+                buscarTodasXiaomi = campos["buscarTodas"] != "no"
                 if let app = campos["app"], !app.isEmpty { appTuya = app }
             }
         }
@@ -280,9 +301,7 @@ struct VistaMarcaProveedora: View {
                             .font(.system(size: 14)).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
                         if case .necesitaCodigo = paso {
-                            campo("codigo", titulo: "Código de verificación",
-                                  prompt: "123456", secreto: false,
-                                  teclado: .numberPad, enlace: $codigo)
+                            campoCodigoVerificacion
                         }
                     }
                 }
@@ -358,30 +377,32 @@ struct VistaMarcaProveedora: View {
                 VStack(alignment: .leading, spacing: 14) {
                     switch marca {
                     case .aqara:
-                        campo("cuenta", titulo: "Cuenta Aqara (correo o teléfono)",
-                              prompt: "tu@correo.es", secreto: false,
-                              teclado: .emailAddress)
+                        // Vía principal y única a la vista: entrar con
+                        // la cuenta. Sin identidad inyectada, frase
+                        // clara y nada que conseguir por su parte.
+                        Text(verbatim: "Aqara aún no se puede conectar desde House Control: falta la identidad de aplicación que Aqara exige a terceros y no tienes que conseguir nada. Cuando esté, entrarás con tu usuario y contraseña en la página oficial de Aqara, como en su app. Mientras, tus dispositivos siguen en Aqara Home.")
+                            .font(.system(size: 14)).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                         DisclosureGroup(isExpanded: $mostrarClaves) {
                             VStack(alignment: .leading, spacing: 14) {
-                                campo("appId", titulo: "appId de tu proyecto Aqara",
+                                campo("cuenta", titulo: "Cuenta Aqara (correo o teléfono)",
+                                      prompt: "tu@correo.es", secreto: false,
+                                      teclado: .emailAddress)
+                                campo("appId", titulo: "appId (avanzado)",
                                       prompt: "appId", secreto: false)
                                 campo("keyId", titulo: "keyId", prompt: "keyId",
                                       secreto: false)
                                 campoSecreto("appKey", titulo: "appKey",
                                              prompt: secretoGuardado)
+                                campo("urlBase", titulo: "Base de la API (vacía: Europa)",
+                                      prompt: "https://open-ger.aqara.com/v3.0/open/api",
+                                      secreto: false, teclado: .URL)
+                                Button { conectar() } label: {
+                                    Text(verbatim: "Pedir código a Aqara (avanzado)")
+                                }
+                                .disabled(ocupado)
                             }
                             .padding(.top, 10)
-                        } label: {
-                            Text(verbatim: "Claves de tu proyecto Aqara (necesarias)")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.text)
-                        }
-                        .tint(Theme.accent)
-                        DisclosureGroup(isExpanded: $mostrarAvanzado) {
-                            campo("urlBase", titulo: "Base de la API (vacía: Europa)",
-                                  prompt: "https://open-ger.aqara.com/v3.0/open/api",
-                                  secreto: false, teclado: .URL)
-                                .padding(.top, 10)
                         } label: {
                             Text(verbatim: "Avanzado (opcional)")
                                 .font(.system(size: 15, weight: .semibold))
@@ -459,6 +480,9 @@ struct VistaMarcaProveedora: View {
                         campoSecreto("contrasena", titulo: "Contraseña Ring",
                                      prompt: "No se guarda")
                     case .smartThings:
+                        Text(verbatim: "SmartThings aún no se puede conectar desde House Control: falta la identidad de aplicación que Samsung exige a terceros y no tienes que conseguir nada. Cuando esté, entrarás con tu cuenta Samsung en la página oficial, como en su app. Mientras, tus dispositivos siguen en SmartThings.")
+                            .font(.system(size: 14)).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                         DisclosureGroup(isExpanded: $mostrarClaves) {
                             VStack(alignment: .leading, spacing: 14) {
                                 campo("idCliente", titulo: "clientId de tu aplicación de acceso",
@@ -468,7 +492,7 @@ struct VistaMarcaProveedora: View {
                             }
                             .padding(.top, 10)
                         } label: {
-                            Text(verbatim: "Claves de tu aplicación de acceso (necesarias)")
+                            Text(verbatim: "Avanzado (opcional)")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(Theme.text)
                         }
@@ -547,7 +571,7 @@ struct VistaMarcaProveedora: View {
                 }
             }
             Group {
-                Button { conectar() } label: {
+                Button { marca == .aqara ? entrarCuentaAqara() : conectar() } label: {
                     if ocupado { ProgressView().tint(.white) }
                     else {
                         Label { Text(verbatim: tituloBotonConectar) }
@@ -557,17 +581,6 @@ struct VistaMarcaProveedora: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(ocupado)
                 .padding(.top, 4)
-                if marca == .aqara {
-                    // Como en la app oficial: usuario y contraseña, en la
-                    // página de Aqara. Las claves de arriba solo firman.
-                    Button { entrarCuentaAqara() } label: {
-                        Label {
-                            Text(verbatim: "Entrar con mi cuenta Aqara")
-                        } icon: { Image(systemName: "person.crop.circle") }
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .disabled(ocupado)
-                }
             }
         }
     }
@@ -579,15 +592,16 @@ struct VistaMarcaProveedora: View {
 
     private var tituloBotonConectar: String {
         switch marca {
-        case .aqara: return "Pedir código a Aqara"
-        case .smartThings: return "Autorizar SmartThings"
+        case .aqara: return "Entrar con mi cuenta Aqara"
+        case .smartThings: return "Entrar con mi cuenta Samsung"
         default: return "Conectar \(marca.displayName)"
         }
     }
 
     private var iconoBotonConectar: String {
         switch marca {
-        case .aqara, .ring, .tapo: return "envelope"
+        case .aqara: return "person.crop.circle"
+        case .ring, .tapo: return "envelope"
         default: return "link"
         }
     }
@@ -611,13 +625,7 @@ struct VistaMarcaProveedora: View {
         let texto: String
         switch marca {
         case .aqara:
-            texto = "Aqara no deja entrar a terceros solo con usuario "
-                + "y contraseña: su puerta oficial exige las claves de "
-                + "un proyecto de desarrollador en cada petición, y la "
-                + "privada de su app firma con una identidad secreta de "
-                + "Aqara que no va en House Control. Por eso se piden "
-                + "tus claves y la cuenta se autoriza con un código. "
-                + "La API oficial no ofrece vídeo en directo."
+            texto = "Aqara no deja entrar a terceros solo con usuario y contraseña: su puerta oficial exige una identidad de aplicación que House Control aún no tiene, y la privada de su app firma con una identidad secreta de Aqara. No tienes que conseguir claves: cuando haya identidad, entrarás con tu cuenta en la página oficial de Aqara. La API oficial no ofrece vídeo en directo."
         case .tapo:
             texto = "Compatibilidad no oficial con la nube de TP-Link. Sin "
                 + "una identidad de aplicación válida, TP-Link rechaza el "
@@ -639,12 +647,11 @@ struct VistaMarcaProveedora: View {
                 + "contraseña no se guarda; solo la sesión renovable. Hay "
                 + "estado, instantánea e historial, pero no vídeo en directo."
         case .smartThings:
-            texto = "Samsung no deja entrar a terceros solo con tu "
-                + "cuenta: exige una aplicación OAuth registrada con su "
-                + "clientId y clientSecret, y el secreto no puede ir "
-                + "incrustado en House Control. Por eso pegas los de tu "
-                + "aplicación de acceso y autorizas en Samsung. Desde "
-                + "diciembre de 2026 el plan de API puede ser de pago."
+            texto = "Samsung exige a terceros una identidad de "
+                + "aplicación registrada para abrir su página oficial "
+                + "de acceso; esa identidad aún no está en House "
+                + "Control y no tienes que conseguir nada. Cuando "
+                + "esté, entrarás con tu cuenta Samsung como en su app."
         case .fourHeat:
             texto = "Nube 4HEAT/TiEmme de marcas blancas. Sin el mapa de "
                 + "parámetros confirmado de tu placa (ID y PIN), la estufa "
@@ -708,6 +715,26 @@ struct VistaMarcaProveedora: View {
             TextField("", text: vinculo)
                 .keyboardType(teclado)
                 .focused($foco, equals: clave)
+        }
+    }
+
+    /// Un solo campo para el código: sugerencia de iOS desde SMS,
+    /// pegado completo y envío automático al completar los 6 dígitos.
+    /// iOS no deja leer el correo ni las notificaciones de otra app;
+    /// el código que llega por correo se pega aquí de una vez.
+    private var campoCodigoVerificacion: some View {
+        InputField(title: "Código de verificación", text: $codigo,
+                   prompt: "123456", focused: foco == "codigo") {
+            TextField("", text: $codigo)
+                .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
+                .autocorrectionDisabled()
+                .focused($foco, equals: "codigo")
+                .onChange(of: codigo) { _, nuevo in
+                    let digitos = nuevo.filter(\.isNumber)
+                    if digitos != nuevo { codigo = digitos }
+                    if digitos.count >= 6, !ocupado { confirmarCodigo() }
+                }
         }
     }
 

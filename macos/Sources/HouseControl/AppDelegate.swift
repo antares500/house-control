@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 import UniformTypeIdentifiers
 import HouseCore
 import HouseSmartLife
@@ -496,7 +497,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
-    /// «Acerca de House Control»: la versión, la web y dónde encontrar al desarrollador.
+    /// «Acerca de House Control»: la versión y los enlaces de ayuda.
     private func aboutMenuItem() -> NSMenuItem {
         let about = NSMenu()
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
@@ -506,10 +507,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             (cadena("Website"), "globe", About.website),
             (cadena("Privacy Policy"), "hand.raised", About.privacy),
             (cadena("Support"), "questionmark.circle", About.support),
-            ("", "", About.website),
-            (cadena("\(About.developer) on X"), "at", About.x),
-            (cadena("\(About.developer) on GitHub"), "chevron.left.forwardslash.chevron.right", About.github),
-            (cadena("Source Code"), "shippingbox", About.source),
         ]
         for (title, symbol, url) in links {
             guard !title.isEmpty else { about.addItem(.separator()); continue }
@@ -525,6 +522,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openLink(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { NSWorkspace.shared.open(url) }
+    }
+
+    /// «Eliminar todo»: devuelve la app a como recién instalada. Borra
+    /// casas y planos, dispositivos enlazados, sesiones y credenciales de
+    /// todas las marcas, teléfonos emparejados, ajustes y datos web. No
+    /// toca las cuentas de las marcas ni sus aplicaciones oficiales.
+    private func eliminarTodo() {
+        agent.stop()
+        Task { @MainActor in
+            await gestorProveedores.eliminarTodo()
+            for servicio in hub.services { hub.disconnect(service: servicio.id) }
+            smartLife.signOut()
+            sync.disable()
+            phoneUserCode = ""
+            plans.borrarTodo()
+            if let grupo = SharedHome.groupContainer() {
+                let fm = FileManager.default
+                for url in (try? fm.contentsOfDirectory(at: grupo, includingPropertiesForKeys: nil)) ?? [] {
+                    try? fm.removeItem(at: url)
+                }
+            }
+            if let id = Bundle.main.bundleIdentifier {
+                UserDefaults.standard.removePersistentDomain(forName: id)
+            }
+            await WKWebsiteDataStore.default().removeData(
+                ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                modifiedSince: .distantPast)
+            editor?.host.load()
+            reloadAll()
+        }
     }
 
     @objc private func revealLog() {
@@ -1083,6 +1110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.openAgent = { [weak self] in self?.openAgent() }
             model.stopAgent = { [weak self] in self?.agent.stop() }
             model.revealLog = { [weak self] in self?.revealLog() }
+            model.eliminarTodo = { [weak self] in self?.eliminarTodo() }
             model.aplicarContorno = { [weak self] casa in
                 guard let self else { return false }
                 let actual = plans.hasCustomPlan ? plans.customPlan() : nil

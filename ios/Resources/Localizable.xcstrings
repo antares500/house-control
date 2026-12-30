@@ -621,124 +621,6 @@
         }
       }
     },
-    "%@ on GitHub": {
-      "comment": "Ajustes › Desarrollador: enlace al perfil de GitHub del desarrollador; el marcador es el nombre del desarrollador",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ auf GitHub"
-          }
-        },
-        "el": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ στο GitHub"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ en GitHub"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ sur GitHub"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ su GitHub"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@（GitHub）"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ на GitHub"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "GitHub’da %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 的 GitHub"
-          }
-        }
-      }
-    },
-    "%@ on X": {
-      "comment": "Ajustes › Desarrollador: enlace al perfil del desarrollador en X (Twitter); el marcador es el nombre del desarrollador",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ auf X"
-          }
-        },
-        "el": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ στο X"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ en X"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ sur X"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ su X"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@（X）"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ в X"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "X’te %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 的 X"
-          }
-        }
-      }
-    },
     "%@, pinned": {
       "comment": "VoiceOver: un dispositivo con chincheta durante un escaneo; el marcador es su nombre",
       "extractionState": "stale",
@@ -6890,65 +6772,6 @@
         }
       }
     },
-    "Developer": {
-      "comment": "Ajustes: título de sección sobre los enlaces del desarrollador",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Entwickler"
-          }
-        },
-        "el": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Προγραμματιστής"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desarrollador"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Développeur"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sviluppatore"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "デベロッパ"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Разработчик"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geliştirici"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "開發者"
-          }
-        }
-      }
-    },
     "Devices": {
       "comment": "Fila de ajustes: enlaza las lámparas y aires acondicionados del plano a dispositivos reales",
       "localizations": {
@@ -8892,65 +8715,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "獨棟住宅"
-          }
-        }
-      }
-    },
-    "House Control is open source": {
-      "comment": "Ajustes › Desarrollador: bajo Código fuente",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "House Control ist Open Source"
-          }
-        },
-        "el": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Το House Control είναι ανοιχτού κώδικα"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "House Control es de código abierto"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "House Control est open source"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "House Control è open source"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "House Controlはオープンソースです"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "У House Control открытый исходный код"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "House Control açık kaynaklıdır"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "House Control 是開放原始碼軟體"
           }
         }
       }
@@ -21040,65 +20804,6 @@
         }
       }
     },
-    "Source code": {
-      "comment": "Ajustes › Desarrollador: enlace al código fuente de la app",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quellcode"
-          }
-        },
-        "el": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Πηγαίος κώδικας"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Código fuente"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Code source"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codice sorgente"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ソースコード"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Исходный код"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kaynak kodu"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原始碼"
-          }
-        }
-      }
-    },
     "Squaring up %lld rooms and lining them up": {
       "comment": "Escaneo: mientras se dibuja el plano; siempre 2 o más habitaciones",
       "extractionState": "stale",
@@ -27418,6 +27123,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "House Control habla con tus propios dispositivos: tu Home Assistant, tu puente Hue, tu Homebridge, los servidores de Roborock para tus robots, Apple Home, las nubes de las marcas directas que conectes (Aqara, Tapo, Xiaomi, Ring, SmartThings, 4HEAT y Ariston NET) y tu ordenador emparejado. «Casa completa» consulta la cartografía pública (Catastro, CartoCiudad y OpenStreetMap) solo cuando buscas, y Acceso IA solo escucha en tu Wi-Fi mientras lo tengas encendido. Nada más sale de este iPad."
+          }
+        }
+      }
+    },
+    "Delete everything": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar todo"
+          }
+        }
+      }
+    },
+    "Back to a brand-new app": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como recién instalada"
+          }
+        }
+      }
+    },
+    "Deletes your homes and floor plans, linked devices, brand sessions and credentials, the link with your Mac and every setting on this iPhone. Your brand accounts and their official apps are not touched.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borra tus casas y planos, dispositivos enlazados, sesiones y credenciales de marcas, el enlace con tu Mac y todos los ajustes de este iPhone. Tus cuentas de marcas y sus apps oficiales no se tocan."
+          }
+        }
+      }
+    },
+    "Delete everything?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar todo?"
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar"
+          }
+        }
+      }
+    },
+    "Your homes, floor plans, linked devices, brand sessions and credentials, the link with your Mac and every setting will be deleted from this iPhone. This cannot be undone.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se borrarán de este iPhone tus casas, planos, dispositivos enlazados, sesiones y credenciales de marcas, el enlace con tu Mac y todos los ajustes. No se puede deshacer."
+          }
+        }
+      }
+    },
+    "Really delete everything?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Seguro que quieres eliminar todo?"
+          }
+        }
+      }
+    },
+    "The app will go back to how it was when first installed. Your brand accounts and their official apps stay as they are.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La app volverá a como estaba recién instalada. Tus cuentas de marcas y sus apps oficiales quedan como están."
+          }
+        }
+      }
+    },
+    "Deletes your homes and floor plans, linked devices, brand sessions and credentials, paired phones and every setting on this Mac, back to a brand-new app. Your brand accounts and their official apps are not touched.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borra tus casas y planos, dispositivos enlazados, sesiones y credenciales de marcas, teléfonos emparejados y todos los ajustes de este Mac, como recién instalada. Tus cuentas de marcas y sus apps oficiales no se tocan."
+          }
+        }
+      }
+    },
+    "Your homes, floor plans, linked devices, brand sessions and credentials, paired phones and every setting will be deleted from this Mac. This cannot be undone.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se borrarán de este Mac tus casas, planos, dispositivos enlazados, sesiones y credenciales de marcas, teléfonos emparejados y todos los ajustes. No se puede deshacer."
           }
         }
       }

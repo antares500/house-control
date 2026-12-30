@@ -112,4 +112,21 @@ final class CasasTests: XCTestCase {
         XCTAssertTrue(copia.casas.isEmpty)
         XCTAssertNil(copia.asignacion(de: luz))
     }
+
+    /// Enlazar a un plano es opcional y persistente; desenlazar no
+    /// borra la casa ni las asignaciones.
+    func testEnlacePlanoOpcional() throws {
+        var organizacion = OrganizacionCasas()
+        let casa = organizacion.crearCasa(nombre: "Casa Ring")
+        XCTAssertNil(organizacion.casa(id: casa.id)?.planoID)
+        organizacion.enlazarCasa(id: casa.id, planoID: "custom")
+        let data = try JSONEncoder().encode(organizacion)
+        let restored = try JSONDecoder().decode(
+            OrganizacionCasas.self, from: data)
+        XCTAssertEqual(restored.casa(id: casa.id)?.planoID, "custom")
+        var copia = restored
+        copia.enlazarCasa(id: casa.id, planoID: nil)
+        XCTAssertNil(copia.casa(id: casa.id)?.planoID)
+        XCTAssertEqual(copia.casas.count, 1)
+    }
 }

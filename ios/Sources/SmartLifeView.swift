@@ -86,9 +86,22 @@ struct SmartLifeView: View {
                     }
                     .pickerStyle(.segmented)
                     if pideCodigo {
-                        campo("codigo", titulo: "Código de verificación",
-                              prompt: "123456", teclado: .numberPad,
-                              texto: $codigo)
+                        InputField(title: "Código de verificación",
+                                   text: $codigo, prompt: "123456",
+                                   focused: foco == "codigo") {
+                            TextField("", text: $codigo)
+                                .keyboardType(.numberPad)
+                                .textContentType(.oneTimeCode)
+                                .autocorrectionDisabled()
+                                .focused($foco, equals: "codigo")
+                                .onChange(of: codigo) { _, nuevo in
+                                    let digitos = nuevo.filter(\.isNumber)
+                                    if digitos != nuevo { codigo = digitos }
+                                    if digitos.count >= 6, !busy {
+                                        conectar()
+                                    }
+                                }
+                        }
                     }
                 }
             }

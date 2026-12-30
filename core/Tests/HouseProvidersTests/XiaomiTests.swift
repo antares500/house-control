@@ -4,6 +4,7 @@ import XCTest
 /// Transporte falso: responde por host y ruta, registra peticiones.
 final class XiaomiFakeTransport: XiaomiHTTPTransport, @unchecked Sendable {
     var handler: @Sendable (URLRequest) -> (Int, String)
+    var headers: @Sendable (URLRequest) -> [String: String] = { _ in [:] }
     private(set) var requests: [URLRequest] = []
     private let lock = NSLock()
 
@@ -17,7 +18,7 @@ final class XiaomiFakeTransport: XiaomiHTTPTransport, @unchecked Sendable {
         lock.unlock()
         let (status, body) = handler(request)
         let response = HTTPURLResponse(
-            url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil
+            url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers(request)
         )!
         return (Data(body.utf8), response)
     }
@@ -97,6 +98,36 @@ final class XiaomiTests: XCTestCase {
         try await provider.completeQRLogin(pollURL: "https://ejemplo.invalid/poll")
         let connected = await provider.state
         XCTAssertEqual(connected, .conectado)
+    }
+
+    /// La respuesta real de serviceLoginAuth2: sin serviceToken en el
+    /// JSON, con `location` que lo deja en cookie. Y teléfono español
+    /// sin prefijo, que debe viajar como +34.
+    func testLoginContrasenaSigueLocationYNormalizaTelefono() async throws {
+        let (provider, transport) = makeProvider(session: nil)
+        transport.headers = { request in
+            request.url?.path == "/sts"
+                ? ["Set-Cookie": "serviceToken=token-real; Path=/; Secure"]
+                : [:]
+        }
+        transport.handler = { request in
+            switch request.url?.path {
+            case "/pass/serviceLoginAuth2":
+                return (200, #"&&&START&&&{"ssecurity":"secreto","userId":42,"cUserId":"x","passToken":"p","location":"https://account.xiaomi.com/sts","code":0}"#)
+            case "/sts":
+                return (200, "{}")
+            default:
+                return (404, "{}")
+            }
+        }
+        try await provider.login(
+            username: "612 345 678", password: "clave", region: .europa)
+        let estado = await provider.state
+        XCTAssertEqual(estado, .conectado)
+        let cuerpo = transport.requests
+            .first { $0.url?.path == "/pass/serviceLoginAuth2" }?
+            .httpBody.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        XCTAssertTrue(cuerpo.contains("user=%2B34612345678"), cuerpo)
     }
 
     func testListadoMultirregionDeduplicadoSinToken() async throws {

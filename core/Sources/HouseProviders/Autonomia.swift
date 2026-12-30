@@ -550,7 +550,8 @@ public actor CoordinadorAutoconexion {
              SmartThingsError.necesitaAutorizacion:
             return .necesitaCodigo
         case XiaomiError.necesitaLogin, XiaomiError.sesionCaducada:
-            return .necesitaQR
+            // En el móvil la vía es usuario y contraseña, nunca QR.
+            return .necesitaClaves
         case AqaraError.sinSesion, SmartThingsError.sinSesion,
              RingError.faltaConexion, TapoError.faltaConexion,
              FourHeatError.sinSesion:

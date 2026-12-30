@@ -159,13 +159,13 @@ extension XiaomiError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .necesitaLogin:
-            return "Conecta tu cuenta Xiaomi escaneando el código QR con Mi Home."
+            return "Conecta tu cuenta Xiaomi con tu usuario y contraseña."
         case .necesitaCaptcha:
             return "Xiaomi pide resolver un captcha para entrar con contraseña."
         case .necesitaCodigo:
             return "Xiaomi envió un código de verificación a tu cuenta."
         case .sesionCaducada:
-            return "La sesión Xiaomi caducó; vuelve a conectar con el código QR."
+            return "La sesión Xiaomi caducó; vuelve a conectar con tu usuario y contraseña."
         case .accionNoDisponible(let detalle):
             return "Esa acción no está disponible en este dispositivo Xiaomi: \(detalle)."
         case .fueraDeRango(let detalle):
@@ -500,7 +500,7 @@ public actor XiaomiProvider: DeviceProvider {
         let digest = Insecure.MD5.hash(data: Data(password.utf8))
         let hash = digest.map { String(format: "%02X", $0) }.joined()
         var fields = [
-            "user=\(Self.formEncode(username))",
+            "user=\(Self.formEncode(Self.normalizarUsuario(username)))",
             "hash=\(hash)",
             "sid=\(Self.formEncode(configuration.identity.serviceID))",
         ]
@@ -518,7 +518,64 @@ public actor XiaomiProvider: DeviceProvider {
             if sessions.isEmpty { state = .necesitaCodigo }
             throw XiaomiError.necesitaCodigo
         }
+        // La respuesta real de serviceLoginAuth2 no trae serviceToken en
+        // el JSON: trae ssecurity, userId y una `location` que, al
+        // visitarla, deja el serviceToken en una cookie. Sin seguirla, el
+        // login «sin sesión completa» era el fallo de siempre.
+        if json["serviceToken"]?.stringValue == nil,
+           let location = json["location"]?.stringValue,
+           let urlLocation = URL(string: location) {
+            var peticion = URLRequest(url: urlLocation)
+            if let passToken = json["passToken"]?.stringValue {
+                peticion.setValue(
+                    "passToken=\(passToken); userId=\(json["userId"]?.stringValue ?? "")",
+                    forHTTPHeaderField: "Cookie")
+            }
+            let (_, http) = try await transport.send(peticion)
+            if let token = Self.serviceToken(de: http) {
+                var completo = json
+                completo["serviceToken"] = .string(token)
+                try adoptSession(from: completo, regionHint: region)
+                return
+            }
+        }
+        if let codigo = json["code"]?.numberValue, codigo != 0,
+           json["serviceToken"]?.stringValue == nil {
+            let detalle = json["desc"]?.stringValue
+                ?? json["description"]?.stringValue ?? "código \(Int(codigo))"
+            throw XiaomiError.respuestaInvalida(
+                "Xiaomi no aceptó el inicio (\(detalle)). Comprueba la "
+                + "región de tu cuenta Mi Home —en España, Europa— y que "
+                + "el teléfono lleve prefijo +34, y reinténtalo")
+        }
         try adoptSession(from: json, regionHint: region)
+    }
+
+    /// Teléfono español sin prefijo → +34; el resto, tal cual sin espacios.
+    public static func normalizarUsuario(_ usuario: String) -> String {
+        let limpio = usuario.trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: " ", with: "")
+        if limpio.hasPrefix("0034") { return "+34" + limpio.dropFirst(4) }
+        if limpio.count == 9, limpio.allSatisfy(\.isNumber),
+           let primero = limpio.first, "6789".contains(primero) {
+            return "+34" + limpio
+        }
+        return limpio
+    }
+
+    /// El serviceToken que la `location` del login deja en Set-Cookie.
+    static func serviceToken(de http: HTTPURLResponse) -> String? {
+        let cabeceras = http.allHeaderFields
+        let crudo = (cabeceras["Set-Cookie"] as? String)
+            ?? (cabeceras["set-cookie"] as? String) ?? ""
+        for parte in crudo.split(separator: ";") {
+            let trozo = parte.trimmingCharacters(in: .whitespaces)
+            if trozo.hasPrefix("serviceToken=") {
+                let valor = String(trozo.dropFirst("serviceToken=".count))
+                if !valor.isEmpty { return valor }
+            }
+        }
+        return nil
     }
 
     private func adoptSession(

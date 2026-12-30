@@ -52,6 +52,24 @@ targets:
       - path: ../web/dist
         type: folder
         buildPhase: resources
+    # La web se recompila en cada compilación de Xcode: dist no está en
+    # git y sin esta fase la app llevaba la interfaz vieja que hubiera en
+    # disco (p. ej. la casa sin desplegable). Falla en voz alta si falta npm.
+    preBuildScripts:
+      - name: Compilar la interfaz web
+        basedOnDependencyAnalysis: false
+        script: |
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          for d in "$HOME"/.nvm/versions/node/*/bin; do
+            [ -d "$d" ] && PATH="$d:$PATH"
+          done
+          cd "$SRCROOT/../web"
+          if ! command -v npm >/dev/null 2>&1; then
+            echo "error: falta npm para compilar la interfaz web (instala Node.js)"
+            exit 1
+          fi
+          [ -d node_modules ] || npm ci --no-audit --no-fund
+          npm run build
     dependencies:
       # Cada producto que importa el código, declarado de forma explícita:
       # sin producto, XcodeGen enlaza solo el que se llama como el paquete y
@@ -124,7 +142,9 @@ targets:
         # y no solo en la de Smart Life, que lo hereda de aquí. Sin LiDAR la interfaz lo
         # dice y deshabilita la entrada; el código de escaneo no se ejecuta.
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) ROOM_SCAN
-        ENABLE_USER_SCRIPT_SANDBOXING: YES
+        # Sin sandbox de scripts: la fase «Compilar la interfaz web» escribe
+        # en ../web/dist, fuera de SRCROOT, y con sandbox Xcode lo deniega.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         GENERATE_INFOPLIST_FILE: NO
   # Widgets de pantalla de inicio, bloqueo y StandBy, más controles del Centro de control (../widgets).
   HouseWidgets:

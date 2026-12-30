@@ -12,6 +12,8 @@ struct SettingsView: View {
     @State private var confirmSignOut = false
     @State private var newHome = false
     @State private var restoring: PlanStore.Earlier?
+    @State private var confirmDeleteAll = false
+    @State private var confirmDeleteAllAgain = false
 
     var body: some View {
         @Bindable var model = model
@@ -27,6 +29,7 @@ struct SettingsView: View {
                     connectionsSection
                     accesoIASection
                     aboutSection
+                    eliminarTodoSection
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
@@ -400,7 +403,7 @@ struct SettingsView: View {
 
     private var connectionsSection: some View {
         VStack(spacing: 10) {
-            if AppModel.includesSmartLife { SectionTitle("More connections") } else { SectionTitle("Connections") }
+            SectionTitle(verbatim: "Marcas de domótica")
             Card {
                 NavigationLink(value: SettingsRoute.homeAssistant) {
                     FilaConexion(symbol: "server.rack", tint: ConnectionLook.homeAssistant, title: "Home Assistant",
@@ -442,22 +445,31 @@ struct SettingsView: View {
                 RowDivider()
                 FilaAppleHome()
             }
-            footnote(homeKitFootnote)
-            // Proveedores directos, sin Home Assistant: cada marca con su
-            // pantalla de conexión y su estado honesto.
-            SectionTitle(verbatim: "Marcas directas")
             Card {
                 FilasMarcasDirectas(gestor: model.gestorProveedores)
-                RowDivider()
+            }
+            footnote(homeKitFootnote)
+            footnote("Tuya / Smart Life, Aqara, Tapo, Xiaomi, Ring, "
+                + "SmartThings, 4HEAT, Ariston NET y Roborock se conectan "
+                + "directamente con tu cuenta, sin Home Assistant. Las "
+                + "credenciales quedan en el llavero de este dispositivo.")
+            // No son marcas: son tu organización y la gestión de la
+            // app, en grupos propios para que no se confundan con
+            // proveedores.
+            SectionTitle(verbatim: "Tus casas y dispositivos")
+            Card {
                 NavigationLink(value: SettingsRoute.casasProveedores) {
                     FilaConexion(
                         symbol: "house.fill", tint: Theme.warm,
                         title: "Casas y dispositivos",
-                        detail: "Listado unificado y casas multifabricante",
+                        detail: "Enlaza casas de tus cuentas a tu plano "
+                            + "y asigna habitaciones",
                         on: model.gestorProveedores.algunaConectada)
                 }
                 .buttonStyle(RowButtonStyle())
-                RowDivider()
+            }
+            SectionTitle(verbatim: "Gestión de la app")
+            Card {
                 NavigationLink(value: SettingsRoute.saludConexiones) {
                     FilaConexion(
                         symbol: "heart.text.square.fill", tint: Theme.green,
@@ -470,10 +482,6 @@ struct SettingsView: View {
                 }
                 .buttonStyle(RowButtonStyle())
             }
-            footnote("Aqara, Tapo, Xiaomi, Ring, SmartThings, 4HEAT y "
-                + "Ariston NET se conectan directamente con tu cuenta, sin "
-                + "Home Assistant. Las credenciales quedan en el llavero "
-                + "de este dispositivo.")
         }
     }
 
@@ -537,18 +545,51 @@ struct SettingsView: View {
                 webRow(About.support, symbol: "questionmark.circle.fill", tint: Theme.warm, title: String(localized: "Support", comment: "Ajustes › Acerca de: enlace a la página de soporte"),
                        detail: String(localized: "Questions and problems", comment: "Ajustes › Acerca de: bajo Soporte"))
             }
-            SectionTitle("Developer").padding(.top, 20)
+        }
+    }
+
+    // MARK: - Eliminar todo
+
+    /// Devolver la app a como recién instalada, con doble confirmación.
+    private var eliminarTodoSection: some View {
+        VStack(spacing: 10) {
             Card {
-                webRow(About.x, symbol: "at", tint: Theme.text, title: String(localized: "\(About.developer) on X", comment: "Ajustes › Desarrollador: enlace al perfil del desarrollador en X (Twitter); el marcador es el nombre del desarrollador"),
-                       detail: "@0xProbabillity")
-                RowDivider()
-                webRow(About.github, symbol: "chevron.left.forwardslash.chevron.right", tint: Theme.text,
-                       title: String(localized: "\(About.developer) on GitHub", comment: "Ajustes › Desarrollador: enlace al perfil de GitHub del desarrollador; el marcador es el nombre del desarrollador"),
-                       detail: "github.com/0xProbabillity")
-                RowDivider()
-                webRow(About.source, symbol: "shippingbox.fill", tint: Theme.text, title: String(localized: "Source code", comment: "Ajustes › Desarrollador: enlace al código fuente de la app"),
-                       detail: String(localized: "House Control is open source", comment: "Ajustes › Desarrollador: bajo Código fuente"))
+                Button(role: .destructive) { confirmDeleteAll = true } label: {
+                    HStack(spacing: 14) {
+                        IconBadge(symbol: "trash.fill", tint: Theme.red)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(String(localized: "Delete everything", comment: "Ajustes: botón que devuelve la app a como recién instalada"))
+                                .font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.red)
+                            Text(String(localized: "Back to a brand-new app", comment: "Ajustes: bajo Eliminar todo"))
+                                .font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+                        }
+                        Spacer(minLength: 8)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 66)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(RowButtonStyle())
             }
+            footnote(String(localized: "Deletes your homes and floor plans, linked devices, brand sessions and credentials, the link with your Mac and every setting on this iPhone. Your brand accounts and their official apps are not touched.", comment: "Ajustes: bajo Eliminar todo, qué se pierde"))
+        }
+        .alert(String(localized: "Delete everything?", comment: "Confirmación de Eliminar todo"),
+               isPresented: $confirmDeleteAll) {
+            Button(String(localized: "Cancel", comment: "Cancelar"), role: .cancel) {}
+            Button(String(localized: "Continue", comment: "Seguir con Eliminar todo"), role: .destructive) {
+                confirmDeleteAllAgain = true
+            }
+        } message: {
+            Text(String(localized: "Your homes, floor plans, linked devices, brand sessions and credentials, the link with your Mac and every setting will be deleted from this iPhone. This cannot be undone.", comment: "Confirmación de Eliminar todo: qué se pierde"))
+        }
+        .alert(String(localized: "Really delete everything?", comment: "Segunda confirmación de Eliminar todo"),
+               isPresented: $confirmDeleteAllAgain) {
+            Button(String(localized: "Cancel", comment: "Cancelar"), role: .cancel) {}
+            Button(String(localized: "Delete everything", comment: "Ajustes: botón que devuelve la app a como recién instalada"), role: .destructive) {
+                Task { await model.eliminarTodo() }
+            }
+        } message: {
+            Text(String(localized: "The app will go back to how it was when first installed. Your brand accounts and their official apps stay as they are.", comment: "Segunda confirmación de Eliminar todo"))
         }
     }
 

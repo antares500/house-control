@@ -570,7 +570,13 @@ struct HomebridgeView: View {
                             TextField("", text: $code)
                                 .keyboardType(.numberPad)
                                 .textContentType(.oneTimeCode)
+                                .autocorrectionDisabled()
                                 .focused($focus, equals: .code)
+                                .onChange(of: code) { _, nuevo in
+                                    let digitos = nuevo.filter(\.isNumber)
+                                    if digitos != nuevo { code = digitos }
+                                    if digitos.count >= 6 { connect() }
+                                }
                         }
                         .transition(.opacity.combined(with: .move(edge: .top)))
                     }
@@ -777,7 +783,13 @@ struct RoborockView: View {
                                 TextField("", text: $code)
                                     .keyboardType(.numberPad)
                                     .textContentType(.oneTimeCode)
+                                    .autocorrectionDisabled()
                                     .focused($focus, equals: .code)
+                                    .onChange(of: code) { _, nuevo in
+                                        let digitos = nuevo.filter(\.isNumber)
+                                        if digitos != nuevo { code = digitos }
+                                        if digitos.count >= 6 { connect() }
+                                    }
                             }
                         }
                         .transition(.opacity.combined(with: .move(edge: .top)))

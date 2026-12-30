@@ -23,17 +23,10 @@ struct DestinoAjustes: View {
         case .devices: DevicesView()
         case .language: LanguagePage()
         case .proveedor(let marca):
-            // Tuya se conecta en su pantalla QR de Smart Life de siempre.
-            if marca == .tuya {
-                #if SMART_LIFE
-                SmartLifeView()
-                #else
-                EmptyView()
-                #endif
-            } else {
-                VistaMarcaProveedora(
-                    marca: marca, gestor: model.gestorProveedores)
-            }
+            // Todas las marcas, Tuya incluida, con el mismo flujo de
+            // cuenta: usuario y contraseña, casas y enlace opcional.
+            VistaMarcaProveedora(
+                marca: marca, gestor: model.gestorProveedores)
         case .casasProveedores:
             VistaCasasProveedores(gestor: model.gestorProveedores)
         case .saludConexiones:
