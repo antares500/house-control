@@ -103,6 +103,38 @@ $(git status --porcelain --untracked-files=no)
 EOF
 }
 
+# El equipo de firma elegido en Xcode vive solo en el .xcodeproj generado
+# (en .gitignore): al regenerar se pierde y HouseControl y HouseWidgets
+# piden equipo otra vez. Antes de regenerar, si ios/Config/Local.xcconfig
+# no tiene un Team ID real, se rescata del proyecto actual y se guarda ahí
+# (también en .gitignore: el Team ID nunca entra en el repositorio).
+# Base.xcconfig lo incluye y vale para los dos targets en cada regeneración.
+preservar_equipo() {
+  local local_xc="ios/Config/Local.xcconfig" equipo=""
+  if [ -f "$local_xc" ]; then
+    equipo="$(sed -n 's/^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*\([A-Za-z0-9]*\).*/\1/p' "$local_xc" | head -1)"
+    [ "$equipo" = "TU_TEAM_ID" ] && equipo=""
+  fi
+  if [ -z "$equipo" ] && [ -f ios/HouseControl.xcodeproj/project.pbxproj ]; then
+    equipo="$(grep -o 'DEVELOPMENT_TEAM = [A-Za-z0-9]*' ios/HouseControl.xcodeproj/project.pbxproj | head -1 | awk '{print $3}')"
+    if [ -z "$equipo" ]; then
+      equipo="$(grep -o 'DevelopmentTeam = [A-Za-z0-9]*' ios/HouseControl.xcodeproj/project.pbxproj | head -1 | awk '{print $3}')"
+    fi
+  fi
+  if [ -n "$equipo" ]; then
+    if [ ! -f "$local_xc" ] || ! grep -q "DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*$equipo" "$local_xc"; then
+      printf '// Equipo de firma rescatado de tu proyecto de Xcode. Local: no se sube.\nDEVELOPMENT_TEAM = %s\n' "$equipo" > "$local_xc"
+      echo "✓ Equipo de firma preservado en ios/Config/Local.xcconfig (no se sube al repositorio)"
+    fi
+    return 0
+  fi
+  echo "⚠ Sin equipo de firma: elige tu equipo una vez en Xcode (Signing & Capabilities,"
+  echo "  targets HouseControl y HouseWidgets) o crea ios/Config/Local.xcconfig desde"
+  echo "  Local.xcconfig.example con tu Team ID. A partir de ahí este script lo preserva"
+  echo "  en cada regeneración y no tendrás que repetirlo."
+  return 0
+}
+
 actualizar() {
   local bloquean
   bloquean="$(cambios_que_bloquean)"
@@ -136,6 +168,8 @@ actualizar() {
     appstore)  spec=project.yml ;;
     *) echo "✗ EDITION es smartlife o appstore"; return 1 ;;
   esac
+
+  preservar_equipo
 
   echo "▸ Regenerando el proyecto de Xcode (edición $edicion)"
   ( cd ios && rm -rf HouseControl.xcodeproj && xcodegen generate --spec "$spec" --quiet ) || return 1
