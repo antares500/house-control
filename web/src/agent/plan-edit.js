@@ -1,6 +1,6 @@
 // Ediciones del plano que pide una IA: operaciones pequeñas y comprobadas sobre el plano tal como está
 // escrito en el disco. Nada aquí toca la página, así que corre (y se prueba) también bajo Node.
-import { normalize, LIGHT_KINDS, FLOOR_KINDS, LINK_FIELDS, isLinked, levelsOf } from '../config.js';
+import { normalize, LIGHT_KINDS, FLOOR_KINDS, LINK_FIELDS, isLinked, levelsOf, looksLikeAddress } from '../config.js';
 import { FURNITURE_TYPES, footprint } from '../three/furniture.js';
 
 export const SCENE_ICONS = ['sun', 'sofa', 'film', 'moon', 'door', 'bed', 'tv', 'sparkles'];
@@ -120,10 +120,21 @@ export function applyOperations(raw, operations) {
     if (!op || typeof op !== 'object') fail(`La operación ${n + 1} debe ser un objeto`);
     switch (op.op) {
       case 'set_home': {
-        if (op.name != null) plan.name = String(op.name).slice(0, 60);
+        if (op.name != null) {
+          if (looksLikeAddress(op.name)) fail(`${where}: el nombre de la casa nunca es su dirección`);
+          plan.name = String(op.name).slice(0, 60);
+        }
         if (op.outdoorTemp != null) { if (!isNum(op.outdoorTemp)) fail(`${where}: outdoorTemp debe ser un número`); plan.outdoorTemp = op.outdoorTemp; }
         if (op.wallHeight != null) { if (!(isNum(op.wallHeight) && op.wallHeight > 1.8 && op.wallHeight < 6)) fail(`${where}: wallHeight debe ser 1.8–6 m`); plan.wallHeight = op.wallHeight; }
         if (op.camera != null) plan.camera = { ...plan.camera, ...pick(op.camera, ['azimuth', 'elevation']) };
+        if (op.building != null) {
+          // Planta de la vivienda en su edificio (opcional): nunca una dirección como nombre.
+          const building = pick(op.building, ['floor', 'floors', 'height', 'floorHeight']);
+          for (const [key, value] of Object.entries(building)) {
+            if (!isNum(value) || value < 0) fail(`${where}: building.${key} debe ser un número >= 0`);
+          }
+          plan.building = { ...(plan.building || {}), ...building };
+        }
         changes.push('ajustes de la casa');
         break;
       }

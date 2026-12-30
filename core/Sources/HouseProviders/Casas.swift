@@ -13,7 +13,11 @@ import Foundation
 /// Casa del usuario en House Control.
 public struct Casa: Identifiable, Codable, Equatable, Sendable {
     public var id: String
+    /// Nombre propio, editable. Nunca la dirección ni una
+    /// referencia por defecto: eso va en `direccion`, secundario.
     public var nombre: String
+    /// Dirección postal, dato secundario del nombre.
+    public var direccion: String?
     /// Origen de la propuesta inicial, si vino de un proveedor.
     public var origenProveedor: ProviderID?
     /// Nombre de la casa en el proveedor cuando se importó, como referencia.
@@ -26,12 +30,14 @@ public struct Casa: Identifiable, Codable, Equatable, Sendable {
     public init(
         id: String = UUID().uuidString,
         nombre: String,
+        direccion: String? = nil,
         origenProveedor: ProviderID? = nil,
         nombreOrigen: String? = nil,
         planoID: String? = nil
     ) {
         self.id = id
         self.nombre = nombre
+        self.direccion = direccion
         self.origenProveedor = origenProveedor
         self.nombreOrigen = nombreOrigen
         self.planoID = planoID

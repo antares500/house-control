@@ -70,6 +70,13 @@ public final class GestorProveedoresDirectos: ObservableObject {
     /// esperar al siguiente arranque (antes quedaba sin adoptar).
     private var proveedorTuyaInyectado: (any DeviceProvider)?
     private var servicios: [ServicioProveedorDirecto] = []
+    /// Aviso a la app cuando cambian las casas de las cuentas
+    /// conectadas (conectar, desconectar, otro listado): el panel
+    /// web lee su desplegable de casas al cargar, así que sin este
+    /// aviso las casas recién conectadas no aparecían hasta
+    /// reiniciar la app. Enlazar sigue siendo opcional y manual.
+    public var alCambiarCasas: (@MainActor () -> Void)?
+    private var firmaCasasPublicada = ""
 
     public init(
         almacen: any AlmacenSeguro,
@@ -174,6 +181,38 @@ public final class GestorProveedoresDirectos: ObservableObject {
                 foto: foto[marca] ?? FotoSaludMarca()))
         })
         for servicio in servicios { servicio.notificarCambio() }
+        let firma = firmaCasasDeCuentas()
+        if firma != firmaCasasPublicada {
+            firmaCasasPublicada = firma
+            alCambiarCasas?()
+        }
+    }
+
+    /// Huella de lo que el desplegable debe enseñar de las cuentas:
+    /// marcas conectadas, sus casas y cuántos dispositivos trae
+    /// cada una. Cambia al conectar, aunque la cuenta no traiga
+    /// ningún dispositivo (también eso hay que enseñarlo).
+    public func firmaCasasDeCuentas() -> String {
+        marcas.filter { estaConectada($0) }.map { marca in
+            let casas = casasDeMarca(marca)
+            return marca.rawValue + ":"
+                + (casas.isEmpty
+                    ? "sin-dispositivos"
+                    : casas.map { "\($0.nombre)=\($0.dispositivos.count)" }
+                        .joined(separator: ","))
+        }.joined(separator: ";")
+    }
+
+    /// Casas de todas las cuentas conectadas, marca a marca, para
+    /// enseñarlas tras conectar (desplegable y «Casas y
+    /// dispositivos») con el enlace a un plano como paso opcional.
+    /// Una marca conectada sin dispositivos sale con lista vacía,
+    /// no desaparece.
+    public func casasDeCuentasConectadas()
+        -> [(marca: ProviderID, casas: [CasaDeMarca])]
+    {
+        marcas.filter { estaConectada($0) }
+            .map { (marca: $0, casas: casasDeMarca($0)) }
     }
 
     // MARK: - Estado para la interfaz
@@ -467,6 +506,24 @@ public final class GestorProveedoresDirectos: ObservableObject {
         }
         guardarOrganizacion()
         return organizacion.casa(id: casa.id) ?? casa
+    }
+
+    /// Adopta el proveedor Tuya inyectado tras un login que no pasó
+    /// por `conectarTuya` (el QR de Smart Life): sin esto la cuenta
+    /// quedaba conectada en el hub pero Tuya no constaba conectada
+    /// aquí y sus casas no se veían en ningún sitio.
+    @discardableResult
+    public func adoptarTuyaTrasLogin() async -> Bool {
+        guard let proveedorTuyaInyectado else { return false }
+        do {
+            _ = try await adoptar(proveedorTuyaInyectado, marca: .tuya)
+            return true
+        } catch {
+            await marcarEstado(.error(
+                (error as? LocalizedError)?.errorDescription
+                    ?? "No se pudieron leer las casas de tu cuenta."), marca: .tuya)
+            return false
+        }
     }
 
     public func crearCasa(nombre: String) {

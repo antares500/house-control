@@ -58,7 +58,8 @@ html.native #app { padding: 13px 24px 34px; place-items: stretch; }
 /* ---------- tarjeta ---------- */
 
 .card {
-  --stage-h: min(408px, 52%);
+  --dock-h: 150px;      /* altura del panel flotante; la pone panel.js al arrastrar/seleccionar */
+  --dock-bottom: 10px;  /* su margen inferior flotante */
   position: relative;
   width: 440px;
   max-width: 100%;
@@ -111,10 +112,10 @@ html.native .card { width: auto; height: auto; box-shadow:
   z-index: 2;
 }
 
+/* El modelo ocupa toda la tarjeta; el panel flota sobre él, como el mapa bajo su hoja. */
 .stage {
   position: absolute;
-  inset: 0 0 auto 0;
-  height: var(--stage-h);
+  inset: 0;
   z-index: 1;
 }
 
@@ -123,8 +124,6 @@ html.native .card { width: auto; height: auto; box-shadow:
   height: 100%;
   display: block;
   outline: none;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 80%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 0%, #000 80%, transparent 100%);
   touch-action: none;
 }
 
@@ -179,11 +178,25 @@ html.native .card { width: auto; height: auto; box-shadow:
   pointer-events: none;
 }
 .top > * { pointer-events: auto; }
-.home { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; text-align: left; color: inherit; border-radius: 14px; padding: 4px 8px 4px 4px; margin: -4px 0 -4px -4px; transition: background 200ms; }
+/* Desplegable de casas: pastilla de cristal siempre visible en la cabecera, con su cheurón. */
+.home {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; text-align: left; color: inherit;
+  border-radius: 18px; padding: 6px 8px 6px 6px; margin: -6px 0 -6px -6px;
+  background: rgba(16, 21, 36, 0.55); border: 1px solid var(--line);
+  backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 10px 26px -14px rgba(0, 0, 0, 0.8);
+  transition: background 200ms, transform 260ms var(--spring);
+}
 .home-text { flex: 1; min-width: 0; }
-.home > svg { flex: none; color: var(--muted); }
-@media (hover: hover) { .home:hover { background: rgba(255, 255, 255, 0.08); } }
-.home:active { background: rgba(255, 255, 255, 0.12); }
+.home-chevron {
+  flex: none; width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--text);
+  background: rgba(255, 255, 255, 0.1); border: 1px solid var(--line);
+  transition: transform 320ms var(--ease), background 200ms;
+}
+.home[aria-expanded='true'] .home-chevron { transform: rotate(180deg); background: rgba(255, 255, 255, 0.18); }
+@media (hover: hover) { .home:hover { background: rgba(28, 36, 58, 0.68); } }
+.home:active { background: rgba(38, 48, 76, 0.75); transform: scale(0.99); }
 .home-badge {
   width: 34px; height: 34px; border-radius: 11px;
   display: grid; place-items: center;
@@ -222,15 +235,49 @@ html.native .card { width: auto; height: auto; box-shadow:
 .top .round { transition: transform 260ms var(--spring), background 200ms, color 200ms, box-shadow 300ms, opacity 220ms; }
 .card.detail .top .round { opacity: 0; transform: scale(0.8); pointer-events: none; }
 
-/* ---------- panel ---------- */
+/* ---------- panel flotante ---------- */
+
+/* Hoja inferior flotante tipo Apple Maps: cristal sobre el modelo, esquinas redondas y
+   sombra propia; su altura (--dock-h, panel.js) se arrastra desde el asa. */
+.dock {
+  position: absolute;
+  left: 10px; right: 10px; bottom: var(--dock-bottom);
+  height: var(--dock-h);
+  z-index: 4;
+  border-radius: 28px;
+  background: rgba(15, 20, 35, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  backdrop-filter: blur(26px) saturate(1.5);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5);
+  box-shadow: 0 24px 54px -18px rgba(0, 0, 0, 0.85), 0 4px 16px -6px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  transition: height 480ms var(--ease);
+}
+.card.dock-dragging .dock, .card.dock-dragging .floors,
+.card.dock-dragging .view-reset, .card.dock-dragging .panel-toast { transition: none; }
+.dock-grabber {
+  position: absolute; inset: 0 0 auto 0; height: 30px; z-index: 3;
+  display: grid; place-items: center;
+  cursor: grab; touch-action: none; outline: none;
+}
+.dock-grabber::before {
+  content: ''; width: 40px; height: 5px; border-radius: 3px;
+  background: rgba(255, 255, 255, 0.34);
+  transition: background 200ms, width 260ms var(--ease);
+}
+@media (hover: hover) { .dock-grabber:hover::before { background: rgba(255, 255, 255, 0.55); } }
+.dock-grabber:active { cursor: grabbing; }
+.dock-grabber:active::before { width: 52px; background: rgba(255, 255, 255, 0.65); }
+.dock-grabber:focus-visible::before { background: var(--accent); }
+/* Arrastrar el panel desde la cabecera de la lista o de la hoja, como en Mapas. */
+.list-head, .sheet-head { touch-action: none; }
 
 .panel, .sheet {
   position: absolute;
-  inset: calc(var(--stage-h) - 34px) 0 0 0;
-  z-index: 4;
+  inset: 30px 0 0 0;
   display: flex;
   flex-direction: column;
-  padding: 0 16px 16px;
+  padding: 2px 16px 14px;
   transition: opacity 280ms ease, transform 460ms var(--ease);
 }
 
@@ -314,10 +361,11 @@ html.native .card { width: auto; height: auto; box-shadow:
 }
 .room .count.zero { transform: scale(0); opacity: 0; min-width: 0; width: 0; padding: 0; margin-left: -7px; }
 
-/* Plantas de una casa de varias: una fila de botones bajo el modelo, el panel justo debajo. */
+/* Plantas de una casa de varias: una fila de botones sobre el panel flotante, siguiéndolo. */
 .floors {
   position: absolute;
-  bottom: 44px;
+  bottom: calc(var(--dock-bottom) + var(--dock-h) + 12px);
+  transition: bottom 480ms var(--ease);
   left: 50%;
   transform: translateX(-50%);
   z-index: 4;
@@ -363,7 +411,7 @@ html.native .card { width: auto; height: auto; box-shadow:
 /* Devuelve la cámara a su sitio tras moverla: junto a los botones de planta, a su altura. */
 .view-reset {
   position: absolute;
-  bottom: 44px;
+  bottom: calc(var(--dock-bottom) + var(--dock-h) + 12px);
   right: 14px;
   z-index: 4;
   width: 34px;
@@ -379,7 +427,7 @@ html.native .card { width: auto; height: auto; box-shadow:
   opacity: 0;
   pointer-events: none;
   transform: scale(0.8);
-  transition: opacity 200ms, transform 260ms var(--spring);
+  transition: opacity 200ms, transform 260ms var(--spring), bottom 480ms var(--ease);
 }
 .view-reset::after { content: ''; position: absolute; inset: -6px; } /* fácil de acertar con un dedo */
 .view-reset.show { opacity: 1; pointer-events: auto; transform: none; }
@@ -418,8 +466,8 @@ html.native .card { width: auto; height: auto; box-shadow:
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  margin: 0 -16px -16px;
-  padding: 0 16px 16px;
+  margin: 0 -16px -14px;
+  padding: 0 16px 14px;
   scrollbar-width: none;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 22px), transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 22px), transparent 100%);
@@ -545,13 +593,14 @@ html.native .card { width: auto; height: auto; box-shadow:
 .tile:focus-visible { outline: none; border-color: rgba(120, 175, 255, 0.8); }
 
 .panel-toast {
-  position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 30;
+  position: absolute; left: 16px; right: 16px;
+  bottom: calc(var(--dock-bottom) + var(--dock-h) + 12px); z-index: 30;
   padding: 11px 14px; border-radius: 16px;
   font-size: 12.5px; font-weight: 600; line-height: 1.4; color: #ffd9d2;
   background: rgba(60, 20, 22, 0.92); border: 1px solid rgba(255, 120, 110, 0.5);
   backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   opacity: 0; transform: translateY(12px); pointer-events: none;
-  transition: opacity 220ms, transform 360ms var(--ease);
+  transition: opacity 220ms, transform 360ms var(--ease), bottom 480ms var(--ease);
 }
 .panel-toast.show { opacity: 1; transform: none; }
 .panel-toast.ai {
@@ -820,9 +869,10 @@ html.ios, html.ios body { background: var(--bg); }
 html.ios * { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 html.ios #app { padding: 0; place-items: stretch; }
 html.ios .card {
-  --stage-h: var(--split-start, min(470px, 52%));
   --safe-top: var(--safe-top-preview, env(safe-area-inset-top, 0px));
   --safe-bottom: var(--safe-bottom-preview, env(safe-area-inset-bottom, 0px));
+  /* Flotando sobre el indicador de inicio, sin pegarse a él. */
+  --dock-bottom: max(10px, calc(var(--safe-bottom) - 14px));
   width: auto;
   height: auto;
   border-radius: 0;
@@ -839,15 +889,20 @@ html.ios .home-sub { font-size: 13px; }
 html.ios .round { width: 42px; height: 42px; }
 html.ios .power { width: 50px; height: 50px; }
 
-html.ios .panel { padding: 0 16px; }
-html.ios .sheet { padding: 0 20px calc(var(--safe-bottom) + 14px); }
+html.ios .dock {
+  left: max(10px, calc(var(--safe-left, 0px) + 6px));
+  right: max(10px, calc(var(--safe-right, 0px) + 6px));
+  border-radius: 30px;
+}
+html.ios .panel { padding: 2px 16px 0; }
+html.ios .sheet { padding: 2px 20px 16px; }
 html.ios .scene { height: 68px; border-radius: 20px; font-size: 12.5px; }
 html.ios .room { height: 38px; padding: 0 15px; font-size: 14px; }
 html.ios .list-head { font-size: 13px; margin: 12px 4px 10px; }
 html.ios .pill { height: 32px; padding: 0 14px; font-size: 13px; }
 html.ios .devices {
   margin: 0 -16px;
-  padding: 0 16px calc(var(--safe-bottom) + 18px);
+  padding: 0 16px 16px;
   overscroll-behavior: contain;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 30px), transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 30px), transparent 100%);
@@ -894,7 +949,7 @@ html.ios .sheet-note { font-size: 13px; }
 html.ios .menu { min-width: 190px; border-radius: 20px; }
 html.ios .menu button { height: 46px; font-size: 15px; border-radius: 14px; }
 html.ios .menu button:active { background: rgba(255, 255, 255, 0.1); color: var(--text); }
-html.ios .panel-toast { bottom: calc(var(--safe-bottom) + 14px); font-size: 13.5px; }
+html.ios .panel-toast { font-size: 13.5px; }
 html.ios .tooltip { display: none; }
 html.ios .floor { height: 34px; font-size: 13px; padding: 0 13px; }
 html.ios.split .floors, html.ios.split .view-reset { bottom: calc(var(--safe-bottom) + 16px); }
@@ -922,27 +977,37 @@ html.ios.split .stage canvas {
   -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 90%, transparent 100%);
   mask-image: linear-gradient(90deg, #000 0%, #000 90%, transparent 100%);
 }
-html.ios.split .panel, html.ios.split .sheet {
-  inset: calc(var(--safe-top) + 64px) 0 0 var(--split-end);
-  padding-right: max(16px, calc(var(--safe-right) + 6px));
+/* Junto al modelo el panel flota como tarjeta lateral y llena su lado: no hay asa que arrastrar. */
+html.ios.split .dock {
+  left: calc(var(--split-end) + 12px);
+  right: max(12px, calc(var(--safe-right) + 6px));
+  top: calc(var(--safe-top) + 70px);
+  bottom: max(12px, calc(var(--safe-bottom) - 6px));
+  height: auto;
 }
-html.ios.split .sheet { padding-left: 20px; padding-right: max(20px, calc(var(--safe-right) + 8px)); }
-html.ios.split .devices { margin-right: min(-16px, calc(-6px - var(--safe-right))); padding-right: max(16px, calc(var(--safe-right) + 6px)); }
-html.ios.split .panel-toast { left: calc(var(--split-end) + 16px); right: max(16px, var(--safe-right)); }
+html.ios.split .dock-grabber { display: none; }
+html.ios.split .panel, html.ios.split .sheet { inset: 0; padding-top: 14px; }
+html.ios.split .sheet { padding-left: 20px; padding-right: 20px; }
+html.ios.split .panel-toast { left: calc(var(--split-end) + 24px); right: max(24px, var(--safe-right)); bottom: max(24px, var(--safe-bottom)); }
 
+html.ios.table .stage { inset: 0 0 auto 0; height: var(--split-start); }
 html.ios.table .stage canvas {
   -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 92%, transparent 100%);
   mask-image: linear-gradient(180deg, #000 0%, #000 92%, transparent 100%);
 }
-html.ios.table .panel, html.ios.table .sheet { top: calc(var(--split-end) + 12px); }
+/* Bajo el pliegue, el panel flota en su mitad y puede encogerse, nunca cruzar el pliegue. */
+html.ios.table .dock { max-height: calc(100% - var(--split-end) - 22px); }
 
 /* Sitio para una tercera columna de tarjetas, y escenas que no necesitan apretarse. */
 @container (min-width: 560px) {
   html.ios .grid { grid-template-columns: repeat(3, 1fr); }
   html.ios .scene { height: 74px; font-size: 13px; }
 }
-/* Un iPad en vertical: el modelo ocupa más altura, y la lista tiene una cuarta columna. */
-html.ios.ipad .card { --stage-h: var(--split-start, min(56%, 820px)); }
+/* Un iPad en vertical: el panel flota centrado, sin estirarse a todo el ancho. */
+html.ios.ipad:not(.split) .dock {
+  left: 50%; right: auto; width: min(760px, calc(100% - 32px));
+  transform: translateX(-50%);
+}
 @container (min-width: 760px) {
   html.ios .grid { grid-template-columns: repeat(4, 1fr); }
 }

@@ -1,33 +1,37 @@
 import SwiftUI
 
-/// Ajustes › Idioma: los idiomas del dispositivo, o una de las traducciones de House Control.
-/// iOS fija el idioma de una app al arrancar, así que un cambio surte efecto cuando la app se abre otra vez.
-/// Tomado de GlassDash (`UI/LanguagePage.swift`), con el aspecto de los ajustes de aquí.
+/// Ajustes › Idioma: los idiomas como botones-tarjeta, no como lista.
+/// El del dispositivo ocupa todo el ancho y cada traducción es un botón
+/// en rejilla, con su nombre en su propio idioma para reconocerlo aunque
+/// la app esté en otro. iOS fija el idioma de una app al arrancar, así
+/// que un cambio surte efecto cuando la app se abre otra vez.
+/// Tomado de GlassDash (`UI/LanguagePage.swift`), con el aspecto de aquí.
 struct LanguagePage: View {
     @State private var chosen = AppLanguage.chosen
     @State private var askReopen = false
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 10) {
-                Card { row(nil) }
+            VStack(spacing: 14) {
+                boton(nil)
                 footnote(Device.isPad
                     ? String(localized: "House Control uses the first of your iPad's languages that it speaks, else English.",
                              comment: "Ajustes de idioma: bajo la elección que sigue los idiomas del dispositivo")
                     : String(localized: "House Control uses the first of your iPhone's languages that it speaks, else English.",
                              comment: "Ajustes de idioma: bajo la elección que sigue los idiomas del dispositivo"))
-                Card {
-                    ForEach(Array(AppLanguage.all.enumerated()), id: \.element) { index, language in
-                        if index > 0 { RowDivider().padding(.leading, -52) }
-                        row(language)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 12)],
+                          spacing: 12) {
+                    ForEach(AppLanguage.all, id: \.self) { language in
+                        boton(language)
                     }
                 }
-                .padding(.top, 20)
+                .padding(.top, 6)
             }
             .padding(.horizontal, 18)
             .padding(.top, 8)
             .padding(.bottom, 32)
             .readableWidth()
+            .animation(.snappy, value: chosen)
         }
         .background(Theme.background)
         .navigationTitle(String(localized: "Language", comment: "Ajustes: el idioma de la app"))
@@ -36,7 +40,9 @@ struct LanguagePage: View {
         .languageReopenAlert(isPresented: $askReopen)
     }
 
-    private func row(_ language: String?) -> some View {
+    /// Un idioma como botón: nombre propio grande, el nombre en el idioma
+    /// actual debajo si difiere, y la marca de elegido en la esquina.
+    private func boton(_ language: String?) -> some View {
         Button {
             guard language != chosen else { return }
             chosen = language
@@ -44,25 +50,16 @@ struct LanguagePage: View {
             askReopen = AppLanguage.next != AppLanguage.code
             Haptics.shared.play("tick")
         } label: {
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(language.map(AppLanguage.ownName) ?? LanguageChoice.sameAsDevice)
-                        .font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
-                    if let detail = detail(language) {
-                        Text(detail).font(.system(size: 13.5)).foregroundStyle(Theme.muted)
-                    }
-                }
-                Spacer(minLength: 8)
-                Image(systemName: language == chosen ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22))
-                    .foregroundStyle(language == chosen ? Theme.accent : Theme.faint)
-                    .contentTransition(.symbolEffect(.replace))
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 60)
+            ContenidoTarjetaDescriptiva(
+                symbol: language == nil ? "iphone" : "character.bubble.fill",
+                tint: Theme.accent,
+                title: language.map(AppLanguage.ownName) ?? LanguageChoice.sameAsDevice,
+                detail: detail(language) ?? "",
+                seleccionado: language == chosen, chevron: false,
+                horizontal: language == nil,
+                alturaMinima: language == nil ? 96 : 132)
         }
-        .buttonStyle(RowButtonStyle())
-        .accessibilityAddTraits(language == chosen ? .isSelected : [])
+        .buttonStyle(TarjetaBotonStyle())
     }
 
     /// Bajo un idioma su nombre en el idioma propio de la app; bajo la elección del dispositivo, qué es eso ahora.

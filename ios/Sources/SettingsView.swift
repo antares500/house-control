@@ -14,33 +14,41 @@ struct SettingsView: View {
     @State private var restoring: PlanStore.Earlier?
     @State private var confirmDeleteAll = false
     @State private var confirmDeleteAllAgain = false
+    @State private var confirmDeleteCustom = false
+    @State private var editandoCasa = false
+    @State private var avisoEditarCasa = false
+    /// Orden de «Tus casas» tal como lo dejó la persona con Editar. Solo
+    /// ordena este listado; qué casa se muestra lo decide tocarla.
+    @AppStorage("ordenCasasAjustes") private var ordenCasas = ""
 
     var body: some View {
         @Bindable var model = model
         NavigationStack(path: $model.settingsPath) {
-            ScrollView {
-                VStack(spacing: 30) {
-                    homeSection
-                    shortcutsSection
-                    macSection
-                    #if SMART_LIFE
-                    smartLifeSection
-                    #endif
-                    connectionsSection
-                    accesoIASection
-                    aboutSection
-                    eliminarTodoSection
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
-                .readableWidth()
+            List {
+                casasSection
+                if !model.earlierHomes.isEmpty { anterioresSection }
+                Section { accionesCasaSection.filaAjustes() }
+                Section { shortcutsSection.filaAjustes() }
+                Section { macSection.filaAjustes() }
+                #if SMART_LIFE
+                Section { smartLifeSection.filaAjustes() }
+                #endif
+                Section { connectionsSection.filaAjustes() }
+                Section { accesoIASection.filaAjustes() }
+                Section { aboutSection.filaAjustes() }
+                Section { eliminarTodoSection.filaAjustes() }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .readableWidth()
             .background(Theme.background)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.background, for: .navigationBar)
             .toolbar {
+                // Editar reordena «Tus casas» arrastrando; deslizar una
+                // casa la edita, la trae de vuelta o la elimina.
+                ToolbarItem(placement: .navigationBarLeading) { EditButton() }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.fontWeight(.semibold)
                 }
@@ -48,12 +56,40 @@ struct SettingsView: View {
             .navigationDestination(for: SettingsRoute.self) { route in
                 DestinoAjustes(ruta: route)
             }
+            .confirmationDialog("Bring back \(restoring?.name ?? "")?", isPresented: Binding(
+            get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible) {
+            Button("Bring back") { if let home = restoring { model.restoreEarlier(home) }; restoring = nil }
+        } message: {
+                Text(restoreMessage)
+            }
         }
         .presentationBackground(Theme.background)
         .presentationDragIndicator(.visible)
         .preferredColorScheme(.dark)
-        // «Casa nueva» también pasa por conectar primero, con la casa a mano a la vista.
+        // «Casa nueva» abre el modal de tarjetas: dispositivos, plano,
+        // ejemplos, LiDAR, IA y Casa completa, cada vía explicada.
         .sheet(isPresented: $newHome) { ConectarPrimeroView().environment(model) }
+        .sheet(isPresented: $editandoCasa) {
+            EditarCasaView(
+                nombre: model.customPlanName
+                    ?? String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"),
+                ubicacion: ubicacionCasaPropia ?? "") { nombre, ubicacion in
+                guardarCasaPropia(nombre: nombre, ubicacion: ubicacion)
+            }
+            .environment(model)
+        }
+        .alert("Selecciona tu casa primero", isPresented: $avisoEditarCasa) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(verbatim: "El nombre y la ubicación se editan sobre la casa que se está mostrando. Toca tu casa en el listado y vuelve a deslizarla.")
+        }
+        .confirmationDialog(
+            "¿Eliminar \(model.customPlanName ?? "tu casa")?",
+            isPresented: $confirmDeleteCustom, titleVisibility: .visible) {
+            Button("Eliminar", role: .destructive) { model.removeCustomPlan() }
+        } message: {
+            Text(verbatim: "Se borra el plano de tu casa de este teléfono y se muestra un ejemplo. Las casas anteriores guardadas no se tocan.")
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             do { try model.importPlan(from: try result.get()) }
             catch { problem = error.localizedDescription }
@@ -63,73 +99,210 @@ struct SettingsView: View {
         } message: { Text(problem ?? "") }
     }
 
-    // MARK: - Casa
+    // MARK: - Tus casas
 
-    private var homeSection: some View {
-        VStack(spacing: 10) {
-            SectionTitle("Home")
-            Card {
-                if model.hasCustomPlan {
-                    planRow("custom", name: model.customPlanName ?? String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"), detail: customPlanDetail, symbol: "house.fill", tint: Theme.warm)
-                    RowDivider()
-                }
-                planRow("home", name: String(localized: "Apartment", comment: "Ajustes: nombre de una casa de demostración"),
-                        detail: String(localized: "Demo · 5 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración"), symbol: "building.2.fill", tint: Theme.accent)
-                RowDivider()
-                planRow("studio", name: String(localized: "Studio", comment: "Ajustes: nombre de una casa de demostración, un estudio"),
-                        detail: String(localized: "Demo · 3 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración"), symbol: "square.split.bottomrightquarter.fill", tint: Theme.accent)
-                RowDivider()
-                planRow("house", name: String(localized: "House", comment: "Ajustes: nombre de una casa de demostración, una casa de dos plantas"),
-                        detail: String(localized: "Demo · 2 floors, 10 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración"), symbol: "stairs", tint: Theme.accent)
+    /// Una casa del listado: la propia (si la hay) y los ejemplos.
+    private struct CasaListada: Identifiable {
+        let id: String
+        let name: String
+        let detail: String
+        let symbol: String
+        let tint: Color
+        var esPropia: Bool { id == "custom" }
+    }
+
+    private var casasListadas: [CasaListada] {
+        var todas: [CasaListada] = []
+        if model.hasCustomPlan {
+            let ubicacion = ubicacionCasaPropia.map { "\($0) · " } ?? ""
+            todas.append(CasaListada(
+                id: "custom",
+                name: model.customPlanName ?? String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"),
+                detail: ubicacion + customPlanDetail,
+                symbol: "house.fill", tint: Theme.warm))
+        }
+        todas += [
+            CasaListada(id: "home", name: String(localized: "Apartment", comment: "Ajustes: nombre de una casa de demostración"),
+                        detail: String(localized: "Demo · 5 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración"),
+                        symbol: "building.2.fill", tint: Theme.accent),
+            CasaListada(id: "studio", name: String(localized: "Studio", comment: "Ajustes: nombre de una casa de demostración, un estudio"),
+                        detail: String(localized: "Demo · 3 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración"),
+                        symbol: "square.split.bottomrightquarter.fill", tint: Theme.accent),
+            CasaListada(id: "house", name: String(localized: "House", comment: "Ajustes: nombre de una casa de demostración, una casa de dos plantas"),
+                        detail: String(localized: "Demo · 2 floors, 10 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración"),
+                        symbol: "stairs", tint: Theme.accent),
+        ]
+        // El orden guardado manda; lo nuevo entra al final.
+        let guardado = ordenCasas.split(separator: ",").map(String.init)
+        return todas.sorted {
+            (guardado.firstIndex(of: $0.id) ?? Int.max)
+                < (guardado.firstIndex(of: $1.id) ?? Int.max)
+        }
+    }
+
+    /// La ubicación escrita en el plano propio. Solo se puede leer cuando
+    /// es la casa mostrada: el modelo no expone el plano guardado si se
+    /// está viendo un ejemplo, y no se inventa el dato.
+    private var ubicacionCasaPropia: String? {
+        guard model.activePlan == "custom",
+              let texto = model.currentPlan?["location"] as? String,
+              !texto.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return texto
+    }
+
+    private var casasSection: some View {
+        Section {
+            ForEach(casasListadas) { casa in
+                filaCasa(casa)
             }
-            Card {
-                NavigationLink(value: SettingsRoute.casaCompleta) {
-                    linkRow(symbol: "map.fill", tint: Theme.green, title: "Casa completa",
-                            detail: "Parcela y edificio del Catastro, con calles y árboles")
-                }
-                .buttonStyle(RowButtonStyle())
-                RowDivider()
-                Button { model.openEditor() } label: {
-                    linkRow(symbol: "pencil.and.ruler.fill", tint: Theme.accent, title: String(localized: "Edit floor plan"),
-                            detail: String(localized: "Rooms, lamps, air conditioners, furniture", comment: "Ajustes: bajo Editar plano"))
-                }
-                .buttonStyle(RowButtonStyle())
-                RowDivider()
-                NavigationLink(value: SettingsRoute.devices) {
-                    linkRow(symbol: "link", tint: Theme.green, title: String(localized: "Devices", comment: "Fila de ajustes: enlaza las lámparas y aires acondicionados del plano a dispositivos reales"),
-                            detail: model.linkedDevices == 0 ? String(localized: "Link the plan to your real devices")
-                                : String(localized: "\(model.linkedDevices) linked to real devices", comment: "Ajustes: bajo Dispositivos; el número de lámparas y aires acondicionados del plano enlazados a un dispositivo real"))
-                }
-                .buttonStyle(RowButtonStyle())
-                #if ROOM_SCAN
-                RowDivider()
-                Button { model.openScan() } label: {
-                    linkRow(symbol: "cube.transparent.fill", tint: Theme.warm, title: String(localized: "Scan with LiDAR"), beta: true,
-                            detail: model.canScan ? String(localized: "Walk through your home, pin lamps and ACs as you go", comment: "Ajustes: bajo Escanear con LiDAR")
-                                : Device.isPad ? String(localized: "Needs an iPad with a LiDAR camera")
-                                : String(localized: "Needs an iPhone with a LiDAR camera"))
-                }
-                .buttonStyle(RowButtonStyle())
-                .disabled(!model.canScan)
-                #endif
+            .onMove { desde, hasta in
+                var ids = casasListadas.map(\.id)
+                ids.move(fromOffsets: desde, toOffset: hasta)
+                ordenCasas = ids.joined(separator: ",")
             }
-            HStack(spacing: 10) {
-                Button { newHome = true } label: { Label("New home", systemImage: "plus") }
-                    .buttonStyle(SecondaryButtonStyle())
-                Button { importing = true } label: { Label("Import file", systemImage: "square.and.arrow.down") }
-                    .buttonStyle(SecondaryButtonStyle())
+        } header: {
+            SectionTitle(verbatim: "Tus casas").filaAjustes()
+        } footer: {
+            footnote(model.hasCustomPlan
+                ? "Toca una casa para mostrarla. Desliza la tuya para editar su nombre y ubicación o eliminarla; con Editar reordenas el listado. Los ejemplos vienen con la app y no se pueden borrar."
+                : "Toca un ejemplo para verlo, o crea tu casa con el botón de abajo. También puedes enlazar un Mac o PC y la dibujada allí llega sola.")
+                .filaAjustes()
+        }
+    }
+
+    private func filaCasa(_ casa: CasaListada) -> some View {
+        Button { model.selectPlan(casa.id) } label: {
+            HStack(spacing: 14) {
+                IconBadge(symbol: casa.symbol, tint: casa.tint)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: casa.name)
+                        .font(.system(size: 16.5, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                    Text(verbatim: casa.detail)
+                        .font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 8)
+                if model.activePlan == casa.id {
+                    Text(verbatim: "En pantalla")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Theme.green)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Theme.green.opacity(0.16), in: Capsule())
+                }
+                Image(systemName: model.activePlan == casa.id ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22))
+                    .foregroundStyle(model.activePlan == casa.id ? Theme.accent : Theme.faint)
+                    .contentTransition(.symbolEffect(.replace))
             }
-            if !model.earlierHomes.isEmpty { earlierMenu }
-            if !model.hasCustomPlan {
-                footnote(String(localized: "Make your own home here, or pair with House Control on a Mac or PC and the one drawn there arrives by itself."))
+            .padding(.horizontal, 14)
+            .frame(minHeight: 66)
+            .background(Theme.surface,
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(model.activePlan == casa.id ? Theme.accent : Theme.line,
+                              lineWidth: model.activePlan == casa.id ? 2 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowButtonStyle())
+        .accessibilityAddTraits(model.activePlan == casa.id ? .isSelected : [])
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            if casa.esPropia {
+                Button { abrirEditorCasa() } label: {
+                    Label("Editar", systemImage: "pencil")
+                }
+                .tint(Theme.accent)
             }
         }
-        .confirmationDialog("Bring back \(restoring?.name ?? "")?", isPresented: Binding(
-            get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible) {
-            Button("Bring back") { if let home = restoring { model.restoreEarlier(home) }; restoring = nil }
-        } message: {
-            Text(restoreMessage)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if casa.esPropia {
+                Button(role: .destructive) { confirmDeleteCustom = true } label: {
+                    Label("Eliminar", systemImage: "trash")
+                }
+            }
         }
+        .contextMenu {
+            if casa.esPropia {
+                Button { abrirEditorCasa() } label: {
+                    Label("Nombre y ubicación", systemImage: "pencil")
+                }
+                Button(role: .destructive) { confirmDeleteCustom = true } label: {
+                    Label("Eliminar mi casa", systemImage: "trash")
+                }
+            } else {
+                Text(verbatim: "Ejemplo incluido en la app: no se puede renombrar ni borrar.")
+            }
+        }
+        .filaAjustes()
+    }
+
+    private func abrirEditorCasa() {
+        // Nombre y ubicación viven en el plano mostrado; si se está
+        // viendo un ejemplo, primero hay que mostrar la casa propia.
+        if model.activePlan == "custom" { editandoCasa = true }
+        else { avisoEditarCasa = true }
+    }
+
+    private func guardarCasaPropia(nombre: String, ubicacion: String) {
+        guard model.activePlan == "custom", var plan = model.currentPlan else { return }
+        plan["name"] = nombre
+        let limpia = ubicacion.trimmingCharacters(in: .whitespaces)
+        if limpia.isEmpty { plan.removeValue(forKey: "location") }
+        else { plan["location"] = limpia }
+        do { try model.savePlan(plan) }
+        catch { problem = error.localizedDescription }
+    }
+
+    /// Las copias guardadas antes de que algo sustituyera tu casa:
+    /// deslizar o tocar las trae de vuelta (la de ahora se guarda a su vez).
+    private var anterioresSection: some View {
+        Section {
+            ForEach(model.earlierHomes.prefix(12)) { home in
+                Button { restoring = home } label: {
+                    HStack(spacing: 14) {
+                        IconBadge(symbol: "clock.arrow.circlepath", tint: Theme.muted)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: home.name)
+                                .font(.system(size: 16.5, weight: .semibold))
+                                .foregroundStyle(Theme.text)
+                            Text(verbatim: detalleAnterior(home))
+                                .font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "arrow.uturn.backward.circle")
+                            .font(.system(size: 20)).foregroundStyle(Theme.faint)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 66)
+                    .background(Theme.surface,
+                                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(Theme.line))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(RowButtonStyle())
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button { restoring = home } label: {
+                        Label("Traer de vuelta", systemImage: "arrow.uturn.backward")
+                    }
+                    .tint(Theme.green)
+                }
+                .filaAjustes()
+            }
+        } header: {
+            SectionTitle("Earlier homes").filaAjustes()
+        } footer: {
+            footnote("Copias de tu casa tal como era antes de ser sustituida. Al traer una de vuelta, la de ahora se guarda aquí.")
+                .filaAjustes()
+        }
+    }
+
+    private func detalleAnterior(_ home: PlanStore.Earlier) -> String {
+        [String(localized: "\(home.rooms) rooms", comment: "Menú de casas anteriores: cuántas habitaciones tiene una casa guardada"),
+         String(localized: "\(home.devices) devices", comment: "Menú de casas anteriores: cuántos dispositivos tiene una casa guardada")]
+            .formatted(.list(type: .and, width: .narrow))
+            + " · " + home.date.formatted(date: .abbreviated, time: .shortened)
     }
 
     private var restoreMessage: String {
@@ -143,68 +316,63 @@ struct SettingsView: View {
             : String(localized: "It becomes the home on this iPhone and on \(mac). The one here now is kept among the earlier homes.", comment: "El marcador es el nombre del ordenador enlazado")
     }
 
-    /// Las casas guardadas antes de que un escaneo, el ordenador o un archivo sustituyera la de aquí.
-    private var earlierMenu: some View {
-        Menu {
-            ForEach(model.earlierHomes.prefix(12)) { home in
-                Button { restoring = home } label: {
-                    Text(home.name)
-                    Text(verbatim: [String(localized: "\(home.rooms) rooms", comment: "Menú de casas anteriores: cuántas habitaciones tiene una casa guardada"),
-                                    String(localized: "\(home.devices) devices", comment: "Menú de casas anteriores: cuántos dispositivos tiene una casa guardada")]
-                        .formatted(.list(type: .and, width: .narrow)) + " · " + home.date.formatted(date: .abbreviated, time: .shortened))
-                }
-            }
-        } label: {
-            Label("Earlier homes", systemImage: "clock.arrow.circlepath")
-        }
-        .buttonStyle(SecondaryButtonStyle())
-    }
-
-    private func linkRow(symbol: String, tint: Color, title: String, beta: Bool = false, detail: String) -> some View {
-        HStack(spacing: 14) {
-            IconBadge(symbol: symbol, tint: tint)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 7) {
-                    Text(title).font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
-                    #if ROOM_SCAN
-                    if beta { BetaBadge() }
-                    #endif
-                }
-                Text(detail).font(.system(size: 13.5)).foregroundStyle(Theme.muted).lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.faint)
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 66)
-        .contentShape(Rectangle())
-    }
-
     private var customPlanDetail: String {
         let devices = model.linkedDevices == 0 ? String(localized: "No real devices linked", comment: "Ajustes: bajo la casa propia del usuario")
             : String(localized: "\(model.linkedDevices) real devices linked", comment: "Ajustes: bajo la casa propia del usuario")
         return model.activePlan == "custom" ? devices : String(localized: "Your home", comment: "Ajustes: bajo la casa propia del usuario mientras se muestra una demostración")
     }
 
-    private func planRow(_ id: String, name: String, detail: String, symbol: String, tint: Color) -> some View {
-        Button { model.selectPlan(id) } label: {
-            HStack(spacing: 14) {
-                IconBadge(symbol: symbol, tint: tint)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
-                    Text(detail).font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+    /// Qué hacer con la casa, como botones-tarjeta en rejilla.
+    private var accionesCasaSection: some View {
+        VStack(spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 12)],
+                      spacing: 12) {
+                NavigationLink(value: SettingsRoute.casaCompleta) {
+                    ContenidoTarjetaDescriptiva(
+                        symbol: "map.fill", tint: Theme.green, title: "Casa completa",
+                        detail: "Parcela y edificio del Catastro, con calles y árboles",
+                        horizontal: false, alturaMinima: 138)
                 }
-                Spacer(minLength: 8)
-                Image(systemName: model.activePlan == id ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22))
-                    .foregroundStyle(model.activePlan == id ? Theme.accent : Theme.faint)
-                    .contentTransition(.symbolEffect(.replace))
+                .buttonStyle(TarjetaBotonStyle())
+                Button { model.openEditor() } label: {
+                    ContenidoTarjetaDescriptiva(
+                        symbol: "pencil.and.ruler.fill", tint: Theme.accent,
+                        title: String(localized: "Edit floor plan"),
+                        detail: String(localized: "Rooms, lamps, air conditioners, furniture", comment: "Ajustes: bajo Editar plano"),
+                        horizontal: false, alturaMinima: 138)
+                }
+                .buttonStyle(TarjetaBotonStyle())
+                NavigationLink(value: SettingsRoute.devices) {
+                    ContenidoTarjetaDescriptiva(
+                        symbol: "link", tint: Theme.green,
+                        title: String(localized: "Devices", comment: "Fila de ajustes: enlaza las lámparas y aires acondicionados del plano a dispositivos reales"),
+                        detail: model.linkedDevices == 0 ? String(localized: "Link the plan to your real devices")
+                            : String(localized: "\(model.linkedDevices) linked to real devices", comment: "Ajustes: bajo Dispositivos; el número de lámparas y aires acondicionados del plano enlazados a un dispositivo real"),
+                        horizontal: false, alturaMinima: 138)
+                }
+                .buttonStyle(TarjetaBotonStyle())
+                #if ROOM_SCAN
+                Button { model.openScan() } label: {
+                    ContenidoTarjetaDescriptiva(
+                        symbol: "cube.transparent.fill", tint: Theme.warm,
+                        title: String(localized: "Scan with LiDAR"),
+                        detail: model.canScan ? String(localized: "Walk through your home, pin lamps and ACs as you go", comment: "Ajustes: bajo Escanear con LiDAR")
+                            : Device.isPad ? String(localized: "Needs an iPad with a LiDAR camera")
+                            : String(localized: "Needs an iPhone with a LiDAR camera"),
+                        badge: "Beta", horizontal: false, alturaMinima: 138)
+                }
+                .buttonStyle(TarjetaBotonStyle())
+                .disabled(!model.canScan)
+                .opacity(model.canScan ? 1 : 0.55)
+                #endif
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 66)
+            HStack(spacing: 10) {
+                Button { newHome = true } label: { Label("New home", systemImage: "plus") }
+                    .buttonStyle(PrimaryButtonStyle())
+                Button { importing = true } label: { Label("Import file", systemImage: "square.and.arrow.down") }
+                    .buttonStyle(SecondaryButtonStyle())
+            }
         }
-        .buttonStyle(RowButtonStyle())
-        .accessibilityAddTraits(model.activePlan == id ? .isSelected : [])
     }
 
     // MARK: - Acciones rápidas
@@ -212,22 +380,13 @@ struct SettingsView: View {
     private var shortcutsSection: some View {
         VStack(spacing: 10) {
             SectionTitle("Shortcuts")
-            Card {
-                NavigationLink(value: SettingsRoute.quickActions) {
-                    HStack(spacing: 14) {
-                        IconBadge(symbol: "hand.tap.fill", tint: Theme.warm)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Quick Actions").font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
-                            Text(quickActionsDetail).font(.system(size: 13.5)).foregroundStyle(Theme.muted).lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.faint)
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 66)
-                }
-                .buttonStyle(RowButtonStyle())
+            NavigationLink(value: SettingsRoute.quickActions) {
+                ContenidoTarjetaDescriptiva(
+                    symbol: "hand.tap.fill", tint: Theme.warm,
+                    title: String(localized: "Quick Actions"),
+                    detail: quickActionsDetail)
             }
+            .buttonStyle(TarjetaBotonStyle())
             footnote(String(localized: "Press and hold the app icon for these. Widgets and Control Center buttons are added from the Home Screen and Control Center."))
         }
     }
@@ -399,88 +558,44 @@ struct SettingsView: View {
     }
     #endif
 
-    // MARK: - Home Assistant, Hue, Homebridge, Roborock, Apple Home
+    // MARK: - Marcas de domótica (todas juntas)
 
+    /// Añadir conexiones sin dividir por vía: la misma rejilla alfabética
+    /// que en «nueva casa», con cada marca una sola vez. Dentro de cada
+    /// marca se elige la vía fácil o la segura. Lo que no es una marca
+    /// (tus casas, la salud de las conexiones) va como botones aparte,
+    /// sin mezclarse con los proveedores.
     private var connectionsSection: some View {
         VStack(spacing: 10) {
             SectionTitle(verbatim: "Marcas de domótica")
-            Card {
-                NavigationLink(value: SettingsRoute.homeAssistant) {
-                    FilaConexion(symbol: "server.rack", tint: ConnectionLook.homeAssistant, title: "Home Assistant",
-                               detail: model.homeAssistantName ?? String(localized: "Connect your server", comment: "Ajustes: bajo Home Assistant mientras no está conectado"), on: model.homeAssistantName != nil)
-                }
-                .buttonStyle(RowButtonStyle())
-                RowDivider()
-                NavigationLink(value: SettingsRoute.hue) {
-                    FilaConexion(symbol: "lightbulb.led.fill", tint: ConnectionLook.hue, title: "Philips Hue",
-                               detail: model.hueName ?? String(localized: "Pair your Hue Bridge", comment: "Ajustes: bajo Philips Hue mientras no está conectado"), on: model.hueName != nil)
-                }
-                .buttonStyle(RowButtonStyle())
-                RowDivider()
-                NavigationLink(value: SettingsRoute.homebridge) {
-                    FilaConexion(symbol: ConnectionLook.symbol("homebridge"), tint: ConnectionLook.homebridge, title: "Homebridge",
-                               detail: model.homebridgeExpired ? String(localized: "Sign in again", comment: "Ajustes: bajo Homebridge cuando su sesión se acabó")
-                                   : model.homebridgeName ?? String(localized: "Plugins for hundreds of brands", comment: "Ajustes: bajo Homebridge mientras no está conectado"),
-                               on: model.homebridgeName != nil && !model.homebridgeExpired)
-                }
-                .buttonStyle(RowButtonStyle())
-                RowDivider()
-                NavigationLink(value: SettingsRoute.roborock) {
-                    FilaConexion(symbol: ConnectionLook.symbol("roborock"), tint: ConnectionLook.roborock, title: "Roborock",
-                               detail: model.roborockNeedsSignIn ? String(localized: "Sign in again", comment: "Ajustes: bajo Homebridge cuando su sesión se acabó")
-                                   : model.roborockName ?? String(localized: "Robot vacuums from your Roborock app", comment: "Ajustes: bajo Roborock mientras no está conectado"),
-                               on: model.roborockName != nil && !model.roborockNeedsSignIn)
-                }
-                .buttonStyle(RowButtonStyle())
-                RowDivider()
-                // Los televisores se enlazan en las Conexiones del editor, donde se escribe el código del televisor.
-                Button { model.openEditor(section: "service:tv") } label: {
-                    FilaConexion(symbol: "tv", tint: ConnectionLook.tv, title: String(localized: "TVs", comment: "Ajustes: el título de la conexión de televisores"),
-                               detail: model.tvCount > 0
-                                   ? String(localized: "\(model.tvCount) paired", comment: "Ajustes: bajo Televisores; el marcador es cuántos televisores están enlazados")
-                                   : String(localized: "Android TV, Samsung, LG, Roku", comment: "Ajustes: bajo Televisores mientras ninguno está enlazado"),
-                               on: model.tvCount > 0)
-                }
-                .buttonStyle(RowButtonStyle())
-                RowDivider()
-                FilaAppleHome()
-            }
-            Card {
-                FilasMarcasDirectas(gestor: model.gestorProveedores)
+            MarcasUnificadas(gestor: model.gestorProveedores) {
+                model.openEditor(section: "service:tv")
             }
             footnote(homeKitFootnote)
-            footnote("Tuya / Smart Life, Aqara, Tapo, Xiaomi, Ring, "
-                + "SmartThings, 4HEAT, Ariston NET y Roborock se conectan "
-                + "directamente con tu cuenta, sin Home Assistant. Las "
-                + "credenciales quedan en el llavero de este dispositivo.")
-            // No son marcas: son tu organización y la gestión de la
-            // app, en grupos propios para que no se confundan con
-            // proveedores.
-            SectionTitle(verbatim: "Tus casas y dispositivos")
-            Card {
+            footnote("Toca una marca para conectarla: dentro eliges la vía fácil o la segura. Las credenciales quedan en el llavero de este dispositivo.")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 12)],
+                      spacing: 12) {
                 NavigationLink(value: SettingsRoute.casasProveedores) {
-                    FilaConexion(
+                    ContenidoTarjetaDescriptiva(
                         symbol: "house.fill", tint: Theme.warm,
                         title: "Casas y dispositivos",
-                        detail: "Enlaza casas de tus cuentas a tu plano "
-                            + "y asigna habitaciones",
-                        on: model.gestorProveedores.algunaConectada)
+                        detail: "Enlaza casas de tus cuentas a tu plano y asigna habitaciones",
+                        on: model.gestorProveedores.algunaConectada,
+                        horizontal: false, alturaMinima: 138)
                 }
-                .buttonStyle(RowButtonStyle())
-            }
-            SectionTitle(verbatim: "Gestión de la app")
-            Card {
+                .buttonStyle(TarjetaBotonStyle())
                 NavigationLink(value: SettingsRoute.saludConexiones) {
-                    FilaConexion(
+                    ContenidoTarjetaDescriptiva(
                         symbol: "heart.text.square.fill", tint: Theme.green,
                         title: "Salud de conexiones",
                         detail: model.gestorProveedores.saludPorMarca.isEmpty
                             ? "Estado por marca y diagnóstico para soporte"
                             : model.gestorProveedores.informeSalud(
                                 plataforma: "", versionApp: "").resumen,
-                        on: model.gestorProveedores.algunaConectada)
+                        on: model.gestorProveedores.algunaConectada,
+                        horizontal: false, alturaMinima: 138)
                 }
-                .buttonStyle(RowButtonStyle())
+                .buttonStyle(TarjetaBotonStyle())
             }
         }
     }
@@ -501,17 +616,16 @@ struct SettingsView: View {
     private var accesoIASection: some View {
         VStack(spacing: 10) {
             SectionTitle("AI Access")
-            Card {
-                NavigationLink(value: SettingsRoute.accesoIA) {
-                    FilaConexion(symbol: "sparkles", tint: Theme.accent,
-                                 title: String(localized: "AI Access"),
-                                 detail: model.accesoIA.isLive
-                                     ? String(localized: "On — link live on this Wi-Fi", comment: "Settings: under AI Access while live")
-                                     : String(localized: "Off — your assistant cannot reach this home", comment: "Settings: under AI Access while off"),
-                                 on: model.accesoIA.isLive)
-                }
-                .buttonStyle(RowButtonStyle())
+            NavigationLink(value: SettingsRoute.accesoIA) {
+                ContenidoTarjetaDescriptiva(
+                    symbol: "sparkles", tint: Theme.accent,
+                    title: String(localized: "AI Access"),
+                    detail: model.accesoIA.isLive
+                        ? String(localized: "On — link live on this Wi-Fi", comment: "Settings: under AI Access while live")
+                        : String(localized: "Off — your assistant cannot reach this home", comment: "Settings: under AI Access while off"),
+                    on: model.accesoIA.isLive)
             }
+            .buttonStyle(TarjetaBotonStyle())
             footnote(String(localized: "Show your assistant (Claude, ChatGPT…) photos of a room in its own app and it can rebuild the room here through a private link on this Wi-Fi. House Control has no AI of its own.",
                             comment: "Settings: under AI Access"))
         }
@@ -522,28 +636,32 @@ struct SettingsView: View {
     private var aboutSection: some View {
         VStack(spacing: 10) {
             SectionTitle("About")
-            Card {
-                NavigationLink(value: SettingsRoute.language) {
-                    LanguageRow { linkRow(symbol: "character.bubble.fill", tint: Theme.accent,
-                                          title: String(localized: "Language", comment: "Ajustes: el idioma de la app"), detail: $0) }
+            NavigationLink(value: SettingsRoute.language) {
+                LanguageRow { detalle in
+                    ContenidoTarjetaDescriptiva(
+                        symbol: "character.bubble.fill", tint: Theme.accent,
+                        title: String(localized: "Language", comment: "Ajustes: el idioma de la app"),
+                        detail: detalle)
                 }
-                .buttonStyle(RowButtonStyle())
             }
+            .buttonStyle(TarjetaBotonStyle())
             Card {
                 infoRow("Version", value: version)
                 RowDivider().padding(.leading, -52)
                 infoRow("Privacy", value: String(localized: "No account, no analytics", comment: "Ajustes › Acerca de: junto a Privacidad"))
             }
             footnote(privacyFootnote)
-            Card {
-                webRow(About.website, symbol: "globe", tint: Theme.accent, title: String(localized: "Website", comment: "Ajustes › Acerca de: enlace a la web de la app"),
-                       detail: String(localized: "Features, help and the Mac app", comment: "Ajustes › Acerca de: bajo Web"))
-                RowDivider()
-                webRow(About.privacy, symbol: "hand.raised.fill", tint: Theme.green, title: String(localized: "Privacy Policy"),
-                       detail: String(localized: "Nothing is collected", comment: "Ajustes › Acerca de: bajo Política de privacidad"))
-                RowDivider()
-                webRow(About.support, symbol: "questionmark.circle.fill", tint: Theme.warm, title: String(localized: "Support", comment: "Ajustes › Acerca de: enlace a la página de soporte"),
-                       detail: String(localized: "Questions and problems", comment: "Ajustes › Acerca de: bajo Soporte"))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 12)],
+                      spacing: 12) {
+                webButton(About.website, symbol: "globe", tint: Theme.accent,
+                          title: String(localized: "Website", comment: "Ajustes › Acerca de: enlace a la web de la app"),
+                          detail: String(localized: "Features, help and the Mac app", comment: "Ajustes › Acerca de: bajo Web"))
+                webButton(About.privacy, symbol: "hand.raised.fill", tint: Theme.green,
+                          title: String(localized: "Privacy Policy"),
+                          detail: String(localized: "Nothing is collected", comment: "Ajustes › Acerca de: bajo Política de privacidad"))
+                webButton(About.support, symbol: "questionmark.circle.fill", tint: Theme.warm,
+                          title: String(localized: "Support", comment: "Ajustes › Acerca de: enlace a la página de soporte"),
+                          detail: String(localized: "Questions and problems", comment: "Ajustes › Acerca de: bajo Soporte"))
             }
         }
     }
@@ -617,23 +735,20 @@ struct SettingsView: View {
         .frame(minHeight: 52)
     }
 
-    /// Una fila que abre una página web en el navegador.
-    private func webRow(_ url: URL, symbol: String, tint: Color, title: String, detail: String) -> some View {
+    /// Un botón-tarjeta que abre una página web en el navegador.
+    private func webButton(_ url: URL, symbol: String, tint: Color, title: String, detail: String) -> some View {
         Link(destination: url) {
-            HStack(spacing: 14) {
-                IconBadge(symbol: symbol, tint: tint)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
-                    Text(detail).font(.system(size: 13.5)).foregroundStyle(Theme.muted).lineLimit(1)
+            ContenidoTarjetaDescriptiva(
+                symbol: symbol, tint: tint, title: title, detail: detail,
+                badge: nil, horizontal: false, alturaMinima: 138)
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.faint)
+                        .padding(14)
                 }
-                Spacer(minLength: 8)
-                Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.faint)
-            }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 66)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(RowButtonStyle())
+        .buttonStyle(TarjetaBotonStyle())
         .accessibilityHint("Opens in Safari")
     }
 
@@ -644,5 +759,92 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 6)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+extension View {
+    /// Una fila de la lista de Ajustes sin fondo ni separador propios:
+    /// el contenido ya es tarjeta o botón, y la lista solo aporta el
+    /// deslizar y el reordenar de «Tus casas».
+    func filaAjustes() -> some View {
+        listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 7, leading: 18, bottom: 7, trailing: 18))
+    }
+}
+
+/// Editar el nombre y la ubicación de tu casa. La ubicación es una nota
+/// tuya en el plano («Calle Mayor 3, 2º»): viaja con la casa al
+/// ordenador enlazado y no se usa para buscar nada.
+struct EditarCasaView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var nombre: String
+    @State private var ubicacion: String
+    let alGuardar: (String, String) -> Void
+    @FocusState private var foco: Bool
+
+    init(nombre: String, ubicacion: String,
+         alGuardar: @escaping (String, String) -> Void) {
+        _nombre = State(initialValue: nombre)
+        _ubicacion = State(initialValue: ubicacion)
+        self.alGuardar = alGuardar
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 14) {
+                    Card(padding: 16) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            InputField(title: "Nombre", text: $nombre,
+                                       prompt: String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"),
+                                       focused: foco) {
+                                TextField("", text: $nombre)
+                                    .textInputAutocapitalization(.words)
+                                    .focused($foco)
+                                    .submitLabel(.next)
+                            }
+                            InputField(title: "Ubicación (opcional)", text: $ubicacion,
+                                       prompt: "Calle, barrio o ciudad",
+                                       focused: false) {
+                                TextField("", text: $ubicacion)
+                                    .textInputAutocapitalization(.words)
+                                    .submitLabel(.done)
+                                    .onSubmit(guardar)
+                            }
+                        }
+                    }
+                    Footnote(text: "La ubicación se guarda en tu plano y viaja con él a tu ordenador enlazado. No se envía a ningún servicio de mapas.")
+                    Button { guardar() } label: {
+                        Label("Guardar", systemImage: "checkmark")
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(nombre.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
+                .readableWidth()
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Theme.background)
+            .navigationTitle("Tu casa")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.background, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+        .presentationBackground(Theme.background)
+        .presentationDragIndicator(.visible)
+        .presentationDetents([.medium, .large])
+        .preferredColorScheme(.dark)
+    }
+
+    private func guardar() {
+        alGuardar(nombre.trimmingCharacters(in: .whitespaces), ubicacion)
+        dismiss()
     }
 }

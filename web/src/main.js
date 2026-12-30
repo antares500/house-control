@@ -1,4 +1,4 @@
-import { loadRawConfig, normalize, isLinked } from './config.js';
+import { loadRawConfig, normalize, isLinked, safeHomeName } from './config.js';
 import { createStore } from './store.js';
 import { createWorld } from './three/world.js';
 import { createPanel } from './ui/panel.js';
@@ -15,7 +15,6 @@ const DEMO_PLANS = [
   { id: 'studio', name: t('Demo · Studio') },
   { id: 'house', name: t('Demo · House on two floors') },
 ];
-const STAGE_INSETS = [62, 50]; // cabecera arriba, solape del panel abajo
 
 const app = document.getElementById('app');
 if (isNative) document.documentElement.classList.add('native');
@@ -66,8 +65,26 @@ async function boot() {
   }
 
   let world;
+  let layout = null;
+  let dockH = 150; // altura del panel flotante; la cámara centra la vivienda sobre él
+  let safeTop = null;
+  // La vivienda se encuadra en lo que dejan libre la cabecera y el panel flotante: al
+  // desplegarlo o arrastrarlo, el modelo se recentra sobre él en directo. Junto al modelo
+  // (split) o bajo el pliegue (table) el panel no tapa el escenario y solo cuentan las plantas.
+  function applyInsets() {
+    if (!world) return;
+    const floorsInset = config.levels.length > 1 ? 44 : 0;
+    if (isPhone) {
+      if (safeTop == null) safeTop = safeAreaTop();
+      const stacked = !layout || layout.kind === 'stack';
+      world.setInsets(50 + safeTop, stacked ? dockH + 22 + floorsInset : floorsInset);
+    } else {
+      world.setInsets(62, dockH + 22 + floorsInset);
+    }
+  }
   const panel = createPanel(app, config, store, {
     onFocus: (target) => world?.focus(target),
+    onDock: (height) => { dockH = height; applyInsets(); },
     onMenu: (anchor, reason) => {
       if (reason === 'escape') post('close');
       else if (reason === 'agent') post('openAgent');
@@ -88,7 +105,7 @@ async function boot() {
       onView: panel.viewMoved,
       onPick(target) {
         if (!target) return;
-        if (target.kind === 'light') { haptic('light'); store.toggleLight(target.id); }
+        if (target.kind === 'light') { haptic('light'); panel.reveal(); store.toggleLight(target.id); }
         else if (['ac', 'camera', 'vacuum', 'tv'].includes(target.kind)) panel.openSheet(target);
         else if (target.kind === 'room') panel.selectRoom(target.id);
       },
@@ -107,7 +124,6 @@ async function boot() {
   // ?fold=455,0,40,669 sustituye al pliegue de un iPhone Duo medio plegado (x,y,ancho,alto) en un navegador.
   const [fx, fy, fw, fh] = (new URLSearchParams(location.search).get('fold') || '').split(',').map(Number);
   let fold = window.__HOUSE_BOOT__?.fold || (fh ? { x: fx, y: fy, width: fw, height: fh } : null);
-  let layout = null;
   let wasWide = innerWidth >= 600;
   function applyLayout() {
     if (!isPhone) return;
@@ -131,21 +147,21 @@ async function boot() {
   window.addEventListener('resize', applyLayout);
   applyLayout();
 
-  // En un teléfono la cabecera está más baja (barra de estado) pero más cerca del modelo; con el
-  // escenario para él solo (junto a los controles, o sobre el pliegue) nada tapa su pie.
-  // Los botones de planta de una casa de varias plantas van bajo el modelo: este sube para dejarlos libres.
-  const floorsInset = config.levels.length > 1 ? 44 : 0;
-  function applyInsets() {
-    if (isPhone) world.setInsets(50 + safeAreaTop(), (layout?.kind === 'stack' ? 36 : 0) + floorsInset);
-    else world.setInsets(STAGE_INSETS[0], STAGE_INSETS[1] + floorsInset);
-  }
+  dockH = panel.dockHeight || dockH;
   applyInsets();
-  new ResizeObserver(() => (isPhone ? applyInsets() : world.resize())).observe(panel.canvas);
+  new ResizeObserver(() => { safeTop = null; applyInsets(); }).observe(panel.canvas);
 
-  const show = () => { world.setRunning(true); world.intro(); };
+  // Cambiar de casa deja esta marca antes de recargar: la primera aparición vuela hasta la
+  // vivienda nueva, acercándola y centrándola rápido (three/world.js flyHome).
+  let flyPending = false;
+  try {
+    flyPending = sessionStorage.getItem('house.flyHome') === '1';
+    if (flyPending) sessionStorage.removeItem('house.flyHome');
+  } catch { /* modo privado */ }
+  const show = () => { world.setRunning(true); world.intro({ fly: flyPending }); flyPending = false; };
   const hide = () => { world.setRunning(false); };
   incoming.shown = show;
-  incoming.hidden = () => { hide(); panel.closeSheet(); if (panel.room !== 'all') panel.selectRoom('all'); };
+  incoming.hidden = () => { hide(); panel.closeSheet(); if (panel.room !== 'all') panel.selectRoom('all'); panel.collapse(); };
   incoming.setNotch = (x) => panel.setNotch(x);
   if (isPhone) {
     // Deslizar desde el borde izquierdo vuelve atrás desde una hoja de dispositivo, como en todo iOS
@@ -219,30 +235,76 @@ async function boot() {
 
   function planMenu(anchor) {
     const current = window.__HOUSE_BOOT__?.plan ?? (new URLSearchParams(location.search).get('plan') || 'home');
-    const items = DEMO_PLANS.map((p) => ({
+    // Cambiar de casa recarga la vista: se deja la marca para que la cámara llegue volando
+    // hasta la vivienda nueva. Elegir la que ya está no vuela a ningún sitio.
+    const switchHome = (id, go) => () => {
+      if (id !== current) {
+        try { sessionStorage.setItem('house.flyHome', '1'); } catch { /* modo privado */ }
+      }
+      go();
+    };
+    const boot = window.__HOUSE_BOOT__ ?? {};
+    // El desplegable consume el listado completo del boot: la casa
+    // propia y las anteriores («casas», de PlanStore) más las casas
+    // de las cuentas conectadas («casasProveedores», que la app ya
+    // añade también dentro de «casas»; se unen sin duplicar por id
+    // para que se vean venga el listado por la vía que venga).
+    // Conectar una cuenta no crea plano: tocar su casa va por
+    // selectPlan con id «proveedor:…» y la app abre «Casas y
+    // dispositivos», donde enlazarla a un plano es opcional.
+    const casas = [];
+    const vistas = new Set();
+    for (const casa of [...(Array.isArray(boot.casas) ? boot.casas : []),
+      ...(Array.isArray(boot.casasProveedores) ? boot.casasProveedores : [])]) {
+      if (!casa || typeof casa.id !== 'string' || vistas.has(casa.id)) continue;
+      vistas.add(casa.id);
+      casas.push(casa);
+    }
+    // Boots antiguos sin «casas»: la propia y las anteriores por sus
+    // campos de siempre, para no perderlas en el desplegable.
+    if (!casas.length && boot.hasCustomPlan) {
+      casas.push({ id: 'custom', nombre: boot.customPlanName, activa: current === 'custom' });
+    }
+    if (!casas.some((c) => c.id.startsWith('anterior:'))) {
+      for (const earlier of boot.earlierHomes ?? []) {
+        if (earlier?.id) casas.push({ id: `anterior:${earlier.id}`, nombre: earlier.name });
+      }
+    }
+    const items = casas.map((casa) => {
+      const esProveedor = casa.id.startsWith('proveedor:');
+      const esAnterior = casa.id.startsWith('anterior:');
+      const activa = Boolean(casa.activa) || casa.id === current;
+      // El nombre de la casa, nunca su dirección: la actual sale
+      // del plano ya normalizado y el resto pasa por safeHomeName.
+      // La marca distingue las casas de cuenta de las de plano.
+      let label = casa.id === 'custom' && current === 'custom'
+        ? config.name : safeHomeName(casa.nombre ?? casa.name);
+      if (esProveedor && casa.marcaNombre && !label.includes(casa.marcaNombre)) {
+        label = `${label} · ${casa.marcaNombre}`;
+      }
+      return {
+        label,
+        selected: activa,
+        icon: activa ? icon('check', 16, 2.4)
+          : esProveedor ? icon(casa.enlazada ? 'link' : 'next', 16, 2.2) : null,
+        // Las anteriores se recuperan por restoreEarlier (el Mac
+        // no entiende «anterior:» en selectPlan); el resto, y las
+        // de proveedor, por selectPlan.
+        action: switchHome(esAnterior || esProveedor ? null : casa.id, () => {
+          if (esAnterior) post('restoreEarlier', { id: casa.id.slice('anterior:'.length) });
+          else post('selectPlan', { plan: casa.id });
+        }),
+      };
+    });
+    items.push(...DEMO_PLANS.map((p) => ({
       label: p.name,
       selected: p.id === current,
       icon: p.id === current ? icon('check', 16, 2.4) : null,
-      action: () => {
+      action: switchHome(p.id, () => {
         if (isNative) post('selectPlan', { plan: p.id });
         else location.search = `?plan=${p.id}`;
-      },
-    }));
-    if (window.__HOUSE_BOOT__?.hasCustomPlan) {
-      items.unshift({
-        label: window.__HOUSE_BOOT__?.customPlanName || t('My home'),
-        selected: current === 'custom',
-        icon: current === 'custom' ? icon('check', 16, 2.4) : null,
-        action: () => post('selectPlan', { plan: 'custom' }),
-      });
-    }
-    // Las casas anteriores también se pueden recuperar desde el desplegable.
-    for (const earlier of window.__HOUSE_BOOT__?.earlierHomes ?? []) {
-      items.push({
-        label: earlier.name,
-        action: () => post('restoreEarlier', { id: earlier.id }),
-      });
-    }
+      }),
+    })));
     if (isNative && isPhone) {
       items.push('-',
         { label: t('New home…'), action: () => post('newHome') },
@@ -263,7 +325,8 @@ async function boot() {
         { label: t('Settings…'), action: () => post('openSettings') },
         { label: t('Quit House Control'), action: () => post('quit') });
     }
-    openMenu(panel.anchorMenu, anchor, items);
+    if (anchor?.classList?.contains('home')) panel.setHomeOpen(true);
+    openMenu(panel.anchorMenu, anchor, items, { onClose: () => panel.setHomeOpen(false) });
   }
 
   // ⌘, abre la ventana de Ajustes del Mac, como en toda app de Mac (el panel no tiene barra de menús propia).

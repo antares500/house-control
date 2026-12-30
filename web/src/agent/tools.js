@@ -529,7 +529,7 @@ export function createAgent({ store, config, raw, render, onAction }) {
       title: 'Cambiar el plano 3D',
       description: 'Cambia el modelo 3D de la casa con una lista de operaciones, aplicadas juntas (todo o nada). El modelo en la pantalla de la persona se actualiza al instante, '
         + 'y el cambio puede deshacerse con undo_floor_plan_edit. Para reconstruir una habitación desde fotos usa una operación "furnish_room" con cada pieza que veas. '
-        +'Operaciones: set_home{name,outdoorTemp,wallHeight}, add_floor{id,name,wallHeight,below}, update_floor{id,name,wallHeight}, '
+        +'Operaciones: set_home{name,outdoorTemp,wallHeight,building{floor,floors,height,floorHeight}}, add_floor{id,name,wallHeight,below}, update_floor{id,name,wallHeight}, '
         + 'add_room{id,name,rect,floor,level}, update_room{id,name,rect,floor}, remove_room{id}, '
         + 'furnish_room{room,items[]}, add_furniture{item|items[]}, update_furniture{index,set{}}, remove_furniture{index}, '
         + 'add_opening{type,from,to,sill,head,level}, remove_opening{index}, add_light{id,name,room,type,outlet,tree,garland,pos,capabilities,y,rot,length,color} (outlet: true para un enchufe inteligente mostrado como toma de pared; '
@@ -554,6 +554,7 @@ export function createAgent({ store, config, raw, render, onAction }) {
                 floor: { type: 'string', enum: FLOOR_KINDS, description: 'suelo de una habitación' },
                 level: { type: 'string', description: 'id de la planta en la que está una habitación o abertura, de "levels"' },
                 wallHeight: { type: 'number' }, below: { type: 'boolean', description: 'add_floor: bajo las demás (un sótano)' },
+                building: { type: 'object', description: 'set_home: planta de la vivienda en su edificio (floor, 0 = baja), plantas y altura del edificio; opcional' },
                 items: { type: 'array', items: FURNITURE_ITEM },
                 item: FURNITURE_ITEM,
                 index: { type: 'integer' },
@@ -871,4 +872,6 @@ const PLAN_RULES = `Reglas del plano:
 - Los dispositivos marcados "linked": true son hardware real: mantén sus ids, no los elimines.
 - Una casa de varias plantas las lista en "levels", la más baja primero; las habitaciones, muebles y aberturas llevan "level" (el id de la planta),
   las lámparas y aires están en la planta de su habitación. Cada planta usa la misma rejilla x/z, así que una habitación de arriba está justo sobre la de abajo.
-  Sin "levels" todo está en una planta. Las escaleras son muebles ("type": "stairs") en la planta inferior.`;
+  Sin "levels" todo está en una planta. Las escaleras son muebles ("type": "stairs") en la planta inferior.
+- "building": {floor, floors, height, floorHeight} es opcional y dice en qué planta del edificio está la vivienda (floor 0 = baja):
+  en planta alta el entorno 3D baja la fachada hasta la calle en vez de un suelo genérico. El nombre de la casa nunca es su dirección.`;

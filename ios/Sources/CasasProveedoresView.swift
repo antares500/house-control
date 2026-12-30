@@ -52,7 +52,11 @@ struct VistaCasasProveedores: View {
                 if let problema {
                     ProblemLabel(text: problema)
                 }
-                if gestor.dispositivosTodos.isEmpty {
+                // Con una cuenta conectada sus casas se enseñan
+                // aunque no traiga dispositivos; el aviso de «conecta
+                // una marca» solo sale si no hay ninguna conectada.
+                if gestor.dispositivosTodos.isEmpty,
+                   !gestor.algunaConectada {
                     sinDispositivos
                 }
                 ForEach(gestor.marcas.filter { gestor.estaConectada($0) },
@@ -71,6 +75,12 @@ struct VistaCasasProveedores: View {
             .readableWidth()
         }
         .background(Theme.background)
+        .task {
+            // Al abrir, las marcas conectadas se refrescan una vez:
+            // sus casas deben verse tras conectar, sin esperar al
+            // sondeo de cada minuto ni reiniciar la app.
+            _ = await gestor.actualizarMarcasConectadas()
+        }
         .navigationTitle("Casas y dispositivos")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.background, for: .navigationBar)
@@ -137,7 +147,19 @@ struct VistaCasasProveedores: View {
     private func seccionCasa(_ casa: Casa) -> some View {
         VStack(spacing: 10) {
             HStack {
-                SectionTitle(verbatim: casa.nombre)
+                VStack(alignment: .leading, spacing: 2) {
+                    SectionTitle(verbatim: casa.nombre)
+                    if let direccion = casa.direccion, !direccion.isEmpty {
+                        Text(verbatim: direccion)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.muted)
+                    } else if let origen = casa.nombreOrigen,
+                              origen != casa.nombre {
+                        Text(verbatim: origen)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
                 Spacer()
                 Menu {
                     Button { abrirAlerta(.renombrarCasa(casa), texto: casa.nombre) } label: {
@@ -419,17 +441,53 @@ struct SeccionEnlazarCasasMarca: View {
     @ObservedObject var gestor: GestorProveedoresDirectos
     let marca: ProviderID
     @Environment(AppModel.self) private var model
+    /// Nombre propio editable al crear el plano desde una casa de
+    /// la cuenta; por defecto el que la casa tiene en su cuenta,
+    /// nunca una dirección ni una referencia.
+    @State private var nombresEditados: [String: String] = [:]
+    @State private var actualizando = false
 
     var body: some View {
         let casas = gestor.casasDeMarca(marca)
-        if gestor.estaConectada(marca), !casas.isEmpty {
+        // Tras conectar, la sección se ve siempre: si la cuenta no
+        // devuelve dispositivos (y por tanto ninguna casa), se dice
+        // y se puede actualizar, en vez de desaparecer en silencio
+        // como si no hubiera conectado.
+        if gestor.estaConectada(marca) {
             VStack(spacing: 10) {
                 SectionTitle(verbatim: "Casas de tu cuenta \(marca.displayName)")
+                if casas.isEmpty {
+                    Card(padding: 16) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(verbatim: "Tu cuenta de \(marca.displayName) está conectada, pero aún no ha devuelto dispositivos, así que no hay casas que enseñar. Si acabas de conectar, actualiza; si la cuenta tiene casas sin dispositivos, aquí no saldrán hasta que tengan alguno.")
+                                .font(.system(size: 14))
+                                .foregroundStyle(Theme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button {
+                                actualizando = true
+                                Task { @MainActor in
+                                    _ = try? await gestor.refrescar(marca: marca)
+                                    actualizando = false
+                                }
+                            } label: {
+                                Label {
+                                    Text(verbatim: actualizando
+                                        ? "Actualizando…" : "Actualizar")
+                                } icon: {
+                                    Image(systemName: "arrow.clockwise")
+                                }
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .disabled(actualizando)
+                        }
+                    }
+                } else {
                 Card {
                     ForEach(Array(casas.enumerated()), id: \.element.id) { indice, casa in
                         if indice > 0 { RowDivider() }
                         fila(casa)
                     }
+                }
                 }
                 Footnote(text: "Enlazar es opcional: elige una casa y "
                     + "deja las demás fuera, o no enlaces ninguna. "
@@ -459,6 +517,14 @@ struct SeccionEnlazarCasasMarca: View {
                 }
                 Spacer(minLength: 0)
             }
+            if enlazada?.planoID == nil, !model.plans.hasCustomPlan {
+                TextField("Nombre de tu casa", text: Binding(
+                    get: { nombresEditados[casa.id] ?? casa.nombre },
+                    set: { nombresEditados[casa.id] = $0 }))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .textFieldStyle(.roundedBorder)
+            }
             if enlazada?.planoID != nil {
                 Button {
                     gestor.enlazarCasaDeMarca(casa, planoID: nil)
@@ -483,7 +549,7 @@ struct SeccionEnlazarCasasMarca: View {
                         (nombre: $0, dispositivos: [[String: Any]]())
                     }
                     if model.crearCasaDesdePropuesta(
-                        nombre: casa.nombre,
+                        nombre: nombresEditados[casa.id] ?? casa.nombre,
                         habitaciones: habitaciones.isEmpty
                             ? [(nombre: "Salón", dispositivos: [])]
                             : habitaciones) {

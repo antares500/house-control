@@ -56,7 +56,7 @@ function acTemperatureColor(target, cfg) {
   return tmp.set('#1c4fc0').lerp(new THREE.Color('#8a3d12'), f).clone();
 }
 
-export function createPanel(root, config, store, { onFocus, onMenu }) {
+export function createPanel(root, config, store, { onFocus, onMenu, onDock = () => {} }) {
   const { state } = store;
   const ui = { room: 'all', sheet: null, level: config.levels[0].id };
   let world = null;
@@ -69,13 +69,16 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
   const canvas = h('canvas', { tabindex: -1 });
   const tooltip = h('div.tooltip');
   const homeSub = h('div.home-sub');
-  // El nombre de la casa es un desplegable: tocarlo abre el menú para cambiar de casa.
+  // El nombre de la casa es un desplegable visible en la cabecera —pastilla de cristal con su
+  // cheurón, no solo texto—: tocarlo abre el menú para cambiar de casa. El nombre es el de la
+  // casa, nunca su dirección (config.js lo garantiza al normalizar el plano).
   const home = h('button.home', {
-    title: t('Change home'), 'aria-label': t('Change home'), 'aria-haspopup': 'menu',
+    title: t('Change home'), 'aria-label': `${config.name} · ${t('Change home')}`,
+    'aria-haspopup': 'menu', 'aria-expanded': 'false',
     onclick: () => onMenu(home, 'home'),
   }, h('div.home-badge', icon('home', 17)),
     h('div.home-text', h('div.home-name', config.name), homeSub),
-    icon('down', 14, 2.4));
+    h('span.home-chevron', icon('down', 14, 2.4)));
   const power = h('button.round.power', { title: t('Everything on / off'), 'aria-label': t('Toggle everything'), onclick: toggleEverything }, icon('power', 21, 2.2));
   const gear = h('button.round', { title: t('Settings and floor plans'), 'aria-label': t('Settings and floor plans'), onclick: () => onMenu(gear) }, icon('settings', 17));
   // Se muestra mientras un asistente de IA tiene un enlace a esta casa (Acceso IA en el Mac).
@@ -86,15 +89,25 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
   const rooms = h('div.rooms');
   const listTitle = h('span.title');
   const grid = h('div.grid');
-  const panel = h('section.panel',
-    scenes, rooms,
-    h('div.list-head', listTitle,
-      h('button.pill', { onclick: () => bulk(true) }, t('All on')),
-      h('button.pill', { onclick: () => bulk(false) }, t('All off'))),
-    h('div.devices', grid));
+  const listHead = h('div.list-head', listTitle,
+    h('button.pill', { onclick: () => bulk(true) }, t('All on')),
+    h('button.pill', { onclick: () => bulk(false) }, t('All off')));
+  const devices = h('div.devices', grid);
+  const panel = h('section.panel', scenes, rooms, listHead, devices);
   const sheet = h('section.sheet.hidden');
   sheet.inert = true;
   const toastEl = h('div.panel-toast');
+
+  // Panel inferior flotante deslizable, como el de Apple Maps: flota sobre el modelo 3D a
+  // pantalla completa, colapsado en un vistazo (escenas + habitaciones) mientras no hay nada
+  // seleccionado, y se despliega al seleccionar una habitación o un objeto. El asa lo arrastra
+  // a cualquier altura —las proporciones no son fijas— y al soltar se asienta en el detente
+  // cercano (vistazo / medio / grande) o se queda donde se dejó si no hay ninguno cerca.
+  const grabber = h('div.dock-grabber', {
+    role: 'slider', tabindex: 0, 'aria-label': t('Resize panel'),
+    'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0',
+  });
+  const dock = h('div.dock', grabber, panel, sheet);
 
   // Una casa de varias plantas: un botón por planta bajo el modelo 3D, la más baja primero.
   const floorButtons = new Map();
@@ -113,15 +126,129 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     onclick: () => { haptic('tick'); world?.resetView(); },
   }, icon('fit', 15, 2));
 
+  const topBar = h('header.top', home, aiBadge, gear, power);
   const clip = h('div.card-clip',
     h('div.stage', canvas, floors, viewReset),
     h('div.tint'),
-    h('header.top',
-      home,
-      aiBadge, gear, power),
-    tooltip, panel, sheet, toastEl);
+    topBar,
+    tooltip, dock, toastEl);
   const card = h('div.card.booting', h('div.notch'), clip);
   root.replaceChildren(card);
+
+  /* ---------- panel flotante (dock) ---------- */
+
+  const GRABBER_H = 30;
+  let dockH = 0;          // altura actual en px (0 = aún sin medir)
+  let dockMode = 'peek';  // peek | medium | large | sheet | custom
+  const splitLayout = () => document.documentElement.classList.contains('split');
+
+  // Alturas del panel para la tarjeta de ahora: el vistazo se mide de su contenido (asa +
+  // escenas + habitaciones), el máximo deja libre la cabecera —y, en un Duo, el pliegue—.
+  function dockLimits() {
+    const cardH = card.clientHeight || innerHeight;
+    const html = document.documentElement;
+    const dockBottom = dock.offsetHeight ? cardH - dock.offsetTop - dock.offsetHeight : 10;
+    let max = cardH - (topBar.offsetTop + topBar.offsetHeight + 14) - dockBottom;
+    const foldStart = parseFloat(html.style.getPropertyValue('--split-start'));
+    const foldEnd = parseFloat(html.style.getPropertyValue('--split-end'));
+    if (html.classList.contains('table') && foldEnd) max = cardH - foldEnd - dockBottom - 14;
+    else if (!splitLayout() && foldStart) max = Math.min(max, cardH - foldStart - dockBottom - 8);
+    const peekContent = (scenes.offsetHeight ? scenes.offsetHeight + 12 : 0) + rooms.offsetHeight;
+    const peek = Math.min(max, GRABBER_H + peekContent + 12);
+    const medium = clamp(Math.round(cardH * 0.54), peek + 120, max);
+    return { peek, medium, large: max, max };
+  }
+
+  function setDock(height, mode = 'custom') {
+    if (splitLayout()) { dockMode = mode; return; } // junto al modelo el panel llena su lado
+    const { peek, max } = dockLimits();
+    dockH = Math.round(clamp(height, peek, max));
+    dockMode = mode;
+    card.style.setProperty('--dock-h', `${dockH}px`);
+    const collapsed = dockH <= peek + 4;
+    dock.classList.toggle('peek', collapsed);
+    // Lo que el vistazo no enseña tampoco se alcanza con el teclado ni con VoiceOver.
+    listHead.inert = collapsed;
+    devices.inert = collapsed;
+    if (ui.sheet) sheet.inert = collapsed;
+    grabber.setAttribute('aria-valuenow', String(Math.round(((dockH - peek) / Math.max(1, max - peek)) * 100)));
+    onDock(dockH);
+  }
+  const dockTo = (mode) => setDock(dockLimits()[mode], mode);
+  // Desplegar sin encoger lo que la persona ya dejó más alto a mano.
+  const dockAtLeast = (mode) => { if (dockH < dockLimits()[mode]) dockTo(mode); };
+
+  // Arrastrar el asa: altura libre mientras se mueve; al soltar, un gesto rápido salta al
+  // detente siguiente en su dirección, uno lento se asienta en el detente cercano y, si no
+  // hay ninguno cerca, el panel se queda a la altura elegida.
+  let dockDrag = null;
+  const startDockDrag = (ev, toggle = false) => {
+    if (splitLayout() || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+    dockDrag = { id: ev.pointerId, y: ev.clientY, h: dockH, moved: false, toggle, samples: [{ y: ev.clientY, t: ev.timeStamp }] };
+    card.classList.add('dock-dragging');
+  };
+  grabber.addEventListener('pointerdown', (ev) => startDockDrag(ev, true));
+  // Como en Mapas, también se arrastra desde la cabecera de la lista o de la hoja abierta.
+  listHead.addEventListener('pointerdown', (ev) => { if (!ev.target.closest('button')) startDockDrag(ev); });
+  sheet.addEventListener('pointerdown', (ev) => {
+    if (ev.target.closest('.sheet-head') && !ev.target.closest('button')) startDockDrag(ev);
+  });
+  window.addEventListener('pointermove', (ev) => {
+    if (!dockDrag || ev.pointerId !== dockDrag.id) return;
+    const dy = dockDrag.y - ev.clientY;
+    if (Math.abs(dy) > 4) dockDrag.moved = true;
+    dockDrag.samples.push({ y: ev.clientY, t: ev.timeStamp });
+    if (dockDrag.samples.length > 6) dockDrag.samples.shift();
+    if (dockDrag.moved) setDock(dockDrag.h + dy, 'custom');
+  });
+  const endDockDrag = (ev) => {
+    if (!dockDrag || ev.pointerId !== dockDrag.id) return;
+    const drag = dockDrag;
+    dockDrag = null;
+    card.classList.remove('dock-dragging');
+    if (!drag.moved) { // un toque en el asa alterna vistazo / medio, como en Mapas
+      if (drag.toggle) {
+        haptic('tick');
+        dockTo(dockH <= dockLimits().peek + 4 ? 'medium' : 'peek');
+      }
+      return;
+    }
+    drag.samples.push({ y: ev.clientY, t: ev.timeStamp });
+    const first = drag.samples[0];
+    const last = drag.samples[drag.samples.length - 1];
+    const velocity = (first.y - last.y) / Math.max(1, last.t - first.t); // px/ms, + = hacia arriba
+    const { peek, medium, large } = dockLimits();
+    const detents = [['peek', peek], ['medium', medium], ['large', large]];
+    if (Math.abs(velocity) > 0.45) {
+      const next = velocity > 0
+        ? detents.find(([, h]) => h > dockH + 8) || detents[2]
+        : [...detents].reverse().find(([, h]) => h < dockH - 8) || detents[0];
+      haptic('tick');
+      setDock(next[1], next[0]);
+      return;
+    }
+    const near = detents.find(([, h]) => Math.abs(h - dockH) < 52);
+    if (near) setDock(near[1], near[0]);
+  };
+  window.addEventListener('pointerup', endDockDrag);
+  window.addEventListener('pointercancel', endDockDrag);
+  grabber.addEventListener('keydown', (ev) => {
+    const { peek, medium, large } = dockLimits();
+    const step = { ArrowUp: 48, ArrowDown: -48, PageUp: 160, PageDown: -160 }[ev.key];
+    if (step) { ev.preventDefault(); setDock(dockH + step, 'custom'); }
+    else if (ev.key === 'Home') { ev.preventDefault(); setDock(peek, 'peek'); }
+    else if (ev.key === 'End') { ev.preventDefault(); setDock(large, 'large'); }
+    else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); dockTo(dockH <= peek + 4 ? 'medium' : 'peek'); }
+    else if (ev.key === 'm') setDock(medium, 'medium');
+  });
+  // La tarjeta cambia de tamaño (girar el teléfono, plegar un Duo): los detentes se
+  // recalculan y una altura a mano se recorta a lo que ahora cabe.
+  new ResizeObserver(() => {
+    if (!dockH || splitLayout()) return;
+    if (dockMode === 'custom') setDock(dockH, 'custom');
+    else if (dockMode === 'sheet') fitSheet();
+    else dockTo(dockMode);
+  }).observe(card);
 
   /* ---------- escenas ---------- */
 
@@ -158,6 +285,8 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     ui.room = id;
     layoutTiles();
     update();
+    // Seleccionar una habitación despliega el panel; soltarla lo vuelve a colapsar.
+    if (id === 'all') { if (!ui.sheet) dockTo('peek'); } else dockAtLeast('medium');
     roomButtons.get(id).b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     onFocus(id === 'all' ? null : { kind: 'room', id });
   }
@@ -415,44 +544,26 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     panel.inert = false;
     sheet.inert = true;
     card.classList.remove('detail');
-    fitSheet();
+    // Sin objeto seleccionado el panel vuelve a su sitio: medio si queda una habitación, vistazo si no.
+    if (ui.room === 'all') dockTo('peek'); else dockTo('medium');
     onFocus(ui.room === 'all' ? null : { kind: 'room', id: ui.room });
     update();
     return true;
   }
 
-  // En un teléfono la hoja está bajo el modelo 3D, y la de una luz de color (o la de un aire con todas las
-  // funciones) es más alta que el espacio que el modelo le deja en la mayoría de los iPhone: el modelo cede
-  // lo que la hoja necesita, hasta un mínimo, y lo que aún no quepa se desplaza. Un diseño que
-  // fija dónde empiezan los controles (junto al modelo, o la marca o el pliegue de un Duo) solo se desplaza.
-  const STAGE_FLOOR = 0.3;
-  const STAGE_FLOOR_PX = 210;
-  let fitted = null;
+  // Seleccionar un objeto despliega el panel hasta la altura propia de su hoja (al menos el
+  // detente medio), sin pasar del máximo: lo que aún no quepa se desplaza dentro de la hoja.
   function fitSheet() {
-    fitStage();
+    if (ui.sheet && !splitLayout()) {
+      const { bottom, height } = sheet.style;
+      sheet.style.bottom = 'auto';
+      sheet.style.height = 'auto';
+      const natural = sheet.offsetHeight + GRABBER_H;
+      sheet.style.bottom = bottom;
+      sheet.style.height = height;
+      setDock(Math.max(dockLimits().medium, natural), 'sheet');
+    }
     markMore();
-  }
-  function fitStage() {
-    const html = document.documentElement;
-    const own = isPhone && ui.sheet && !html.classList.contains('split') && !html.classList.contains('table')
-      && !html.style.getPropertyValue('--split-start');
-    card.style.removeProperty('--stage-h');
-    if (!own) { fitted = null; return; }
-    const stage = clip.querySelector('.stage');
-    const full = stage.offsetHeight;
-    const top = sheet.offsetTop;
-    // La altura propia de la hoja, tan alta como su contenido: fijada abajo solo llenaría el hueco.
-    const { bottom, height } = sheet.style;
-    sheet.style.bottom = 'auto';
-    sheet.style.height = 'auto';
-    const natural = sheet.offsetHeight;
-    sheet.style.bottom = bottom;
-    sheet.style.height = height;
-    const room = card.clientHeight - top;
-    if (natural <= room) { fitted = null; return; }
-    const floor = Math.max(STAGE_FLOOR_PX, Math.round(card.clientHeight * STAGE_FLOOR));
-    fitted = Math.max(floor, Math.round(full - (natural - room)));
-    if (fitted < full) card.style.setProperty('--stage-h', `${fitted}px`);
   }
     // `scrolls`: un deslizamiento hacia arriba o abajo en sus deslizadores y panel de color la desplaza (style.css, dom.js).
   const markMore = () => {
@@ -810,11 +921,14 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
   window.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
     if (sheetView?.back?.()) return;
-    if (!closeSheet()) onMenu(null, 'escape');
+    if (closeSheet()) return;
+    if (dockMode !== 'peek' && !splitLayout()) { dockTo('peek'); return; }
+    onMenu(null, 'escape');
   });
 
   layoutTiles();
   update();
+  dockTo('peek'); // sin selección, el panel nace colapsado sobre el modelo
 
   const api = {
     canvas,
@@ -829,13 +943,24 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     selectRoom,
     toggleLight,
     get room() { return ui.room; },
+    get dockHeight() { return dockH; },
+    /** Un objeto tocado en el modelo (una lámpara) despliega el panel hasta el detente medio. */
+    reveal() { dockAtLeast('medium'); },
+    /** Colapsa el panel a su vistazo (al ocultarse la vista, sin selección que lo mantenga). */
+    collapse() { if (!ui.sheet && ui.room === 'all') dockTo('peek'); },
+    /** El desplegable de casas de la cabecera se abrió o se cerró: el cheurón lo refleja. */
+    setHomeOpen(open) { home.setAttribute('aria-expanded', String(Boolean(open))); },
     setNotch(x) { card.style.setProperty('--notch-x', `${x}px`); },
     setAgentLive(live) { aiBadge.hidden = !live; },
-    /** Cambió dónde empiezan los controles: una hoja abierta vuelve a ocupar el espacio que necesita. */
-    refit() { if (ui.sheet) fitSheet(); },
+    /** Cambió dónde empiezan los controles: el panel se recorta a su sitio y una hoja abierta vuelve a ocupar lo que necesita. */
+    refit() {
+      if (ui.sheet) fitSheet();
+      else if (dockMode === 'custom') setDock(dockH, 'custom');
+      else dockTo(dockMode);
+    },
     /** El escenario y los controles se movieron (un Duo se plegó o se abrió): los controles se asientan en su sitio. */
     relayout() {
-      fitSheet();
+      api.refit();
       card.classList.remove('relayout');
       void card.offsetWidth; // reinicia la animación
       card.classList.add('relayout');

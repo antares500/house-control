@@ -301,7 +301,12 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       fill = 0.92;
     } else {
       const b = level.bounds;
-      box = new THREE.Box3(new THREE.Vector3(b.minX, y, b.minZ), new THREE.Vector3(b.maxX, y + H * 0.8, b.maxZ));
+      // En planta alta se encuadra también un tramo del edificio bajo la vivienda, para que
+      // se lea la altura sin que la vivienda se haga pequeña: planta y media, no toda la calle.
+      const below = level.elevation === 0
+        ? Math.min(config.building?.baseElevation || 0, (config.building?.floorHeight || 2.9) * 1.5)
+        : 0;
+      box = new THREE.Box3(new THREE.Vector3(b.minX, y - below, b.minZ), new THREE.Vector3(b.maxX, y + H * 0.8, b.maxZ));
     }
     const { dist, center: c } = fitDistance(box, rig.goal.az, rig.goal.el, fill);
     rig.goal.dist = dist * rig.zoom;
@@ -339,10 +344,11 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     reportView();
   }
 
+  let flyRate = 0; // >0 mientras dura el vuelo de llegada a una casa (intro/flyHome)
   function updateRig(dt, instant = false) {
     // Dos dedos mueven el modelo con ellos, para que se quede bajo ellos; el resto se desliza.
     const held = pinch || magnify || performance.now() < wheelUntil;
-    const k = instant ? 1 : 1 - Math.exp(-dt * (held ? 28 : 5.5));
+    const k = instant ? 1 : 1 - Math.exp(-dt * (held ? 28 : flyRate || 5.5));
     const g = rig.goal;
     const delta = Math.abs(g.az - rig.az) + Math.abs(g.el - rig.el) + Math.abs(g.dist - rig.dist) * 2
       + rig.target.distanceTo(g.target) * 4;
@@ -350,6 +356,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     rig.el += (g.el - rig.el) * k;
     rig.dist += (g.dist - rig.dist) * k;
     rig.target.lerp(g.target, k);
+    if (flyRate && delta < 0.05) flyRate = 0;
     basis(rig.az, rig.el);
     camera.position.copy(rig.target).addScaledVector(fwd, -rig.dist);
     camera.up.set(0, 1, 0);
@@ -509,6 +516,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   const movePinch = () => zoomTo(pinch.zoom * pinch.spread / spread(), pinch.spot, between());
 
   canvas.addEventListener('pointerdown', (ev) => {
+    flyRate = 0; // tocar el modelo corta el vuelo de llegada
     canvas.setPointerCapture(ev.pointerId);
     fingers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     const mouseMoves = ev.pointerType === 'mouse' && (ev.button === 1 || ev.button === 2 || ev.shiftKey);
@@ -663,16 +671,23 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     }
   }
 
+  let sized = '';
   function resize() {
     const r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return;
     width = r.width;
     height = r.height;
     const pr = Math.min(window.devicePixelRatio || 1, 2);
-    renderer.setPixelRatio(pr);
-    renderer.setSize(width, height, false);
-    composer.setPixelRatio(pr);
-    composer.setSize(width, height);
+    // Mover el panel inferior solo cambia los márgenes (setInsets), no el lienzo: no se
+    // reasignan los destinos de dibujo en cada fotograma del arrastre.
+    const key = `${width}x${height}@${pr}`;
+    if (key !== sized) {
+      sized = key;
+      renderer.setPixelRatio(pr);
+      renderer.setSize(width, height, false);
+      composer.setPixelRatio(pr);
+      composer.setSize(width, height);
+    }
     camera.aspect = width / height;
     // Centra el modelo entre la cabecera y el panel desplazando la ventana de proyección.
     camera.setViewOffset(width, height, 0, -(topInset - bottomInset) / 2, width, height);
@@ -794,17 +809,56 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     },
 
     // Barrido de cámara + encendido escalonado, reproducido cada vez que aparece el panel.
-    intro() {
+    // Con `fly` (acaba de cambiarse de casa) la cámara llega volando: parte lejos, alta y
+    // descentrada y se acerca centrando la vivienda en menos de un segundo.
+    intro({ fly = false } = {}) {
       syncAll({ instant: true });
       for (const unit of lights.values()) { unit.level = 0; unit.write(); }
       for (const unit of acs.values()) unit.power = 0;
       syncAll({ stagger: true });
       for (const [id, unit] of cameras) unit.apply(store.state.cameras[id], { instant: true });
+      if (fly) { world.flyHome({ fast: true }); return; }
       frameGoal();
       rig.az = rig.goal.az - 16;
       rig.el = rig.goal.el + 9;
       rig.dist = rig.goal.dist * 1.28;
       rig.target.copy(rig.goal.target);
+      wake(4);
+    },
+
+    // Vuelo rápido hasta encuadrar la vivienda entera y centrada, llegando desde lejos.
+    flyHome({ fast = true } = {}) {
+      rig.focus = null;
+      rig.zoom = 1;
+      rig.pan.set(0, 0, 0);
+      home.az = baseAz;
+      home.el = baseEl;
+      home.zoom = 1;
+      home.pan.set(0, 0, 0);
+      rig.goal.az = nearestAz(baseAz, rig.goal.az);
+      rig.goal.el = baseEl;
+      frameGoal();
+      reportView();
+      const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (calm) {
+        flyRate = 0;
+        rig.az = rig.goal.az;
+        rig.el = rig.goal.el;
+        rig.dist = rig.goal.dist;
+        rig.target.copy(rig.goal.target);
+      } else {
+        // Se parte lejos y descentrado respecto al encuadre final, no de donde se estuviera:
+        // así cambiar de casa siempre se lee como llegar a la nueva.
+        rig.az = rig.goal.az - (fast ? 30 : 16);
+        rig.el = Math.min(EL_MAX, rig.goal.el + (fast ? 16 : 9));
+        rig.dist = rig.goal.dist * (fast ? 2.4 : 1.28);
+        rig.target.copy(rig.goal.target);
+        if (fast) {
+          basis(rig.goal.az, rig.goal.el);
+          rig.target.addScaledVector(right, span * 0.32).addScaledVector(up, span * 0.1);
+        }
+        flyRate = fast ? 7.5 : 0;
+      }
       wake(4);
     },
 

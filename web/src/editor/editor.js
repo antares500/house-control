@@ -4,7 +4,7 @@
 // pantalla, el inspector es una hoja desde abajo, pellizcar amplía y arrastrar desplaza.
 import './editor.css';
 import {
-  normalize, loadRawConfig, LIGHT_KINDS, FLOOR_KINDS, isLinked, levelsOf,
+  normalize, loadRawConfig, LIGHT_KINDS, FLOOR_KINDS, isLinked, levelsOf, homeDisplayName,
   TREE_STYLES, TREE_COLORS, TREE_ORNAMENTS, TREE_TOPPERS, GARLAND_STYLES, FESTIVE_PALETTES, FESTIVE_EFFECTS,
 } from '../config.js';
 import { createWorld } from '../three/world.js';
@@ -141,7 +141,7 @@ export async function bootEditor(root) {
 
   /* ---------- diseño ---------- */
 
-  const nameInput = h('input.title-input', { value: doc.name || t('Home'), spellcheck: 'false', 'aria-label': t('Home name') });
+  const nameInput = h('input.title-input', { value: homeDisplayName(doc), spellcheck: 'false', 'aria-label': t('Home name') });
   nameInput.addEventListener('input', () => { snapshot('name'); doc.name = nameInput.value; touch({ inspector: sel.kind === 'home' }); });
   const status = h('div.status');
   const saveBtn = h('button.btn.primary', { onclick: save }, icon('check', 15, 2.4), t('Save & apply'));
@@ -192,7 +192,7 @@ export async function bootEditor(root) {
     checkLevel();
     if (sel.index != null && !doc[KEYS[sel.kind]]?.[sel.index]) sel = { kind: 'home' };
     if (sel.kind === 'level' && !levelList().some((l) => l.id === sel.id)) sel = { kind: 'home' };
-    nameInput.value = doc.name || '';
+    nameInput.value = homeDisplayName(doc);
     touch();
   }
 
@@ -1385,9 +1385,24 @@ export async function bootEditor(root) {
       head(t('Home'), t('Global settings of this plan'));
       doc.camera ||= { azimuth: 34, elevation: 47 };
       if (isPhone) nodes.push(section(t('Real devices'), links.sidebarRow(false, () => select({ kind: 'connections' }))));
+      // Dónde está la vivienda en su edificio (opcional): con una planta alta el entorno 3D
+      // baja la fachada hasta la calle en vez de apoyar la vivienda en un suelo genérico.
+      const buildingField = (key) => ({
+        get: () => doc.building?.[key] ?? '',
+        set: (v) => {
+          doc.building = { ...(doc.building || {}) };
+          if (v === '' || v == null) delete doc.building[key]; else doc.building[key] = v;
+          if (!Object.keys(doc.building).length) delete doc.building;
+        },
+      });
       nodes.push(section(t('Building'),
         row(bind(t('Wall height, m'), number(0.1), { ...prop(doc, 'wallHeight', 2.6), parse: parseNum }),
           bind(t('Inner walls shown, m'), number(0.05), { ...prop(doc, 'interiorWallHeight', 1.25), parse: parseNum })),
+        row(bind(t('Dwelling floor (0 = ground)'), number(1), { ...buildingField('floor'), parse: optNum }),
+          bind(t('Building floors'), number(1), { ...buildingField('floors'), parse: optNum })),
+        row(bind(t('Building height, m'), number(0.1), { ...buildingField('height'), parse: optNum }),
+          bind(t('Floor height, m'), number(0.1), { ...buildingField('floorHeight'), parse: optNum })),
+        h('p.note', t('Optional. On an upper floor the 3D view drops the building facade to the street instead of resting the home on generic ground.')),
         bind(t('Outdoor temperature, °C'), number(1), { ...prop(doc, 'outdoorTemp', 27), parse: parseNum })),
       section(t('Default camera'),
         row(bind(t('Azimuth, °'), number(1), { ...prop(doc.camera, 'azimuth', 34), parse: parseNum }),
@@ -1851,7 +1866,7 @@ export async function bootEditor(root) {
   }
 
   function download() {
-    const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(withCabinets(doc), null, 2)], { type: 'application/json' })), download: `${slug(doc.name)}.json` });
+    const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(withCabinets(doc), null, 2)], { type: 'application/json' })), download: `${slug(homeDisplayName(doc))}.json` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
@@ -1874,7 +1889,7 @@ export async function bootEditor(root) {
       }
       snapshot();
       doc = prepareDoc(json);
-      nameInput.value = doc.name || t('Home');
+      nameInput.value = homeDisplayName(doc);
       sel = { kind: 'home' };
       checkLevel();
       view = null;
@@ -2226,7 +2241,7 @@ export async function bootEditor(root) {
       return;
     }
     doc = prepareDoc(structuredClone(config));
-    nameInput.value = doc.name || t('Home');
+    nameInput.value = homeDisplayName(doc);
     checkLevel();
     if (sel.index != null && !doc[KEYS[sel.kind]]?.[sel.index]) sel = { kind: 'home' };
     if (sel.kind === 'level' && !levelList().some((l) => l.id === sel.id)) sel = { kind: 'home' };

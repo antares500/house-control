@@ -332,11 +332,19 @@ public actor CoordinadorAutoconexion {
             // Conectar renueva antes de caducar en cada proveedor; descubrir
             // y refrescar son lecturas con reintento acotado.
             try await proveedor.connect()
-            let dispositivos = try await conReintentoLectura(sleep: sleep) {
+            var dispositivos = try await conReintentoLectura(sleep: sleep) {
                 try await proveedor.discoverDevices()
             }
-            _ = try? await conReintentoLectura(sleep: sleep) {
+            let refrescados = try? await conReintentoLectura(sleep: sleep) {
                 try await proveedor.refresh(deviceIDs: [])
+            }
+            // Hay cuentas cuyo descubrimiento inicial viene vacío y
+            // el listado de verdad llega al refrescar: descartarlo
+            // dejaba la marca «conectada» sin dispositivos ni casas
+            // que enseñar tras conectar.
+            if dispositivos.isEmpty, let refrescados,
+               !refrescados.isEmpty {
+                dispositivos = refrescados
             }
             return (fuente.marca, .conectado, dispositivos, proveedor)
         } catch {

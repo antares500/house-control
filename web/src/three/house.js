@@ -68,6 +68,102 @@ function wallSegments(config) {
   return segments;
 }
 
+// La fachada de las plantas bajo la vivienda: una textura procedural de 4×2 ventanas
+// (unas encendidas, otras no) que se repite por planta y por hueco. Devuelve el material
+// para una cara de `width` metros y `floors` plantas de alto.
+function facadeMaterial(width, floors) {
+  const COLS = 4;
+  const ROWS = 2;
+  const S = 256;
+  const wall = document.createElement('canvas');
+  const lit = document.createElement('canvas');
+  wall.width = wall.height = lit.width = lit.height = S;
+  const g = wall.getContext('2d');
+  const e = lit.getContext('2d');
+  g.fillStyle = '#252d42';
+  g.fillRect(0, 0, S, S);
+  e.fillStyle = '#000';
+  e.fillRect(0, 0, S, S);
+  let seed = 1234567;
+  const rand = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  for (let r = 0; r < ROWS; r++) {
+    // La línea de cada forjado.
+    g.fillStyle = 'rgba(255,255,255,0.07)';
+    g.fillRect(0, (r * S) / ROWS, S, 2);
+    for (let c = 0; c < COLS; c++) {
+      const x = ((c + 0.24) * S) / COLS;
+      const y = ((r + 0.2) * S) / ROWS;
+      const w = (0.52 * S) / COLS;
+      const h = (0.58 * S) / ROWS;
+      const on = rand() < 0.34;
+      g.fillStyle = on ? '#e8b877' : '#10182b';
+      g.fillRect(x, y, w, h);
+      g.fillStyle = 'rgba(255,255,255,0.16)';
+      g.fillRect(x, y, w, 2);
+      if (on) { e.fillStyle = '#ffbe78'; e.fillRect(x, y, w, h); }
+    }
+  }
+  const tex = (canvas) => {
+    const t = new THREE.CanvasTexture(canvas);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    // Un hueco cada ~1,7 m; una repetición cubre COLS huecos y ROWS plantas.
+    t.repeat.set(Math.max(0.5, width / 1.7 / COLS), Math.max(0.5, floors / ROWS));
+    return t;
+  };
+  return new THREE.MeshStandardMaterial({
+    map: tex(wall), emissiveMap: tex(lit), emissive: new THREE.Color('#ffb46b'),
+    emissiveIntensity: 0.55, roughness: 0.92,
+  });
+}
+
+// El edificio bajo una vivienda en planta alta y la calle al fondo: la losa de la vivienda
+// en y = 0, la fachada bajando `baseElevation` metros y la calle en y = -baseElevation.
+function buildingBelow(config, bounds) {
+  const { baseElevation: base, floor } = config.building;
+  const { minX, minZ, maxX, maxZ } = bounds;
+  const w = maxX - minX;
+  const d = maxZ - minZ;
+  const cx = (minX + maxX) / 2;
+  const cz = (minZ + maxZ) / 2;
+  const group = new THREE.Group();
+  const slab = box(w + 0.26, 0.28, d + 0.26, mat('#1d2232', { rough: 0.9 }), { r: 0.03 });
+  at(slab, cx, -0.28, cz);
+  slab.receiveShadow = true;
+  group.add(slab);
+  const shaftH = Math.max(0.4, base - 0.28);
+  const sideX = facadeMaterial(d, floor); // caras este/oeste: ancho = fondo
+  const sideZ = facadeMaterial(w, floor);
+  const cap = mat('#161c2c', { rough: 0.95 });
+  const shaft = new THREE.Mesh(
+    new THREE.BoxGeometry(w + 0.1, shaftH, d + 0.1),
+    [sideX, sideX, cap, cap, sideZ, sideZ],
+  );
+  shaft.position.set(cx, -0.28 - shaftH / 2, cz);
+  group.add(shaft);
+  // La calle, muy abajo: un disco oscuro que se funde con el fondo, sin pretender ser suelo de la vivienda.
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(128, 128, 10, 128, 128, 128);
+  grad.addColorStop(0, 'rgba(38,46,68,0.95)');
+  grad.addColorStop(0.55, 'rgba(28,35,54,0.75)');
+  grad.addColorStop(1, 'rgba(20,26,42,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  const streetTex = new THREE.CanvasTexture(c);
+  streetTex.colorSpace = THREE.SRGBColorSpace;
+  const street = new THREE.Mesh(
+    new THREE.CircleGeometry(Math.max(w, d) * 1.7 + 4, 48),
+    new THREE.MeshBasicMaterial({ map: streetTex, transparent: true, depthWrite: false }),
+  );
+  street.rotation.x = -Math.PI / 2;
+  street.position.set(cx, -base, cz);
+  group.add(street);
+  return group;
+}
+
 // Una planta de la casa, apoyada en y = 0: `level` es uno de config.levels. La más baja
 // se apoya en un zócalo; una planta sobre ella descansa en una losa bajo cada una de sus habitaciones.
 // Las paredes exteriores que miran a la cámara se hunden hasta un bordillo para que las habitaciones sigan a la vista: `view()` dice
@@ -81,12 +177,17 @@ export function buildHouse(config, level = config.levels[0]) {
   const openings = config.openings.filter((o) => o.level === level.id);
   const { minX, minZ, maxX, maxZ } = level.bounds;
 
-  if (level.elevation === 0) {
-    // Zócalo sobre el que se apoya el modelo.
+  if (level.elevation === 0 && !(config.building?.baseElevation > 0)) {
+    // Planta baja (o sin datos del edificio): zócalo sobre el que se apoya el modelo.
     const plinth = box(maxX - minX + 0.7, 0.3, maxZ - minZ + 0.7, mat('#141927', { rough: 0.9 }), { r: 0.12 });
     at(plinth, (minX + maxX) / 2, -0.305, (minZ + maxZ) / 2);
     plinth.receiveShadow = true;
     group.add(plinth);
+  } else if (level.elevation === 0) {
+    // Planta alta: nada de suelo genérico bajo la vivienda. El edificio baja desde su losa
+    // hasta la calle —fachada con las ventanas de las plantas de debajo— y la calle queda
+    // abajo del todo, a la altura que dicen los datos del plano (config.building).
+    group.add(buildingBelow(config, level.bounds));
   } else {
     const slab = mat('#1d2232', { rough: 0.9 });
     for (const r of rooms) {

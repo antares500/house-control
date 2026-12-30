@@ -79,7 +79,12 @@ public enum Catastro {
     /// Todo lo que se sabe de la casa y su entorno, listo para dibujar.
     public struct CasaCompleta: Equatable, Sendable {
         public var referencia: String
+        /// Dirección postal, siempre secundaria: nunca es el nombre
+        /// de la casa (ese lo pone la persona y es editable).
         public var direccion: String?
+        /// De dónde salió la dirección: «CartoCiudad» si la trajo el
+        /// candidato elegido, «Catastro» si vino del inmueble.
+        public var direccionFuente: String?
         public var centro: Punto?
         /// Contorno de la parcela catastral.
         public var parcela: [Punto] = []
@@ -180,6 +185,7 @@ public enum Catastro {
         guard let ref = normalizarReferencia(referencia) else { throw Fallo.referenciaInvalida }
         let parcelaRef = String(ref.prefix(14))
         var casa = CasaCompleta(referencia: ref, direccion: direccion, centro: centro)
+        if direccion != nil { casa.direccionFuente = "CartoCiudad" }
 
         async let parcelaDatos = try? traer(url(
             "https://ovc.catastro.meh.es/INSPIRE/wfsCP.aspx",
@@ -212,7 +218,12 @@ public enum Catastro {
             casa.uso = inmueble.uso
             casa.superficie = inmueble.superficie
             casa.ano = inmueble.ano
-            if casa.direccion == nil { casa.direccion = inmueble.direccion }
+            if casa.direccion == nil {
+                casa.direccion = inmueble.direccion
+                if inmueble.direccion != nil {
+                    casa.direccionFuente = "Catastro"
+                }
+            }
         }
 
         if casa.centro == nil {
@@ -522,6 +533,235 @@ public enum Catastro {
                      lon: puntos.map(\.lon).reduce(0, +) / Double(puntos.count))
     }
 
+
+    // MARK: - Nombre propio y entorno guardado en el plano
+
+    /// Altura estimada por planta, en metros, cuando solo constan
+    /// las plantas (Catastro/OSM rara vez dan la altura exacta).
+    public static let alturaPorPlanta = 3.0
+
+    /// El nombre de la casa es de la persona, editable, y nunca la
+    /// dirección ni la referencia catastral por defecto: si lo
+    /// propuesto es eso (o está vacío), la casa se llama «Mi casa»
+    /// y la dirección queda como dato secundario del plano.
+    public static func nombrePropio(
+        _ propuesto: String?, direccion: String? = nil,
+        referencia: String? = nil
+    ) -> String {
+        let limpio = (propuesto ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !limpio.isEmpty else { return "Mi casa" }
+        func clave(_ texto: String) -> String {
+            texto.folding(options: [.diacriticInsensitive, .caseInsensitive],
+                          locale: nil)
+                .filter { $0.isLetter || $0.isNumber }
+        }
+        if let direccion, !direccion.isEmpty,
+           clave(limpio) == clave(direccion) {
+            return "Mi casa"
+        }
+        if pareceReferencia(limpio) { return "Mi casa" }
+        if let referencia, !referencia.isEmpty,
+           clave(limpio) == clave(referencia) {
+            return "Mi casa"
+        }
+        return limpio
+    }
+
+    /// La calle de una dirección de CartoCiudad/Catastro, sin número
+    /// ni municipio: «Calle Mayor 12, 28001 Madrid» -> «Calle Mayor».
+    public static func calleDeDireccion(_ direccion: String?) -> String? {
+        guard let direccion else { return nil }
+        var calle = direccion.split(separator: ",").first
+            .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        // Fuera el número de portal y lo que siga («12», «12B», «s/n»).
+        while let ultimo = calle.split(separator: " ").last,
+              ultimo.first?.isNumber == true || ultimo == "s/n" {
+            calle = calle.split(separator: " ").dropLast()
+                .joined(separator: " ")
+        }
+        return calle.isEmpty ? nil : calle
+    }
+
+    /// Todo el entorno público, listo para guardar en el plano
+    /// (`plan["entorno"]`) y dibujarlo o sobrevolarlo («fly») sin
+    /// volver a pedirlo: calle y dirección (CartoCiudad/Catastro),
+    /// calles, vecinos y árboles (OSM) en lat/lon y en metros desde
+    /// el centro, parcela y edificio con plantas y altura, y la
+    /// vivienda elegida con su planta y su altura sobre el suelo.
+    /// La dirección y la referencia van aquí, como dato secundario;
+    /// el nombre de la casa va aparte y es de la persona.
+    public static func entornoParaPlan(
+        _ casa: CasaCompleta, vivienda: Vivienda? = nil
+    ) -> [String: Any] {
+        let centro = casa.centro ?? centroDe(casa.parcela)
+            ?? centroDe(casa.edificios.first?.contorno ?? [])
+        func redondear(_ valor: Double, _ decimales: Double) -> Double {
+            (valor * decimales).rounded() / decimales
+        }
+        func latLon(_ puntos: [Punto]) -> [[Double]] {
+            puntos.prefix(300).map {
+                [redondear($0.lat, 1e6), redondear($0.lon, 1e6)]
+            }
+        }
+        func metros(_ puntos: [Punto]) -> [[Double]] {
+            guard let centro else { return [] }
+            let metrosLon = 111_320.0 * cos(centro.lat * .pi / 180)
+            return puntos.prefix(300).map {
+                [redondear(($0.lon - centro.lon) * metrosLon, 100),
+                 redondear((centro.lat - $0.lat) * 111_320.0, 100)]
+            }
+        }
+        var entorno: [String: Any] = [
+            "fuente": "catastro+cartociudad+osm",
+            "atribucion": CasaCompleta.atribucion,
+            "referencia": casa.referencia,
+        ]
+        if let direccion = casa.direccion {
+            entorno["direccion"] = direccion
+            if let calle = calleDeDireccion(direccion) {
+                entorno["calle"] = calle
+            }
+            if let fuente = casa.direccionFuente {
+                entorno["direccionFuente"] = fuente
+            }
+        }
+        if let centro {
+            entorno["centro"] = [redondear(centro.lat, 1e6),
+                                 redondear(centro.lon, 1e6)]
+        }
+        if casa.parcela.count >= 3 {
+            entorno["parcela"] = latLon(casa.parcela)
+            entorno["parcelaMetros"] = metros(casa.parcela)
+        }
+        if let edificio = casa.edificios.first {
+            var datos: [String: Any] = [
+                "contorno": latLon(edificio.contorno),
+                "contornoMetros": metros(edificio.contorno),
+            ]
+            if let plantas = edificio.plantas {
+                datos["plantas"] = plantas
+                datos["altura"] = Double(plantas) * alturaPorPlanta
+            }
+            if let superficie = edificio.superficie {
+                datos["superficie"] = superficie
+            }
+            if let uso = edificio.uso { datos["uso"] = uso }
+            if let ano = edificio.ano { datos["ano"] = ano }
+            entorno["edificio"] = datos
+        }
+        // Calles de OSM con su nombre y su trazado; la de la
+        // dirección (CartoCiudad) va arriba en «calle».
+        entorno["calles"] = casa.calles.prefix(40).map { calle -> [String: Any] in
+            var datos: [String: Any] = [
+                "linea": latLon(calle.linea),
+                "lineaMetros": metros(calle.linea),
+            ]
+            if let nombre = calle.nombre { datos["nombre"] = nombre }
+            return datos
+        }
+        entorno["vecinos"] = casa.vecinos.prefix(60).map { vecino -> [String: Any] in
+            var datos: [String: Any] = [
+                "contorno": latLon(vecino.contorno),
+                "contornoMetros": metros(vecino.contorno),
+            ]
+            if let plantas = vecino.plantas {
+                datos["plantas"] = plantas
+                datos["altura"] = vecino.altura
+                    ?? Double(plantas) * alturaPorPlanta
+            } else if let altura = vecino.altura {
+                datos["altura"] = altura
+            }
+            return datos
+        }
+        entorno["arboles"] = latLon(casa.arboles)
+        entorno["arbolesMetros"] = metros(casa.arboles)
+        if let uso = casa.uso { entorno["uso"] = uso }
+        if let superficie = casa.superficie {
+            entorno["superficie"] = superficie
+        }
+        if let ano = casa.ano { entorno["ano"] = ano }
+        // La vivienda elegida: su planta y a qué altura queda, para
+        // señalarla en el volumen y para el sobrevuelo.
+        let plantasEdificio = casa.edificios.first?.plantas
+        var vuelo: [String: Any] = [:]
+        if let plantasEdificio {
+            vuelo["plantasEdificio"] = plantasEdificio
+            vuelo["alturaEdificio"] =
+                Double(plantasEdificio) * alturaPorPlanta
+            vuelo["alturaCamara"] =
+                Double(plantasEdificio) * alturaPorPlanta + 15
+        }
+        if let vivienda {
+            var datos: [String: Any] = [
+                "referencia": vivienda.referencia,
+                "etiqueta": vivienda.etiqueta,
+            ]
+            if let escalera = vivienda.escalera {
+                datos["escalera"] = escalera
+            }
+            if let planta = vivienda.planta { datos["planta"] = planta }
+            if let puerta = vivienda.puerta { datos["puerta"] = puerta }
+            if let superficie = vivienda.superficie {
+                datos["superficie"] = superficie
+            }
+            if let numero = vivienda.numeroPlanta {
+                datos["numeroPlanta"] = numero
+                datos["alturaSobreSuelo"] =
+                    Double(numero) * alturaPorPlanta
+                vuelo["planta"] = numero
+                vuelo["alturaPlanta"] = Double(numero) * alturaPorPlanta
+            }
+            entorno["vivienda"] = datos
+        }
+        if !vuelo.isEmpty { entorno["vuelo"] = vuelo }
+        return entorno
+    }
+
+    /// Deja el plano con nombre propio (nunca dirección/referencia),
+    /// la dirección como dato secundario y el entorno guardado.
+    static func conNombreYEntorno(
+        _ plan: [String: Any], nombre: String,
+        casa: CasaCompleta, vivienda: Vivienda?
+    ) -> [String: Any] {
+        var plan = plan
+        plan["name"] = nombrePropio(
+            (plan["name"] as? String) ?? nombre,
+            direccion: casa.direccion, referencia: casa.referencia)
+        if plan["name"] as? String == "Mi casa",
+           nombrePropio(nombre, direccion: casa.direccion,
+                        referencia: casa.referencia) != "Mi casa" {
+            plan["name"] = nombrePropio(
+                nombre, direccion: casa.direccion,
+                referencia: casa.referencia)
+        }
+        if let direccion = casa.direccion {
+            plan["direccion"] = direccion
+        }
+        plan["entorno"] = entornoParaPlan(casa, vivienda: vivienda)
+        // La web lee dónde está la vivienda en su edificio de
+        // `plan["building"]` (floor/floors/height, ver config.js):
+        // sin esto una planta alta se apoyaba en suelo genérico
+        // aunque el entorno guardara planta y altura. Se rellena
+        // desde la vivienda elegida y el edificio del Catastro sin
+        // pisar lo que la persona ya hubiera ajustado en el editor.
+        var building = plan["building"] as? [String: Any] ?? [:]
+        if building["floor"] == nil, let planta = vivienda?.numeroPlanta {
+            building["floor"] = planta
+        }
+        if let plantas = casa.edificios.first?.plantas {
+            if building["floors"] == nil { building["floors"] = plantas }
+            if building["height"] == nil {
+                building["height"] = Double(plantas) * alturaPorPlanta
+            }
+        }
+        if building["floorHeight"] == nil, !building.isEmpty {
+            building["floorHeight"] = alturaPorPlanta
+        }
+        if !building.isEmpty { plan["building"] = building }
+        return plan
+    }
+
     // MARK: - Contorno como base del plano
 
     /// El contorno en metros locales (x este, z sur) desde su esquina
@@ -541,7 +781,8 @@ public enum Catastro {
     /// hay casa propia, entra como una estancia más al este de las demás;
     /// si no, nace una casa nueva con ese contorno. Devuelve el plano.
     public static func planoConContorno(actual: [String: Any]?, nombre: String,
-                                        casa: CasaCompleta) -> [String: Any]? {
+                                        casa: CasaCompleta,
+                                        vivienda: Vivienda? = nil) -> [String: Any]? {
         let contorno = casa.edificios.first?.contorno ?? casa.parcela
         let metros = contornoEnMetros(contorno)
         guard metros.count >= 3 else { return nil }
@@ -580,7 +821,8 @@ public enum Catastro {
             habitaciones[habitaciones.count - 1] = nueva
             plan["rooms"] = habitaciones
         }
-        return plan
+        return conNombreYEntorno(plan, nombre: nombre, casa: casa,
+                                 vivienda: vivienda)
     }
 
     // MARK: - Propuesta de plano: habitaciones sin dibujar desde cero
@@ -661,7 +903,8 @@ public enum Catastro {
     /// corregir detalles, no dibujar desde cero.
     public static func planoConPropuesta(
         actual: [String: Any]?, nombre: String, casa: CasaCompleta,
-        habitaciones: [String], superficieVivienda: Double?
+        habitaciones: [String], superficieVivienda: Double?,
+        vivienda: Vivienda? = nil
     ) -> [String: Any]? {
         let contorno = casa.edificios.first?.contorno ?? casa.parcela
         let metros = contornoEnMetros(contorno)
@@ -699,6 +942,7 @@ public enum Catastro {
                 source: ["servicio": "catastro-propuesta",
                          "referencia": casa.referencia])
         }
-        return editor.plan
+        return conNombreYEntorno(editor.plan, nombre: nombre,
+                                 casa: casa, vivienda: vivienda)
     }
 }

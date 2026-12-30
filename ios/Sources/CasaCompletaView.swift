@@ -24,6 +24,10 @@ struct CasaCompletaView: View {
     @State private var puntoTocado: CLLocationCoordinate2D?
     @State private var mostrarReferencia = false
     @State private var habitaciones: [String] = []
+    /// Nombre propio de la casa, editable. Nunca la dirección ni
+    /// la referencia por defecto: esas se enseñan debajo, como
+    /// dato secundario, y se guardan así en el plano.
+    @State private var nombreCasa = ""
     @State private var propuestaAplicada = false
     @StateObject private var ubicacion = UbicacionCasa()
 
@@ -41,6 +45,7 @@ struct CasaCompletaView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !candidatos.isEmpty { listaCandidatos }
+                if let casa { nombreEditable(casa) }
                 if let casa { viviendas(casa) }
                 if let casa, viviendaElegida != nil || casa.viviendas.isEmpty {
                     propuestaPlano(casa)
@@ -68,6 +73,11 @@ struct CasaCompletaView: View {
                     superficie: casa?.superficie)
             }
             propuestaAplicada = false
+        }
+        .onAppear {
+            if nombreCasa.isEmpty {
+                nombreCasa = model.customPlanName ?? "Mi casa"
+            }
         }
         .onChange(of: ubicacion.coordenada) { _, nueva in
             if let nueva {
@@ -191,6 +201,31 @@ struct CasaCompletaView: View {
         }
     }
 
+    /// Nombre de la casa (editable) con la dirección debajo, en
+    /// secundario. Al crear el plano se guarda así: nombre propio
+    /// en `name`, dirección y entorno aparte.
+    private func nombreEditable(_ casa: Catastro.CasaCompleta) -> some View {
+        Card(padding: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: "Nombre de tu casa")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.muted)
+                TextField("Mi casa", text: $nombreCasa)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .textFieldStyle(.roundedBorder)
+                if let direccion = casa.direccion {
+                    Text(verbatim: direccion)
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(Theme.muted)
+                }
+                Text(verbatim: "La dirección es solo un dato más; tu casa se llama como tú quieras.")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Theme.faint)
+            }
+        }
+    }
+
     // MARK: - Viviendas: piso/puerta o casa única
 
     @ViewBuilder
@@ -304,7 +339,8 @@ struct CasaCompletaView: View {
             Button {
                 propuestaAplicada = model.aplicarPropuestaCatastral(
                     casa, habitaciones: habitaciones,
-                    superficieVivienda: viviendaElegida?.superficie)
+                    superficieVivienda: viviendaElegida?.superficie,
+                    nombre: nombreCasa, vivienda: viviendaElegida)
                 if !propuestaAplicada {
                     problema = "No se pudo generar el plano: falta el contorno público o alguna habitación."
                 }
@@ -379,9 +415,14 @@ struct CasaCompletaView: View {
             Footnote(text: "Arrastra para girar el volumen. Tu edificio va en color, tu planta señalada si la elegiste, los vecinos en gris según su altura y las calles con su nombre.")
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: Catastro.nombrePropio(
+                        nombreCasa, direccion: casa.direccion,
+                        referencia: casa.referencia))
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.text)
                     if let direccion = casa.direccion {
-                        Text(direccion).font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Theme.text)
+                        Text(direccion).font(.system(size: 13.5))
+                            .foregroundStyle(Theme.muted)
                     }
                     if let viviendaElegida {
                         Text(viviendaElegida.etiqueta)
@@ -399,7 +440,8 @@ struct CasaCompletaView: View {
                 }
             }
             Button {
-                aplicado = model.aplicarContornoCatastral(casa)
+                aplicado = model.aplicarContornoCatastral(
+                    casa, nombre: nombreCasa, vivienda: viviendaElegida)
                 if !aplicado {
                     problema = "El contorno es demasiado pequeño o no se pudo guardar en el plano."
                 }

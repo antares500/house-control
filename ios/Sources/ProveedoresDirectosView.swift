@@ -39,58 +39,21 @@ enum AspectoMarca {
     }
 }
 
-/// Fila de una marca directa, igual en Ajustes y en «conectar primero».
-struct FilaMarcaProveedora: View {
+/// Tarjeta de una marca directa para la rejilla de todas las marcas
+/// (`MarcasUnificadas`): nombre y estado, sin agrupar por vía. La vía
+/// fácil o segura se elige dentro de la marca, en su pantalla.
+struct TarjetaMarcaProveedora: View {
     let marca: ProviderID
     @ObservedObject var gestor: GestorProveedoresDirectos
 
     var body: some View {
-        FilaConexion(
+        ContenidoTarjetaDescriptiva(
             symbol: AspectoMarca.simbolo(marca),
             tint: AspectoMarca.tinte(marca),
             title: marca.displayName,
             detail: gestor.textoEstado(marca),
-            on: gestor.estaConectada(marca))
-    }
-}
-
-/// Filas de las marcas directas, con divisores, para insertar en la
-/// tarjeta de conexiones. Tuya no se repite aquí: ya tiene su fila de
-/// Smart Life, aunque sus dispositivos sí entran en el listado unificado
-/// y su formulario de usuario y contraseña vive en esta misma pantalla
-/// cuando se llega a ella desde «conectar primero».
-struct FilasMarcasDirectas: View {
-    @ObservedObject var gestor: GestorProveedoresDirectos
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        ForEach(Array(gestor.marcas.filter {
-            // Con la edición Smart Life, Tuya ya tiene su fila propia
-            // arriba; sin ella, entra aquí como las demás marcas.
-            $0 != .tuya || !AppModel.includesSmartLife
-        }.enumerated()),
-                id: \.element) { indice, marca in
-            if indice > 0 { RowDivider() }
-            NavigationLink(value: SettingsRoute.proveedor(marca)) {
-                FilaMarcaProveedora(marca: marca, gestor: gestor)
-            }
-            .buttonStyle(RowButtonStyle())
-        }
-        // Roborock entra con su cuenta como las demás marcas: visible
-        // aquí, no escondido entre las conexiones heredadas.
-        RowDivider()
-        NavigationLink(value: SettingsRoute.roborock) {
-            FilaConexion(
-                symbol: ConnectionLook.symbol("roborock"),
-                tint: ConnectionLook.roborock, title: "Roborock",
-                detail: model.roborockNeedsSignIn
-                    ? "Vuelve a entrar"
-                    : model.roborockName
-                        ?? "Aspiradoras de tu cuenta Roborock",
-                on: model.roborockName != nil
-                    && !model.roborockNeedsSignIn)
-        }
-        .buttonStyle(RowButtonStyle())
+            on: gestor.estaConectada(marca),
+            horizontal: false, alturaMinima: 138)
     }
 }
 
@@ -110,6 +73,8 @@ struct VistaMarcaProveedora: View {
     @State private var confirmarDesconexion = false
     @State private var mostrarIdentidadTapo = false
     // Campos que la app oficial no pide: plegados y opcionales.
+    /// Vía fácil o segura elegida en esta marca (ver `SelectorVia`).
+    @State private var via: ViaConexion = .facil
     @State private var mostrarAvanzado = false
     // Claves de proyecto que la app oficial no pide: plegadas, pero necesarias.
     @State private var mostrarClaves = false
@@ -373,6 +338,10 @@ struct VistaMarcaProveedora: View {
         VStack(spacing: 10) {
             SectionTitle(verbatim: gestor.estaConectada(marca)
                 ? "Volver a conectar" : "Conectar")
+            SelectorVia(via: $via,
+                        detalleFacil: detalleViaFacil,
+                        detalleSegura: detalleViaSegura)
+                .onChange(of: via) { _, nueva in aplicarVia(nueva) }
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 14) {
                     switch marca {
@@ -581,6 +550,74 @@ struct VistaMarcaProveedora: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(ocupado)
                 .padding(.top, 4)
+            }
+        }
+    }
+
+    /// Qué promete cada vía en esta marca, sin inventar flujos: si la
+    /// marca solo ofrece una entrada real, la segura lo dice y solo
+    /// cambia qué se guarda o qué campos extra se piden.
+    private var detalleViaFacil: String {
+        switch marca {
+        case .aqara:
+            return "Entrar con tu cuenta en la página oficial de Aqara, como en su app. Tu contraseña no pasa por House Control."
+        case .tapo:
+            return "Correo y contraseña de TP-Link, como en la app Tapo."
+        case .xiaomi:
+            return "Usuario y contraseña Mi Home aquí mismo, sin salir a Mi Home. La contraseña no se guarda."
+        case .ring:
+            return "Correo y contraseña Ring, como en su app; el código de verificación se pide aquí si Ring lo exige."
+        case .smartThings:
+            return "Entrar con tu cuenta Samsung en la página oficial, como en su app."
+        case .fourHeat:
+            return "Usuario y contraseña 4HEAT, como en su app."
+        case .aristonNet:
+            return "Usuario y contraseña Ariston NET, como en su app."
+        case .tuya:
+            return "Usuario y contraseña de Smart Life o Tuya Smart, como en su app."
+        }
+    }
+
+    private var detalleViaSegura: String {
+        switch marca {
+        case .aqara:
+            return "Tus propias claves de proyecto (appId, keyId y appKey), guardadas solo en el llavero de este dispositivo."
+        case .tapo:
+            return "Aporta tu identidad de aplicación TP-Link: sin una válida, TP-Link rechaza el inicio de sesión."
+        case .xiaomi:
+            return "Solo la región de tu cuenta, sin buscar en las demás. La contraseña tampoco se guarda."
+        case .ring:
+            return "La misma entrada sin guardar tu contraseña: solo queda la sesión en el llavero, y puedes desconectarla cuando quieras."
+        case .smartThings:
+            return "Tus propias claves de aplicación (clientId y clientSecret), guardadas solo en el llavero de este dispositivo."
+        case .fourHeat:
+            return "Añade el identificador y el PIN de tu estufa, para emparejar solo con ella."
+        case .aristonNet:
+            return "La misma entrada, con las credenciales solo en el llavero de este dispositivo y desconexión cuando quieras."
+        case .tuya:
+            return "La misma entrada sin guardar tu contraseña. Ojo: puede cerrar la sesión en la app oficial por el límite de sesiones de Tuya."
+        }
+    }
+
+    /// La vía segura despliega los campos que la hacen segura (claves
+    /// propias, identidad, región exacta, PIN); la fácil los repliega.
+    /// Nunca borra lo escrito: cambiar de vía no pierde datos.
+    private func aplicarVia(_ nueva: ViaConexion) {
+        let segura = nueva == .segura
+        withAnimation(.snappy) {
+            switch marca {
+            case .aqara, .smartThings:
+                mostrarClaves = segura
+                if marca == .smartThings { mostrarAvanzado = segura }
+            case .tapo:
+                mostrarIdentidadTapo = segura
+            case .xiaomi:
+                mostrarAvanzado = segura
+                if segura { buscarTodasXiaomi = false }
+            case .fourHeat:
+                mostrarAvanzado = segura
+            case .ring, .aristonNet, .tuya:
+                break // Una sola entrada real; la diferencia es qué se guarda.
             }
         }
     }

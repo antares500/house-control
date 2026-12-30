@@ -161,4 +161,90 @@ final class CatastroTests: XCTestCase {
         }.min() ?? 0
         XCTAssertGreaterThan(minX, 5)
     }
+
+    func testNombreNuncaDireccionNiReferenciaYEntornoEnElPlan() {
+        var casa = Catastro.CasaCompleta(
+            referencia: "5225043DE7052N",
+            direccion: "Calle Mayor 12, 28001 Madrid",
+            centro: .init(lat: 40.4168, lon: -3.7038))
+        casa.direccionFuente = "CartoCiudad"
+        casa.parcela = [
+            .init(lat: 40.4167, lon: -3.7039),
+            .init(lat: 40.4167, lon: -3.7037),
+            .init(lat: 40.4169, lon: -3.7037),
+            .init(lat: 40.4169, lon: -3.7039),
+        ]
+        casa.edificios = [Catastro.Edificio(
+            contorno: casa.parcela, plantas: 5, superficie: 900,
+            uso: "Residencial", ano: 1960)]
+        casa.calles = [Catastro.Calle(
+            nombre: "Calle Mayor",
+            linea: [.init(lat: 40.4166, lon: -3.7040),
+                    .init(lat: 40.4170, lon: -3.7036)])]
+        casa.vecinos = [Catastro.Vecino(
+            contorno: casa.parcela, altura: nil, plantas: 4)]
+        casa.arboles = [.init(lat: 40.4168, lon: -3.7035)]
+        let vivienda = Catastro.Vivienda(
+            referencia: "5225043DE7052N0001AB", escalera: "1",
+            planta: "03", puerta: "A", uso: "Vivienda",
+            superficie: 92)
+
+        // Ni la dirección ni la referencia valen como nombre.
+        XCTAssertEqual(Catastro.nombrePropio(
+            casa.direccion, direccion: casa.direccion,
+            referencia: casa.referencia), "Mi casa")
+        XCTAssertEqual(Catastro.nombrePropio(
+            casa.referencia, direccion: casa.direccion,
+            referencia: casa.referencia), "Mi casa")
+        XCTAssertEqual(Catastro.nombrePropio(
+            "Casa de la abuela", direccion: casa.direccion,
+            referencia: casa.referencia), "Casa de la abuela")
+        XCTAssertEqual(Catastro.calleDeDireccion(casa.direccion),
+                       "Calle Mayor")
+
+        // Aunque se pida la dirección como nombre, el plano nace
+        // con nombre propio y la dirección secundaria; el entorno
+        // (calle CartoCiudad/OSM, vecinos, planta y altura) queda
+        // guardado para dibujarlo o sobrevolarlo sin repedirlo.
+        let plan = Catastro.planoConPropuesta(
+            actual: nil, nombre: casa.direccion ?? "",
+            casa: casa, habitaciones: ["Salón", "Cocina"],
+            superficieVivienda: 92, vivienda: vivienda)
+        XCTAssertEqual(plan?["name"] as? String, "Mi casa")
+        XCTAssertEqual(plan?["direccion"] as? String, casa.direccion)
+        let entorno = plan?["entorno"] as? [String: Any]
+        XCTAssertEqual(entorno?["calle"] as? String, "Calle Mayor")
+        XCTAssertEqual(entorno?["direccionFuente"] as? String,
+                       "CartoCiudad")
+        let calles = entorno?["calles"] as? [[String: Any]]
+        XCTAssertEqual(calles?.first?["nombre"] as? String,
+                       "Calle Mayor")
+        XCTAssertFalse((calles?.first?["lineaMetros"]
+            as? [[NSNumber]])?.isEmpty ?? true)
+        let edificio = entorno?["edificio"] as? [String: Any]
+        XCTAssertEqual(edificio?["plantas"] as? Int, 5)
+        XCTAssertEqual((edificio?["altura"] as? NSNumber)?.doubleValue,
+                       15)
+        let vecinos = entorno?["vecinos"] as? [[String: Any]]
+        XCTAssertEqual((vecinos?.first?["altura"] as? NSNumber)?
+            .doubleValue, 12)
+        let guardada = entorno?["vivienda"] as? [String: Any]
+        XCTAssertEqual(guardada?["numeroPlanta"] as? Int, 3)
+        XCTAssertEqual((guardada?["alturaSobreSuelo"] as? NSNumber)?
+            .doubleValue, 9)
+        let vuelo = entorno?["vuelo"] as? [String: Any]
+        XCTAssertEqual(vuelo?["planta"] as? Int, 3)
+        XCTAssertEqual((vuelo?["alturaCamara"] as? NSNumber)?
+            .doubleValue, 30)
+        // Y el plano lleva «building» para la web (planta de la
+        // vivienda, plantas y altura del edificio), que es de
+        // donde config.js saca la planta alta sobre la calle.
+        let building = plan?["building"] as? [String: Any]
+        XCTAssertEqual(building?["floor"] as? Int, 3)
+        XCTAssertEqual(building?["floors"] as? Int, 5)
+        XCTAssertEqual((building?["height"] as? NSNumber)?.doubleValue,
+                       15)
+        XCTAssertEqual((building?["floorHeight"] as? NSNumber)?
+            .doubleValue, Catastro.alturaPorPlanta)
+    }
 }

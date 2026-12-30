@@ -38,8 +38,27 @@ public final class PlanStore {
 
     public var hasCustomPlan: Bool { FileManager.default.fileExists(atPath: customPlanURL.path) }
 
-    /// El nombre que el usuario dio a su casa, para los menús.
-    public var customPlanName: String? { customPlan()?["name"] as? String }
+    /// El nombre que el usuario dio a su casa, para los menús. Nunca
+    /// la dirección ni la referencia: si un plano antiguo las trae
+    /// como nombre, se enseña «Mi casa» y la dirección va secundaria.
+    public var customPlanName: String? {
+        guard let plan = customPlan() else { return nil }
+        return Catastro.nombrePropio(
+            plan["name"] as? String,
+            direccion: plan["direccion"] as? String
+                ?? (plan["entorno"] as? [String: Any])?["direccion"]
+                    as? String,
+            referencia: (plan["entorno"] as? [String: Any])?["referencia"]
+                as? String)
+    }
+
+    /// La dirección de la casa propia, como dato secundario del
+    /// nombre (nunca lo sustituye).
+    public var customPlanDireccion: String? {
+        guard let plan = customPlan() else { return nil }
+        return plan["direccion"] as? String
+            ?? (plan["entorno"] as? [String: Any])?["direccion"] as? String
+    }
 
     /// Huella del plano del usuario tal como está guardado; dos dispositivos con la misma
     /// revisión no tienen nada que intercambiar.
@@ -97,7 +116,10 @@ public final class PlanStore {
                   let plan = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
             let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             let devices = ((plan["lights"] as? [Any])?.count ?? 0) + ((plan["acs"] as? [Any])?.count ?? 0)
-            return Earlier(url: url, date: date, name: plan["name"] as? String ?? "Home",
+            return Earlier(url: url, date: date,
+                           name: Catastro.nombrePropio(
+                               plan["name"] as? String,
+                               direccion: plan["direccion"] as? String),
                            rooms: (plan["rooms"] as? [Any])?.count ?? 0, devices: devices)
         }
         .sorted { $0.date > $1.date }
@@ -183,7 +205,30 @@ public final class PlanStore {
         var boot: [String: Any] = ["plan": activePlan, "hasCustomPlan": hasCustomPlan]
         // El desplegable de casas de la cabecera: nombre propio y casas anteriores recuperables.
         if let customPlanName { boot["customPlanName"] = customPlanName }
+        if let customPlanDireccion {
+            boot["customPlanDireccion"] = customPlanDireccion
+        }
         boot["earlierHomes"] = earlierHomes().prefix(12).map { ["id": $0.id, "name": $0.name] }
+        // El desplegable de casas, completo y siempre presente: la
+        // propia (nombre editable, dirección secundaria) y las
+        // anteriores recuperables. Las de las cuentas de proveedores
+        // las añade la app en su bootPayload («casasProveedores»),
+        // porque conectar no crea plano ni enlaza nada por sí solo.
+        var casas: [[String: Any]] = []
+        if hasCustomPlan {
+            var propia: [String: Any] = [
+                "id": "custom", "nombre": customPlanName ?? "Mi casa",
+                "activa": activePlan == "custom",
+            ]
+            if let customPlanDireccion {
+                propia["direccion"] = customPlanDireccion
+            }
+            casas.append(propia)
+        }
+        casas += earlierHomes().prefix(12).map {
+            ["id": "anterior:\($0.id)", "nombre": $0.name, "activa": false]
+        }
+        boot["casas"] = casas
         if activePlan == "custom", let plan = customPlan() { boot["config"] = plan }
         return boot
     }

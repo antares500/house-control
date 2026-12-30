@@ -106,6 +106,12 @@ final class AppModel {
     @ObservationIgnored private var active = false
     /// Un dispositivo que un widget pidió mostrar antes de que la página estuviera lista.
     @ObservationIgnored private var pendingDevice: String?
+    /// Firma de las casas que el panel ya tiene en su desplegable;
+    /// si al conectar una cuenta cambia, el panel se recarga con el
+    /// boot nuevo (antes el desplegable quedaba con la foto del
+    /// arranque y las casas recién conectadas no se veían).
+    @ObservationIgnored private var firmaCasasPanel: String?
+    @ObservationIgnored private var cerrandoSmartLife = false
 
     // Plano
     private(set) var activePlan: String
@@ -300,6 +306,12 @@ final class AppModel {
         accesoIA.model = self
         web.onMessage = { [weak self] in self?.handle($0) }
         web.load { [weak self] in self?.bootPayload() ?? [:] }
+        // Tras conectar cualquier marca (también desde su pantalla,
+        // fuera de este modelo) el desplegable de casas del panel
+        // se pone al día; enlazar una casa sigue siendo opcional.
+        gestorProveedores.alCambiarCasas = { [weak self] in
+            self?.publicarCasasEnPanel()
+        }
 
         // HOUSE_SCREEN=settings|pairing|smartlife|welcome abre la app ahí (capturas, comprobaciones de interfaz).
         switch environment["HOUSE_SCREEN"] {
@@ -390,8 +402,61 @@ final class AppModel {
 
     // MARK: - Interfaz web
 
+    /// Casas de las cuentas conectadas para el desplegable: se
+    /// enseñan tras conectar, con el enlace a un plano como paso
+    /// opcional en «Casas y dispositivos» (conectar no crea plano
+    /// ni enlaza nada). Una cuenta conectada sin dispositivos sale
+    /// igual, con su marca, para que no parezca que no conectó.
+    private func casasProveedoresParaPanel() -> [[String: Any]] {
+        gestorProveedores.casasDeCuentasConectadas().flatMap { entrada in
+            if entrada.casas.isEmpty {
+                return [[
+                    "id": "proveedor:\(entrada.marca.rawValue)",
+                    "marca": entrada.marca.rawValue,
+                    "marcaNombre": entrada.marca.displayName,
+                    "nombre": "Casa de \(entrada.marca.displayName)",
+                    "habitaciones": [String](),
+                    "dispositivos": 0,
+                    "enlazada": false,
+                ] as [String: Any]]
+            }
+            return entrada.casas.map { casa in
+                [
+                    "id": "proveedor:\(casa.id)",
+                    "marca": entrada.marca.rawValue,
+                    "marcaNombre": entrada.marca.displayName,
+                    "nombre": Catastro.nombrePropio(casa.nombre),
+                    "habitaciones": casa.habitaciones,
+                    "dispositivos": casa.dispositivos.count,
+                    "enlazada": gestorProveedores.casaEnlazada(casa)?
+                        .planoID != nil,
+                ] as [String: Any]
+            }
+        }
+    }
+
+    /// Si las casas de las cuentas cambiaron desde la última carga
+    /// del panel, se recarga con el boot nuevo para que el
+    /// desplegable las enseñe sin reiniciar la app.
+    private func publicarCasasEnPanel() {
+        let firma = gestorProveedores.firmaCasasDeCuentas()
+            + "|" + (customPlanName ?? "") + "|\(hasCustomPlan)"
+        guard firma != firmaCasasPanel else { return }
+        firmaCasasPanel = firma
+        guard pageReady else { return }
+        pageReady = false
+        widgets.isReady = false
+        web.reload()
+    }
+
     private func bootPayload() -> [String: Any] {
         var boot = plans.bootPayload()
+        let deProveedores = casasProveedoresParaPanel()
+        boot["casasProveedores"] = deProveedores
+        // El desplegable completo: casa propia y anteriores (de
+        // PlanStore) más las casas de las cuentas conectadas.
+        boot["casas"] = (boot["casas"] as? [[String: Any]] ?? [])
+            + deProveedores
         // La insignia «IA» del panel sobrevive a la recarga tras editar el plano.
         boot["agentLive"] = accesoIA.isLive
         #if SMART_LIFE
@@ -427,8 +492,22 @@ final class AppModel {
             settingsPath = []
             showSettings = true
         case "selectPlan":
-            // El desplegable de casas de la cabecera del panel.
-            if let plan = message["plan"] as? String { selectPlan(plan) }
+            // El desplegable de casas de la cabecera del panel. Una
+            // casa de una cuenta no es un plano: tocarla abre «Casas
+            // y dispositivos», donde enlazarla es opcional.
+            if let plan = message["plan"] as? String {
+                if plan.hasPrefix("proveedor:") {
+                    settingsPath = [.casasProveedores]
+                    showSettings = true
+                } else if plan.hasPrefix("anterior:"),
+                          let home = earlierHomes.first(where: {
+                              $0.id == String(plan.dropFirst(9))
+                          }) {
+                    restoreEarlier(home)
+                } else {
+                    selectPlan(plan)
+                }
+            }
         case "restoreEarlier":
             if let id = message["id"] as? String,
                let home = earlierHomes.first(where: { $0.id == id }) { restoreEarlier(home) }
@@ -620,7 +699,9 @@ final class AppModel {
     @discardableResult
     func crearCasaDesdePropuesta(nombre: String,
                                  habitaciones: [(nombre: String, dispositivos: [[String: Any]])]) -> Bool {
-        let plan = PropuestaHabitaciones.crearPlano(nombre: nombre, habitaciones: habitaciones)
+        let plan = PropuestaHabitaciones.crearPlano(
+            nombre: Catastro.nombrePropio(nombre),
+            habitaciones: habitaciones)
         do {
             try savePlan(plan)
         } catch {
@@ -669,12 +750,20 @@ final class AppModel {
     /// dibujado: con casa propia entra como estancia al este; sin ella,
     /// nace la casa con ese contorno. Devuelve si se guardó.
     @discardableResult
-    func aplicarContornoCatastral(_ casa: Catastro.CasaCompleta) -> Bool {
+    func aplicarContornoCatastral(
+        _ casa: Catastro.CasaCompleta, nombre: String? = nil,
+        vivienda: Catastro.Vivienda? = nil
+    ) -> Bool {
         let actual = plans.hasCustomPlan ? plans.customPlan() : nil
+        // Nombre propio editable, nunca la dirección ni la
+        // referencia: esas quedan como dato secundario en el plano.
         guard let plan = Catastro.planoConContorno(
             actual: actual,
-            nombre: customPlanName ?? casa.direccion ?? "Mi casa",
-            casa: casa) else { return false }
+            nombre: Catastro.nombrePropio(
+                nombre ?? customPlanName,
+                direccion: casa.direccion,
+                referencia: casa.referencia),
+            casa: casa, vivienda: vivienda) else { return false }
         do {
             try savePlan(plan)
             return true
@@ -689,13 +778,19 @@ final class AppModel {
     @discardableResult
     func aplicarPropuestaCatastral(_ casa: Catastro.CasaCompleta,
                                    habitaciones: [String],
-                                   superficieVivienda: Double?) -> Bool {
+                                   superficieVivienda: Double?,
+                                   nombre: String? = nil,
+                                   vivienda: Catastro.Vivienda? = nil) -> Bool {
         let actual = plans.hasCustomPlan ? plans.customPlan() : nil
         guard let plan = Catastro.planoConPropuesta(
             actual: actual,
-            nombre: customPlanName ?? casa.direccion ?? "Mi casa",
+            nombre: Catastro.nombrePropio(
+                nombre ?? customPlanName,
+                direccion: casa.direccion,
+                referencia: casa.referencia),
             casa: casa, habitaciones: habitaciones,
-            superficieVivienda: superficieVivienda) else { return false }
+            superficieVivienda: superficieVivienda,
+            vivienda: vivienda) else { return false }
         do {
             try savePlan(plan)
         } catch {
@@ -1208,6 +1303,11 @@ final class AppModel {
     /// True una vez que el inicio se confirmó en la app Smart Life.
     func finishLogin(token: String, userCode: String) async -> Bool {
         guard await smartLife.finishLogin(token: token, userCode: userCode) else { return false }
+        // El QR no pasa por conectarTuya: sin adoptar el proveedor
+        // en el gestor, la cuenta constaba conectada pero sus casas
+        // no aparecían ni en el desplegable ni en «Casas y
+        // dispositivos».
+        _ = await gestorProveedores.adoptarTuyaTrasLogin()
         smartLifeConnected = smartLife.isSmartLifeConnected
         smartLifeAccount = smartLife.account
         sync.showQR(nil)
@@ -1222,6 +1322,13 @@ final class AppModel {
     func showOnMac(_ qrContent: String?) -> Bool { sync.showQR(qrContent) }
 
     func signOut() {
+        if !cerrandoSmartLife {
+            cerrandoSmartLife = true
+            Task { @MainActor [weak self] in
+                await self?.gestorProveedores.desconectar(marca: .tuya)
+                self?.cerrandoSmartLife = false
+            }
+        }
         smartLife.signOut()
         smartLifeConnected = false
         smartLifeAccount = ""

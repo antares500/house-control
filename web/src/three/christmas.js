@@ -726,7 +726,8 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
   const cz = (minZ + maxZ) / 2;
   const span = Math.max(maxX - minX, maxZ - minZ);
   const groundR = span * 0.75 + 3.5;
-  const ground0 = -0.3; // el suelo está a la altura del pie del zócalo
+  // El suelo está a la altura del pie del zócalo; en planta alta, en la calle, bajo el edificio.
+  const ground0 = -(config.building?.baseElevation || 0) - 0.3;
 
   // La luna y el cielo iluminan todo lo de fuera (ver moonlit); sus uniforms se comparten.
   let moon = null;

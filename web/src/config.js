@@ -171,6 +171,49 @@ function need(cond, msg) {
 
 const clampNum = (v, lo, hi, fallback) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
 
+// El nombre de la casa nunca es su dirección. Un plano puede guardar la dirección aparte
+// ("address" / "direccion", también dentro de "building" o "catastro") para saber dónde está,
+// pero eso no se muestra como nombre: si "name" es esa dirección —o parece una dirección
+// postal española, p. ej. «Calle del Sol 12» heredada de una importación— se muestra «Mi casa»
+// hasta que la persona le ponga un nombre. La dirección en sí no sale de normalize().
+const ADDRESS_HEAD = /^((calle|avenida|plaza|paseo|camino|carretera|ronda|traves[ií]a|urbanizaci[oó]n|barrio|partida|pol[ií]gono)\b|(c\/|avda\.|av\.|pza\.|ctra\.|urb\.))/i;
+export function looksLikeAddress(value) {
+  const s = typeof value === 'string' ? value.trim() : '';
+  return Boolean(s) && ADDRESS_HEAD.test(s) && /\d/.test(s);
+}
+const addressesOf = (raw) => [raw?.address, raw?.direccion, raw?.building?.address, raw?.building?.direccion,
+  raw?.catastro?.address, raw?.catastro?.direccion]
+  .filter((a) => typeof a === 'string' && a.trim()).map((a) => a.trim().toLowerCase());
+export function homeDisplayName(raw) {
+  const name = typeof raw?.name === 'string' ? raw.name.trim() : '';
+  if (!name || looksLikeAddress(name) || addressesOf(raw).includes(name.toLowerCase())) return t('My home');
+  return name;
+}
+/** Un nombre suelto (menú de casas) con la misma regla: una dirección no se enseña como nombre. */
+export const safeHomeName = (name) => (typeof name === 'string' && name.trim() && !looksLikeAddress(name) ? name.trim() : t('My home'));
+
+// Dónde está la vivienda dentro de su edificio, todo opcional:
+//   "building": { "floor": 4, "floors": 7, "height": 21.5, "floorHeight": 2.9 }
+// `floor` es la planta de la vivienda sobre la calle (0 = baja, 4 = cuarta; también se aceptan
+// "dwellingFloor" / "floorNumber" / "planta" sueltos en el plano, y "buildingFloors" /
+// "buildingHeight" / "alturaEdificio"). Sin estos datos la vivienda se apoya en el suelo, como
+// siempre; con una planta alta el entorno 3D baja el edificio hasta la calle en vez de poner
+// un suelo genérico bajo la vivienda (three/house.js). `baseElevation` es la altura de la
+// losa de la vivienda sobre la calle, en metros.
+export function buildingOf(raw, wallHeight = 2.6) {
+  const b = raw?.building && typeof raw.building === 'object' ? raw.building : {};
+  const num = (...values) => values.find((v) => Number.isFinite(v));
+  const floorHeight = clampNum(num(b.floorHeight, raw?.floorHeight), 2.2, 6, wallHeight + SLAB);
+  const height = clampNum(num(b.height, raw?.buildingHeight, raw?.alturaEdificio), 0, 400, null);
+  const floors = Math.round(clampNum(num(b.floors, raw?.buildingFloors, raw?.plantasEdificio),
+    1, 200, height ? Math.max(1, Math.round(height / floorHeight)) : null));
+  const floor = Math.round(clampNum(num(b.floor, raw?.dwellingFloor, raw?.floorNumber, raw?.planta),
+    0, 200, 0));
+  // Con altura total pero sin planta, la vivienda sigue en la baja: la altura solo acota el edificio.
+  const baseElevation = floor > 0 ? Math.min(floor * floorHeight, height ? Math.max(0, height - floorHeight) : Infinity) : 0;
+  return { floor, floors: floors || null, height, floorHeight, baseElevation };
+}
+
 const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 
 export function normalize(raw) {
@@ -332,7 +375,8 @@ export function normalize(raw) {
   }
 
   return {
-    name: raw.name || t('Home'),
+    name: homeDisplayName(raw),
+    building: buildingOf(raw, wallHeight),
     wallHeight,
     interiorWallHeight: raw.interiorWallHeight ?? 1.25,
     camera: { azimuth: raw.camera?.azimuth ?? 34, elevation: raw.camera?.elevation ?? 47 },

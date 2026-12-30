@@ -13,6 +13,7 @@ struct HomeAssistantView: View {
     @State private var busy = false
     @State private var problem: String?
     @State private var confirmDisconnect = false
+    @State private var via: ViaConexion = .facil
     @FocusState private var focus: Field?
 
     private enum Field { case url, token }
@@ -23,7 +24,11 @@ struct HomeAssistantView: View {
                 if let name = model.homeAssistantName {
                     connected(name)
                 } else {
-                    discovery
+                    SelectorVia(
+                        via: $via,
+                        detalleFacil: "Tu servidor aparece solo en esta Wi-Fi; solo pegas un token de acceso.",
+                        detalleSegura: "Escribes tú la dirección —mejor con https si tu servidor lo tiene— y un token que puedes revocar cuando quieras. Nada se busca en la red.")
+                    if via == .facil { discovery }
                     form
                 }
             }
@@ -226,6 +231,7 @@ struct HueView: View {
     @State private var secondsLeft = 0
     @State private var problem: String?
     @State private var confirmDisconnect = false
+    @State private var via: ViaConexion = .facil
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -236,7 +242,11 @@ struct HueView: View {
                 } else if let pairing {
                     press(pairing)
                 } else {
-                    discovery
+                    SelectorVia(
+                        via: $via,
+                        detalleFacil: "El puente aparece solo en esta Wi-Fi y se empareja pulsando su botón. Sin cuenta.",
+                        detalleSegura: "Escribes tú la dirección del puente y confirmas pulsando su botón físico: solo entra quien está en casa. Sin cuenta.")
+                    if via == .facil { discovery }
                     manual
                 }
             }
@@ -436,6 +446,7 @@ struct HomebridgeView: View {
     @State private var busy = false
     @State private var problem: String?
     @State private var confirmDisconnect = false
+    @State private var via: ViaConexion = .facil
     @FocusState private var focus: Field?
 
     private enum Field { case url, username, password, code }
@@ -451,7 +462,11 @@ struct HomebridgeView: View {
                     if model.homebridgeExpired {
                         ProblemLabel(text: String(localized: "Homebridge ended the session and asks for a two-factor code. Sign in again to keep controlling its devices."))
                     }
-                    discovery
+                    SelectorVia(
+                        via: $via,
+                        detalleFacil: "Tu Homebridge aparece solo en esta Wi-Fi; entras con tu usuario de siempre.",
+                        detalleSegura: "Escribes tú la dirección y, si tu Homebridge pide código de dos factores, se te pide aquí. Nada se busca en la red.")
+                    if via == .facil { discovery }
                     form
                 }
             }
@@ -719,6 +734,7 @@ struct RoborockView: View {
     @State private var busy = false
     @State private var problem: String?
     @State private var confirmDisconnect = false
+    @State private var via: ViaConexion = .facil
     @FocusState private var focus: Field?
 
     private enum Field { case email, code }
@@ -736,6 +752,12 @@ struct RoborockView: View {
                     if model.roborockNeedsSignIn {
                         ProblemLabel(text: String(localized: "Roborock ended the session. Sign in again to keep controlling your robots."))
                     }
+                    // Una sola vía real: las dos tarjetas llevan al mismo
+                    // formulario y lo dicen, sin inventar otra entrada.
+                    SelectorVia(
+                        via: $via,
+                        detalleFacil: "Roborock te manda un código al correo y entras con él, sin contraseña.",
+                        detalleSegura: "La misma vía, y es la segura: nunca das tu contraseña y el código caduca. La sesión queda en el llavero.")
                     form
                 }
             }
