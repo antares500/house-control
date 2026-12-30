@@ -295,29 +295,18 @@ final class AristonNetTests: XCTestCase {
             }
         }
         let proveedor = hacerProveedor(transporte, reloj: reloj)
+        let inicio = reloj.now()
 
-        do {
-            _ = try await proveedor.discoverDevices()
-            XCTFail("El 429 debería lanzar error de bloqueo")
-        } catch AristonNetError.bloqueado(let segundos) {
-            XCTAssertEqual(segundos, 66)
-        }
-
-        // Antes de que pase el bloqueo no se hace ninguna petición nueva.
-        let peticionesAntes = transporte.peticiones.count
-        reloj.avanzar(10)
-        do {
-            _ = try await proveedor.discoverDevices()
-            XCTFail("Seguir bloqueado debería lanzar error")
-        } catch AristonNetError.bloqueado {
-            // Esperado.
-        }
-        XCTAssertEqual(transporte.peticiones.count, peticionesAntes)
-
-        // Pasado el bloqueo, el listado funciona.
-        reloj.avanzar(60)
+        // Lectura con 429: espera los 66 s indicados y reintenta una
+        // vez; nunca reintenta antes de que venza el bloqueo.
         let dispositivos = try await proveedor.discoverDevices()
         XCTAssertEqual(dispositivos.count, 0)
+        XCTAssertEqual(reloj.now().timeIntervalSince(inicio), 66,
+                       accuracy: 0.001)
+        let listados = transporte.peticiones.filter {
+            $0.ruta.hasSuffix("remote/plants")
+        }
+        XCTAssertEqual(listados.count, 2)
     }
 
     // MARK: - Familia desconocida, solo lectura

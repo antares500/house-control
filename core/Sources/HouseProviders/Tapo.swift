@@ -557,7 +557,13 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             try storeSession(cloud: cloud, result: result)
         } catch let error as TapoError {
             // Refresh rechazado (-20655/-20675 y afines): no insistir.
+            // signedRequest lo clasifica como codigoMFARechazado al ir
+            // sin token; aquí significa sesión caducada y toca re-login.
             if case .nube = error {
+                sessions[cloud] = nil
+                throw TapoError.sesionCaducada(cloud: cloud)
+            }
+            if case .codigoMFARechazado = error {
                 sessions[cloud] = nil
                 throw TapoError.sesionCaducada(cloud: cloud)
             }

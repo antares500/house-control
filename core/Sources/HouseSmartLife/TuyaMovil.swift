@@ -1140,7 +1140,7 @@ extension TuyaMovilService {
         return nil
     }
 
-    private static func jsonValue(_ valor: Any) -> JSONValue? {
+    private static func jsonValue(_ valor: Any) -> HouseProviders.JSONValue? {
         switch valor {
         case let booleano as Bool: return .bool(booleano)
         case let numero as NSNumber: return .number(numero.doubleValue)

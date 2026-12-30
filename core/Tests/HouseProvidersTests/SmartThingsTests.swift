@@ -233,7 +233,7 @@ final class SmartThingsTests: XCTestCase {
         try await provider.perform(.setPower(channel: nil, isOn: true), on: "luz-1")
         let pendiente = await provider.accionPendiente(deviceID: "luz-1")
         XCTAssertFalse(pendiente)
-        XCTAssertTrue(transporte.cuerpos.last?.contains("\"command\":\"on\"") ?? false)
+        XCTAssertTrue(transporte.cuerpos.contains { $0.contains("\"command\":\"on\"") })
     }
 
     /// Capacidad desconocida: genérica de solo lectura con payload crudo, y

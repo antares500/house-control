@@ -41,7 +41,8 @@ final class FourHeatTests: XCTestCase {
 
     private func makeProvider(
         realTimeValues: String,
-        withFileMap: Bool = true
+        withFileMap: Bool = true,
+        familia: String = "2ways"
     ) -> (FourHeatProvider, FourHeatFakeTransport) {
         let fileMap = fileMap2Ways
         let transport = FourHeatFakeTransport { request in
@@ -52,7 +53,7 @@ final class FourHeatTests: XCTestCase {
             case "/api/User/Info":
                 return (404, #"{"error":"sin lista"}"#)
             case "/api/devices/Details":
-                return (200, #"{"Name":"Caldera pellet","ProductCode":"P1","ProductVersion":"4","Family":"2ways","DeviceKey":"secreto"}"#)
+                return (200, "{\"Name\":\"Caldera pellet\",\"ProductCode\":\"P1\",\"ProductVersion\":\"4\",\"Family\":\"\(familia)\",\"DeviceKey\":\"secreto\"}")
             case "/api/DeviceTypes/LastVersion":
                 return withFileMap ? (200, fileMap) : (404, "{}")
             case "/api/devices/realTime":
@@ -102,7 +103,8 @@ final class FourHeatTests: XCTestCase {
         // Valor syevo de 18 caracteres: marcador + id 00042 + valor 000000000021.
         let (provider, _) = makeProvider(
             realTimeValues: #"["S00042000000000021"]"#,
-            withFileMap: false
+            withFileMap: false,
+            familia: "syevo"
         )
         let devices = try await provider.discoverDevices()
         XCTAssertTrue(devices[0].capabilities.contains {
