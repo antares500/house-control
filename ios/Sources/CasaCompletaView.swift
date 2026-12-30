@@ -149,6 +149,9 @@ struct CasaCompletaView: View {
                     casa = try await Catastro.casaCompleta(referencia: consulta)
                 } else {
                     candidatos = try await Catastro.buscarDireccion(consulta)
+                    if candidatos.isEmpty {
+                        problema = "No se ha encontrado esa dirección. Revisa la calle, el número y el municipio, o pega la referencia catastral."
+                    }
                 }
             } catch {
                 problema = error.localizedDescription

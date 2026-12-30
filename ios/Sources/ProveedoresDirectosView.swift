@@ -88,6 +88,8 @@ struct VistaMarcaProveedora: View {
     @State private var mostrarIdentidadTapo = false
     // Campos que la app oficial no pide: plegados y opcionales.
     @State private var mostrarAvanzado = false
+    // Claves de proyecto que la app oficial no pide: plegadas, pero necesarias.
+    @State private var mostrarClaves = false
     @State private var nubeIdentidadTapo = TapoCloud.tapo
     @State private var regionXiaomi = XiaomiRegion.europa
     @State private var buscarTodasXiaomi = false
@@ -343,15 +345,25 @@ struct VistaMarcaProveedora: View {
                 VStack(alignment: .leading, spacing: 14) {
                     switch marca {
                     case .aqara:
-                        campo("appId", titulo: "appId de tu proyecto Aqara",
-                              prompt: "appId", secreto: false)
-                        campo("keyId", titulo: "keyId", prompt: "keyId",
-                              secreto: false)
-                        campoSecreto("appKey", titulo: "appKey",
-                                     prompt: secretoGuardado)
                         campo("cuenta", titulo: "Cuenta Aqara (correo o teléfono)",
                               prompt: "tu@correo.es", secreto: false,
                               teclado: .emailAddress)
+                        DisclosureGroup(isExpanded: $mostrarClaves) {
+                            VStack(alignment: .leading, spacing: 14) {
+                                campo("appId", titulo: "appId de tu proyecto Aqara",
+                                      prompt: "appId", secreto: false)
+                                campo("keyId", titulo: "keyId", prompt: "keyId",
+                                      secreto: false)
+                                campoSecreto("appKey", titulo: "appKey",
+                                             prompt: secretoGuardado)
+                            }
+                            .padding(.top, 10)
+                        } label: {
+                            Text(verbatim: "Claves de tu proyecto Aqara (necesarias)")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Theme.text)
+                        }
+                        .tint(Theme.accent)
                         DisclosureGroup(isExpanded: $mostrarAvanzado) {
                             campo("urlBase", titulo: "Base de la API (vacía: Europa)",
                                   prompt: "https://open-ger.aqara.com/v3.0/open/api",
@@ -404,17 +416,27 @@ struct VistaMarcaProveedora: View {
                               teclado: .emailAddress)
                         campoSecreto("contrasena", titulo: "Contraseña Xiaomi",
                                      prompt: "No se guarda")
-                        Picker("Región de tu cuenta Mi Home",
-                               selection: $regionXiaomi) {
-                            ForEach(XiaomiRegion.allCases, id: \.self) { region in
-                                Text(verbatim: nombreRegion(region)).tag(region)
+                        DisclosureGroup(isExpanded: $mostrarAvanzado) {
+                            VStack(alignment: .leading, spacing: 14) {
+                                Picker("Región de tu cuenta Mi Home",
+                                       selection: $regionXiaomi) {
+                                    ForEach(XiaomiRegion.allCases, id: \.self) { region in
+                                        Text(verbatim: nombreRegion(region)).tag(region)
+                                    }
+                                }
+                                .pickerStyle(.menu)
+                                .tint(Theme.accent)
+                                Toggle(isOn: $buscarTodasXiaomi) {
+                                    Text(verbatim: "Buscar también en las demás regiones")
+                                        .font(.system(size: 15)).foregroundStyle(Theme.text)
+                                }
+                                .tint(Theme.accent)
                             }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(Theme.accent)
-                        Toggle(isOn: $buscarTodasXiaomi) {
-                            Text(verbatim: "Buscar también en las demás regiones")
-                                .font(.system(size: 15)).foregroundStyle(Theme.text)
+                            .padding(.top, 10)
+                        } label: {
+                            Text(verbatim: "Región de tu cuenta: \(nombreRegion(regionXiaomi))")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Theme.text)
                         }
                         .tint(Theme.accent)
                     case .ring:
@@ -424,10 +446,20 @@ struct VistaMarcaProveedora: View {
                         campoSecreto("contrasena", titulo: "Contraseña Ring",
                                      prompt: "No se guarda")
                     case .smartThings:
-                        campo("idCliente", titulo: "clientId de tu aplicación de acceso",
-                              prompt: "clientId", secreto: false)
-                        campoSecreto("secretoCliente", titulo: "clientSecret",
-                                     prompt: secretoGuardado)
+                        DisclosureGroup(isExpanded: $mostrarClaves) {
+                            VStack(alignment: .leading, spacing: 14) {
+                                campo("idCliente", titulo: "clientId de tu aplicación de acceso",
+                                      prompt: "clientId", secreto: false)
+                                campoSecreto("secretoCliente", titulo: "clientSecret",
+                                             prompt: secretoGuardado)
+                            }
+                            .padding(.top, 10)
+                        } label: {
+                            Text(verbatim: "Claves de tu aplicación de acceso (necesarias)")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Theme.text)
+                        }
+                        .tint(Theme.accent)
                         DisclosureGroup(isExpanded: $mostrarAvanzado) {
                             campo("urlRedireccion", titulo: "URI de redirección registrada",
                                   prompt: "housecontrol://smartthings",

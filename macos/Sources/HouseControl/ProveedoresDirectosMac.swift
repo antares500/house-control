@@ -171,6 +171,8 @@ struct VistaMarcaProveedoraMac: View {
     @State private var mostrarIdentidadTapo = false
     // Campos que la app oficial no pide: plegados y opcionales.
     @State private var mostrarAvanzado = false
+    // Claves de proyecto que la app oficial no pide: plegadas, pero necesarias.
+    @State private var mostrarClaves = false
     @State private var nubeIdentidadTapo = TapoCloud.tapo
     @State private var regionXiaomi = XiaomiRegion.europa
     @State private var buscarTodasXiaomi = false
@@ -415,11 +417,18 @@ struct VistaMarcaProveedoraMac: View {
                 .font(.headline)
             switch marca {
             case .aqara:
-                campo("appId", titulo: "appId de tu proyecto Aqara", prompt: "appId")
-                campo("keyId", titulo: "keyId", prompt: "keyId")
-                campoSecreto("appKey", titulo: "appKey", prompt: secretoGuardado)
                 campo("cuenta", titulo: "Cuenta Aqara (correo o teléfono)",
                       prompt: "tu@correo.es")
+                DisclosureGroup(isExpanded: $mostrarClaves) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        campo("appId", titulo: "appId de tu proyecto Aqara", prompt: "appId")
+                        campo("keyId", titulo: "keyId", prompt: "keyId")
+                        campoSecreto("appKey", titulo: "appKey", prompt: secretoGuardado)
+                    }
+                    .padding(.top, 8)
+                } label: {
+                    Text(verbatim: "Claves de tu proyecto Aqara (necesarias)")
+                }
                 DisclosureGroup(isExpanded: $mostrarAvanzado) {
                     campo("urlBase", titulo: "Base de la API (vacía: Europa)",
                           prompt: "https://open-ger.aqara.com/v3.0/open/api")
@@ -460,13 +469,20 @@ struct VistaMarcaProveedoraMac: View {
                       prompt: "tu@correo.es")
                 campoSecreto("contrasena", titulo: "Contraseña Xiaomi",
                              prompt: "No se guarda")
-                Picker("Región de tu cuenta Mi Home", selection: $regionXiaomi) {
-                    ForEach(XiaomiRegion.allCases, id: \.self) { region in
-                        Text(verbatim: nombreRegion(region)).tag(region)
+                DisclosureGroup(isExpanded: $mostrarAvanzado) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Picker("Región de tu cuenta Mi Home", selection: $regionXiaomi) {
+                            ForEach(XiaomiRegion.allCases, id: \.self) { region in
+                                Text(verbatim: nombreRegion(region)).tag(region)
+                            }
+                        }
+                        Toggle(isOn: $buscarTodasXiaomi) {
+                            Text(verbatim: "Buscar también en las demás regiones")
+                        }
                     }
-                }
-                Toggle(isOn: $buscarTodasXiaomi) {
-                    Text(verbatim: "Buscar también en las demás regiones")
+                    .padding(.top, 8)
+                } label: {
+                    Text(verbatim: "Región de tu cuenta: \(nombreRegion(regionXiaomi))")
                 }
             case .ring:
                 campo("correo", titulo: "Correo de tu cuenta Ring",
@@ -474,10 +490,17 @@ struct VistaMarcaProveedoraMac: View {
                 campoSecreto("contrasena", titulo: "Contraseña Ring",
                              prompt: "No se guarda")
             case .smartThings:
-                campo("idCliente", titulo: "clientId de tu aplicación de acceso",
-                      prompt: "clientId")
-                campoSecreto("secretoCliente", titulo: "clientSecret",
-                             prompt: secretoGuardado)
+                DisclosureGroup(isExpanded: $mostrarClaves) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        campo("idCliente", titulo: "clientId de tu aplicación de acceso",
+                              prompt: "clientId")
+                        campoSecreto("secretoCliente", titulo: "clientSecret",
+                                     prompt: secretoGuardado)
+                    }
+                    .padding(.top, 8)
+                } label: {
+                    Text(verbatim: "Claves de tu aplicación de acceso (necesarias)")
+                }
                 DisclosureGroup(isExpanded: $mostrarAvanzado) {
                     campo("urlRedireccion", titulo: "URI de redirección registrada",
                           prompt: "housecontrol://smartthings")
