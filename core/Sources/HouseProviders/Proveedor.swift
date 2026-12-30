@@ -29,8 +29,39 @@ public protocol DeviceProvider: Sendable {
 
     /// Cierra la sesión en memoria sin borrar la cuenta guardada.
     func disconnect() async
+
+    /// Serie histórica de energía o sensor por rango, si la cuenta la expone.
+    /// `code` identifica la magnitud cuando el dispositivo declara varias.
+    func history(
+        deviceID: String, code: String?, query: HistoryQuery
+    ) async throws -> HistorySeries?
+
+    /// Eventos de presencia/ocupación en el rango, si el proveedor los da.
+    func presenceEvents(
+        deviceID: String, query: HistoryQuery
+    ) async throws -> [PresenceEvent]
+
+    /// Eventos de visita de mirilla/timbre en el rango, si la cuenta los da.
+    func doorEvents(
+        deviceID: String, query: HistoryQuery
+    ) async throws -> [DoorEvent]
+
+    /// Automatizaciones del propio dispositivo que expone la cuenta.
+    func deviceAutomations(deviceID: String) async throws -> [DeviceAutomation]
 }
 
 public extension DeviceProvider {
     func videoURL(for deviceID: String) async throws -> URL? { nil }
+
+    // Sin histórico declarado no se inventa: vacío/nil y la interfaz no lo ofrece.
+    func history(
+        deviceID: String, code: String?, query: HistoryQuery
+    ) async throws -> HistorySeries? { nil }
+    func presenceEvents(
+        deviceID: String, query: HistoryQuery
+    ) async throws -> [PresenceEvent] { [] }
+    func doorEvents(
+        deviceID: String, query: HistoryQuery
+    ) async throws -> [DoorEvent] { [] }
+    func deviceAutomations(deviceID: String) async throws -> [DeviceAutomation] { [] }
 }

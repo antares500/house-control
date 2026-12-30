@@ -744,6 +744,10 @@ public actor SmartThingsProvider: DeviceProvider {
              .genericText(let code, _):
             // Solo genéricos con comando conocido y declarado escribible.
             return try genericCommand(action, code: code, device: device)
+        default:
+            throw SmartThingsError.accionNoDisponible(
+                "acción no mapeada en capacidades"
+            )
         }
     }
 

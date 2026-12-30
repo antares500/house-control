@@ -754,6 +754,8 @@ public actor AqaraProvider: DeviceProvider {
             return (found, .string(value))
         case .genericText(let code, let value):
             return (try traitByCode(code, in: device), .string(value))
+        default:
+            throw AqaraError.accionNoDisponible("acción no mapeada en traits")
         }
     }
 

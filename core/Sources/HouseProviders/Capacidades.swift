@@ -40,6 +40,24 @@ public enum Capability: Codable, Equatable, Sendable {
     case lock(code: String, isLocked: Bool?, writable: Bool)
     case cover(code: String, position: Double?, range: ClosedRange<Double>, writable: Bool)
     case fan(isOn: Bool?, speed: Double?, speedRange: ClosedRange<Double>?)
+    /// Electrodoméstico con ciclo: lavadora, secadora, lavavajillas, horno,
+    /// frigorífico y cualquier rama que declare programa/fase/compartimentos.
+    case appliance(ApplianceState)
+    /// Circuito de clima de agua: aerotermia, caldera, tanque/ACS, suelo
+    /// radiante o zona, con consigna y modo propios por circuito.
+    case climateCircuit(ClimateCircuitState)
+    /// Cámara avanzada: PTZ, presets, seguimiento, intercomunicación,
+    /// detección y automatizaciones del propio dispositivo si la cuenta las
+    /// expone. Complementa a `camera`, no la sustituye.
+    case cameraControl(CameraControlState)
+    /// Mirilla de puerta: cámara con timbre y eventos de visita.
+    case doorViewer(DoorViewerState)
+    /// Presencia/ocupación declarada por el proveedor, con historial si lo da.
+    case presence(PresenceState)
+    /// Sensor con serie histórica consultable, igual que energía.
+    case sensorHistory(SensorHistoryState)
+    /// Energía con histórico consultable por rango, no solo valor actual.
+    case energyHistory(EnergyHistoryState)
     /// Sensor de medida conocido pero sin pantalla propia: nombre, valor y unidad.
     case sensor(code: String, value: Double?, unit: String?)
     case genericBool(code: String, value: Bool?, writable: Bool)
@@ -75,6 +93,13 @@ public enum Capability: Codable, Equatable, Sendable {
              .genericText(let code, _, _),
              .unknown(let code, _, _):
             return code
+        case .appliance(let state): return state.code
+        case .climateCircuit(let state): return state.code
+        case .cameraControl(let state): return state.code
+        case .doorViewer(let state): return state.code
+        case .presence(let state): return state.code
+        case .sensorHistory(let state): return state.code
+        case .energyHistory(let state): return state.code
         case .camera, .thermostat, .fan:
             return nil
         }
@@ -94,7 +119,19 @@ public enum Capability: Codable, Equatable, Sendable {
             return writable
         case .fan(let isOn, let speed, _):
             return isOn != nil || speed != nil
-        case .energy, .temperature, .humidity, .battery, .sensor, .unknown:
+        case .appliance(let state):
+            return state.canPause || state.canResume || !state.availablePrograms.isEmpty
+                || state.compartments.contains { $0.writable }
+        case .climateCircuit(let state):
+            return state.writable
+        case .cameraControl(let state):
+            return state.ptz != nil || state.intercom != nil
+                || state.tracking != nil
+                || state.automations.contains { $0.writable }
+        case .doorViewer(let state):
+            return state.intercom != nil || state.canChime
+        case .presence, .sensorHistory, .energyHistory,
+             .energy, .temperature, .humidity, .battery, .sensor, .unknown:
             return false
         }
     }
@@ -118,6 +155,26 @@ public enum DeviceAction: Codable, Equatable, Sendable {
     case setCameraPrivacy(Bool)
     case setCameraNightVision(Bool)
     case setCameraMotionDetection(Bool)
+    /// Electrodoméstico. Arrancar un ciclo es sensible: exige confirmación.
+    case setApplianceProgram(String)
+    case startAppliance(confirmed: Bool)
+    case pauseAppliance
+    case resumeAppliance
+    case setCompartmentTemperature(compartment: String, value: Double)
+    /// Circuito de clima de agua/aerotermia/tanque.
+    case setCircuitTarget(circuit: String, value: Double)
+    case setCircuitMode(circuit: String, mode: String)
+    /// PTZ: velocidad normalizada -1...1 por eje; parar es acción propia.
+    case ptzMove(pan: Double, tilt: Double, zoom: Double)
+    case ptzStop
+    case ptzGoToPreset(String)
+    case setCameraTracking(Bool)
+    /// Intercomunicación bidireccional: sesión, no un interruptor suelto.
+    case startIntercom
+    case stopIntercom
+    /// Automatización del propio dispositivo: solo activar/desactivar si la
+    /// cuenta la expone; nunca se inventa su ejecución.
+    case setDeviceAutomation(id: String, enabled: Bool)
     case genericBool(code: String, value: Bool)
     case genericNumber(code: String, value: Double)
     case genericEnum(code: String, value: String)

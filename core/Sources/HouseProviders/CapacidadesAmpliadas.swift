@@ -1,0 +1,279 @@
+import Foundation
+
+// Capacidades amplias de las marcas: electrodomésticos, clima de agua,
+// cámaras PTZ/mirillas, presencia, sensores y energía con histórico.
+// Regla común: todo campo existe solo si el proveedor lo declara; lo que no
+// declara queda nil/vacío y la interfaz no ofrece el control. Sin lista
+// cerrada de modelos: manda la rama/capacidad declarada, no el modelo.
+
+/// Compartimento con temperatura propia: frigorífico, congelador, horno…
+public struct CompartmentTemperature: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String?
+    public var current: Double?
+    public var target: Double?
+    public var range: ClosedRange<Double>?
+    public var unit: String?
+    public var writable: Bool
+    public init(id: String, name: String? = nil, current: Double? = nil,
+                target: Double? = nil, range: ClosedRange<Double>? = nil,
+                unit: String? = "°C", writable: Bool = false) {
+        self.id = id; self.name = name; self.current = current
+        self.target = target; self.range = range; self.unit = unit
+        self.writable = writable
+    }
+}
+
+/// Estado de un electrodoméstico con ciclo o compartimentos.
+public struct ApplianceState: Codable, Equatable, Sendable {
+    public var code: String?
+    /// Programa/ciclo elegido, tal como lo nombra el proveedor.
+    public var program: String?
+    public var availablePrograms: [String]
+    /// Fase actual: lavando, aclarando, centrifugando, precalentando…
+    public var phase: String?
+    /// Segundos restantes si el proveedor los declara.
+    public var remainingSeconds: Double?
+    public var isRunning: Bool?
+    public var isPaused: Bool?
+    public var canPause: Bool
+    public var canResume: Bool
+    /// Puerta abierta/cerrada si hay sensor declarado.
+    public var doorOpen: Bool?
+    public var compartments: [CompartmentTemperature]
+    /// Consumo del ciclo o acumulado, si lo declara.
+    public var consumption: Double?
+    public var consumptionUnit: String?
+    public init(code: String? = nil, program: String? = nil,
+                availablePrograms: [String] = [], phase: String? = nil,
+                remainingSeconds: Double? = nil, isRunning: Bool? = nil,
+                isPaused: Bool? = nil, canPause: Bool = false,
+                canResume: Bool = false, doorOpen: Bool? = nil,
+                compartments: [CompartmentTemperature] = [],
+                consumption: Double? = nil, consumptionUnit: String? = nil) {
+        self.code = code; self.program = program
+        self.availablePrograms = availablePrograms; self.phase = phase
+        self.remainingSeconds = remainingSeconds; self.isRunning = isRunning
+        self.isPaused = isPaused; self.canPause = canPause
+        self.canResume = canResume; self.doorOpen = doorOpen
+        self.compartments = compartments; self.consumption = consumption
+        self.consumptionUnit = consumptionUnit
+    }
+}
+
+/// Circuito de clima de agua: aerotermia, ACS/tanque, zona o suelo radiante.
+public struct ClimateCircuitState: Codable, Equatable, Sendable {
+    public var code: String?
+    public var id: String
+    public var name: String?
+    /// Tipo declarado: calefacción, refrigeración, ACS, piscina…
+    public var kind: String?
+    public var currentTemperature: Double?
+    public var targetTemperature: Double?
+    public var targetRange: ClosedRange<Double>?
+    public var mode: String?
+    public var availableModes: [String]
+    /// Curva de calefacción si el proveedor la declara (pendiente/desplazamiento).
+    public var curveSlope: Double?
+    public var curveOffset: Double?
+    public var writable: Bool
+    public init(code: String? = nil, id: String, name: String? = nil,
+                kind: String? = nil, currentTemperature: Double? = nil,
+                targetTemperature: Double? = nil,
+                targetRange: ClosedRange<Double>? = nil, mode: String? = nil,
+                availableModes: [String] = [], curveSlope: Double? = nil,
+                curveOffset: Double? = nil, writable: Bool = false) {
+        self.code = code; self.id = id; self.name = name; self.kind = kind
+        self.currentTemperature = currentTemperature
+        self.targetTemperature = targetTemperature
+        self.targetRange = targetRange; self.mode = mode
+        self.availableModes = availableModes; self.curveSlope = curveSlope
+        self.curveOffset = curveOffset; self.writable = writable
+    }
+}
+
+/// Posición guardada de una cámara PTZ.
+public struct PTZPreset: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String?
+    public init(id: String, name: String? = nil) { self.id = id; self.name = name }
+}
+
+/// Ejes PTZ que la cámara declara mover.
+public struct PTZState: Codable, Equatable, Sendable {
+    public var canPan: Bool
+    public var canTilt: Bool
+    public var canZoom: Bool
+    public var presets: [PTZPreset]
+    public init(canPan: Bool = true, canTilt: Bool = true,
+                canZoom: Bool = false, presets: [PTZPreset] = []) {
+        self.canPan = canPan; self.canTilt = canTilt
+        self.canZoom = canZoom; self.presets = presets
+    }
+}
+
+/// Sesión de intercomunicación bidireccional.
+public struct IntercomState: Codable, Equatable, Sendable {
+    public enum Session: String, Codable, Equatable, Sendable {
+        case idle, connecting, active, unavailable
+    }
+    public var session: Session
+    /// Si la cuenta permite hablar (micrófono) además de escuchar.
+    public var canTalk: Bool
+    public init(session: Session = .idle, canTalk: Bool = true) {
+        self.session = session; self.canTalk = canTalk
+    }
+}
+
+/// Automatización que vive en el propio dispositivo, tal como la expone la
+/// cuenta. Se lista y se activa/desactiva si es escribible; no se inventa
+/// ejecución ni edición que el proveedor no declare.
+public struct DeviceAutomation: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String?
+    public var enabled: Bool?
+    public var writable: Bool
+    public init(id: String, name: String? = nil, enabled: Bool? = nil,
+                writable: Bool = false) {
+        self.id = id; self.name = name; self.enabled = enabled
+        self.writable = writable
+    }
+}
+
+/// Cámara avanzada: PTZ, seguimiento, intercomunicación y automatizaciones.
+public struct CameraControlState: Codable, Equatable, Sendable {
+    public var code: String?
+    public var ptz: PTZState?
+    /// Seguimiento de persona/objeto activado, si lo declara.
+    public var tracking: Bool?
+    public var intercom: IntercomState?
+    /// Detecciones declaradas: persona, vehículo, paquete, animal…
+    public var detections: [String]
+    public var automations: [DeviceAutomation]
+    public init(code: String? = nil, ptz: PTZState? = nil,
+                tracking: Bool? = nil, intercom: IntercomState? = nil,
+                detections: [String] = [], automations: [DeviceAutomation] = []) {
+        self.code = code; self.ptz = ptz; self.tracking = tracking
+        self.intercom = intercom; self.detections = detections
+        self.automations = automations
+    }
+}
+
+/// Evento de visita en una mirilla/timbre.
+public struct DoorEvent: Codable, Equatable, Sendable {
+    public var id: String
+    public var date: Date
+    /// Timbre, movimiento, persona… tal como lo declara el proveedor.
+    public var kind: String
+    public var hasSnapshot: Bool
+    public var hasRecording: Bool
+    public init(id: String, date: Date, kind: String,
+                hasSnapshot: Bool = false, hasRecording: Bool = false) {
+        self.id = id; self.date = date; self.kind = kind
+        self.hasSnapshot = hasSnapshot; self.hasRecording = hasRecording
+    }
+}
+
+/// Mirilla de puerta con cámara: timbre, visitas e intercomunicación.
+public struct DoorViewerState: Codable, Equatable, Sendable {
+    public var code: String?
+    public var canChime: Bool
+    public var intercom: IntercomState?
+    public var recentEvents: [DoorEvent]
+    /// Si la cuenta permite consultar eventos antiguos por rango.
+    public var hasEventHistory: Bool
+    public init(code: String? = nil, canChime: Bool = false,
+                intercom: IntercomState? = nil, recentEvents: [DoorEvent] = [],
+                hasEventHistory: Bool = false) {
+        self.code = code; self.canChime = canChime; self.intercom = intercom
+        self.recentEvents = recentEvents; self.hasEventHistory = hasEventHistory
+    }
+}
+
+/// Evento de presencia/ocupación.
+public struct PresenceEvent: Codable, Equatable, Sendable {
+    public var date: Date
+    public var occupied: Bool
+    public init(date: Date, occupied: Bool) {
+        self.date = date; self.occupied = occupied
+    }
+}
+
+/// Presencia como capacidad propia: estado, desde cuándo e historial.
+public struct PresenceState: Codable, Equatable, Sendable {
+    public var code: String?
+    public var occupied: Bool?
+    public var since: Date?
+    public var recentEvents: [PresenceEvent]
+    public var hasHistory: Bool
+    public init(code: String? = nil, occupied: Bool? = nil, since: Date? = nil,
+                recentEvents: [PresenceEvent] = [], hasHistory: Bool = false) {
+        self.code = code; self.occupied = occupied; self.since = since
+        self.recentEvents = recentEvents; self.hasHistory = hasHistory
+    }
+}
+
+/// Resolución de una serie histórica, tal como la ofrece el proveedor.
+public enum HistoryResolution: String, Codable, Equatable, Sendable {
+    case minute, hour, day, month
+}
+
+/// Consulta de histórico por rango. La resolución pedida debe estar entre
+/// las declaradas; si no, el proveedor devuelve la más cercana o error claro.
+public struct HistoryQuery: Codable, Equatable, Sendable {
+    public var from: Date
+    public var to: Date
+    public var resolution: HistoryResolution
+    public init(from: Date, to: Date, resolution: HistoryResolution) {
+        self.from = from; self.to = to; self.resolution = resolution
+    }
+}
+
+/// Muestra de una serie histórica.
+public struct HistorySample: Codable, Equatable, Sendable {
+    public var date: Date
+    public var value: Double
+    public init(date: Date, value: Double) { self.date = date; self.value = value }
+}
+
+/// Serie histórica devuelta por un proveedor.
+public struct HistorySeries: Codable, Equatable, Sendable {
+    public var code: String?
+    public var unit: String?
+    public var resolution: HistoryResolution
+    public var samples: [HistorySample]
+    public init(code: String? = nil, unit: String? = nil,
+                resolution: HistoryResolution, samples: [HistorySample] = []) {
+        self.code = code; self.unit = unit
+        self.resolution = resolution; self.samples = samples
+    }
+}
+
+/// Energía con histórico: magnitudes y resoluciones que la cuenta declara.
+public struct EnergyHistoryState: Codable, Equatable, Sendable {
+    public var code: String?
+    public var kinds: [EnergyKind]
+    public var resolutions: [HistoryResolution]
+    /// Días máximos de histórico si el proveedor los declara.
+    public var maxRangeDays: Int?
+    public init(code: String? = nil, kinds: [EnergyKind] = [.power, .totalConsumption],
+                resolutions: [HistoryResolution] = [], maxRangeDays: Int? = nil) {
+        self.code = code; self.kinds = kinds
+        self.resolutions = resolutions; self.maxRangeDays = maxRangeDays
+    }
+}
+
+/// Sensor con histórico: termómetro, humedad, CO₂, presión, nivel…
+public struct SensorHistoryState: Codable, Equatable, Sendable {
+    public var code: String?
+    /// Magnitud declarada: temperatura, humedad, co2, presión…
+    public var kind: String
+    public var unit: String?
+    public var resolutions: [HistoryResolution]
+    public var maxRangeDays: Int?
+    public init(code: String? = nil, kind: String, unit: String? = nil,
+                resolutions: [HistoryResolution] = [], maxRangeDays: Int? = nil) {
+        self.code = code; self.kind = kind; self.unit = unit
+        self.resolutions = resolutions; self.maxRangeDays = maxRangeDays
+    }
+}
