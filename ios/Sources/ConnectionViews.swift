@@ -77,8 +77,8 @@ struct HomeAssistantView: View {
                                 IconBadge(symbol: "server.rack", tint: ConnectionLook.homeAssistant)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(server["name"] as? String ?? "Home Assistant")
-                                        .font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
-                                    Text(address).font(.system(size: 13.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
+                                    Text(address).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
                                 }
                                 Spacer(minLength: 8)
                                 Image(systemName: url == address ? "checkmark.circle.fill" : "circle")
@@ -181,10 +181,10 @@ struct HomeAssistantView: View {
                 HStack(spacing: 14) {
                     IconBadge(symbol: "server.rack", tint: ConnectionLook.homeAssistant)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(name).font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
+                        Text(name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                         HStack(spacing: 7) {
                             StatusDot(color: Theme.green)
-                            Text(serverLine).font(.system(size: 13.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                            Text(serverLine).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                     }
                     Spacer(minLength: 0)
@@ -312,8 +312,8 @@ struct HueView: View {
                             IconBadge(symbol: "lightbulb.led.fill", tint: ConnectionLook.hue)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(bridge["name"] as? String ?? "Hue Bridge")
-                                    .font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
-                                Text(bridge["host"] as? String ?? "").font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+                                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
+                                Text(bridge["host"] as? String ?? "").font(.system(size: 13)).foregroundStyle(Theme.muted)
                             }
                             Spacer(minLength: 8)
                             Button("Pair") { start(bridge) }.buttonStyle(PillButtonStyle())
@@ -368,7 +368,7 @@ struct HueView: View {
             .padding(.top, 30)
             .accessibilityHidden(true)
             Text("Press the round button on the bridge")
-                .font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.text)
+                .font(.system(size: 22, weight: .semibold)).foregroundStyle(Theme.text)
                 .multilineTextAlignment(.center)
             Text("\(bridge["name"] as? String ?? "Hue Bridge") · waiting \(secondsLeft) s", comment: "Hue: mientras se espera el botón del puente; los marcadores son el nombre del puente y los segundos que quedan")
                 .font(.system(size: 15)).foregroundStyle(Theme.muted)
@@ -399,10 +399,10 @@ struct HueView: View {
                 HStack(spacing: 14) {
                     IconBadge(symbol: "lightbulb.led.fill", tint: ConnectionLook.hue)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(name).font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
+                        Text(name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                         HStack(spacing: 7) {
                             StatusDot(color: Theme.green)
-                            Text(model.hueInfo["host"] as? String ?? "").font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+                            Text(model.hueInfo["host"] as? String ?? "").font(.system(size: 13)).foregroundStyle(Theme.muted)
                         }
                     }
                     Spacer(minLength: 0)
@@ -520,8 +520,8 @@ struct HomebridgeView: View {
                                 IconBadge(symbol: ConnectionLook.symbol("homebridge"), tint: ConnectionLook.homebridge)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(server["name"] as? String ?? "Homebridge")
-                                        .font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
-                                    Text(address).font(.system(size: 13.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
+                                    Text(address).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
                                 }
                                 Spacer(minLength: 8)
                                 Image(systemName: url == address ? "checkmark.circle.fill" : "circle")
@@ -680,10 +680,10 @@ struct HomebridgeView: View {
                 HStack(spacing: 14) {
                     IconBadge(symbol: ConnectionLook.symbol("homebridge"), tint: ConnectionLook.homebridge)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(name).font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
+                        Text(name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                         HStack(spacing: 7) {
                             StatusDot(color: Theme.green)
-                            Text(serverLine).font(.system(size: 13.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                            Text(serverLine).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                     }
                     Spacer(minLength: 0)
@@ -911,10 +911,10 @@ struct RoborockView: View {
                 HStack(spacing: 14) {
                     IconBadge(symbol: ConnectionLook.symbol("roborock"), tint: ConnectionLook.roborock)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(name).font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
+                        Text(name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                         HStack(spacing: 7) {
                             StatusDot(color: Theme.green)
-                            Text(accountLine).font(.system(size: 13.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                            Text(accountLine).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                     }
                     Spacer(minLength: 0)
@@ -1064,8 +1064,13 @@ struct InputField<Field: View>: View {
             }
             .padding(.horizontal, 14)
             .frame(height: 50)
-            .background(Color.black.opacity(0.3), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(focused ? Theme.accent : Theme.line))
+            .background(Theme.background,
+                        in: RoundedRectangle(cornerRadius: Theme.radiusField,
+                                             style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusField,
+                                      style: .continuous)
+                .strokeBorder(focused ? Theme.accent : Theme.line,
+                              lineWidth: focused ? 1.5 : 1))
         }
     }
 }
@@ -1075,10 +1080,10 @@ struct ProblemLabel: View {
 
     var body: some View {
         Label(text, systemImage: "exclamationmark.triangle.fill")
-            .font(.system(size: 14, weight: .medium))
+            .font(.system(size: 13.5, weight: .semibold))
             .foregroundStyle(Theme.red)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 4)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -1088,10 +1093,10 @@ struct Footnote: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 13))
+            .font(.system(size: 12.5))
             .foregroundStyle(Theme.faint)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 4)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

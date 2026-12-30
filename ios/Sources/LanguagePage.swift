@@ -12,15 +12,15 @@ struct LanguagePage: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
+            VStack(spacing: 10) {
                 boton(nil)
                 footnote(Device.isPad
                     ? String(localized: "House Control uses the first of your iPad's languages that it speaks, else English.",
                              comment: "Ajustes de idioma: bajo la elección que sigue los idiomas del dispositivo")
                     : String(localized: "House Control uses the first of your iPhone's languages that it speaks, else English.",
                              comment: "Ajustes de idioma: bajo la elección que sigue los idiomas del dispositivo"))
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 12)],
-                          spacing: 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 10)],
+                          spacing: 10) {
                     ForEach(AppLanguage.all, id: \.self) { language in
                         boton(language)
                     }
@@ -55,9 +55,9 @@ struct LanguagePage: View {
                 tint: Theme.accent,
                 title: language.map(AppLanguage.ownName) ?? LanguageChoice.sameAsDevice,
                 detail: detail(language) ?? "",
-                seleccionado: language == chosen, chevron: false,
+                seleccionado: language == chosen,
                 horizontal: language == nil,
-                alturaMinima: language == nil ? 96 : 132)
+                alturaMinima: language == nil ? 84 : 112)
         }
         .buttonStyle(TarjetaBotonStyle())
     }
@@ -71,10 +71,10 @@ struct LanguagePage: View {
 
     private func footnote(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13))
+            .font(.system(size: 12.5))
             .foregroundStyle(Theme.faint)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 4)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

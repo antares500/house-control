@@ -286,7 +286,7 @@ async function boot() {
         label,
         selected: activa,
         icon: activa ? icon('check', 16, 2.4)
-          : esProveedor ? icon(casa.enlazada ? 'link' : 'next', 16, 2.2) : null,
+          : esProveedor && casa.enlazada ? icon('link', 16, 2.2) : null,
         // Las anteriores se recuperan por restoreEarlier (el Mac
         // no entiende «anterior:» en selectPlan); el resto, y las
         // de proveedor, por selectPlan.

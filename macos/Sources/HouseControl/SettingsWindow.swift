@@ -118,16 +118,125 @@ final class SettingsWindowController: NSWindowController {
 
 // MARK: - Paneles
 
-/// Un panel: formulario agrupado de ancho fijo y el alto de su contenido.
+/// Sistema visual del Mac, el mismo que en el iPhone: fondo tinta sólido,
+/// tarjetas de superficie neutra con radio continuo, texto semibold y el
+/// color solo en el icono o en la acción principal. Ninguna fila lleva
+/// chevron: lo que se puede pulsar se reconoce por el realce al pasar el
+/// ratón y, cuando hace falta, por un botón con su verbo.
+enum AspectoMac {
+    static let tinta = Color(red: 0.043, green: 0.047, blue: 0.059)
+    static let superficie = Color.white.opacity(0.055)
+    static let superficieAlta = Color.white.opacity(0.10)
+    static let borde = Color.white.opacity(0.09)
+    static let texto = Color.white
+    static let textoSecundario = Color.white.opacity(0.62)
+    static let textoTerciario = Color.white.opacity(0.40)
+    /// Acción principal.
+    static let coral = Color(red: 1.0, green: 0.42, blue: 0.37)
+    /// Bien / en línea.
+    static let menta = Color(red: 0.35, green: 0.90, blue: 0.68)
+    /// Avisos y pasos pendientes.
+    static let ambar = Color(red: 1.0, green: 0.72, blue: 0.30)
+    /// Solo eliminar o desconectar.
+    static let rojo = Color(red: 1.0, green: 0.36, blue: 0.34)
+    static let radioTarjeta: CGFloat = 16
+    static let radioControl: CGFloat = 10
+}
+
+extension View {
+    /// Fondo tinta sólido con los controles nativos en su variante oscura
+    /// y el coral reservado a la acción principal.
+    func fondoTintaMac() -> some View {
+        background(AspectoMac.tinta)
+            .environment(\.colorScheme, .dark)
+            .tint(AspectoMac.coral)
+            .foregroundStyle(AspectoMac.texto)
+    }
+}
+
+/// Tarjeta neutra: agrupa filas sin convertirlas en una lista genérica.
+struct TarjetaMac<Contenido: View>: View {
+    var relleno: CGFloat = 16
+    @ViewBuilder var contenido: Contenido
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { contenido }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(relleno)
+            .background(AspectoMac.superficie,
+                        in: RoundedRectangle(cornerRadius: AspectoMac.radioTarjeta,
+                                             style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: AspectoMac.radioTarjeta,
+                                      style: .continuous)
+                .strokeBorder(AspectoMac.borde, lineWidth: 1))
+    }
+}
+
+/// Título de sección: pequeño, semibold y en mayúsculas, sin adornos.
+struct TituloSeccionMac: View {
+    let texto: String
+    init(_ texto: String) { self.texto = texto }
+
+    var body: some View {
+        Text(verbatim: texto.uppercased())
+            .font(.caption.weight(.semibold))
+            .kerning(0.8)
+            .foregroundStyle(AspectoMac.textoTerciario)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct SeparadorMac: View {
+    var body: some View {
+        Rectangle().fill(AspectoMac.borde).frame(height: 1)
+    }
+}
+
+/// Icono sobre superficie neutra: el color vive solo en el símbolo.
+struct IconoMac: View {
+    let simbolo: String
+    var tinte: Color = AspectoMac.coral
+    var lado: CGFloat = 32
+
+    var body: some View {
+        Image(systemName: simbolo)
+            .font(.system(size: lado * 0.44, weight: .semibold))
+            .foregroundStyle(tinte)
+            .frame(width: lado, height: lado)
+            .background(AspectoMac.superficieAlta,
+                        in: RoundedRectangle(cornerRadius: lado * 0.30,
+                                             style: .continuous))
+    }
+}
+
+/// Un panel: tarjetas sobre tinta, con el mismo tamaño en todas las
+/// pestañas para que la ventana no salte al cambiar de sección.
 private struct Pane<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        Form { content }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .frame(width: 500)
-            .fixedSize(horizontal: false, vertical: true)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) { content }
+                .padding(22)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(width: 540, height: 600)
+        .fondoTintaMac()
+    }
+}
+
+/// Sección con su título y, si lo hay, la nota al pie fuera de la tarjeta.
+private struct SeccionMac<Contenido: View>: View {
+    var titulo: String?
+    var nota: LocalizedStringKey?
+    @ViewBuilder var contenido: Contenido
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let titulo { TituloSeccionMac(titulo) }
+            TarjetaMac { contenido }
+            if let nota { Footnote(nota).padding(.horizontal, 4) }
+        }
     }
 }
 
@@ -136,30 +245,34 @@ private struct GeneralPane: View {
 
     var body: some View {
         Pane {
-            Section {
-                Toggle(cadena("Open at Login"), isOn: Binding(get: { model.openAtLogin == .on }, set: model.setOpenAtLogin))
+            SeccionMac(nota: "House Control starts with your Mac and waits in the menu bar.") {
+                FilaInterruptorMac(titulo: cadena("Open at Login"),
+                                  encendido: Binding(get: { model.openAtLogin == .on },
+                                                     set: model.setOpenAtLogin))
                 if model.openAtLogin == .needsApproval {
-                    LabeledContent {
-                        Button(cadena("Open Login Items…")) { model.setOpenAtLogin(true) }
-                    } label: {
+                    SeparadorMac()
+                    HStack(spacing: 12) {
                         Text(cadena("Waiting for your OK in System Settings → General → Login Items."))
-                            .foregroundStyle(.secondary)
+                            .font(.callout)
+                            .foregroundStyle(AspectoMac.ambar)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Button(cadena("Open Login Items…")) { model.setOpenAtLogin(true) }
+                            .buttonStyle(.bordered)
                     }
                 }
-            } footer: {
-                Footnote("House Control starts with your Mac and waits in the menu bar.")
             }
-            Section {
-                Toggle(cadena("Show the Island"), isOn: Binding(get: { model.islandShown }, set: model.setIsland))
-            } footer: {
-                Footnote("Lamps on, the AC and scenes at a glance, in the middle of the menu bar. Click it to open it up.")
+            SeccionMac(nota: "Lamps on, the AC and scenes at a glance, in the middle of the menu bar. Click it to open it up.") {
+                FilaInterruptorMac(titulo: cadena("Show the Island"),
+                                  encendido: Binding(get: { model.islandShown },
+                                                     set: model.setIsland))
             }
-            Section {
+            SeccionMac(titulo: cadena("Getting around")) {
                 Tip(symbol: "cursorarrow.click", text: "Click the house in the menu bar for the panel.")
+                SeparadorMac()
                 Tip(symbol: "contextualmenu.and.cursorarrow", text: "Right-click it for the menu: editor, phone pairing, AI Access.")
+                SeparadorMac()
                 Tip(symbol: "command", text: "⌘, opens these settings from any House Control window.")
-            } header: {
-                Text(cadena("Getting around"))
             }
         }
     }
@@ -170,18 +283,21 @@ private struct HomePane: View {
 
     var body: some View {
         Pane {
-            Section {
+            SeccionMac(titulo: cadena("Floor plan"),
+                       nota: "Draw your own home in the editor, or load a plan file. The demos are simulated: nothing real switches.") {
                 Picker(cadena("Floor plan"), selection: Binding(get: { model.activePlan }, set: model.selectPlan)) {
                     ForEach(model.plans) { Text($0.name).tag($0.id) }
                 }
                 .pickerStyle(.radioGroup)
-            } footer: {
-                Footnote("Draw your own home in the editor, or load a plan file. The demos are simulated: nothing real switches.")
+                .labelsHidden()
             }
-            Section {
+            SeccionMac {
                 ActionRow(symbol: "pencil.and.ruler", title: "Edit Home…", detail: "Rooms, lamps, ACs, furniture and scenes", action: model.editHome)
+                SeparadorMac()
                 ActionRow(symbol: "map", title: "Casa completa…", detail: "Parcela y edificio del Catastro, con calles y árboles") { model.mostrarCasaCompleta = true }
+                SeparadorMac()
                 ActionRow(symbol: "square.and.arrow.down", title: "Load Floor Plan…", detail: "A plan file from another Mac or a backup", action: model.loadPlan)
+                SeparadorMac()
                 ActionRow(symbol: "folder", title: "Reveal Plan File", detail: "The plan as JSON, in the Finder", action: model.revealPlan)
             }
         }
@@ -196,65 +312,35 @@ private struct ConnectionsPane: View {
 
     var body: some View {
         Pane {
-            Section("Marcas de domótica") {
-                ForEach(model.connections.filter {
-                    $0.id != "casas-proveedores"
-                }) { connection in
-                    LabeledContent {
-                        Button(connection.expired ? cadena("Reconnect…") : connection.connected ? cadena("Manage…") : cadena("Connect…")) { model.openConnection(connection.id) }
-                    } label: {
-                        HStack(spacing: 10) {
-                            Badge(symbol: connection.symbol, tint: connection.tint)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(connection.name)
-                                HStack(spacing: 5) {
-                                    Circle().fill(connection.expired ? Color.orange : connection.connected ? Color.green : Color.secondary.opacity(0.5))
-                                        .frame(width: 6, height: 6)
-                                    Text(connection.detail).foregroundStyle(connection.expired ? Color.orange : .secondary).font(.callout)
-                                }
-                            }
-                        }
+            SeccionMac(titulo: "Marcas de domótica",
+                       nota: "Connections are set up in the editor, where you also link each lamp, AC and robot vacuum to its real device. Home Assistant, Hue, Homebridge and Roborock are shared with a paired phone.") {
+                let marcas = model.connections.filter { $0.id != "casas-proveedores" }
+                ForEach(Array(marcas.enumerated()), id: \.element.id) { indice, connection in
+                    if indice > 0 { SeparadorMac() }
+                    FilaConexionMac(connection: connection) {
+                        model.openConnection(connection.id)
                     }
                 }
-            } footer: {
-                Footnote("Connections are set up in the editor, where you also link each lamp, AC and robot vacuum to its real device. Home Assistant, Hue, Homebridge and Roborock are shared with a paired phone.")
             }
             // No son marcas: tu organización y la gestión de la app,
             // en grupos propios.
-            Section("Tus casas y dispositivos") {
-                ForEach(model.connections.filter {
-                    $0.id == "casas-proveedores"
-                }) { connection in
-                    LabeledContent {
-                        Button("Abrir…") {
-                            model.openConnection(connection.id)
-                        }
-                    } label: {
-                        HStack(spacing: 10) {
-                            Badge(symbol: connection.symbol,
-                                  tint: connection.tint)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(connection.name)
-                                Text("Enlaza casas de tus cuentas a tu "
-                                    + "plano y asigna habitaciones")
-                                    .foregroundStyle(.secondary)
-                                    .font(.callout)
-                            }
-                        }
+            SeccionMac(titulo: "Tus casas y dispositivos") {
+                ForEach(model.connections.filter { $0.id == "casas-proveedores" }) { connection in
+                    FilaConexionMac(connection: connection,
+                                    detalle: "Enlaza casas de tus cuentas a tu plano y asigna habitaciones",
+                                    verbo: "Abrir…") {
+                        model.openConnection(connection.id)
                     }
                 }
             }
-            Section("Gestión de la app") {
-                if model.gestorProveedores != nil {
-                    Button {
+            if model.gestorProveedores != nil {
+                SeccionMac(titulo: "Gestión de la app",
+                           nota: "Estado por marca, última sincronización y un diagnóstico saneado para copiar y pegar en soporte, sin credenciales ni identificadores.") {
+                    ActionRow(symbol: "heart.text.square.fill", title: "Salud de conexiones…",
+                              detail: "Estado por marca y diagnóstico para soporte") {
                         model.mostrarSaludConexiones = true
-                    } label: {
-                        Label("Salud de conexiones…",
-                              systemImage: "heart.text.square.fill")
                     }
                 }
-            } footer: {
-                Footnote("Estado por marca, última sincronización y un diagnóstico saneado para copiar y pegar en soporte, sin credenciales ni identificadores.")
             }
         }
         .sheet(isPresented: Binding(
@@ -282,22 +368,71 @@ private struct ConnectionsPane: View {
     }
 }
 
+/// Una marca: icono con su color, estado con su punto y un botón con el
+/// verbo que toca. Sin chevron: el botón ya dice que se pulsa.
+private struct FilaConexionMac: View {
+    let connection: SettingsModel.Connection
+    var detalle: String?
+    var verbo: String?
+    let accion: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            IconoMac(simbolo: connection.symbol, tinte: connection.tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: connection.name).fontWeight(.semibold)
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(connection.expired ? AspectoMac.ambar
+                              : connection.connected ? AspectoMac.menta
+                              : AspectoMac.textoTerciario)
+                        .frame(width: 6, height: 6)
+                    Text(verbatim: detalle ?? connection.detail)
+                        .font(.callout)
+                        .foregroundStyle(connection.expired ? AspectoMac.ambar
+                                         : AspectoMac.textoSecundario)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            Button(verbo ?? (connection.expired ? cadena("Reconnect…")
+                             : connection.connected ? cadena("Manage…")
+                             : cadena("Connect…")), action: accion)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .fontWeight(.semibold)
+        }
+        .padding(.vertical, 2)
+    }
+}
+
 private struct PhonePane: View {
     @EnvironmentObject var model: SettingsModel
 
     var body: some View {
         Pane {
-            Section {
+            SeccionMac(nota: "Paired, the phone gets this floor plan and its connections and keeps them in step with the Mac, whichever one you edit. A phone stays connected while its app is open.") {
                 if model.phones.isEmpty {
-                    Label(cadena("No phone is connected right now"), systemImage: "iphone.slash").foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        IconoMac(simbolo: "iphone.slash", tinte: AspectoMac.textoTerciario)
+                        Text(cadena("No phone is connected right now"))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(AspectoMac.textoSecundario)
+                        Spacer(minLength: 8)
+                    }
                 } else {
-                    ForEach(model.phones, id: \.self) { phone in
-                        Label { Text(phone) } icon: { Image(systemName: "iphone").foregroundStyle(.green) }
+                    ForEach(Array(model.phones.enumerated()), id: \.offset) { indice, phone in
+                        if indice > 0 { SeparadorMac() }
+                        HStack(spacing: 12) {
+                            IconoMac(simbolo: "iphone", tinte: AspectoMac.menta)
+                            Text(verbatim: phone).fontWeight(.semibold)
+                            Spacer(minLength: 8)
+                            Circle().fill(AspectoMac.menta).frame(width: 6, height: 6)
+                        }
                     }
                 }
+                SeparadorMac()
                 ActionRow(symbol: "qrcode", title: "Pair Phone…", detail: "Show the code to scan with House Control on an Android phone or iPhone", action: model.pairPhone)
-            } footer: {
-                Footnote("Paired, the phone gets this floor plan and its connections and keeps them in step with the Mac, whichever one you edit. A phone stays connected while its app is open.")
             }
         }
     }
@@ -308,22 +443,32 @@ private struct AgentPane: View {
 
     var body: some View {
         Pane {
-            Section {
-                LabeledContent {
-                    if model.aiLive { Button(cadena("Stop"), role: .destructive, action: model.stopAgent) }
-                } label: {
-                    HStack(spacing: 10) {
-                        Badge(symbol: "sparkles", tint: .purple)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(cadena("AI Access"))
-                            Text(model.aiLive ? cadena("Live: an assistant can run your home") : cadena("Off", comment: "Acceso IA está apagado"))
-                                .foregroundStyle(model.aiLive ? .green : .secondary).font(.callout)
+            SeccionMac(nota: "A private link that lets an AI assistant such as Claude or ChatGPT see and switch your home, with the limits you choose. It ends when you stop it or quit House Control.") {
+                HStack(spacing: 12) {
+                    IconoMac(simbolo: "sparkles",
+                             tinte: model.aiLive ? AspectoMac.menta : AspectoMac.textoTerciario)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(cadena("AI Access")).fontWeight(.semibold)
+                        HStack(spacing: 6) {
+                            Circle().fill(model.aiLive ? AspectoMac.menta : AspectoMac.textoTerciario)
+                                .frame(width: 6, height: 6)
+                            Text(model.aiLive ? cadena("Live: an assistant can run your home")
+                                 : cadena("Off", comment: "Acceso IA está apagado"))
+                                .font(.callout)
+                                .foregroundStyle(model.aiLive ? AspectoMac.menta
+                                                 : AspectoMac.textoSecundario)
                         }
                     }
+                    Spacer(minLength: 8)
+                    if model.aiLive {
+                        Button(cadena("Stop"), role: .destructive, action: model.stopAgent)
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .fontWeight(.semibold)
+                    }
                 }
+                SeparadorMac()
                 ActionRow(symbol: "link", title: "Open AI Access…", detail: "The link and what an assistant may do", action: model.openAgent)
-            } footer: {
-                Footnote("A private link that lets an AI assistant such as Claude or ChatGPT see and switch your home, with the limits you choose. It ends when you stop it or quit House Control.")
             }
         }
     }
@@ -338,34 +483,46 @@ private struct AboutPane: View {
 
     var body: some View {
         Pane {
-            Section {
+            SeccionMac {
                 HStack(spacing: 14) {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable().frame(width: 56, height: 56)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: "House Control").font(.title3.weight(.semibold))
                         Text(version.isEmpty ? cadena("Development build")
                              : cadena("Version \(build.isEmpty || build == version ? version : "\(version) (\(build))")"))
-                            .foregroundStyle(.secondary)
-                        Text(cadena("Your home as a live 3D model, in the menu bar.")).foregroundStyle(.secondary).font(.callout)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(AspectoMac.textoSecundario)
+                        Text(cadena("Your home as a live 3D model, in the menu bar."))
+                            .font(.callout)
+                            .foregroundStyle(AspectoMac.textoSecundario)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    Spacer(minLength: 8)
                 }
-                .padding(.vertical, 4)
             }
-            Section {
+            SeccionMac {
                 LinkRow(symbol: "globe", title: "Website", url: About.website)
+                SeparadorMac()
                 LinkRow(symbol: "questionmark.circle", title: "Support", url: About.support)
+                SeparadorMac()
                 LinkRow(symbol: "hand.raised", title: "Privacy Policy", url: About.privacy)
             }
-            Section {
+            SeccionMac {
                 ActionRow(symbol: "doc.text.magnifyingglass", title: "Reveal Device Log", detail: "What was sent to your devices, for a bug report", action: model.revealLog)
             }
-            Section {
+            SeccionMac(nota: "Deletes your homes and floor plans, linked devices, brand sessions and credentials, paired phones and every setting on this Mac, back to a brand-new app. Your brand accounts and their official apps are not touched.") {
                 Button(role: .destructive) { confirmDeleteAll = true } label: {
-                    Label(cadena("Delete everything"), systemImage: "trash")
-                        .foregroundStyle(.red)
+                    HStack(spacing: 12) {
+                        IconoMac(simbolo: "trash", tinte: AspectoMac.rojo)
+                        Text(cadena("Delete everything"))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(AspectoMac.rojo)
+                        Spacer(minLength: 8)
+                    }
+                    .contentShape(Rectangle())
                 }
-            } footer: {
-                Footnote("Deletes your homes and floor plans, linked devices, brand sessions and credentials, paired phones and every setting on this Mac, back to a brand-new app. Your brand accounts and their official apps are not touched.")
+                .buttonStyle(.plain)
             }
         }
         .alert(cadena("Delete everything?"), isPresented: $confirmDeleteAll) {
@@ -390,20 +547,10 @@ private struct Footnote: View {
     init(_ text: LocalizedStringKey) { self.text = text }
 
     var body: some View {
-        Text(text, bundle: .cadenas).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-private struct Badge: View {
-    let symbol: String
-    let tint: Color
-
-    var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: 26, height: 26)
-            .background(tint.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        Text(text, bundle: .cadenas)
+            .font(.callout)
+            .foregroundStyle(AspectoMac.textoSecundario)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -412,31 +559,62 @@ private struct Tip: View {
     let text: LocalizedStringKey
 
     var body: some View {
-        Label { Text(text, bundle: .cadenas) } icon: { Image(systemName: symbol).foregroundStyle(.secondary) }
+        HStack(spacing: 12) {
+            IconoMac(simbolo: symbol, tinte: AspectoMac.textoSecundario)
+            Text(text, bundle: .cadenas)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+        }
     }
 }
 
-/// Una fila que hace algo: un título, para qué sirve, y toda la fila es el botón.
+/// Interruptor con su título semibold a la izquierda, como en el iPhone.
+struct FilaInterruptorMac: View {
+    let titulo: String
+    @Binding var encendido: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(verbatim: titulo).fontWeight(.semibold)
+            Spacer(minLength: 8)
+            Toggle("", isOn: $encendido)
+                .labelsHidden()
+                .toggleStyle(.switch)
+        }
+    }
+}
+
+/// Una fila que hace algo: icono, título semibold y para qué sirve. Toda
+/// la fila es el botón y se realza al pasar el ratón; sin chevron.
 private struct ActionRow: View {
     let symbol: String
     let title: LocalizedStringKey
     let detail: LocalizedStringKey
     let action: () -> Void
+    @State private var encima = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol).frame(width: 20).foregroundStyle(Color.accentColor)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title, bundle: .cadenas)
-                    Text(detail, bundle: .cadenas).font(.callout).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                IconoMac(simbolo: symbol)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title, bundle: .cadenas).fontWeight(.semibold)
+                    Text(detail, bundle: .cadenas)
+                        .font(.callout)
+                        .foregroundStyle(AspectoMac.textoSecundario)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                Spacer(minLength: 8)
             }
+            .padding(.vertical, 4)
+            .padding(.horizontal, 6)
+            .background(encima ? AspectoMac.superficieAlta : Color.clear,
+                        in: RoundedRectangle(cornerRadius: AspectoMac.radioControl,
+                                             style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { encima = $0 }
     }
 }
 
@@ -444,17 +622,23 @@ private struct LinkRow: View {
     let symbol: String
     let title: LocalizedStringKey
     let url: URL
+    @State private var encima = false
 
     var body: some View {
         Link(destination: url) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol).frame(width: 20).foregroundStyle(.secondary)
-                Text(title, bundle: .cadenas).foregroundStyle(.primary)
-                Spacer()
-                Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            HStack(spacing: 12) {
+                IconoMac(simbolo: symbol, tinte: AspectoMac.textoSecundario)
+                Text(title, bundle: .cadenas).fontWeight(.semibold)
+                Spacer(minLength: 8)
             }
+            .padding(.vertical, 4)
+            .padding(.horizontal, 6)
+            .background(encima ? AspectoMac.superficieAlta : Color.clear,
+                        in: RoundedRectangle(cornerRadius: AspectoMac.radioControl,
+                                             style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { encima = $0 }
     }
 }

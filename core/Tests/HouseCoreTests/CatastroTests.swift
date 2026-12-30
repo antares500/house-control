@@ -201,6 +201,15 @@ final class CatastroTests: XCTestCase {
             referencia: casa.referencia), "Casa de la abuela")
         XCTAssertEqual(Catastro.calleDeDireccion(casa.direccion),
                        "Calle Mayor")
+        // Un plano antiguo trae la dirección como nombre sin traer
+        // `direccion`/`entorno`: se reconoce por su forma. Un nombre
+        // de persona con número no se toca.
+        XCTAssertEqual(Catastro.nombrePropio(
+            "CL EJEMPLO 12, 28001 MADRID"), "Mi casa")
+        XCTAssertEqual(Catastro.nombrePropio(
+            "Calle de la Luna 3"), "Mi casa")
+        XCTAssertEqual(Catastro.nombrePropio("Casa 12"), "Casa 12")
+        XCTAssertEqual(Catastro.nombrePropio("Plaza"), "Plaza")
 
         // Aunque se pida la dirección como nombre, el plano nace
         // con nombre propio y la dirección secundaria; el entorno

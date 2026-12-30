@@ -24,31 +24,36 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var model = model
         NavigationStack(path: $model.settingsPath) {
-            List {
-                casasSection
-                if !model.earlierHomes.isEmpty { anterioresSection }
-                Section { accionesCasaSection.filaAjustes() }
-                Section { shortcutsSection.filaAjustes() }
-                Section { macSection.filaAjustes() }
-                #if SMART_LIFE
-                Section { smartLifeSection.filaAjustes() }
-                #endif
-                Section { connectionsSection.filaAjustes() }
-                Section { accesoIASection.filaAjustes() }
-                Section { aboutSection.filaAjustes() }
-                Section { eliminarTodoSection.filaAjustes() }
+            // ScrollView, no List: dentro de una List cada
+            // NavigationLink de las rejillas añade su «>» de
+            // disclosure fuera de la tarjeta, suelto entre columnas.
+            // Reordenar, editar y eliminar «Tus casas» va por el menú
+            // de cada casa, sin deslizar ni modo Editar.
+            ScrollView {
+                VStack(spacing: 26) {
+                    casasSection
+                    if !model.earlierHomes.isEmpty { anterioresSection }
+                    accionesCasaSection
+                    shortcutsSection
+                    macSection
+                    #if SMART_LIFE
+                    smartLifeSection
+                    #endif
+                    connectionsSection
+                    accesoIASection
+                    aboutSection
+                    eliminarTodoSection
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
+                .readableWidth()
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .readableWidth()
             .background(Theme.background)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.background, for: .navigationBar)
             .toolbar {
-                // Editar reordena «Tus casas» arrastrando; deslizar una
-                // casa la edita, la trae de vuelta o la elimina.
-                ToolbarItem(placement: .navigationBarLeading) { EditButton() }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.fontWeight(.semibold)
                 }
@@ -144,83 +149,105 @@ struct SettingsView: View {
     /// es la casa mostrada: el modelo no expone el plano guardado si se
     /// está viendo un ejemplo, y no se inventa el dato.
     private var ubicacionCasaPropia: String? {
-        guard model.activePlan == "custom",
-              let texto = model.currentPlan?["location"] as? String,
-              !texto.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-        return texto
+        if model.activePlan == "custom",
+           let texto = model.currentPlan?["location"] as? String,
+           !texto.trimmingCharacters(in: .whitespaces).isEmpty {
+            return texto
+        }
+        return model.customPlanDireccion
     }
 
     private var casasSection: some View {
-        Section {
+        VStack(spacing: 10) {
+            SectionTitle(verbatim: "Tus casas")
             ForEach(casasListadas) { casa in
                 filaCasa(casa)
             }
-            .onMove { desde, hasta in
-                var ids = casasListadas.map(\.id)
-                ids.move(fromOffsets: desde, toOffset: hasta)
-                ordenCasas = ids.joined(separator: ",")
-            }
-        } header: {
-            SectionTitle(verbatim: "Tus casas").filaAjustes()
-        } footer: {
             footnote(model.hasCustomPlan
-                ? "Toca una casa para mostrarla. Desliza la tuya para editar su nombre y ubicación o eliminarla; con Editar reordenas el listado. Los ejemplos vienen con la app y no se pueden borrar."
+                ? "Toca una casa para mostrarla. En el menú de tu casa editas su nombre y ubicación, la reordenas o la eliminas. Los ejemplos vienen con la app y no se pueden borrar."
                 : "Toca un ejemplo para verlo, o crea tu casa con el botón de abajo. También puedes enlazar un Mac o PC y la dibujada allí llega sola.")
-                .filaAjustes()
         }
     }
 
+    /// Reordena «Tus casas» desde el menú de una casa (sin List no
+    /// hay arrastre; el orden guardado es el mismo de antes).
+    private func moverCasa(_ casa: CasaListada, pasos: Int) {
+        var ids = casasListadas.map(\.id)
+        guard let desde = ids.firstIndex(of: casa.id) else { return }
+        let hasta = min(max(desde + pasos, 0), ids.count - 1)
+        guard hasta != desde else { return }
+        ids.move(fromOffsets: IndexSet(integer: desde),
+                 toOffset: hasta > desde ? hasta + 1 : hasta)
+        withAnimation(.snappy) { ordenCasas = ids.joined(separator: ",") }
+    }
+
     private func filaCasa(_ casa: CasaListada) -> some View {
-        Button { model.selectPlan(casa.id) } label: {
-            HStack(spacing: 14) {
-                IconBadge(symbol: casa.symbol, tint: casa.tint)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: casa.name)
-                        .font(.system(size: 16.5, weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                    Text(verbatim: casa.detail)
-                        .font(.system(size: 13.5)).foregroundStyle(Theme.muted)
-                        .lineLimit(2)
+        let activa = model.activePlan == casa.id
+        return HStack(spacing: 12) {
+            Button { model.selectPlan(casa.id) } label: {
+                HStack(spacing: 12) {
+                    IconBadge(symbol: casa.symbol, tint: casa.tint, size: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 7) {
+                            Text(verbatim: casa.name)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Theme.text)
+                                .lineLimit(1)
+                            if activa {
+                                EtiquetaEstado(texto: "En pantalla",
+                                               tint: Theme.green)
+                            }
+                        }
+                        Text(verbatim: casa.detail)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.muted)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: activa ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 21))
+                        .foregroundStyle(activa ? Theme.accent : Theme.faint)
+                        .contentTransition(.symbolEffect(.replace))
                 }
-                Spacer(minLength: 8)
-                if model.activePlan == casa.id {
-                    Text(verbatim: "En pantalla")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Theme.green)
-                        .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(Theme.green.opacity(0.16), in: Capsule())
-                }
-                Image(systemName: model.activePlan == casa.id ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22))
-                    .foregroundStyle(model.activePlan == casa.id ? Theme.accent : Theme.faint)
-                    .contentTransition(.symbolEffect(.replace))
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 66)
-            .background(Theme.surface,
-                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(model.activePlan == casa.id ? Theme.accent : Theme.line,
-                              lineWidth: model.activePlan == casa.id ? 2 : 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(RowButtonStyle())
-        .accessibilityAddTraits(model.activePlan == casa.id ? .isSelected : [])
-        .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            if casa.esPropia {
-                Button { abrirEditorCasa() } label: {
-                    Label("Editar", systemImage: "pencil")
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(activa ? .isSelected : [])
+            Menu {
+                if casa.esPropia {
+                    Button { abrirEditorCasa() } label: {
+                        Label("Nombre y ubicación", systemImage: "pencil")
+                    }
                 }
-                .tint(Theme.accent)
-            }
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if casa.esPropia {
-                Button(role: .destructive) { confirmDeleteCustom = true } label: {
-                    Label("Eliminar", systemImage: "trash")
+                Button { moverCasa(casa, pasos: -1) } label: {
+                    Label("Subir", systemImage: "arrow.up")
                 }
+                Button { moverCasa(casa, pasos: 1) } label: {
+                    Label("Bajar", systemImage: "arrow.down")
+                }
+                if casa.esPropia {
+                    Divider()
+                    Button(role: .destructive) {
+                        confirmDeleteCustom = true
+                    } label: {
+                        Label("Eliminar mi casa", systemImage: "trash")
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.muted)
+                    .frame(width: 32, height: 40)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("Opciones de \(casa.name)")
         }
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .padding(.vertical, 10)
+        .frame(minHeight: 64)
+        .fondoTarjeta(seleccionado: activa)
         .contextMenu {
             if casa.esPropia {
                 Button { abrirEditorCasa() } label: {
@@ -233,7 +260,6 @@ struct SettingsView: View {
                 Text(verbatim: "Ejemplo incluido en la app: no se puede renombrar ni borrar.")
             }
         }
-        .filaAjustes()
     }
 
     private func abrirEditorCasa() {
@@ -254,47 +280,40 @@ struct SettingsView: View {
     }
 
     /// Las copias guardadas antes de que algo sustituyera tu casa:
-    /// deslizar o tocar las trae de vuelta (la de ahora se guarda a su vez).
+    /// tocarlas las trae de vuelta (la de ahora se guarda a su vez).
     private var anterioresSection: some View {
-        Section {
+        VStack(spacing: 10) {
+            SectionTitle("Earlier homes")
             ForEach(model.earlierHomes.prefix(12)) { home in
                 Button { restoring = home } label: {
-                    HStack(spacing: 14) {
-                        IconBadge(symbol: "clock.arrow.circlepath", tint: Theme.muted)
+                    HStack(spacing: 12) {
+                        IconBadge(symbol: "clock.arrow.circlepath",
+                                  tint: Theme.muted, size: 40)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: home.name)
-                                .font(.system(size: 16.5, weight: .semibold))
+                                .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(Theme.text)
+                                .lineLimit(1)
                             Text(verbatim: detalleAnterior(home))
-                                .font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.muted)
                                 .lineLimit(2)
+                                .multilineTextAlignment(.leading)
                         }
-                        Spacer(minLength: 8)
+                        Spacer(minLength: 0)
                         Image(systemName: "arrow.uturn.backward.circle")
-                            .font(.system(size: 20)).foregroundStyle(Theme.faint)
+                            .font(.system(size: 20))
+                            .foregroundStyle(Theme.faint)
                     }
                     .padding(.horizontal, 14)
-                    .frame(minHeight: 66)
-                    .background(Theme.surface,
-                                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Theme.line))
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 64)
                     .contentShape(Rectangle())
+                    .fondoTarjeta()
                 }
-                .buttonStyle(RowButtonStyle())
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    Button { restoring = home } label: {
-                        Label("Traer de vuelta", systemImage: "arrow.uturn.backward")
-                    }
-                    .tint(Theme.green)
-                }
-                .filaAjustes()
+                .buttonStyle(TarjetaBotonStyle())
             }
-        } header: {
-            SectionTitle("Earlier homes").filaAjustes()
-        } footer: {
             footnote("Copias de tu casa tal como era antes de ser sustituida. Al traer una de vuelta, la de ahora se guarda aquí.")
-                .filaAjustes()
         }
     }
 
@@ -324,14 +343,14 @@ struct SettingsView: View {
 
     /// Qué hacer con la casa, como botones-tarjeta en rejilla.
     private var accionesCasaSection: some View {
-        VStack(spacing: 12) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 12)],
-                      spacing: 12) {
+        VStack(spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 10)],
+                      spacing: 10) {
                 NavigationLink(value: SettingsRoute.casaCompleta) {
                     ContenidoTarjetaDescriptiva(
                         symbol: "map.fill", tint: Theme.green, title: "Casa completa",
                         detail: "Parcela y edificio del Catastro, con calles y árboles",
-                        horizontal: false, alturaMinima: 138)
+                        horizontal: false, alturaMinima: 112)
                 }
                 .buttonStyle(TarjetaBotonStyle())
                 Button { model.openEditor() } label: {
@@ -339,7 +358,7 @@ struct SettingsView: View {
                         symbol: "pencil.and.ruler.fill", tint: Theme.accent,
                         title: String(localized: "Edit floor plan"),
                         detail: String(localized: "Rooms, lamps, air conditioners, furniture", comment: "Ajustes: bajo Editar plano"),
-                        horizontal: false, alturaMinima: 138)
+                        horizontal: false, alturaMinima: 112)
                 }
                 .buttonStyle(TarjetaBotonStyle())
                 NavigationLink(value: SettingsRoute.devices) {
@@ -348,7 +367,7 @@ struct SettingsView: View {
                         title: String(localized: "Devices", comment: "Fila de ajustes: enlaza las lámparas y aires acondicionados del plano a dispositivos reales"),
                         detail: model.linkedDevices == 0 ? String(localized: "Link the plan to your real devices")
                             : String(localized: "\(model.linkedDevices) linked to real devices", comment: "Ajustes: bajo Dispositivos; el número de lámparas y aires acondicionados del plano enlazados a un dispositivo real"),
-                        horizontal: false, alturaMinima: 138)
+                        horizontal: false, alturaMinima: 112)
                 }
                 .buttonStyle(TarjetaBotonStyle())
                 #if ROOM_SCAN
@@ -359,7 +378,7 @@ struct SettingsView: View {
                         detail: model.canScan ? String(localized: "Walk through your home, pin lamps and ACs as you go", comment: "Ajustes: bajo Escanear con LiDAR")
                             : Device.isPad ? String(localized: "Needs an iPad with a LiDAR camera")
                             : String(localized: "Needs an iPhone with a LiDAR camera"),
-                        badge: "Beta", horizontal: false, alturaMinima: 138)
+                        badge: "Beta", horizontal: false, alturaMinima: 112)
                 }
                 .buttonStyle(TarjetaBotonStyle())
                 .disabled(!model.canScan)
@@ -406,20 +425,20 @@ struct SettingsView: View {
                     HStack(spacing: 14) {
                         IconBadge(symbol: "laptopcomputer", tint: Theme.accent)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(name).font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
+                            Text(name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                             HStack(spacing: 7) {
                                 StatusDot(color: syncColor, pulsing: syncPulsing)
-                                Text(syncText).font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+                                Text(syncText).font(.system(size: 13)).foregroundStyle(Theme.muted)
                             }
                         }
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 14)
-                    .frame(minHeight: 70)
+                    .frame(minHeight: 64)
                     if case .failed(let reason) = model.syncStatus {
                         RowDivider()
                         Text(reason)
-                            .font(.system(size: 13.5))
+                            .font(.system(size: 13))
                             .foregroundStyle(Theme.red)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(14)
@@ -444,7 +463,7 @@ struct SettingsView: View {
                     HStack(alignment: .top, spacing: 14) {
                         IconBadge(symbol: "laptopcomputer.and.iphone", tint: Theme.accent)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Optional: a Mac or PC").font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
+                            Text("Optional: a Mac or PC").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                             Text("Pair with House Control on a Mac or PC and your home — rooms, lamps, device links, connections — stays the same on both, whichever one you edit.")
                                 .font(.system(size: 14))
                                 .foregroundStyle(Theme.muted)
@@ -497,7 +516,7 @@ struct SettingsView: View {
                     HStack(alignment: .top, spacing: 14) {
                         IconBadge(symbol: "exclamationmark.triangle.fill", tint: Theme.red)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Sign-in expired").font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
+                            Text("Sign-in expired").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                             Text(Device.isPad
                                  ? String(localized: "Smart Life no longer accepts this iPad's sign-in, so lights and air conditioners can't be switched. Scan the QR code again to reconnect; your floor plan and links stay as they are.")
                                  : String(localized: "Smart Life no longer accepts this iPhone's sign-in, so lights and air conditioners can't be switched. Scan the QR code again to reconnect; your floor plan and links stay as they are."))
@@ -517,16 +536,16 @@ struct SettingsView: View {
                         IconBadge(symbol: "checkmark.seal.fill", tint: Theme.green)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(model.smartLifeAccount.isEmpty ? String(localized: "Signed in", comment: "Ajustes: cuenta Smart Life cuando su nombre es desconocido") : model.smartLifeAccount)
-                                .font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
+                                .font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                                 .lineLimit(1)
                             Text(model.linkedDevices == 0 ? String(localized: "No devices linked in this floor plan")
                                  : String(localized: "Controlling \(model.linkedDevices) devices", comment: "Ajustes: bajo la cuenta Smart Life; cuántos dispositivos del plano conmuta"))
-                                .font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+                                .font(.system(size: 13)).foregroundStyle(Theme.muted)
                         }
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 14)
-                    .frame(minHeight: 70)
+                    .frame(minHeight: 64)
                 }
                 Button { confirmSignOut = true } label: { Text("Sign out") }
                     .buttonStyle(SecondaryButtonStyle(tint: Theme.red))
@@ -541,7 +560,7 @@ struct SettingsView: View {
                     HStack(alignment: .top, spacing: 14) {
                         IconBadge(symbol: "lightbulb.2.fill", tint: Theme.warm)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Not signed in").font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
+                            Text("Not signed in").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                             Text("Sign in with your Smart Life or Tuya Smart account and the lamps and air conditioners linked to it in your floor plan become the real ones.")
                                 .font(.system(size: 14))
                                 .foregroundStyle(Theme.muted)
@@ -573,15 +592,15 @@ struct SettingsView: View {
             }
             footnote(homeKitFootnote)
             footnote("Toca una marca para conectarla: dentro eliges la vía fácil o la segura. Las credenciales quedan en el llavero de este dispositivo.")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 12)],
-                      spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 10)],
+                      spacing: 10) {
                 NavigationLink(value: SettingsRoute.casasProveedores) {
                     ContenidoTarjetaDescriptiva(
                         symbol: "house.fill", tint: Theme.warm,
                         title: "Casas y dispositivos",
                         detail: "Enlaza casas de tus cuentas a tu plano y asigna habitaciones",
                         on: model.gestorProveedores.algunaConectada,
-                        horizontal: false, alturaMinima: 138)
+                        horizontal: false, alturaMinima: 112)
                 }
                 .buttonStyle(TarjetaBotonStyle())
                 NavigationLink(value: SettingsRoute.saludConexiones) {
@@ -593,7 +612,7 @@ struct SettingsView: View {
                             : model.gestorProveedores.informeSalud(
                                 plataforma: "", versionApp: "").resumen,
                         on: model.gestorProveedores.algunaConectada,
-                        horizontal: false, alturaMinima: 138)
+                        horizontal: false, alturaMinima: 112)
                 }
                 .buttonStyle(TarjetaBotonStyle())
             }
@@ -651,8 +670,8 @@ struct SettingsView: View {
                 infoRow("Privacy", value: String(localized: "No account, no analytics", comment: "Ajustes › Acerca de: junto a Privacidad"))
             }
             footnote(privacyFootnote)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 12)],
-                      spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 10)],
+                      spacing: 10) {
                 webButton(About.website, symbol: "globe", tint: Theme.accent,
                           title: String(localized: "Website", comment: "Ajustes › Acerca de: enlace a la web de la app"),
                           detail: String(localized: "Features, help and the Mac app", comment: "Ajustes › Acerca de: bajo Web"))
@@ -677,14 +696,14 @@ struct SettingsView: View {
                         IconBadge(symbol: "trash.fill", tint: Theme.red)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(String(localized: "Delete everything", comment: "Ajustes: botón que devuelve la app a como recién instalada"))
-                                .font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.red)
+                                .font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.red)
                             Text(String(localized: "Back to a brand-new app", comment: "Ajustes: bajo Eliminar todo"))
-                                .font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+                                .font(.system(size: 13)).foregroundStyle(Theme.muted)
                         }
                         Spacer(minLength: 8)
                     }
                     .padding(.horizontal, 14)
-                    .frame(minHeight: 66)
+                    .frame(minHeight: 62)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(RowButtonStyle())
@@ -727,12 +746,14 @@ struct SettingsView: View {
 
     private func infoRow(_ title: LocalizedStringKey, value: String) -> some View {
         HStack {
-            Text(title).font(.system(size: 16)).foregroundStyle(Theme.text)
-            Spacer()
-            Text(value).font(.system(size: 15)).foregroundStyle(Theme.muted)
+            Text(title).font(.system(size: 15.5, weight: .semibold))
+                .foregroundStyle(Theme.text).lineLimit(1)
+            Spacer(minLength: 12)
+            Text(value).font(.system(size: 14.5)).foregroundStyle(Theme.muted)
+                .lineLimit(1)
         }
-        .padding(.horizontal, 16)
-        .frame(minHeight: 52)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 50)
     }
 
     /// Un botón-tarjeta que abre una página web en el navegador.
@@ -740,7 +761,7 @@ struct SettingsView: View {
         Link(destination: url) {
             ContenidoTarjetaDescriptiva(
                 symbol: symbol, tint: tint, title: title, detail: detail,
-                badge: nil, horizontal: false, alturaMinima: 138)
+                badge: nil, horizontal: false, alturaMinima: 112)
                 .overlay(alignment: .topTrailing) {
                     Image(systemName: "arrow.up.right")
                         .font(.system(size: 13, weight: .semibold))
@@ -754,22 +775,11 @@ struct SettingsView: View {
 
     private func footnote(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13))
+            .font(.system(size: 12.5))
             .foregroundStyle(Theme.faint)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 4)
             .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-extension View {
-    /// Una fila de la lista de Ajustes sin fondo ni separador propios:
-    /// el contenido ya es tarjeta o botón, y la lista solo aporta el
-    /// deslizar y el reordenar de «Tus casas».
-    func filaAjustes() -> some View {
-        listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 7, leading: 18, bottom: 7, trailing: 18))
     }
 }
 

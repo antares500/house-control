@@ -67,7 +67,7 @@ struct PairingView: View {
     private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(verbatim: "\(number)")
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
                 .foregroundStyle(Theme.accent)
                 .frame(width: 24, height: 24)
                 .background(Theme.accent.opacity(0.16), in: Circle())
@@ -138,7 +138,7 @@ struct PairingView: View {
                 .symbolEffect(.bounce, value: paired)
                 .padding(.top, 50)
             Text("Paired with \(name)")
-                .font(.system(size: 24, weight: .bold))
+                .font(.system(size: 24, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .multilineTextAlignment(.center)
             Text(statusLine)

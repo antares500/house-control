@@ -565,7 +565,54 @@ public enum Catastro {
            clave(limpio) == clave(referencia) {
             return "Mi casa"
         }
+        // Un plano antiguo puede traer la dirección como nombre sin
+        // traer `direccion`/`entorno` con qué compararla: se reconoce
+        // por su forma (tipo de vía y número, código postal, o la
+        // dirección postal en mayúsculas que devuelve el Catastro).
+        if pareceDireccion(limpio) { return "Mi casa" }
         return limpio
+    }
+
+    /// ¿El texto tiene forma de dirección postal y no de nombre que
+    /// una persona le pondría a su casa? Conservador: «Casa 12» o
+    /// «Plaza» a secas no cuentan; hace falta tipo de vía con número,
+    /// código postal, o la línea postal completa en mayúsculas.
+    public static func pareceDireccion(_ texto: String) -> Bool {
+        let limpio = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !limpio.isEmpty else { return false }
+        let plegado = limpio.folding(
+            options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+        let palabras = plegado
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .map(String.init)
+        guard palabras.count >= 2 else { return false }
+        let tieneNumero = palabras.contains { $0.first?.isNumber == true }
+        let tieneCodigoPostal = palabras.contains {
+            $0.count == 5 && $0.allSatisfy(\.isNumber)
+        }
+        let tiposDeVia: Set<String> = [
+            "calle", "cl", "avenida", "avda", "av", "plaza", "pl",
+            "paseo", "ps", "camino", "cm", "carretera", "cr", "ronda",
+            "travesia", "urbanizacion", "urb", "via", "glorieta",
+            "alameda", "cuesta", "pasaje",
+        ]
+        if let primera = palabras.first, tiposDeVia.contains(primera),
+           tieneNumero {
+            return true
+        }
+        if tieneCodigoPostal,
+           limpio.contains(",") || palabras.contains(where: tiposDeVia.contains) {
+            return true
+        }
+        // La dirección tal como la devuelve el Catastro: todo en
+        // mayúsculas, con número y municipio tras la coma.
+        let letras = limpio.filter(\.isLetter)
+        let mayusculas = letras.filter(\.isUppercase).count
+        if palabras.count >= 3, tieneNumero, limpio.contains(","),
+           !letras.isEmpty, Double(mayusculas) / Double(letras.count) > 0.8 {
+            return true
+        }
+        return false
     }
 
     /// La calle de una dirección de CartoCiudad/Catastro, sin número

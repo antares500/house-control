@@ -48,7 +48,7 @@ struct NewHomeView: View {
 
     private var contenido: some View {
         ScrollView {
-            VStack(spacing: 26) {
+            VStack(spacing: 24) {
                 VStack(spacing: 10) {
                     SectionTitle("Name")
                     Card(padding: 16) {
@@ -74,7 +74,7 @@ struct NewHomeView: View {
                                 ? String(localized: "Walk through it with the camera; lamps and ACs pinned on the way")
                                 : Device.isPad ? String(localized: "Needs an iPad with a LiDAR camera")
                                 : String(localized: "Needs an iPhone with a LiDAR camera"),
-                            badge: "Beta", seleccionado: scan, chevron: false)
+                            badge: "Beta", seleccionado: scan)
                     }
                     .buttonStyle(TarjetaBotonStyle())
                     .disabled(!model.canScan)
@@ -82,8 +82,8 @@ struct NewHomeView: View {
                     #endif
                     // Ejemplos y habitación vacía como tarjetas en rejilla,
                     // no como lista: cada una dice qué trae antes de elegirla.
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 12)],
-                              spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 10)],
+                              spacing: 10) {
                         ForEach(Array(templates.enumerated()), id: \.offset) { _, option in
                             Button { template = option.id; scan = false } label: {
                                 ContenidoTarjetaDescriptiva(
@@ -92,8 +92,8 @@ struct NewHomeView: View {
                                     title: option.title, detail: option.detail,
                                     badge: option.id == nil ? nil : "Ejemplo",
                                     seleccionado: !scan && template == option.id,
-                                    chevron: false, horizontal: false,
-                                    alturaMinima: 150)
+                                    horizontal: false,
+                                    alturaMinima: 118)
                             }
                             .buttonStyle(TarjetaBotonStyle())
                         }

@@ -205,7 +205,7 @@ struct SmartLifeView: View {
                 .symbolEffect(.bounce, value: model.smartLifeConnected)
                 .padding(.top, 50)
             Text(verbatim: "Smart Life está conectado")
-                .font(.system(size: 24, weight: .bold))
+                .font(.system(size: 24, weight: .semibold))
                 .foregroundStyle(Theme.text)
             Text(verbatim: model.linkedDevices == 0
                  ? "Ahora enlaza las lámparas y aires acondicionados de "

@@ -34,59 +34,73 @@ struct VistaSaludConexionesMac: View {
                         .font(.title3.weight(.semibold))
                     Text(verbatim: informe.resumen)
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AspectoMac.textoSecundario)
                 }
                 Spacer()
                 if ocupado { ProgressView().controlSize(.small) }
                 Button { dismiss() } label: { Text(verbatim: "Cerrar") }
+                    .buttonStyle(.bordered)
+                    .fontWeight(.semibold)
                     .keyboardShortcut(.cancelAction)
             }
 
             if let problema {
                 Text(verbatim: problema)
                     .font(.callout)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(AspectoMac.rojo)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            List(informe.marcas) { salud in
-                HStack(spacing: 10) {
-                    Image(systemName: AspectoMarcaMac.simbolo(salud.marca))
-                        .foregroundStyle(AspectoMarcaMac.tinte(salud.marca))
-                        .frame(width: 22)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Circle().fill(color(salud.nivel))
-                                .frame(width: 7, height: 7)
-                            Text(verbatim: salud.marca.displayName)
-                                .fontWeight(.semibold)
+            ScrollView {
+                TarjetaMac {
+                    ForEach(Array(informe.marcas.enumerated()),
+                            id: \.element.id) { indice, salud in
+                        if indice > 0 { SeparadorMac() }
+                        HStack(spacing: 12) {
+                            IconoMac(
+                                simbolo: AspectoMarcaMac.simbolo(salud.marca),
+                                tinte: AspectoMarcaMac.tinte(salud.marca))
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Circle().fill(color(salud.nivel))
+                                        .frame(width: 7, height: 7)
+                                    Text(verbatim: salud.marca.displayName)
+                                        .fontWeight(.semibold)
+                                }
+                                Text(verbatim: detalle(salud))
+                                    .font(.callout)
+                                    .foregroundStyle(AspectoMac.textoSecundario)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 8)
                         }
-                        Text(verbatim: detalle(salud))
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 2)
                     }
-                    Spacer(minLength: 8)
                 }
-                .padding(.vertical, 3)
             }
             .frame(minHeight: 220)
 
-            Text(verbatim: "Lo que se copia para soporte — sin credenciales, "
+            TituloSeccionMac("Diagnóstico para soporte")
+            Text(verbatim: "Lo que se copia, sin credenciales, "
                 + "correos, URLs ni identificadores:")
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AspectoMac.textoSecundario)
             ScrollView {
                 Text(verbatim: informe.texto())
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AspectoMac.textoSecundario)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
             }
             .frame(height: 150)
-            .padding(8)
-            .background(Color.secondary.opacity(0.08),
-                        in: RoundedRectangle(cornerRadius: 8))
+            .background(AspectoMac.superficie,
+                        in: RoundedRectangle(
+                            cornerRadius: AspectoMac.radioTarjeta,
+                            style: .continuous))
+            .overlay(RoundedRectangle(
+                cornerRadius: AspectoMac.radioTarjeta, style: .continuous)
+                .strokeBorder(AspectoMac.borde, lineWidth: 1))
 
             HStack(spacing: 10) {
                 Button {
@@ -94,6 +108,8 @@ struct VistaSaludConexionesMac: View {
                 } label: {
                     Label("Actualizar ahora", systemImage: "arrow.clockwise")
                 }
+                .buttonStyle(.bordered)
+                .fontWeight(.semibold)
                 .disabled(ocupado)
 
                 Button {
@@ -105,15 +121,20 @@ struct VistaSaludConexionesMac: View {
                     Label(copiado ? "Copiado" : "Copiar diagnóstico",
                           systemImage: copiado ? "checkmark" : "doc.on.doc")
                 }
+                .buttonStyle(.borderedProminent)
+                .fontWeight(.semibold)
 
                 ShareLink(item: informe.texto()) {
                     Label("Compartir", systemImage: "square.and.arrow.up")
                 }
+                .buttonStyle(.bordered)
+                .fontWeight(.semibold)
                 Spacer()
             }
         }
-        .padding(20)
+        .padding(22)
         .frame(width: 560)
+        .fondoTintaMac()
         .task { await gestor.refrescarSalud() }
     }
 
@@ -137,10 +158,10 @@ struct VistaSaludConexionesMac: View {
 
     private func color(_ nivel: NivelSaludMarca) -> Color {
         switch nivel {
-        case .bien: return .green
-        case .atencion: return .orange
-        case .error: return .red
-        case .sinConectar: return .secondary
+        case .bien: return AspectoMac.menta
+        case .atencion: return AspectoMac.ambar
+        case .error: return AspectoMac.rojo
+        case .sinConectar: return AspectoMac.textoTerciario
         }
     }
 

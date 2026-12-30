@@ -48,7 +48,7 @@ struct VistaCasasProveedores: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 26) {
+            VStack(spacing: 24) {
                 if let problema {
                     ProblemLabel(text: problema)
                 }
@@ -129,7 +129,7 @@ struct VistaCasasProveedores: View {
                 IconBadge(symbol: "house.fill", tint: Theme.warm)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: "Aún no hay dispositivos directos")
-                        .font(.system(size: 16.5, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Theme.text)
                     Text(verbatim: "Conecta Aqara, Tapo, Xiaomi, Ring, "
                         + "SmartThings, 4HEAT, Ariston NET o Smart Life en "

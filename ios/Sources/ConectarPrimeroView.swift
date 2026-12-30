@@ -47,8 +47,8 @@ struct DestinoAjustes: View {
 struct TarjetaBotonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .opacity(configuration.isPressed ? 0.82 : 1)
+            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusCard,
+                                           style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.75),
                        value: configuration.isPressed)
@@ -68,97 +68,81 @@ struct ContenidoTarjetaDescriptiva: View {
     /// Punto verde de «ya conectado» junto al detalle.
     var on = false
     /// `nil` sin marca de elección; `true`/`false` con círculo de radio.
+    /// Sin chevron nunca: la tarjeta se explica sola y el «>» a la
+    /// derecha en cada botón es justo lo que se quitó.
     var seleccionado: Bool? = nil
-    var chevron = true
     var horizontal = true
-    var alturaMinima: CGFloat = 96
+    /// Altura mínima, nunca fija: el contenido manda y nada se recorta
+    /// (título a una línea truncada, detalle a dos como máximo).
+    var alturaMinima: CGFloat = 84
 
     var body: some View {
         Group {
             if horizontal { cuerpoHorizontal } else { cuerpoVertical }
         }
         .frame(maxWidth: .infinity, minHeight: alturaMinima,
-               alignment: .leading)
-        .background(Theme.surface,
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(seleccionado == true ? Theme.accent : Theme.line,
-                              lineWidth: seleccionado == true ? 2 : 1))
+               alignment: .topLeading)
+        .fondoTarjeta(seleccionado: seleccionado == true)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(seleccionado == true ? .isSelected : [])
     }
 
     private var cuerpoHorizontal: some View {
-        HStack(alignment: .top, spacing: 14) {
-            IconBadge(symbol: symbol, tint: tint, size: 46)
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .top, spacing: 12) {
+            IconBadge(symbol: symbol, tint: tint, size: 42)
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 7) {
                     Text(verbatim: title)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let badge { etiqueta(badge) }
+                        .lineLimit(1)
+                    if let badge { EtiquetaEstado(texto: badge) }
                 }
                 detalle
             }
-            Spacer(minLength: 4)
-            marcaDerecha
+            Spacer(minLength: 0)
+            marcaSeleccion
         }
-        .padding(16)
+        .padding(14)
     }
 
     private var cuerpoVertical: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 7) {
-                IconBadge(symbol: symbol, tint: tint, size: 42)
-                Spacer(minLength: 4)
-                if let badge { etiqueta(badge) }
-                marcaDerecha
+                IconBadge(symbol: symbol, tint: tint, size: 36)
+                Spacer(minLength: 0)
+                if let badge { EtiquetaEstado(texto: badge) }
+                marcaSeleccion
             }
             Text(verbatim: title)
-                .font(.system(size: 16.5, weight: .semibold))
+                .font(.system(size: 15.5, weight: .semibold))
                 .foregroundStyle(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1)
             detalle
             Spacer(minLength: 0)
         }
-        .padding(14)
+        .padding(12)
     }
 
     private var detalle: some View {
         HStack(alignment: .top, spacing: 7) {
             if on { StatusDot(color: Theme.green, pulsing: false).padding(.top, 5) }
             Text(verbatim: detail)
-                .font(.system(size: 13.5))
+                .font(.system(size: 13))
                 .foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(2)
                 .multilineTextAlignment(.leading)
         }
     }
 
     @ViewBuilder
-    private var marcaDerecha: some View {
+    private var marcaSeleccion: some View {
         if let seleccionado {
             Image(systemName: seleccionado ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 22))
+                .font(.system(size: 21))
                 .foregroundStyle(seleccionado ? Theme.accent : Theme.faint)
                 .contentTransition(.symbolEffect(.replace))
-        } else if chevron {
-            Image(systemName: "chevron.right")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Theme.faint)
-                .padding(.top, 4)
         }
-    }
-
-    private func etiqueta(_ texto: String) -> some View {
-        Text(verbatim: texto)
-            .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(Theme.warm)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(Theme.warm.opacity(0.16), in: Capsule())
     }
 }
 
@@ -197,14 +181,14 @@ struct SelectorVia: View {
         } label: {
             ContenidoTarjetaDescriptiva(
                 symbol: symbol, tint: tint, title: titulo, detail: detalle,
-                seleccionado: via == valor, chevron: false,
-                horizontal: false, alturaMinima: 132)
+                seleccionado: via == valor,
+                horizontal: false, alturaMinima: 118)
         }
         .buttonStyle(TarjetaBotonStyle())
     }
 }
 
-/// Fila de una conexión (icono, nombre, estado y chevron), la misma en Ajustes y en
+/// Fila de una conexión (icono, nombre y estado, sin chevron), la misma en Ajustes y en
 /// «conectar primero». Queda para las pantallas que aún listan; las marcas ya
 /// van en tarjetas (`MarcasUnificadas`).
 struct FilaConexion: View {
@@ -218,17 +202,17 @@ struct FilaConexion: View {
         HStack(spacing: 14) {
             IconBadge(symbol: symbol, tint: tint)
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: title).font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(verbatim: title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 HStack(spacing: 7) {
                     if on { StatusDot(color: Theme.green, pulsing: false) }
-                    Text(verbatim: detail).font(.system(size: 13.5)).foregroundStyle(Theme.muted).lineLimit(2)
+                    Text(verbatim: detail).font(.system(size: 13)).foregroundStyle(Theme.muted).lineLimit(2)
                 }
             }
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.faint)
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
-        .frame(minHeight: 70)
+        .padding(.vertical, 10)
+        .frame(minHeight: 64)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -248,10 +232,10 @@ struct MarcasUnificadas: View {
     let alAbrirTelevisores: () -> Void
     @Environment(AppModel.self) private var model
 
-    private let columnas = [GridItem(.adaptive(minimum: 152), spacing: 12)]
+    private let columnas = [GridItem(.adaptive(minimum: 152), spacing: 10)]
 
     var body: some View {
-        LazyVGrid(columns: columnas, spacing: 12) {
+        LazyVGrid(columns: columnas, spacing: 10) {
             tarjetaProveedor(.fourHeat)
             TarjetaAppleHome()
             tarjetaProveedor(.aqara)
@@ -326,7 +310,7 @@ struct MarcasUnificadas: View {
                          detail: String, on: Bool) -> some View {
         ContenidoTarjetaDescriptiva(
             symbol: symbol, tint: tint, title: title, detail: detail,
-            on: on, horizontal: false, alturaMinima: 138)
+            on: on, horizontal: false, alturaMinima: 112)
     }
 
     /// Una marca directa, si esta compilación la trae.
@@ -361,22 +345,23 @@ struct TarjetaAppleHome: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 7) {
-                IconBadge(symbol: "homekit", tint: ConnectionLook.homeKit, size: 42)
-                Spacer(minLength: 4)
+                IconBadge(symbol: "homekit", tint: ConnectionLook.homeKit, size: 36)
+                Spacer(minLength: 0)
             }
             Text("Apple Home")
-                .font(.system(size: 16.5, weight: .semibold))
+                .font(.system(size: 15.5, weight: .semibold))
                 .foregroundStyle(Theme.text)
+                .lineLimit(1)
             HStack(alignment: .top, spacing: 7) {
                 if case .ready = model.homeKit {
                     StatusDot(color: Theme.green, pulsing: false).padding(.top, 5)
                 }
                 Text(verbatim: detalle)
-                    .font(.system(size: 13.5))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(3)
             }
             Spacer(minLength: 0)
             switch model.homeKit {
@@ -397,12 +382,9 @@ struct TarjetaAppleHome: View {
                     .buttonStyle(PillButtonStyle(tint: Theme.muted))
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 138, alignment: .leading)
-        .background(Theme.surface,
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .strokeBorder(Theme.line))
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
+        .fondoTarjeta()
         .animation(.snappy, value: model.homeKit)
     }
 
@@ -438,7 +420,7 @@ struct ConectarPrimeroView: View {
     var body: some View {
         NavigationStack(path: $camino) {
             ScrollView {
-                VStack(spacing: 14) {
+                VStack(spacing: 10) {
                     cabecera
                     tarjetaDispositivos
                     if mostrarMarcas { marcasDesplegadas }
@@ -524,7 +506,7 @@ struct ConectarPrimeroView: View {
     private var cabecera: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: "¿Cómo quieres crear tu casa?")
-                .font(.system(size: 24, weight: .bold))
+                .font(.system(size: 23, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
             Text(verbatim: "Elige la vía que encaje con lo que ya tienes. Todas acaban en el mismo plano editable, y ninguna borra nada sin tu confirmación.")
@@ -547,12 +529,13 @@ struct ConectarPrimeroView: View {
                 symbol: "lightbulb.2.fill", tint: Theme.warm,
                 title: "Desde tus dispositivos",
                 detail: "Conecta tus cuentas y la casa empieza con las habitaciones que ya conocen, con sus luces y aires enlazados de verdad. Toca para ver todas las marcas juntas.",
-                badge: "Recomendado", chevron: false)
+                badge: "Recomendado")
                 .overlay(alignment: .topTrailing) {
-                    Image(systemName: mostrarMarcas ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 14, weight: .semibold))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.faint)
-                        .padding(16)
+                        .rotationEffect(.degrees(mostrarMarcas ? 180 : 0))
+                        .padding(14)
                 }
         }
         .buttonStyle(TarjetaBotonStyle())

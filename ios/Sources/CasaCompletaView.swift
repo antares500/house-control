@@ -159,7 +159,8 @@ struct CasaCompletaView: View {
     }
 
     private var referenciaManual: some View {
-        DisclosureGroup(isExpanded: $mostrarReferencia) {
+        SeccionDesplegable(titulo: "Tengo la referencia catastral (opcional)",
+                           expandido: $mostrarReferencia) {
             HStack(spacing: 10) {
                 TextField("Referencia catastral", text: $texto)
                     .textFieldStyle(.roundedBorder)
@@ -171,13 +172,7 @@ struct CasaCompletaView: View {
                         || !Catastro.pareceReferencia(
                             texto.trimmingCharacters(in: .whitespaces)))
             }
-            .padding(.top, 8)
-        } label: {
-            Text("Tengo la referencia catastral (opcional)")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Theme.text)
         }
-        .tint(Theme.accent)
     }
 
     private var listaCandidatos: some View {

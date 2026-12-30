@@ -19,14 +19,22 @@ struct VistaFamiliaDispositivoMac: View {
     private var marca: ProviderID { dispositivo.provider }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            cabecera
+                .padding(.horizontal, 22)
+                .padding(.top, 20)
+                .padding(.bottom, 14)
+            SeparadorMac()
             ScrollView {
-                VStack(spacing: 14) {
-                    cabecera
+                VStack(alignment: .leading, spacing: 20) {
                     if let problema {
-                        Text(verbatim: problema)
-                            .font(.system(size: 14)).foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(AspectoMac.rojo)
+                            Text(verbatim: problema)
+                                .foregroundStyle(AspectoMac.textoSecundario)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     encendido
                     luz
@@ -37,51 +45,49 @@ struct VistaFamiliaDispositivoMac: View {
                     resto
                     genericos
                 }
-                .padding(16)
+                .padding(22)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(minWidth: 420, minHeight: 480)
-            .navigationTitle(dispositivo.name)
-                        .toolbar {
-                ToolbarItem(placement: .automatic) {
-                    Button("Cerrar") { cerrar() }
+        }
+        .frame(width: 460, height: 620)
+        .fondoTintaMac()
+        .confirmationDialog(
+            "¿Seguro?", isPresented: Binding(
+                get: { confirmarSensible != nil },
+                set: { if !$0 { confirmarSensible = nil } })
+        ) {
+            Button("Confirmar") {
+                if let accion = confirmarSensible {
+                    ejecutar(accion, confirmada: true)
                 }
+                confirmarSensible = nil
             }
-            .confirmationDialog(
-                "¿Seguro?", isPresented: Binding(
-                    get: { confirmarSensible != nil },
-                    set: { if !$0 { confirmarSensible = nil } })
-            ) {
-                Button("Confirmar") {
-                    if let accion = confirmarSensible {
-                        ejecutar(accion, confirmada: true)
-                    }
-                    confirmarSensible = nil
-                }
-                Button("Cancelar", role: .cancel) { confirmarSensible = nil }
-            } message: {
-                Text(verbatim: "Esta acción es sensible (caldera, "
-                    + "cerradura o cámara). Se ejecuta una sola vez.")
-            }
+            Button("Cancelar", role: .cancel) { confirmarSensible = nil }
+        } message: {
+            Text(verbatim: "Esta acción es sensible (caldera, "
+                + "cerradura o cámara). Se ejecuta una sola vez.")
         }
     }
 
     private var cabecera: some View {
-        GroupBox {
-            HStack(spacing: 14) {
-                Image(systemName: perfil.familia.simbolo)
-                    .font(.title2)
-                    .foregroundStyle(AspectoMarcaMac.tinte(marca))
-                    .frame(width: 34)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: perfil.familia.nombre)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.primary)
-                    Text(verbatim: detalle)
-                        .font(.system(size: 13.5)).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if ocupado { ProgressView() }
+        HStack(spacing: 12) {
+            IconoMac(simbolo: perfil.familia.simbolo,
+                     tinte: AspectoMarcaMac.tinte(marca), lado: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: dispositivo.name)
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(1)
+                Text(verbatim: "\(perfil.familia.nombre) · \(detalle)")
+                    .font(.callout)
+                    .foregroundStyle(AspectoMac.textoSecundario)
+                    .lineLimit(2)
             }
+            Spacer(minLength: 8)
+            if ocupado { ProgressView().controlSize(.small) }
+            Button("Cerrar") { cerrar() }
+                .buttonStyle(.bordered)
+                .fontWeight(.semibold)
+                .keyboardShortcut(.cancelAction)
         }
     }
 
@@ -180,6 +186,8 @@ struct VistaFamiliaDispositivoMac: View {
                         Button(preset.name ?? preset.id) {
                             ejecutar(.ptzGoToPreset(preset.id))
                         }
+                        .buttonStyle(.bordered)
+                        .fontWeight(.semibold)
                         .disabled(ocupado)
                     }
                 }
@@ -214,9 +222,15 @@ struct VistaFamiliaDispositivoMac: View {
             ejecutar(.ptzMove(pan: pan, tilt: tilt, zoom: zoom))
         } label: {
             Image(systemName: simbolo)
-                .frame(maxWidth: .infinity).padding(.vertical, 8)
+                .font(.body.weight(.semibold))
+                .frame(maxWidth: .infinity).padding(.vertical, 9)
+                .background(AspectoMac.superficieAlta,
+                            in: RoundedRectangle(
+                                cornerRadius: AspectoMac.radioControl,
+                                style: .continuous))
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.plain)
         .disabled(ocupado)
     }
 
@@ -232,7 +246,7 @@ struct VistaFamiliaDispositivoMac: View {
                         get: { consigna },
                         set: { ejecutar(.setThermostatTarget($0)) }),
                         in: termostato.rango ?? 5...35, step: 0.5) {
-                        Text(verbatim: "Consigna \(formato(consigna)) °C")
+                        Text(verbatim: "Consigna \(formato(consigna)) °C").fontWeight(.semibold)
                     }
                     .disabled(ocupado)
                 }
@@ -253,7 +267,7 @@ struct VistaFamiliaDispositivoMac: View {
                 ForEach(perfil.circuitos, id: \.id) { circuito in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(verbatim: circuito.name ?? circuito.id)
-                            .font(.system(size: 15, weight: .semibold))
+                            .fontWeight(.semibold)
                         if let actual = circuito.currentTemperature {
                             filaDato(titulo: "Temperatura",
                                      valor: "\(formato(actual)) °C")
@@ -268,7 +282,7 @@ struct VistaFamiliaDispositivoMac: View {
                                 }),
                                 in: circuito.targetRange ?? 5...80,
                                 step: 0.5) {
-                                Text(verbatim: "Consigna \(formato(consigna)) °C")
+                                Text(verbatim: "Consigna \(formato(consigna)) °C").fontWeight(.semibold)
                             }
                             .disabled(ocupado)
                         }
@@ -290,6 +304,7 @@ struct VistaFamiliaDispositivoMac: View {
                             ejecutar(.genericBool(code: codigo, value: true))
                         }
                         .buttonStyle(.borderedProminent)
+                        .fontWeight(.semibold)
                         .disabled(ocupado)
                     }
                     if let codigo = aspirador.codigoPausar {
@@ -297,6 +312,7 @@ struct VistaFamiliaDispositivoMac: View {
                             ejecutar(.genericBool(code: codigo, value: true))
                         }
                         .buttonStyle(.bordered)
+                        .fontWeight(.semibold)
                         .disabled(ocupado)
                     }
                     if let codigo = aspirador.codigoBase {
@@ -304,6 +320,7 @@ struct VistaFamiliaDispositivoMac: View {
                             ejecutar(.genericBool(code: codigo, value: true))
                         }
                         .buttonStyle(.bordered)
+                        .fontWeight(.semibold)
                         .disabled(ocupado)
                     }
                 }
@@ -474,10 +491,14 @@ struct VistaFamiliaDispositivoMac: View {
                     }
                     if aparato.canPause {
                         Button("Pausar") { ejecutar(.pauseAppliance) }
+                            .buttonStyle(.bordered)
+                            .fontWeight(.semibold)
                             .disabled(ocupado)
                     }
                     if aparato.canResume {
                         Button("Reanudar") { ejecutar(.resumeAppliance) }
+                            .buttonStyle(.bordered)
+                            .fontWeight(.semibold)
                             .disabled(ocupado)
                     }
                 }
@@ -538,14 +559,9 @@ struct VistaFamiliaDispositivoMac: View {
     private func seccion<Contenido: View>(
         _ titulo: String, @ViewBuilder contenido: () -> Contenido
     ) -> some View {
-        VStack(spacing: 10) {
-            Text(verbatim: titulo)
-                .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            GroupBox {
-                VStack(alignment: .leading, spacing: 12) { contenido() }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            TituloSeccionMac(titulo)
+            TarjetaMac { contenido() }
         }
     }
 
@@ -553,9 +569,13 @@ struct VistaFamiliaDispositivoMac: View {
         titulo: String, encendido: Bool?,
         alCambiar: @escaping (Bool) -> Void
     ) -> some View {
-        Toggle(isOn: Binding(
-            get: { encendido ?? false }, set: alCambiar)) {
-            Text(verbatim: titulo)
+        HStack(spacing: 12) {
+            Text(verbatim: titulo).fontWeight(.semibold)
+            Spacer(minLength: 8)
+            Toggle("", isOn: Binding(
+                get: { encendido ?? false }, set: alCambiar))
+                .labelsHidden()
+                .toggleStyle(.switch)
         }
         .disabled(ocupado || encendido == nil)
     }
@@ -566,10 +586,12 @@ struct VistaFamiliaDispositivoMac: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(verbatim: titulo)
+                Text(verbatim: titulo).fontWeight(.semibold)
                 Spacer()
                 Text(verbatim: valor.map(formato) ?? "—")
-                    .foregroundStyle(.secondary)
+                    .fontWeight(.semibold)
+                    .monospacedDigit()
+                    .foregroundStyle(AspectoMac.textoSecundario)
             }
             Slider(value: Binding(
                 get: { valor ?? rango.lowerBound }, set: alCambiar),
@@ -579,10 +601,12 @@ struct VistaFamiliaDispositivoMac: View {
     }
 
     private func filaDato(titulo: String, valor: String) -> some View {
-        HStack {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(verbatim: titulo)
-            Spacer()
-            Text(verbatim: valor).foregroundStyle(.secondary)
+                .foregroundStyle(AspectoMac.textoSecundario)
+            Spacer(minLength: 8)
+            Text(verbatim: valor).fontWeight(.semibold)
+                .multilineTextAlignment(.trailing)
         }
     }
 

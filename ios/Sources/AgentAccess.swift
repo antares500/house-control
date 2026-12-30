@@ -304,7 +304,7 @@ struct AccesoIAView: View {
     private var cabecera: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Let your assistant see and edit this home")
-                .font(.system(size: 24, weight: .bold))
+                .font(.system(size: 24, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
             Text("House Control has no AI of its own and does not look at your photos. You show the photos to your assistant (Claude, ChatGPT…) in its own app, and the assistant edits the floor plan here through a private link.")

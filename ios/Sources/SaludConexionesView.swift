@@ -29,7 +29,7 @@ struct SaludConexionesView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 26) {
+            VStack(spacing: 24) {
                 cabecera
                 if let problema {
                     Text(verbatim: problema)
@@ -67,12 +67,12 @@ struct SaludConexionesView: View {
                     tint: informe.conProblemas == 0 ? Theme.green : Theme.warm)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: informe.resumen)
-                        .font(.system(size: 16.5, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Theme.text)
                     Text(verbatim: "Estado por marca y última sincronización. "
                         + "El diagnóstico para soporte no lleva credenciales, "
                         + "correos ni identificadores.")
-                        .font(.system(size: 13.5))
+                        .font(.system(size: 13))
                         .foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -109,11 +109,11 @@ struct SaludConexionesView: View {
                 HStack(spacing: 7) {
                     StatusDot(color: color(salud.nivel), pulsing: false)
                     Text(verbatim: salud.marca.displayName)
-                        .font(.system(size: 16.5, weight: .semibold))
-                        .foregroundStyle(Theme.text)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.text).lineLimit(1)
                 }
                 Text(verbatim: detalle(salud))
-                    .font(.system(size: 13.5))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }

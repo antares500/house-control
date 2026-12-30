@@ -16,66 +16,111 @@ struct CasaCompletaMac: View {
     @State private var aplicado = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(verbatim: "Casa completa").font(.title2.weight(.semibold))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                IconoMac(simbolo: "map.fill", lado: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "Casa completa")
+                        .font(.title2.weight(.semibold))
+                    Text(verbatim: "Parcela y edificio del Catastro, con su entorno")
+                        .foregroundStyle(AspectoMac.textoSecundario)
+                }
+                Spacer(minLength: 8)
+            }
             Text(verbatim: "Escribe tu dirección o tu referencia catastral. Traemos el contorno de la parcela y el edificio del Catastro y el entorno de OpenStreetMap, sin claves ni cuenta.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AspectoMac.textoSecundario)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack {
+            HStack(spacing: 10) {
                 TextField("Calle, número, municipio… o referencia", text: $texto)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(AspectoMac.superficieAlta,
+                                in: RoundedRectangle(
+                                    cornerRadius: AspectoMac.radioControl,
+                                    style: .continuous))
+                    .overlay(RoundedRectangle(
+                        cornerRadius: AspectoMac.radioControl,
+                        style: .continuous)
+                        .strokeBorder(AspectoMac.borde, lineWidth: 1))
                     .onSubmit { buscar() }
                 Button("Buscar") { buscar() }
+                    .buttonStyle(.borderedProminent)
+                    .fontWeight(.semibold)
                     .keyboardShortcut(.defaultAction)
                     .disabled(buscando || texto.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            if buscando { ProgressView("Buscando en la cartografía pública…") }
-            if let problema {
-                Text(problema).foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            ForEach(candidatos) { candidato in
-                Button { elegir(candidato) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(candidato.direccion).fontWeight(.semibold)
-                        Text([candidato.codigoPostal, candidato.municipio,
-                              candidato.referencia].compactMap { $0 }
-                            .joined(separator: " · "))
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+            if buscando {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(verbatim: "Buscando en la cartografía pública…")
+                        .foregroundStyle(AspectoMac.textoSecundario)
                 }
-                .buttonStyle(.plain)
+            }
+            if let problema {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(AspectoMac.rojo)
+                    Text(problema)
+                        .foregroundStyle(AspectoMac.textoSecundario)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if !candidatos.isEmpty {
+                TituloSeccionMac("Resultados")
+                TarjetaMac {
+                    ForEach(Array(candidatos.enumerated()),
+                            id: \.element.id) { indice, candidato in
+                        if indice > 0 { SeparadorMac() }
+                        FilaCandidatoMac(candidato: candidato) {
+                            elegir(candidato)
+                        }
+                    }
+                }
             }
             if let casa {
                 MapaCasaCompletaMac(casa: casa)
-                    .frame(height: 320)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                VStack(alignment: .leading, spacing: 4) {
+                    .frame(height: 300)
+                    .clipShape(RoundedRectangle(
+                        cornerRadius: AspectoMac.radioTarjeta,
+                        style: .continuous))
+                    .overlay(RoundedRectangle(
+                        cornerRadius: AspectoMac.radioTarjeta,
+                        style: .continuous)
+                        .strokeBorder(AspectoMac.borde, lineWidth: 1))
+                TarjetaMac {
                     if let direccion = casa.direccion {
-                        Text(direccion).fontWeight(.semibold)
+                        Text(direccion).font(.title3.weight(.semibold))
                     }
-                    Text("Referencia \(casa.referencia)")
-                        .font(.callout).foregroundStyle(.secondary)
-                    if let uso = casa.uso { Text("Uso: \(uso)") }
+                    filaDato("Referencia", casa.referencia)
+                    if let uso = casa.uso { filaDato("Uso", uso) }
                     if let superficie = casa.superficie {
-                        Text("Superficie construida: \(Int(superficie)) m²")
+                        filaDato("Superficie construida",
+                                 "\(Int(superficie)) m²")
                     }
                     if let ano = casa.ano, ano > 0 {
-                        Text("Año de construcción: \(ano)")
+                        filaDato("Año de construcción", "\(ano)")
                     }
                     ForEach(casa.edificios.indices, id: \.self) { indice in
                         let edificio = casa.edificios[indice]
                         if let plantas = edificio.plantas {
-                            Text("Edificio: \(plantas) plantas")
+                            filaDato("Edificio", "\(plantas) plantas")
                         }
                     }
                     if !casa.calles.isEmpty || !casa.arboles.isEmpty {
-                        Text("Entorno: \(casa.calles.count) calles, \(casa.vecinos.count) edificios vecinos, \(casa.arboles.count) árboles")
+                        filaDato("Entorno",
+                                 "\(casa.calles.count) calles · "
+                                 + "\(casa.vecinos.count) edificios vecinos · "
+                                 + "\(casa.arboles.count) árboles")
                     }
                     ForEach(casa.avisos, id: \.self) { aviso in
-                        Text(aviso).font(.callout).foregroundStyle(.orange)
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(AspectoMac.ambar)
+                            Text(aviso).font(.callout)
+                                .foregroundStyle(AspectoMac.textoSecundario)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
                 Button(aplicado ? "Contorno añadido al plano"
@@ -85,20 +130,40 @@ struct CasaCompletaMac: View {
                         problema = "El contorno es demasiado pequeño o no se pudo guardar en el plano."
                     }
                 }
+                .buttonStyle(.borderedProminent)
+                .fontWeight(.semibold)
                 .disabled(aplicado)
                 Text(verbatim: "Entra como una estancia más, al lado de lo que ya tengas dibujado. Nada se borra ni se mueve.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout)
+                    .foregroundStyle(AspectoMac.textoSecundario)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             HStack {
                 Text(verbatim: Catastro.CasaCompleta.atribucion)
-                    .font(.caption).foregroundStyle(.tertiary)
-                Spacer()
+                    .font(.caption)
+                    .foregroundStyle(AspectoMac.textoTerciario)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
                 Button("Cerrar") { dismiss() }
+                    .buttonStyle(.bordered)
+                    .fontWeight(.semibold)
+                    .keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20)
-        .frame(width: 560, height: 640)
+        .padding(22)
+        .frame(width: 560, height: 680)
+        .fondoTintaMac()
+    }
+
+    private func filaDato(_ etiqueta: String, _ valor: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(verbatim: etiqueta)
+                .foregroundStyle(AspectoMac.textoSecundario)
+            Spacer(minLength: 8)
+            Text(verbatim: valor).fontWeight(.semibold)
+                .multilineTextAlignment(.trailing)
+        }
     }
 
     private func buscar() {
@@ -152,7 +217,41 @@ struct CasaCompletaMac: View {
     }
 }
 
-/// El mismo dibujo que en el iPhone, con colores del sistema del Mac.
+/// Un resultado de la búsqueda: toda la fila elige, sin chevron.
+private struct FilaCandidatoMac: View {
+    let candidato: Catastro.Candidato
+    let accion: () -> Void
+    @State private var encima = false
+
+    var body: some View {
+        Button(action: accion) {
+            HStack(spacing: 12) {
+                IconoMac(simbolo: "mappin.and.ellipse")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(candidato.direccion).fontWeight(.semibold)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text([candidato.codigoPostal, candidato.municipio,
+                          candidato.referencia].compactMap { $0 }
+                        .joined(separator: " · "))
+                        .font(.callout)
+                        .foregroundStyle(AspectoMac.textoSecundario)
+                }
+                Spacer(minLength: 8)
+            }
+            .padding(.vertical, 4)
+            .padding(.horizontal, 6)
+            .background(encima ? AspectoMac.superficieAlta : Color.clear,
+                        in: RoundedRectangle(
+                            cornerRadius: AspectoMac.radioControl,
+                            style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { encima = $0 }
+    }
+}
+
+/// El mismo dibujo que en el iPhone, con la paleta del sistema visual.
 struct MapaCasaCompletaMac: View {
     let casa: Catastro.CasaCompleta
 
@@ -191,39 +290,42 @@ struct MapaCasaCompletaMac: View {
             }
 
             contexto.fill(Path(CGRect(origin: .zero, size: tamano)),
-                          with: .color(Color.secondary.opacity(0.12)))
+                          with: .color(Color.white.opacity(0.04)))
             for vecino in casa.vecinos {
                 let forma = camino(vecino.contorno, cerrar: true)
                 let plantas = vecino.plantas ?? vecino.altura.map { Int($0 / 3) } ?? 1
                 contexto.fill(forma, with: .color(
-                    Color.secondary.opacity(min(0.5, 0.12 + Double(plantas) * 0.05))))
-                contexto.stroke(forma, with: .color(.secondary), lineWidth: 1)
+                    Color.white.opacity(min(0.28, 0.07 + Double(plantas) * 0.03))))
+                contexto.stroke(forma, with: .color(Color.white.opacity(0.25)),
+                                lineWidth: 1)
             }
             for calle in casa.calles {
                 contexto.stroke(camino(calle.linea, cerrar: false),
-                                with: .color(.primary.opacity(0.5)),
+                                with: .color(Color.white.opacity(0.30)),
                                 style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
             }
             for arbol in casa.arboles {
                 let centroArbol = enPantalla(arbol)
                 contexto.fill(Path(ellipseIn: CGRect(
                     x: centroArbol.x - 4, y: centroArbol.y - 4, width: 8, height: 8)),
-                    with: .color(.green.opacity(0.8)))
+                    with: .color(AspectoMac.menta.opacity(0.85)))
             }
             if casa.parcela.count >= 3 {
                 let forma = camino(casa.parcela, cerrar: true)
-                contexto.fill(forma, with: .color(.orange.opacity(0.18)))
-                contexto.stroke(forma, with: .color(.orange), lineWidth: 2)
+                contexto.fill(forma, with: .color(AspectoMac.ambar.opacity(0.16)))
+                contexto.stroke(forma, with: .color(AspectoMac.ambar), lineWidth: 2)
             }
             for edificio in casa.edificios {
                 let forma = camino(edificio.contorno, cerrar: true)
-                contexto.fill(forma, with: .color(.blue.opacity(0.4)))
-                contexto.stroke(forma, with: .color(.blue), lineWidth: 2)
+                contexto.fill(forma, with: .color(AspectoMac.coral.opacity(0.38)))
+                contexto.stroke(forma, with: .color(AspectoMac.coral), lineWidth: 2)
             }
             for calle in casa.calles.prefix(6) {
                 if let nombre = calle.nombre, let medio = calle.linea.dropFirst().first {
-                    contexto.draw(Text(nombre).font(.system(size: 10))
-                        .foregroundStyle(.secondary), at: enPantalla(medio))
+                    contexto.draw(Text(nombre)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.55)),
+                        at: enPantalla(medio))
                 }
             }
         }

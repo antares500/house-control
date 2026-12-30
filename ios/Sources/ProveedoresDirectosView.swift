@@ -155,7 +155,7 @@ struct VistaMarcaProveedora: View {
                               tint: AspectoMarca.tinte(marca))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: marca.displayName)
-                            .font(.system(size: 16.5, weight: .semibold))
+                            .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(Theme.text)
                         HStack(spacing: 7) {
                             if gestor.estaConectada(marca) {
@@ -171,7 +171,8 @@ struct VistaMarcaProveedora: View {
                     if ocupado { ProgressView().tint(Theme.muted) }
                 }
                 .padding(.horizontal, 14)
-                .frame(minHeight: 70)
+                .padding(.vertical, 10)
+                .frame(minHeight: 64)
             }
             if let problema {
                 ProblemLabel(text: problema)
@@ -352,7 +353,7 @@ struct VistaMarcaProveedora: View {
                         Text(verbatim: "Aqara aún no se puede conectar desde House Control: falta la identidad de aplicación que Aqara exige a terceros y no tienes que conseguir nada. Cuando esté, entrarás con tu usuario y contraseña en la página oficial de Aqara, como en su app. Mientras, tus dispositivos siguen en Aqara Home.")
                             .font(.system(size: 14)).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
-                        DisclosureGroup(isExpanded: $mostrarClaves) {
+                        SeccionDesplegable(titulo: "Avanzado (opcional)", expandido: $mostrarClaves) {
                             VStack(alignment: .leading, spacing: 14) {
                                 campo("cuenta", titulo: "Cuenta Aqara (correo o teléfono)",
                                       prompt: "tu@correo.es", secreto: false,
@@ -371,20 +372,14 @@ struct VistaMarcaProveedora: View {
                                 }
                                 .disabled(ocupado)
                             }
-                            .padding(.top, 10)
-                        } label: {
-                            Text(verbatim: "Avanzado (opcional)")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.text)
                         }
-                        .tint(Theme.accent)
                     case .tapo:
                         campo("correo", titulo: "Correo de tu cuenta TP-Link",
                               prompt: "tu@correo.es", secreto: false,
                               teclado: .emailAddress)
                         campoSecreto("contrasena", titulo: "Contraseña TP-Link",
                                      prompt: secretoGuardado)
-                        DisclosureGroup(isExpanded: $mostrarIdentidadTapo) {
+                        SeccionDesplegable(titulo: "Identidad de aplicación (avanzado)", expandido: $mostrarIdentidadTapo) {
                             VStack(alignment: .leading, spacing: 14) {
                                 Picker("Nube de la identidad",
                                        selection: $nubeIdentidadTapo) {
@@ -406,20 +401,14 @@ struct VistaMarcaProveedora: View {
                                       prompt: "https://…", secreto: false,
                                       teclado: .URL)
                             }
-                            .padding(.top, 10)
-                        } label: {
-                            Text(verbatim: "Identidad de aplicación (avanzado)")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.text)
                         }
-                        .tint(Theme.accent)
                     case .xiaomi:
                         campo("usuario", titulo: "Usuario Xiaomi (correo, teléfono o ID)",
                               prompt: "tu@correo.es", secreto: false,
                               teclado: .emailAddress)
                         campoSecreto("contrasena", titulo: "Contraseña Xiaomi",
                                      prompt: "No se guarda")
-                        DisclosureGroup(isExpanded: $mostrarAvanzado) {
+                        SeccionDesplegable(titulo: "Región de tu cuenta: \(nombreRegion(regionXiaomi))", expandido: $mostrarAvanzado) {
                             VStack(alignment: .leading, spacing: 14) {
                                 Picker("Región de tu cuenta Mi Home",
                                        selection: $regionXiaomi) {
@@ -435,13 +424,7 @@ struct VistaMarcaProveedora: View {
                                 }
                                 .tint(Theme.accent)
                             }
-                            .padding(.top, 10)
-                        } label: {
-                            Text(verbatim: "Región de tu cuenta: \(nombreRegion(regionXiaomi))")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.text)
                         }
-                        .tint(Theme.accent)
                     case .ring:
                         campo("correo", titulo: "Correo de tu cuenta Ring",
                               prompt: "tu@correo.es", secreto: false,
@@ -452,31 +435,19 @@ struct VistaMarcaProveedora: View {
                         Text(verbatim: "SmartThings aún no se puede conectar desde House Control: falta la identidad de aplicación que Samsung exige a terceros y no tienes que conseguir nada. Cuando esté, entrarás con tu cuenta Samsung en la página oficial, como en su app. Mientras, tus dispositivos siguen en SmartThings.")
                             .font(.system(size: 14)).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
-                        DisclosureGroup(isExpanded: $mostrarClaves) {
+                        SeccionDesplegable(titulo: "Avanzado (opcional)", expandido: $mostrarClaves) {
                             VStack(alignment: .leading, spacing: 14) {
                                 campo("idCliente", titulo: "clientId de tu aplicación de acceso",
                                       prompt: "clientId", secreto: false)
                                 campoSecreto("secretoCliente", titulo: "clientSecret",
                                              prompt: secretoGuardado)
                             }
-                            .padding(.top, 10)
-                        } label: {
-                            Text(verbatim: "Avanzado (opcional)")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.text)
                         }
-                        .tint(Theme.accent)
-                        DisclosureGroup(isExpanded: $mostrarAvanzado) {
+                        SeccionDesplegable(titulo: "Avanzado (opcional)", expandido: $mostrarAvanzado) {
                             campo("urlRedireccion", titulo: "URI de redirección registrada",
                                   prompt: "housecontrol://smartthings",
                                   secreto: false, teclado: .URL)
-                                .padding(.top, 10)
-                        } label: {
-                            Text(verbatim: "Avanzado (opcional)")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.text)
                         }
-                        .tint(Theme.accent)
                     case .fourHeat:
                         campo("usuario", titulo: "Usuario 4HEAT",
                               prompt: "tu@correo.es", secreto: false,
@@ -486,7 +457,7 @@ struct VistaMarcaProveedora: View {
                         // Como en la app oficial: usuario y contraseña.
                         // El ID y el PIN solo hacen falta si tu estufa no
                         // aparece al conectar.
-                        DisclosureGroup(isExpanded: $mostrarAvanzado) {
+                        SeccionDesplegable(titulo: "Si no aparece tu estufa (opcional)", expandido: $mostrarAvanzado) {
                             VStack(alignment: .leading, spacing: 14) {
                                 campo("idDispositivo",
                                       titulo: "Identificador de la estufa (opcional)",
@@ -497,13 +468,7 @@ struct VistaMarcaProveedora: View {
                                              prompt: secretoGuardado,
                                              teclado: .numberPad)
                             }
-                            .padding(.top, 10)
-                        } label: {
-                            Text(verbatim: "Si no aparece tu estufa (opcional)")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.text)
                         }
-                        .tint(Theme.accent)
                     case .aristonNet:
                         campo("usuario", titulo: "Usuario Ariston NET",
                               prompt: "tu@correo.es", secreto: false,
@@ -970,10 +935,10 @@ struct FilaDispositivoProveedor: View {
             IconBadge(symbol: simbolo, tint: AspectoMarca.tinte(dispositivo.provider))
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: dispositivo.name)
-                    .font(.system(size: 16.5, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Theme.text).lineLimit(1)
                 Text(verbatim: detalle)
-                    .font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+                    .font(.system(size: 13)).foregroundStyle(Theme.muted)
                     .lineLimit(2)
             }
             Spacer(minLength: 8)
@@ -989,7 +954,8 @@ struct FilaDispositivoProveedor: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(minHeight: 66)
+        .padding(.vertical, 10)
+        .frame(minHeight: 62)
         .accessibilityElement(children: .combine)
     }
 

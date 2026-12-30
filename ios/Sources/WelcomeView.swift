@@ -24,20 +24,22 @@ struct WelcomeView: View {
         VStack(spacing: 0) {
             if !compact {
                 Image(systemName: "house.fill")
-                    .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(Color(red: 1, green: 0.95, blue: 0.86))
-                    .frame(width: 76, height: 76)
-                    .background(
-                        LinearGradient(colors: [Color(red: 0.36, green: 0.24, blue: 0.52), Color(red: 0.13, green: 0.16, blue: 0.36), Color(red: 0.05, green: 0.07, blue: 0.16)],
-                                       startPoint: .top, endPoint: .bottom),
-                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .shadow(color: Theme.warm.opacity(0.45), radius: 22)
+                    .font(.system(size: 32, weight: .semibold))
+                    .foregroundStyle(Theme.warm)
+                    .frame(width: 72, height: 72)
+                    .background(Theme.surface,
+                                in: RoundedRectangle(cornerRadius: Theme.radiusCard,
+                                                     style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusCard,
+                                              style: .continuous)
+                        .strokeBorder(Theme.line))
+                    .shadow(color: Color.black.opacity(0.35), radius: 14, y: 6)
                     .padding(.top, 44)
                     .accessibilityHidden(true)
             }
 
             Text("Welcome to House Control")
-                .font(.system(size: 27, weight: .bold))
+                .font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .multilineTextAlignment(.center)
                 .padding(.top, compact ? 34 : 20)
@@ -82,9 +84,9 @@ struct WelcomeView: View {
 
     private func feature(_ symbol: String, _ tint: Color, _ title: String, _ detail: String) -> some View {
         HStack(alignment: .top, spacing: 16) {
-            IconBadge(symbol: symbol, tint: tint, size: 44)
+            IconBadge(symbol: symbol, tint: tint, size: 42)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(title).font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
                 Text(detail)
                     .font(.system(size: 14.5))
                     .foregroundStyle(Theme.muted)

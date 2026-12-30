@@ -193,14 +193,22 @@ struct QuickActionsView: View {
         List {
             Section {
                 IconPreview(items: quick.chosen.compactMap(quick.lookup))
-                    .listRowInsets(EdgeInsets())
+                    .listRowInsets(EdgeInsets(top: 8, leading: 18,
+                                              bottom: 8, trailing: 18))
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             }
             Section {
                 if quick.chosen.isEmpty {
                     Text("Nothing yet: add up to four below.")
                         .font(.system(size: 14.5)).foregroundStyle(Theme.muted)
-                        .listRowBackground(Theme.surface)
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fondoTarjeta()
+                        .listRowInsets(EdgeInsets(top: 4, leading: 18,
+                                                  bottom: 4, trailing: 18))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
                 ForEach(quick.chosen, id: \.self) { id in
                     if let action = quick.lookup(id) {
@@ -213,7 +221,8 @@ struct QuickActionsView: View {
                 header(String(localized: "On the icon · \(quick.chosen.count) of \(QuickActions.limit)", comment: "Acciones rápidas: cabecera sobre las elegidas, p. ej. «En el icono · 3 de 4»"))
             } footer: {
                 Text("Press and hold House Control on the Home Screen. Drag to reorder, swipe to remove.")
-                    .font(.system(size: 13)).foregroundStyle(Theme.faint)
+                    .font(.system(size: 12.5)).foregroundStyle(Theme.faint)
+                    .padding(.horizontal, 4)
             }
             ForEach(QuickAction.Group.allCases, id: \.self) { group in
                 let items = quick.available.filter { $0.group == group && !quick.chosen.contains($0.id) }
@@ -235,7 +244,9 @@ struct QuickActionsView: View {
     }
 
     private func header(_ text: String) -> some View {
-        Text(text.localizedUppercase).font(.system(size: 12, weight: .bold)).kerning(1.1).foregroundStyle(Theme.faint)
+        SectionTitle(verbatim: text)
+            .listRowInsets(EdgeInsets(top: 14, leading: 18,
+                                      bottom: 2, trailing: 18))
     }
 
     private func row(_ action: QuickAction, chosen: Bool) -> some View {
@@ -244,9 +255,11 @@ struct QuickActionsView: View {
         return HStack(spacing: 12) {
             IconBadge(symbol: action.symbol, tint: chosen ? Theme.warm : Theme.accent, size: 34)
             VStack(alignment: .leading, spacing: 1) {
-                Text(action.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(action.title).font(.system(size: 15.5, weight: .semibold))
+                    .foregroundStyle(Theme.text).lineLimit(1)
                 if let subtitle = action.subtitle {
-                    Text(subtitle).font(.system(size: 13)).foregroundStyle(Theme.muted)
+                    Text(subtitle).font(.system(size: 13))
+                        .foregroundStyle(Theme.muted).lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
@@ -260,8 +273,13 @@ struct QuickActionsView: View {
                 .accessibilityLabel("Add \(action.title)")
             }
         }
-        .padding(.vertical, 3)
-        .listRowBackground(Theme.surface)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .fondoTarjeta(radio: Theme.radiusControl)
+        .listRowInsets(EdgeInsets(top: 4, leading: 18,
+                                  bottom: 4, trailing: 18))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
         .deleteDisabled(!chosen)
         .moveDisabled(!chosen)
     }
@@ -280,16 +298,16 @@ private struct IconPreview: View {
                 .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
             VStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    if index > 0 { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5) }
+                    if index > 0 { Rectangle().fill(Theme.line).frame(height: 1) }
                     HStack {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(item.title).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.text)
+                            Text(item.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
                             if let subtitle = item.subtitle {
                                 Text(subtitle).font(.system(size: 12)).foregroundStyle(Theme.muted)
                             }
                         }
                         Spacer()
-                        Image(systemName: item.symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.text)
+                        Image(systemName: item.symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
                     }
                     .padding(.horizontal, 14)
                     .frame(height: 46)
@@ -298,8 +316,12 @@ private struct IconPreview: View {
                     Text("No quick actions").font(.system(size: 14)).foregroundStyle(Theme.faint).frame(height: 46)
                 }
             }
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.line))
+            .background(Theme.surface,
+                        in: RoundedRectangle(cornerRadius: Theme.radiusControl,
+                                             style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusControl,
+                                      style: .continuous)
+                .strokeBorder(Theme.line))
         }
         .padding(.vertical, 12)
         .accessibilityElement(children: .combine)

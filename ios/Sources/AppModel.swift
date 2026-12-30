@@ -578,6 +578,13 @@ final class AppModel {
         show(Banner(symbol: "checkmark.circle.fill", text: String(localized: "Floor plan imported", comment: "Aviso tras importar un archivo de plano"), tint: Theme.green))
     }
 
+    /// La dirección de la casa propia, como dato secundario bajo su
+    /// nombre en Ajustes (nunca como nombre).
+    var customPlanDireccion: String? {
+        _ = planVersion
+        return plans.customPlanDireccion
+    }
+
     /// Las casas guardadas antes de que algo sustituyera la de este teléfono (un escaneo, el Mac, un archivo).
     var earlierHomes: [PlanStore.Earlier] {
         _ = planVersion

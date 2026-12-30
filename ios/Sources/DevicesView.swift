@@ -55,7 +55,7 @@ struct DevicesView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 26) {
+            VStack(spacing: 24) {
                 if !model.hasAnyConnection {
                     noConnections
                 } else if let errors = errorText {
@@ -134,7 +134,7 @@ struct DevicesView: View {
             HStack(alignment: .top, spacing: 14) {
                 IconBadge(symbol: "link", tint: Theme.warm)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Nothing connected yet").font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
+                    Text("Nothing connected yet").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                     Text(AppModel.includesSmartLife
                          ? String(localized: "Connect Smart Life, Home Assistant, Philips Hue, Homebridge or Apple Home in Settings first; their devices then appear here to choose from.")
                          : String(localized: "Connect Home Assistant, Philips Hue, Homebridge or Apple Home in Settings first; their devices then appear here to choose from."))
@@ -169,7 +169,7 @@ struct DevicesView: View {
             IconBadge(symbol: item.kind == .ac ? "air.conditioner.horizontal.fill" : item.outlet ? "powerplug.fill" : "lightbulb.fill",
                       tint: item.link == nil ? Theme.muted : (item.kind == .ac ? Theme.accent : Theme.warm))
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.name).font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(item.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 HStack(spacing: 6) {
                     if let link = item.link {
                         Image(systemName: ConnectionLook.symbol(link.service))
@@ -185,11 +185,11 @@ struct DevicesView: View {
                 .font(.system(size: 13.5))
                 .lineLimit(1)
             }
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.faint)
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
-        .frame(minHeight: 66)
+        .padding(.vertical, 10)
+        .frame(minHeight: 62)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Choose the real device")
     }
@@ -202,9 +202,8 @@ struct DevicesView: View {
             Text(catalog.device(item.sensor)?.name ?? (item.sensor == nil ? String(localized: "Estimated", comment: "Dispositivos: la temperatura de la habitación no tiene termómetro y es estimada")
                                                       : String(localized: "Not found right now", comment: "Dispositivos: el dispositivo enlazado falta de la lista de su plataforma")))
                 .font(.system(size: 14)).foregroundStyle(Theme.faint).lineLimit(1)
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.faint)
         }
-        .padding(.leading, 66)
+        .padding(.leading, 64)
         .padding(.trailing, 14)
         .frame(minHeight: 40)
         .padding(.bottom, 6)
@@ -230,31 +229,42 @@ struct DevicePicker: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    option(nil, name: kind == "sensor" ? String(localized: "None — estimated", comment: "Selector de termómetro: sin termómetro, la temperatura es estimada")
-                                           : String(localized: "Not linked — simulated", comment: "Selector de dispositivos: ningún dispositivo real"), detail: nil, symbol: "circle.dashed")
-                }
-                ForEach(["smartlife", "homeassistant", "hue", "homebridge", "homekit",
-                                 "aqara", "tapo", "xiaomi", "ring", "smartThings", "4heat", "aristonNet"], id: \.self) { service in
-                    let list = candidates.filter { $0.service == service }
-                    if !list.isEmpty {
-                        Section(ConnectionLook.title(service)) {
-                            ForEach(list) { device in
-                                option(device, name: device.name, detail: detailLine(device), symbol: ConnectionLook.symbol(service))
+            ScrollView {
+                VStack(spacing: 24) {
+                    Card {
+                        option(nil, name: kind == "sensor" ? String(localized: "None — estimated", comment: "Selector de termómetro: sin termómetro, la temperatura es estimada")
+                                               : String(localized: "Not linked — simulated", comment: "Selector de dispositivos: ningún dispositivo real"), detail: nil, symbol: "circle.dashed")
+                    }
+                    ForEach(["smartlife", "homeassistant", "hue", "homebridge", "homekit",
+                                     "aqara", "tapo", "xiaomi", "ring", "smartThings", "4heat", "aristonNet"], id: \.self) { service in
+                        let list = candidates.filter { $0.service == service }
+                        if !list.isEmpty {
+                            VStack(spacing: 10) {
+                                SectionTitle(verbatim: ConnectionLook.title(service))
+                                Card {
+                                    ForEach(Array(list.enumerated()), id: \.element.id) { index, device in
+                                        if index > 0 { RowDivider() }
+                                        option(device, name: device.name, detail: detailLine(device), symbol: ConnectionLook.symbol(service))
+                                    }
+                                }
                             }
                         }
                     }
-                }
-                if catalog.loaded, candidates.isEmpty {
-                    Section {
-                        Text(search.isEmpty ? String(localized: "None of your connected platforms has a device of this kind.")
-                             : String(localized: "Nothing matches “\(search)”.", comment: "La búsqueda no encontró nada; el marcador es lo que se escribió"))
-                            .foregroundStyle(Theme.muted)
+                    if catalog.loaded, candidates.isEmpty {
+                        Card(padding: 16) {
+                            Text(search.isEmpty ? String(localized: "None of your connected platforms has a device of this kind.")
+                                 : String(localized: "Nothing matches “\(search)”.", comment: "La búsqueda no encontró nada; el marcador es lo que se escribió"))
+                                .font(.system(size: 14.5))
+                                .foregroundStyle(Theme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
+                .readableWidth()
             }
-            .scrollContentBackground(.hidden)
             .background(Theme.background)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search devices")
             .navigationTitle(title)
@@ -286,20 +296,32 @@ struct DevicePicker: View {
             dismiss()
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(device.map { ConnectionLook.tint($0.service) } ?? Theme.muted)
-                    .frame(width: 26)
+                IconBadge(symbol: symbol,
+                          tint: device.map { ConnectionLook.tint($0.service) } ?? Theme.muted,
+                          size: 36)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).foregroundStyle(device?.online == false ? Theme.muted : Theme.text)
-                    if let detail { Text(detail).font(.system(size: 13)).foregroundStyle(Theme.faint).lineLimit(2) }
+                    Text(name)
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundStyle(device?.online == false ? Theme.muted : Theme.text)
+                        .lineLimit(1)
+                    if let detail {
+                        Text(detail).font(.system(size: 13))
+                            .foregroundStyle(Theme.muted).lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
                 }
-                Spacer(minLength: 8)
-                if selected { Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.accent) }
+                Spacer(minLength: 0)
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 21)).foregroundStyle(Theme.accent)
+                }
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(minHeight: 58)
             .contentShape(Rectangle())
         }
-        .listRowBackground(Theme.surface)
+        .buttonStyle(RowButtonStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -324,36 +346,65 @@ struct AddDevicesView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    Picker("Room", selection: $room) {
-                        ForEach(rooms) { Text($0.title).tag($0.id) }
-                        Text("New room…").tag(Self.newRoomTag)
+            ScrollView {
+                VStack(spacing: 24) {
+                    VStack(spacing: 10) {
+                        SectionTitle("Room")
+                        // Habitaciones como chips, no como Picker de
+                        // lista con su «>» de sistema.
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(rooms) { habitacion in
+                                    chip(habitacion.title, id: habitacion.id)
+                                }
+                                chip(String(localized: "New room…"),
+                                     id: Self.newRoomTag)
+                            }
+                            .padding(.horizontal, 2)
+                        }
+                        if room == Self.newRoomTag {
+                            Card(padding: 14) {
+                                TextField("Room name", text: $newRoom)
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(Theme.text)
+                                    .textInputAutocapitalization(.words)
+                            }
+                        }
+                        Footnote(text: String(localized: "They are spread over the room; drag them into place later in the editor."))
                     }
-                    .tint(Theme.accent)
-                    if room == Self.newRoomTag {
-                        TextField("Room name", text: $newRoom)
-                            .textInputAutocapitalization(.words)
-                    }
-                } footer: {
-                    Text("They are spread over the room; drag them into place later in the editor.")
-                }
-                .listRowBackground(Theme.surface)
-
-                ForEach(["light", "ac"], id: \.self) { kind in
-                    let list = candidates.filter { $0.kind == kind }
-                    if !list.isEmpty {
-                        Section(kind == "ac" ? String(localized: "Air conditioners") : String(localized: "Lights and plugs")) {
-                            ForEach(list) { device in row(device) }
+                    ForEach(["light", "ac"], id: \.self) { kind in
+                        let list = candidates.filter { $0.kind == kind }
+                        if !list.isEmpty {
+                            VStack(spacing: 10) {
+                                SectionTitle(verbatim: kind == "ac"
+                                    ? String(localized: "Air conditioners")
+                                    : String(localized: "Lights and plugs"))
+                                Card {
+                                    ForEach(Array(list.enumerated()),
+                                            id: \.element.id) { index, device in
+                                        if index > 0 { RowDivider() }
+                                        row(device)
+                                    }
+                                }
+                            }
                         }
                     }
+                    Card {
+                        Toggle(isOn: $showAll) {
+                            Text("Show devices already in the plan")
+                                .font(.system(size: 15.5, weight: .semibold))
+                                .foregroundStyle(Theme.text)
+                        }
+                        .tint(Theme.accent)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 54)
+                    }
                 }
-                Section {
-                    Toggle("Show devices already in the plan", isOn: $showAll).tint(Theme.accent)
-                }
-                .listRowBackground(Theme.surface)
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
+                .readableWidth()
             }
-            .scrollContentBackground(.hidden)
             .background(Theme.background)
             .navigationTitle("Add devices")
             .navigationBarTitleDisplayMode(.inline)
@@ -373,6 +424,27 @@ struct AddDevicesView: View {
         .preferredColorScheme(.dark)
     }
 
+    private func chip(_ titulo: String, id: String) -> some View {
+        let elegido = room == id
+        return Button {
+            withAnimation(.snappy) { room = id }
+            Haptics.shared.play("tick")
+        } label: {
+            Text(verbatim: titulo)
+                .font(.system(size: 14.5, weight: .semibold))
+                .foregroundStyle(elegido ? .white : Theme.text)
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 38)
+                .background(elegido ? Theme.accent : Theme.surfaceHigh,
+                            in: Capsule())
+                .overlay(Capsule().strokeBorder(
+                    elegido ? Color.clear : Theme.line))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(elegido ? .isSelected : [])
+    }
+
     private func row(_ device: RealDevice) -> some View {
         let on = chosen.contains(device.id)
         return Button {
@@ -385,18 +457,24 @@ struct AddDevicesView: View {
                     .foregroundStyle(on ? Theme.accent : Theme.faint)
                     .contentTransition(.symbolEffect(.replace))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(device.name).foregroundStyle(Theme.text)
+                    Text(device.name)
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundStyle(Theme.text).lineLimit(1)
                     Text([ConnectionLook.title(device.service), device.detail,
                           device.online ? nil : String(localized: "offline", comment: "Selector de dispositivos: un dispositivo que no responde, en una lista tras su habitación"),
                           used[device.ref].map { String(localized: "in the plan as \($0)", comment: "Añadir dispositivos: el dispositivo ya está en el plano; el marcador es su nombre ahí") }]
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.system(size: 13)).foregroundStyle(Theme.faint).lineLimit(2)
+                        .font(.system(size: 13)).foregroundStyle(Theme.muted)
+                        .lineLimit(2).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(minHeight: 58)
             .contentShape(Rectangle())
         }
-        .listRowBackground(Theme.surface)
+        .buttonStyle(RowButtonStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 

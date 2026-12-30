@@ -45,14 +45,14 @@ struct FilaDispositivoProveedorMac: View {
     var alCambiarEncendido: ((Bool) -> Void)?
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: simbolo)
-                .foregroundStyle(AspectoMarcaMac.tinte(dispositivo.provider))
-                .frame(width: 22)
+        HStack(spacing: 12) {
+            IconoMac(simbolo: simbolo,
+                     tinte: AspectoMarcaMac.tinte(dispositivo.provider))
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: dispositivo.name).lineLimit(1)
+                Text(verbatim: dispositivo.name).fontWeight(.semibold).lineLimit(1)
                 Text(verbatim: detalle)
-                    .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                    .font(.callout)
+                    .foregroundStyle(AspectoMac.textoSecundario).lineLimit(2)
             }
             Spacer(minLength: 8)
             if let encendido, let alCambiarEncendido {
@@ -63,10 +63,11 @@ struct FilaDispositivoProveedorMac: View {
                     .toggleStyle(.switch)
             } else if dispositivo.isOnline == false {
                 Text(verbatim: "Sin conexión")
-                    .font(.callout).foregroundStyle(.red)
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(AspectoMac.rojo)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 
     private var simbolo: String {
@@ -185,19 +186,22 @@ struct VistaMarcaProveedoraMac: View {
                         botonDesconectar
                     }
                 }
-                .padding(20)
+                .padding(22)
             }
-            Divider()
+            SeparadorMac()
             HStack {
                 if ocupado { ProgressView().controlSize(.small) }
                 Spacer()
                 Button { dismiss() } label: { Text(verbatim: "Cerrar") }
+                    .buttonStyle(.bordered)
+                    .fontWeight(.semibold)
                     .keyboardShortcut(.cancelAction)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 22)
             .padding(.vertical, 12)
         }
         .frame(width: 580, height: 680)
+        .fondoTintaMac()
         .task {
             if campos.isEmpty {
                 campos = gestor.resumenConfiguracion(marca)
@@ -230,19 +234,21 @@ struct VistaMarcaProveedoraMac: View {
     }
 
     private var estado: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        TarjetaMac {
             HStack(spacing: 12) {
-                Image(systemName: AspectoMarcaMac.simbolo(marca))
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 38, height: 38)
-                    .background(AspectoMarcaMac.tinte(marca).gradient,
-                                in: RoundedRectangle(cornerRadius: 9))
+                IconoMac(simbolo: AspectoMarcaMac.simbolo(marca),
+                         tinte: AspectoMarcaMac.tinte(marca), lado: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: marca.displayName)
                         .font(.title3.weight(.semibold))
-                    Text(verbatim: gestor.textoEstado(marca))
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(gestor.estaConectada(marca)
+                                  ? AspectoMac.menta : AspectoMac.textoTerciario)
+                            .frame(width: 6, height: 6)
+                        Text(verbatim: gestor.textoEstado(marca))
+                            .foregroundStyle(AspectoMac.textoSecundario)
+                    }
                 }
                 Spacer()
                 if gestor.estaConectada(marca) {
@@ -250,47 +256,51 @@ struct VistaMarcaProveedoraMac: View {
                         Label { Text(verbatim: "Actualizar") }
                             icon: { Image(systemName: "arrow.clockwise") }
                     }
+                    .buttonStyle(.bordered)
+                    .fontWeight(.semibold)
                     .disabled(ocupado)
                 }
             }
             if let problema {
-                Label {
-                    Text(verbatim: problema)
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
+                HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(AspectoMac.ambar)
+                    Text(verbatim: problema)
+                        .foregroundStyle(AspectoMac.textoSecundario)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .foregroundStyle(.secondary)
             }
         }
     }
 
     private var dispositivos: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: "Dispositivos").font(.headline)
-            let lista = gestor.dispositivos(de: marca)
-            if lista.isEmpty {
-                Text(verbatim: "La cuenta no ha devuelto dispositivos.")
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(Array(lista.enumerated()), id: \.offset) { _, dispositivo in
-                    FilaDispositivoProveedorMac(
-                        dispositivo: dispositivo,
-                        alCambiarEncendido: { encendido in
-                            cambiarEncendido(dispositivo, encendido: encendido)
-                        })
-                        .contentShape(Rectangle())
-                        .onTapGesture { dispositivoAbierto = dispositivo }
-                    Divider()
+            TituloSeccionMac("Dispositivos")
+            TarjetaMac {
+                let lista = gestor.dispositivos(de: marca)
+                if lista.isEmpty {
+                    Text(verbatim: "La cuenta no ha devuelto dispositivos.")
+                        .foregroundStyle(AspectoMac.textoSecundario)
+                } else {
+                    ForEach(Array(lista.enumerated()), id: \.offset) { indice, dispositivo in
+                        if indice > 0 { SeparadorMac() }
+                        FilaDispositivoProveedorMac(
+                            dispositivo: dispositivo,
+                            alCambiarEncendido: { encendido in
+                                cambiarEncendido(dispositivo, encendido: encendido)
+                            })
+                            .contentShape(Rectangle())
+                            .onTapGesture { dispositivoAbierto = dispositivo }
+                    }
                 }
             }
             Text(verbatim: "Los canales de una regleta y los hijos de una "
                 + "pasarela aparecen como dispositivos propios, con su padre "
                 + "indicado. En «Casas y dispositivos» se asignan a tus "
                 + "casas y habitaciones, mezclando marcas.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(AspectoMac.textoSecundario)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
         }
     }
 
@@ -305,7 +315,11 @@ struct VistaMarcaProveedoraMac: View {
     private var botonDesconectar: some View {
         Button(role: .destructive) { confirmarDesconexion = true } label: {
             Text(verbatim: "Desconectar \(marca.displayName)")
+                .fontWeight(.semibold)
+                .foregroundStyle(AspectoMac.rojo)
         }
+        .buttonStyle(.bordered)
+        .tint(AspectoMac.rojo)
         .confirmationDialog(
             "¿Desconectar \(marca.displayName)?",
             isPresented: $confirmarDesconexion, titleVisibility: .visible
@@ -333,9 +347,9 @@ struct VistaMarcaProveedoraMac: View {
         case .conectado:
             EmptyView()
         case .necesitaCodigo(let detalle), .necesitaClaves(let detalle):
-            VStack(alignment: .leading, spacing: 10) {
-                Text(verbatim: "Falta un paso").font(.headline)
-                Text(verbatim: detalle).foregroundStyle(.secondary)
+            TarjetaMac {
+                Text(verbatim: "Falta un paso").font(.title3.weight(.semibold))
+                Text(verbatim: detalle).foregroundStyle(AspectoMac.textoSecundario)
                     .fixedSize(horizontal: false, vertical: true)
                 if case .necesitaCodigo = paso {
                     campoCodigo(titulo: "Código de verificación", prompt: "123456")
@@ -348,8 +362,8 @@ struct VistaMarcaProveedoraMac: View {
                 }
             }
         case .necesitaQR(let contenido):
-            VStack(alignment: .leading, spacing: 10) {
-                Text(verbatim: "Escanea con Mi Home").font(.headline)
+            TarjetaMac {
+                Text(verbatim: "Escanea con Mi Home").font(.title3.weight(.semibold))
                 if let datos = QRCode.png(for: contenido, scale: 12),
                    let imagen = NSImage(data: datos) {
                     Image(nsImage: imagen)
@@ -364,7 +378,7 @@ struct VistaMarcaProveedoraMac: View {
                 Text(verbatim: "Abre Mi Home, toca el escáner y apunta a este "
                     + "código. Después pulsa «Ya lo he escaneado» y espera a "
                     + "que Xiaomi confirme; no se guarda ninguna contraseña.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AspectoMac.textoSecundario)
                     .fixedSize(horizontal: false, vertical: true)
                 Button { completarQR() } label: {
                     Label { Text(verbatim: "Ya lo he escaneado") }
@@ -374,8 +388,8 @@ struct VistaMarcaProveedoraMac: View {
                 .disabled(ocupado)
             }
         case .necesitaAutorizacion(let url):
-            VStack(alignment: .leading, spacing: 10) {
-                Text(verbatim: marca == .aqara ? "Entra en tu cuenta Aqara" : "Autoriza en Samsung").font(.headline)
+            TarjetaMac {
+                Text(verbatim: marca == .aqara ? "Entra en tu cuenta Aqara" : "Autoriza en Samsung").font(.title3.weight(.semibold))
                 Text(verbatim: marca == .aqara
                     ? "Abre la página oficial de Aqara, entra con tu usuario "
                         + "y contraseña y autoriza. Aqara volverá sola "
@@ -388,13 +402,15 @@ struct VistaMarcaProveedoraMac: View {
                         + "a House Control para terminar; si tu URI "
                         + "registrada es otra, pega aquí el código o la "
                         + "URL completa de redirección.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AspectoMac.textoSecundario)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
                     Link(destination: url) {
                         Label { Text(verbatim: "Abrir autorización") }
                             icon: { Image(systemName: "arrow.up.right.square") }
                     }
+                    .buttonStyle(.bordered)
+                    .fontWeight(.semibold)
                     Button {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(
@@ -403,6 +419,8 @@ struct VistaMarcaProveedoraMac: View {
                         Label { Text(verbatim: "Copiar URL de autorización") }
                             icon: { Image(systemName: "doc.on.doc") }
                     }
+                    .buttonStyle(.bordered)
+                    .fontWeight(.semibold)
                 }
                 campoCodigo(titulo: "Código o URL de redirección",
                             prompt: "Pégalo aquí")
@@ -418,14 +436,20 @@ struct VistaMarcaProveedoraMac: View {
 
     @ViewBuilder
     private var formulario: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(verbatim: gestor.estaConectada(marca)
+        VStack(alignment: .leading, spacing: 8) {
+            TituloSeccionMac(gestor.estaConectada(marca)
                 ? "Volver a conectar" : "Conectar")
-                .font(.headline)
+            TarjetaMac { contenidoFormulario }
+        }
+    }
+
+    @ViewBuilder
+    private var contenidoFormulario: some View {
+        VStack(alignment: .leading, spacing: 12) {
             switch marca {
             case .aqara:
                 Text(verbatim: "Aqara aún no se puede conectar desde House Control: falta la identidad de aplicación que Aqara exige a terceros y no tienes que conseguir nada. Cuando esté, entrarás con tu usuario y contraseña en la página oficial de Aqara, como en su app. Mientras, tus dispositivos siguen en Aqara Home.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AspectoMac.textoSecundario)
                     .fixedSize(horizontal: false, vertical: true)
                 DisclosureGroup(isExpanded: $mostrarClaves) {
                     VStack(alignment: .leading, spacing: 12) {
@@ -444,6 +468,8 @@ struct VistaMarcaProveedoraMac: View {
                     .padding(.top, 8)
                 } label: {
                     Text(verbatim: "Avanzado (opcional)")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(AspectoMac.textoSecundario)
                 }
             case .tapo:
                 campo("correo", titulo: "Correo de tu cuenta TP-Link",
@@ -472,6 +498,8 @@ struct VistaMarcaProveedoraMac: View {
                     .padding(.top, 8)
                 } label: {
                     Text(verbatim: "Identidad de aplicación (avanzado)")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(AspectoMac.textoSecundario)
                 }
             case .xiaomi:
                 campo("usuario", titulo: "Usuario Xiaomi (correo, teléfono o ID)",
@@ -487,11 +515,15 @@ struct VistaMarcaProveedoraMac: View {
                         }
                         Toggle(isOn: $buscarTodasXiaomi) {
                             Text(verbatim: "Buscar también en las demás regiones")
+                                .fontWeight(.semibold)
                         }
+                        .toggleStyle(.switch)
                     }
                     .padding(.top, 8)
                 } label: {
                     Text(verbatim: "Región de tu cuenta: \(nombreRegion(regionXiaomi))")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(AspectoMac.textoSecundario)
                 }
             case .ring:
                 campo("correo", titulo: "Correo de tu cuenta Ring",
@@ -500,7 +532,7 @@ struct VistaMarcaProveedoraMac: View {
                              prompt: "No se guarda")
             case .smartThings:
                 Text(verbatim: "SmartThings aún no se puede conectar desde House Control: falta la identidad de aplicación que Samsung exige a terceros y no tienes que conseguir nada. Cuando esté, entrarás con tu cuenta Samsung en la página oficial, como en su app. Mientras, tus dispositivos siguen en SmartThings.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AspectoMac.textoSecundario)
                 DisclosureGroup(isExpanded: $mostrarClaves) {
                     VStack(alignment: .leading, spacing: 12) {
                         campo("idCliente", titulo: "clientId de tu aplicación de acceso",
@@ -511,6 +543,8 @@ struct VistaMarcaProveedoraMac: View {
                     .padding(.top, 8)
                 } label: {
                     Text(verbatim: "Avanzado (opcional)")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(AspectoMac.textoSecundario)
                 }
                 DisclosureGroup(isExpanded: $mostrarAvanzado) {
                     campo("urlRedireccion", titulo: "URI de redirección registrada",
@@ -518,6 +552,8 @@ struct VistaMarcaProveedoraMac: View {
                         .padding(.top, 8)
                 } label: {
                     Text(verbatim: "Avanzado (opcional)")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(AspectoMac.textoSecundario)
                 }
             case .fourHeat:
                 campo("usuario", titulo: "Usuario 4HEAT", prompt: "tu@correo.es")
@@ -537,6 +573,8 @@ struct VistaMarcaProveedoraMac: View {
                     .padding(.top, 8)
                 } label: {
                     Text(verbatim: "Si no aparece tu estufa (opcional)")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(AspectoMac.textoSecundario)
                 }
             case .aristonNet:
                 campo("usuario", titulo: "Usuario Ariston NET",
@@ -562,7 +600,7 @@ struct VistaMarcaProveedoraMac: View {
                     + "la aplicación oficial por el límite de sesiones "
                     + "de Tuya. Si prefieres el código QR, sigue en el "
                     + "editor como alternativa secundaria.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AspectoMac.textoSecundario)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Group {
@@ -580,6 +618,8 @@ struct VistaMarcaProveedoraMac: View {
                     Label { Text(verbatim: "Entrar con código QR desde Mi Home") }
                         icon: { Image(systemName: "qrcode") }
                 }
+                .buttonStyle(.bordered)
+                .fontWeight(.semibold)
                 .disabled(ocupado)
             }
         }
@@ -674,16 +714,18 @@ struct VistaMarcaProveedoraMac: View {
                 + "sensores aparecen también en el listado unificado de "
                 + "casas."
         }
-        return VStack(alignment: .leading, spacing: 8) {
-            Label { Text(verbatim: "Antes de conectar") }
-                icon: { Image(systemName: "questionmark.circle") }
-                .font(.headline)
-            Text(verbatim: texto).foregroundStyle(.secondary)
+        return TarjetaMac {
+            HStack(spacing: 8) {
+                Image(systemName: "questionmark.circle.fill")
+                    .foregroundStyle(AspectoMac.ambar)
+                Text(verbatim: "Antes de conectar").fontWeight(.semibold)
+            }
+            Text(verbatim: texto).foregroundStyle(AspectoMac.textoSecundario)
                 .fixedSize(horizontal: false, vertical: true)
             Text(verbatim: "Las credenciales y sesiones quedan en el archivo "
                 + "privado de conexiones de este Mac; no viajan al teléfono "
                 + "emparejado. Cada aplicación conecta sus marcas.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(AspectoMac.textoSecundario)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -697,28 +739,31 @@ struct VistaMarcaProveedoraMac: View {
     }
 
     private func campo(_ clave: String, titulo: String, prompt: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: titulo).font(.callout).foregroundStyle(.secondary)
-            TextField(prompt, text: enlaceCampo(clave))
-                .textFieldStyle(.roundedBorder)
-        }
+        CampoMac(titulo: titulo, prompt: prompt, texto: enlaceCampo(clave))
     }
 
     private func campoSecreto(
         _ clave: String, titulo: String, prompt: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: titulo).font(.callout).foregroundStyle(.secondary)
-            SecureField(prompt, text: enlaceSecreto(clave))
-                .textFieldStyle(.roundedBorder)
-        }
+        CampoMac(titulo: titulo, prompt: prompt,
+                 texto: enlaceSecreto(clave), secreto: true)
     }
 
     private func campoCodigo(titulo: String, prompt: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: titulo).font(.callout).foregroundStyle(.secondary)
+            Text(verbatim: titulo).font(.callout.weight(.semibold))
+                .foregroundStyle(AspectoMac.textoSecundario)
             TextField(prompt, text: $codigo)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(AspectoMac.superficieAlta,
+                            in: RoundedRectangle(
+                                cornerRadius: AspectoMac.radioControl,
+                                style: .continuous))
+                .overlay(RoundedRectangle(
+                    cornerRadius: AspectoMac.radioControl, style: .continuous)
+                    .strokeBorder(AspectoMac.borde, lineWidth: 1))
                 .textContentType(.oneTimeCode)
                 .autocorrectionDisabled()
                 .onChange(of: codigo) { _, nuevo in
@@ -957,20 +1002,20 @@ struct VistaCasasProveedoresMac: View {
                     Text(verbatim: "Casas y dispositivos")
                         .font(.title2.weight(.semibold))
                     if let problema {
-                        Label {
-                            Text(verbatim: problema)
-                        } icon: {
+                        HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(AspectoMac.ambar)
+                            Text(verbatim: problema)
+                                .foregroundStyle(AspectoMac.textoSecundario)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .foregroundStyle(.secondary)
                     }
                     if gestor.dispositivosTodos.isEmpty {
                         Text(verbatim: "Aún no hay dispositivos directos. "
                             + "Conecta Aqara, Tapo, Xiaomi, Ring, SmartThings, "
                             + "4HEAT, Ariston NET o Smart Life y aparecerán "
                             + "aquí, juntos y asignables a tus casas.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AspectoMac.textoSecundario)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach(gestor.organizacion.casas) { casa in
@@ -979,19 +1024,22 @@ struct VistaCasasProveedoresMac: View {
                     seccionSinAsignar
                     accionesCasas
                 }
-                .padding(20)
+                .padding(22)
             }
-            Divider()
+            SeparadorMac()
             HStack {
                 if ocupado { ProgressView().controlSize(.small) }
                 Spacer()
                 Button { dismiss() } label: { Text(verbatim: "Cerrar") }
+                    .buttonStyle(.bordered)
+                    .fontWeight(.semibold)
                     .keyboardShortcut(.cancelAction)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 22)
             .padding(.vertical, 12)
         }
         .frame(width: 640, height: 700)
+        .fondoTintaMac()
         .alert(
             alerta?.titulo ?? "",
             isPresented: Binding(
@@ -1027,9 +1075,10 @@ struct VistaCasasProveedoresMac: View {
     }
 
     private func seccionCasa(_ casa: Casa) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(verbatim: casa.nombre).font(.headline)
+        TarjetaMac {
+            HStack(spacing: 10) {
+                IconoMac(simbolo: "house.fill")
+                Text(verbatim: casa.nombre).font(.title3.weight(.semibold))
                 Spacer()
                 Menu {
                     Button { abrirAlerta(.renombrarCasa(casa), texto: casa.nombre) } label: {
@@ -1062,6 +1111,7 @@ struct VistaCasasProveedoresMac: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
+                        .foregroundStyle(AspectoMac.textoSecundario)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
@@ -1074,14 +1124,12 @@ struct VistaCasasProveedoresMac: View {
                 }
             if habitaciones.isEmpty && sinHabitacion.isEmpty {
                 Text(verbatim: "Sin dispositivos asignados todavía.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AspectoMac.textoSecundario)
             }
             ForEach(habitaciones) { habitacion in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(verbatim: habitacion.nombre)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                        TituloSeccionMac(habitacion.nombre)
                         Spacer()
                         Menu {
                             Button {
@@ -1099,6 +1147,7 @@ struct VistaCasasProveedoresMac: View {
                             }
                         } label: {
                             Image(systemName: "ellipsis")
+                                .foregroundStyle(AspectoMac.textoSecundario)
                         }
                         .menuStyle(.borderlessButton)
                         .fixedSize()
@@ -1117,16 +1166,19 @@ struct VistaCasasProveedoresMac: View {
     }
 
     private var seccionSinAsignar: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: OrganizacionCasas.sinAsignar).font(.headline)
-            listaDispositivos(
-                gestor.organizacion.sinAsignar(de: gestor.dispositivosTodos),
-                vacio: "Todo está asignado a una casa.")
+        VStack(alignment: .leading, spacing: 8) {
+            TituloSeccionMac(OrganizacionCasas.sinAsignar)
+            TarjetaMac {
+                listaDispositivos(
+                    gestor.organizacion.sinAsignar(de: gestor.dispositivosTodos),
+                    vacio: "Todo está asignado a una casa.")
+            }
             Text(verbatim: "La casa y la habitación son tuyas, no del "
                 + "fabricante: en una misma casa conviven marcas distintas "
                 + "y mover un dispositivo no cambia nada en su cuenta.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(AspectoMac.textoSecundario)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
         }
     }
 
@@ -1136,12 +1188,16 @@ struct VistaCasasProveedoresMac: View {
                 Label { Text(verbatim: "Nueva casa") }
                     icon: { Image(systemName: "plus") }
             }
+            .buttonStyle(.borderedProminent)
+            .fontWeight(.semibold)
             Button {
                 gestor.importarPropuestaDeCasas()
             } label: {
                 Label { Text(verbatim: "Importar casas de los proveedores") }
                     icon: { Image(systemName: "square.and.arrow.down") }
             }
+            .buttonStyle(.bordered)
+            .fontWeight(.semibold)
         }
     }
 
@@ -1150,9 +1206,10 @@ struct VistaCasasProveedoresMac: View {
         _ lista: [ProviderDevice], vacio: String
     ) -> some View {
         if lista.isEmpty {
-            Text(verbatim: vacio).foregroundStyle(.secondary)
+            Text(verbatim: vacio).foregroundStyle(AspectoMac.textoSecundario)
         } else {
-            ForEach(Array(lista.enumerated()), id: \.offset) { _, dispositivo in
+            ForEach(Array(lista.enumerated()), id: \.offset) { indice, dispositivo in
+                if indice > 0 { SeparadorMac() }
                 HStack(spacing: 6) {
                     FilaDispositivoProveedorMac(
                         dispositivo: dispositivo,
@@ -1172,11 +1229,11 @@ struct VistaCasasProveedoresMac: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
+                            .foregroundStyle(AspectoMac.textoSecundario)
                     }
                     .menuStyle(.borderlessButton)
                     .fixedSize()
                 }
-                Divider()
             }
         }
     }
@@ -1302,22 +1359,24 @@ struct VistaHistoricoProveedorMac: View {
             if cargando {
                 ProgressView()
             } else if let problema {
-                Text(verbatim: problema).foregroundStyle(.secondary)
+                Text(verbatim: problema).foregroundStyle(AspectoMac.textoSecundario)
             } else if let serie, !serie.samples.isEmpty {
-                Text(verbatim: resumen(serie)).font(.headline)
+                Text(verbatim: resumen(serie)).fontWeight(.semibold)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
+                    TarjetaMac {
                         ForEach(
                             Array(serie.samples.suffix(48).enumerated()),
                             id: \.offset
-                        ) { _, muestra in
+                        ) { indice, muestra in
+                            if indice > 0 { SeparadorMac() }
                             HStack {
                                 Text(verbatim: muestra.date.formatted(
                                     date: .abbreviated, time: .shortened))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(AspectoMac.textoSecundario)
                                 Spacer()
                                 Text(verbatim: "\(muestra.value.formatted(.number.precision(.fractionLength(0...2)))) \(serie.unit ?? "")")
                                     .fontWeight(.semibold)
+                                    .monospacedDigit()
                             }
                         }
                     }
@@ -1326,18 +1385,21 @@ struct VistaHistoricoProveedorMac: View {
                 Text(verbatim: "Esta marca no ha devuelto histórico para "
                     + "este dispositivo en el rango elegido. El valor actual "
                     + "sí se ve en su fila; no se inventa ninguna serie.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AspectoMac.textoSecundario)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             HStack {
                 Spacer()
                 Button { dismiss() } label: { Text(verbatim: "Cerrar") }
+                    .buttonStyle(.bordered)
+                    .fontWeight(.semibold)
                     .keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20)
+        .padding(22)
         .frame(width: 520, height: 560)
+        .fondoTintaMac()
         .task(id: dias) { await cargar() }
     }
 
@@ -1381,5 +1443,41 @@ struct VistaHistoricoProveedorMac: View {
             }
         }
         return nil
+    }
+}
+
+/// Campo de texto o secreto del sistema visual: etiqueta semibold,
+/// superficie neutra con radio de control y borde coral al enfocar.
+struct CampoMac: View {
+    let titulo: String
+    let prompt: String
+    @Binding var texto: String
+    var secreto = false
+    @FocusState private var enfocado = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: titulo).font(.callout.weight(.semibold))
+                .foregroundStyle(AspectoMac.textoSecundario)
+            Group {
+                if secreto {
+                    SecureField(prompt, text: $texto)
+                } else {
+                    TextField(prompt, text: $texto)
+                }
+            }
+            .textFieldStyle(.plain)
+            .focused($enfocado)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(AspectoMac.superficieAlta,
+                        in: RoundedRectangle(
+                            cornerRadius: AspectoMac.radioControl,
+                            style: .continuous))
+            .overlay(RoundedRectangle(
+                cornerRadius: AspectoMac.radioControl, style: .continuous)
+                .strokeBorder(enfocado ? AspectoMac.coral : AspectoMac.borde,
+                              lineWidth: 1))
+        }
     }
 }

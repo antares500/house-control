@@ -29,6 +29,40 @@ public final class PlanStore {
             activePlan = plan
         }
         if activePlan == "custom", customPlan() == nil { activePlan = "home" }
+        migrarNombreDireccion()
+    }
+
+    /// Migración de planos antiguos cuyo nombre es la dirección (o la
+    /// referencia) en mayúsculas, de cuando Casa completa la ponía
+    /// como nombre: la casa pasa a llamarse «Mi casa» y la dirección
+    /// queda como dato secundario (`direccion` y `location`, que es
+    /// lo que enseña Ajustes bajo el nombre). El resto del plano no
+    /// se toca y no se guarda copia entre las casas anteriores: es
+    /// la misma casa, solo cambia qué es nombre y qué es dirección.
+    private func migrarNombreDireccion() {
+        guard var plan = customPlan(),
+              let nombre = plan["name"] as? String else { return }
+        let entorno = plan["entorno"] as? [String: Any]
+        let direccion = plan["direccion"] as? String
+            ?? entorno?["direccion"] as? String
+        let referencia = entorno?["referencia"] as? String
+        guard Catastro.nombrePropio(nombre, direccion: direccion,
+                                    referencia: referencia) != nombre
+        else { return }
+        let secundaria = direccion
+            ?? (Catastro.pareceDireccion(nombre) ? nombre : nil)
+        plan["name"] = "Mi casa"
+        if let secundaria {
+            if plan["direccion"] == nil { plan["direccion"] = secundaria }
+            let ubicacion = (plan["location"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if ubicacion == nil || ubicacion?.isEmpty == true {
+                plan["location"] = secundaria
+            }
+        }
+        if let data = try? Self.encode(plan) {
+            try? data.write(to: customPlanURL, options: .atomic)
+        }
     }
 
     public func customPlan() -> [String: Any]? {
@@ -56,8 +90,17 @@ public final class PlanStore {
     /// nombre (nunca lo sustituye).
     public var customPlanDireccion: String? {
         guard let plan = customPlan() else { return nil }
-        return plan["direccion"] as? String
-            ?? (plan["entorno"] as? [String: Any])?["direccion"] as? String
+        if let direccion = plan["direccion"] as? String
+            ?? (plan["entorno"] as? [String: Any])?["direccion"] as? String {
+            return direccion
+        }
+        // Antes de la migración (o si no se pudo escribir): si el
+        // nombre guardado es la dirección, es aquí donde va.
+        if let nombre = plan["name"] as? String,
+           Catastro.pareceDireccion(nombre) {
+            return nombre
+        }
+        return nil
     }
 
     /// Huella del plano del usuario tal como está guardado; dos dispositivos con la misma
@@ -119,7 +162,11 @@ public final class PlanStore {
             return Earlier(url: url, date: date,
                            name: Catastro.nombrePropio(
                                plan["name"] as? String,
-                               direccion: plan["direccion"] as? String),
+                               direccion: plan["direccion"] as? String
+                                   ?? (plan["entorno"] as? [String: Any])?["direccion"]
+                                       as? String,
+                               referencia: (plan["entorno"] as? [String: Any])?["referencia"]
+                                   as? String),
                            rooms: (plan["rooms"] as? [Any])?.count ?? 0, devices: devices)
         }
         .sorted { $0.date > $1.date }
