@@ -805,6 +805,14 @@ public enum Catastro {
         if building["floorHeight"] == nil, !building.isEmpty {
             building["floorHeight"] = alturaPorPlanta
         }
+        // Coordenadas para la calle real Carto/OSM en planta alta
+        // (config.js buildingOf); sin ellas no se inventa suelo.
+        let centro = casa.centro ?? centroDe(casa.parcela)
+            ?? centroDe(casa.edificios.first?.contorno ?? [])
+        if let centro {
+            if building["lat"] == nil { building["lat"] = centro.lat }
+            if building["lon"] == nil { building["lon"] = centro.lon }
+        }
         if !building.isEmpty { plan["building"] = building }
         return plan
     }

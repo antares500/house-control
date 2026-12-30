@@ -35,17 +35,13 @@ struct CasaCompletaMac: View {
                     .textFieldStyle(.plain)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(AspectoMac.superficieAlta,
+                    .background(AspectoMac.cristalAlto,
                                 in: RoundedRectangle(
                                     cornerRadius: AspectoMac.radioControl,
                                     style: .continuous))
-                    .overlay(RoundedRectangle(
-                        cornerRadius: AspectoMac.radioControl,
-                        style: .continuous)
-                        .strokeBorder(AspectoMac.borde, lineWidth: 1))
                     .onSubmit { buscar() }
                 Button("Buscar") { buscar() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(BotonPrincipalMac())
                     .fontWeight(.semibold)
                     .keyboardShortcut(.defaultAction)
                     .disabled(buscando || texto.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -84,10 +80,7 @@ struct CasaCompletaMac: View {
                     .clipShape(RoundedRectangle(
                         cornerRadius: AspectoMac.radioTarjeta,
                         style: .continuous))
-                    .overlay(RoundedRectangle(
-                        cornerRadius: AspectoMac.radioTarjeta,
-                        style: .continuous)
-                        .strokeBorder(AspectoMac.borde, lineWidth: 1))
+
                 TarjetaMac {
                     if let direccion = casa.direccion {
                         Text(direccion).font(.title3.weight(.semibold))
@@ -116,7 +109,7 @@ struct CasaCompletaMac: View {
                     ForEach(casa.avisos, id: \.self) { aviso in
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(AspectoMac.ambar)
+                                .foregroundStyle(AspectoMac.calido)
                             Text(aviso).font(.callout)
                                 .foregroundStyle(AspectoMac.textoSecundario)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -130,7 +123,7 @@ struct CasaCompletaMac: View {
                         problema = "El contorno es demasiado pequeño o no se pudo guardar en el plano."
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(BotonPrincipalMac())
                 .fontWeight(.semibold)
                 .disabled(aplicado)
                 Text(verbatim: "Entra como una estancia más, al lado de lo que ya tengas dibujado. Nada se borra ni se mueve.")
@@ -146,14 +139,14 @@ struct CasaCompletaMac: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button("Cerrar") { dismiss() }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(BotonTranquiloMac())
                     .fontWeight(.semibold)
                     .keyboardShortcut(.cancelAction)
             }
         }
         .padding(22)
         .frame(width: 560, height: 680)
-        .fondoTintaMac()
+        .fondoCristalMac()
     }
 
     private func filaDato(_ etiqueta: String, _ valor: String) -> some View {
@@ -240,7 +233,7 @@ private struct FilaCandidatoMac: View {
             }
             .padding(.vertical, 4)
             .padding(.horizontal, 6)
-            .background(encima ? AspectoMac.superficieAlta : Color.clear,
+            .background(encima ? AspectoMac.cristalAlto : Color.clear,
                         in: RoundedRectangle(
                             cornerRadius: AspectoMac.radioControl,
                             style: .continuous))
@@ -308,17 +301,17 @@ struct MapaCasaCompletaMac: View {
                 let centroArbol = enPantalla(arbol)
                 contexto.fill(Path(ellipseIn: CGRect(
                     x: centroArbol.x - 4, y: centroArbol.y - 4, width: 8, height: 8)),
-                    with: .color(AspectoMac.menta.opacity(0.85)))
+                    with: .color(AspectoMac.verde.opacity(0.85)))
             }
             if casa.parcela.count >= 3 {
                 let forma = camino(casa.parcela, cerrar: true)
-                contexto.fill(forma, with: .color(AspectoMac.ambar.opacity(0.16)))
-                contexto.stroke(forma, with: .color(AspectoMac.ambar), lineWidth: 2)
+                contexto.fill(forma, with: .color(AspectoMac.calido.opacity(0.16)))
+                contexto.stroke(forma, with: .color(AspectoMac.calido), lineWidth: 2)
             }
             for edificio in casa.edificios {
                 let forma = camino(edificio.contorno, cerrar: true)
-                contexto.fill(forma, with: .color(AspectoMac.coral.opacity(0.38)))
-                contexto.stroke(forma, with: .color(AspectoMac.coral), lineWidth: 2)
+                contexto.fill(forma, with: .color(AspectoMac.acento.opacity(0.38)))
+                contexto.stroke(forma, with: .color(AspectoMac.acento), lineWidth: 2)
             }
             for calle in casa.calles.prefix(6) {
                 if let nombre = calle.nombre, let medio = calle.linea.dropFirst().first {

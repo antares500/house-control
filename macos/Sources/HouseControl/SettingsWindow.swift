@@ -118,43 +118,62 @@ final class SettingsWindowController: NSWindowController {
 
 // MARK: - Paneles
 
-/// Sistema visual del Mac, el mismo que en el iPhone: fondo tinta sólido,
-/// tarjetas de superficie neutra con radio continuo, texto semibold y el
-/// color solo en el icono o en la acción principal. Ninguna fila lleva
-/// chevron: lo que se puede pulsar se reconoce por el realce al pasar el
-/// ratón y, cuando hace falta, por un botón con su verbo.
+/// Sistema visual del Mac: el de la app original (web/src/style.css).
+/// Cristal azul oscuro sobre fondo #0a0e1a, superficies suaves de cristal
+/// sin bordes duros, acento azul #3d8bff y el cálido #ffb46b solo para
+/// avisos. Nada de tinta ni coral ajenos. Ninguna fila lleva chevron: lo
+/// que se puede pulsar se reconoce por el realce al pasar el ratón y por
+/// una única acción tranquila por zona.
 enum AspectoMac {
-    static let tinta = Color(red: 0.043, green: 0.047, blue: 0.059)
-    static let superficie = Color.white.opacity(0.055)
-    static let superficieAlta = Color.white.opacity(0.10)
-    static let borde = Color.white.opacity(0.09)
-    static let texto = Color.white
-    static let textoSecundario = Color.white.opacity(0.62)
-    static let textoTerciario = Color.white.opacity(0.40)
-    /// Acción principal.
-    static let coral = Color(red: 1.0, green: 0.42, blue: 0.37)
-    /// Bien / en línea.
-    static let menta = Color(red: 0.35, green: 0.90, blue: 0.68)
-    /// Avisos y pasos pendientes.
-    static let ambar = Color(red: 1.0, green: 0.72, blue: 0.30)
+    /// --bg de la web.
+    static let fondo = Color(red: 0.039, green: 0.055, blue: 0.102)
+    /// --glass: superficie suave, sin borde.
+    static let cristal = Color.white.opacity(0.055)
+    /// --glass-hi: realce al pasar el ratón.
+    static let cristalAlto = Color.white.opacity(0.10)
+    /// --text / --muted / --faint.
+    static let texto = Color(red: 0.953, green: 0.961, blue: 0.980)
+    static let textoSecundario = Color(red: 0.871, green: 0.902, blue: 0.969).opacity(0.58)
+    static let textoTerciario = Color(red: 0.871, green: 0.902, blue: 0.969).opacity(0.34)
+    /// --accent: la acción principal y el foco.
+    static let acento = Color(red: 0.239, green: 0.545, blue: 1.0)
+    /// --warm: avisos y pasos pendientes.
+    static let calido = Color(red: 1.0, green: 0.706, blue: 0.420)
+    /// En línea, como el punto «live» de la cabecera web.
+    static let verde = Color(red: 0.290, green: 0.871, blue: 0.502)
     /// Solo eliminar o desconectar.
-    static let rojo = Color(red: 1.0, green: 0.36, blue: 0.34)
+    static let rojo = Color(red: 1.0, green: 0.490, blue: 0.455)
     static let radioTarjeta: CGFloat = 16
     static let radioControl: CGFloat = 10
+    // Alias para las vistas que aún usan los nombres anteriores.
+    static let superficie = cristal
+    static let superficieAlta = cristalAlto
 }
 
 extension View {
-    /// Fondo tinta sólido con los controles nativos en su variante oscura
-    /// y el coral reservado a la acción principal.
-    func fondoTintaMac() -> some View {
-        background(AspectoMac.tinta)
-            .environment(\.colorScheme, .dark)
-            .tint(AspectoMac.coral)
-            .foregroundStyle(AspectoMac.texto)
+    /// Fondo azul oscuro original con su resplandor superior, controles
+    /// nativos en oscuro y el acento azul para la acción principal.
+    func fondoCristalMac() -> some View {
+        background {
+            ZStack {
+                AspectoMac.fondo
+                RadialGradient(
+                    colors: [Color(red: 0.141, green: 0.235, blue: 0.471).opacity(0.35),
+                             Color.clear],
+                    center: .top, startRadius: 0, endRadius: 520)
+            }
+            .ignoresSafeArea()
+        }
+        .environment(\.colorScheme, .dark)
+        .tint(AspectoMac.acento)
+        .foregroundStyle(AspectoMac.texto)
     }
+
+    /// Nombre anterior; mismo fondo.
+    func fondoTintaMac() -> some View { fondoCristalMac() }
 }
 
-/// Tarjeta neutra: agrupa filas sin convertirlas en una lista genérica.
+/// Tarjeta de cristal: agrupa filas sobre una superficie suave, sin borde.
 struct TarjetaMac<Contenido: View>: View {
     var relleno: CGFloat = 16
     @ViewBuilder var contenido: Contenido
@@ -163,12 +182,9 @@ struct TarjetaMac<Contenido: View>: View {
         VStack(alignment: .leading, spacing: 12) { contenido }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(relleno)
-            .background(AspectoMac.superficie,
+            .background(AspectoMac.cristal,
                         in: RoundedRectangle(cornerRadius: AspectoMac.radioTarjeta,
                                              style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: AspectoMac.radioTarjeta,
-                                      style: .continuous)
-                .strokeBorder(AspectoMac.borde, lineWidth: 1))
     }
 }
 
@@ -186,16 +202,17 @@ struct TituloSeccionMac: View {
     }
 }
 
+/// Separación suave entre filas: apenas un velo, nunca una línea dura.
 struct SeparadorMac: View {
     var body: some View {
-        Rectangle().fill(AspectoMac.borde).frame(height: 1)
+        Rectangle().fill(Color.white.opacity(0.045)).frame(height: 1)
     }
 }
 
-/// Icono sobre superficie neutra: el color vive solo en el símbolo.
+/// Icono sobre cristal: el color vive solo en el símbolo.
 struct IconoMac: View {
     let simbolo: String
-    var tinte: Color = AspectoMac.coral
+    var tinte: Color = AspectoMac.acento
     var lado: CGFloat = 32
 
     var body: some View {
@@ -203,13 +220,92 @@ struct IconoMac: View {
             .font(.system(size: lado * 0.44, weight: .semibold))
             .foregroundStyle(tinte)
             .frame(width: lado, height: lado)
-            .background(AspectoMac.superficieAlta,
+            .background(AspectoMac.cristalAlto,
                         in: RoundedRectangle(cornerRadius: lado * 0.30,
                                              style: .continuous))
     }
 }
 
-/// Un panel: tarjetas sobre tinta, con el mismo tamaño en todas las
+/// Botón tranquilo: cristal suave sin borde, como el .btn de la web.
+/// Es la acción secundaria de cada zona; no compite con la principal.
+struct BotonTranquiloMac: ButtonStyle {
+    var destructivo = false
+    @State private var encima = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.semibold)
+            .foregroundStyle(destructivo ? AspectoMac.rojo : AspectoMac.texto)
+            .padding(.horizontal, 13)
+            .frame(height: 32)
+            .background(encima || configuration.isPressed
+                        ? AspectoMac.cristalAlto : AspectoMac.cristal,
+                        in: RoundedRectangle(cornerRadius: AspectoMac.radioControl,
+                                             style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: AspectoMac.radioControl,
+                                           style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+            .onHover { encima = $0 }
+    }
+}
+
+/// Acción principal de la zona: el degradado azul del .btn.primary web.
+/// Una por zona; el resto son botones tranquilos o filas.
+struct BotonPrincipalMac: ButtonStyle {
+    @State private var encima = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.semibold)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .frame(height: 32)
+            .background(
+                LinearGradient(
+                    colors: encima
+                        ? [Color(red: 0.384, green: 0.647, blue: 1.0),
+                           Color(red: 0.227, green: 0.522, blue: 0.973)]
+                        : [Color(red: 0.310, green: 0.592, blue: 1.0),
+                           Color(red: 0.184, green: 0.482, blue: 0.949)],
+                    startPoint: .top, endPoint: .bottom),
+                in: RoundedRectangle(cornerRadius: AspectoMac.radioControl,
+                                     style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: AspectoMac.radioControl,
+                                           style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+            .onHover { encima = $0 }
+    }
+}
+
+/// Desplegable sin chevron: el título y un «Mostrar»/«Ocultar» tranquilo.
+struct DesplegableMac<Contenido: View>: View {
+    let titulo: String
+    @Binding var abierto: Bool
+    @ViewBuilder var contenido: Contenido
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button { abierto.toggle() } label: {
+                HStack(spacing: 8) {
+                    Text(verbatim: titulo)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(AspectoMac.textoSecundario)
+                    Spacer(minLength: 8)
+                    Text(verbatim: abierto ? "Ocultar" : "Mostrar")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(AspectoMac.acento)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if abierto { contenido }
+        }
+    }
+}
+
+/// Un panel: tarjetas de cristal, con el mismo tamaño en todas las
 /// pestañas para que la ventana no salte al cambiar de sección.
 private struct Pane<Content: View>: View {
     @ViewBuilder var content: Content
@@ -221,7 +317,7 @@ private struct Pane<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(width: 540, height: 600)
-        .fondoTintaMac()
+        .fondoCristalMac()
     }
 }
 
@@ -254,11 +350,11 @@ private struct GeneralPane: View {
                     HStack(spacing: 12) {
                         Text(cadena("Waiting for your OK in System Settings → General → Login Items."))
                             .font(.callout)
-                            .foregroundStyle(AspectoMac.ambar)
+                            .foregroundStyle(AspectoMac.calido)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         Button(cadena("Open Login Items…")) { model.setOpenAtLogin(true) }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(BotonTranquiloMac())
                     }
                 }
             }
@@ -266,6 +362,26 @@ private struct GeneralPane: View {
                 FilaInterruptorMac(titulo: cadena("Show the Island"),
                                   encendido: Binding(get: { model.islandShown },
                                                      set: model.setIsland))
+            }
+            SeccionMac(titulo: cadena("Language"),
+                       nota: "House Control follows the language of your Mac.") {
+                HStack(spacing: 12) {
+                    IconoMac(simbolo: "globe", tinte: AspectoMac.textoSecundario)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(cadena("Language")).fontWeight(.semibold)
+                        Text(verbatim: Locale.cadenas.localizedString(
+                            forLanguageCode: Localizacion.idioma) ?? Localizacion.idioma)
+                            .font(.callout)
+                            .foregroundStyle(AspectoMac.textoSecundario)
+                    }
+                    Spacer(minLength: 8)
+                    Button(cadena("Open System Settings…")) {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                    .buttonStyle(BotonTranquiloMac())
+                }
             }
             SeccionMac(titulo: cadena("Getting around")) {
                 Tip(symbol: "cursorarrow.click", text: "Click the house in the menu bar for the panel.")
@@ -311,33 +427,30 @@ private struct ConnectionsPane: View {
     @EnvironmentObject var model: SettingsModel
 
     var body: some View {
+        // Todas las conexiones juntas en una sola lista: marcas, tus
+        // casas y la salud. Sin zonas sueltas ni botones tirados; cada
+        // fila entera es su única acción.
         Pane {
-            SeccionMac(titulo: "Marcas de domótica",
+            SeccionMac(titulo: cadena("Connections"),
                        nota: "Connections are set up in the editor, where you also link each lamp, AC and robot vacuum to its real device. Home Assistant, Hue, Homebridge and Roborock are shared with a paired phone.") {
-                let marcas = model.connections.filter { $0.id != "casas-proveedores" }
-                ForEach(Array(marcas.enumerated()), id: \.element.id) { indice, connection in
+                ForEach(Array(model.connections.enumerated()),
+                        id: \.element.id) { indice, connection in
                     if indice > 0 { SeparadorMac() }
-                    FilaConexionMac(connection: connection) {
+                    FilaConexionMac(
+                        connection: connection,
+                        detalle: connection.id == "casas-proveedores"
+                            ? "Enlaza casas de tus cuentas a tu plano y asigna habitaciones"
+                            : nil,
+                        verbo: connection.id == "casas-proveedores"
+                            ? "Abrir" : nil) {
                         model.openConnection(connection.id)
                     }
                 }
-            }
-            // No son marcas: tu organización y la gestión de la app,
-            // en grupos propios.
-            SeccionMac(titulo: "Tus casas y dispositivos") {
-                ForEach(model.connections.filter { $0.id == "casas-proveedores" }) { connection in
-                    FilaConexionMac(connection: connection,
-                                    detalle: "Enlaza casas de tus cuentas a tu plano y asigna habitaciones",
-                                    verbo: "Abrir…") {
-                        model.openConnection(connection.id)
-                    }
-                }
-            }
-            if model.gestorProveedores != nil {
-                SeccionMac(titulo: "Gestión de la app",
-                           nota: "Estado por marca, última sincronización y un diagnóstico saneado para copiar y pegar en soporte, sin credenciales ni identificadores.") {
-                    ActionRow(symbol: "heart.text.square.fill", title: "Salud de conexiones…",
-                              detail: "Estado por marca y diagnóstico para soporte") {
+                if model.gestorProveedores != nil {
+                    SeparadorMac()
+                    ActionRow(symbol: "heart.text.square.fill",
+                              title: "Salud de conexiones",
+                              detail: "Estado por marca y diagnóstico para soporte, sin credenciales ni identificadores") {
                         model.mostrarSaludConexiones = true
                     }
                 }
@@ -368,41 +481,55 @@ private struct ConnectionsPane: View {
     }
 }
 
-/// Una marca: icono con su color, estado con su punto y un botón con el
-/// verbo que toca. Sin chevron: el botón ya dice que se pulsa.
+/// Una conexión: icono con su color, estado con su punto y el verbo en
+/// una píldora tranquila. Toda la fila pulsa; sin chevron ni botón suelto.
 private struct FilaConexionMac: View {
     let connection: SettingsModel.Connection
     var detalle: String?
     var verbo: String?
     let accion: () -> Void
+    @State private var encima = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            IconoMac(simbolo: connection.symbol, tinte: connection.tint)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: connection.name).fontWeight(.semibold)
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(connection.expired ? AspectoMac.ambar
-                              : connection.connected ? AspectoMac.menta
-                              : AspectoMac.textoTerciario)
-                        .frame(width: 6, height: 6)
-                    Text(verbatim: detalle ?? connection.detail)
-                        .font(.callout)
-                        .foregroundStyle(connection.expired ? AspectoMac.ambar
-                                         : AspectoMac.textoSecundario)
-                        .fixedSize(horizontal: false, vertical: true)
+        Button(action: accion) {
+            HStack(spacing: 12) {
+                IconoMac(simbolo: connection.symbol, tinte: connection.tint)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: connection.name).fontWeight(.semibold)
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(connection.expired ? AspectoMac.calido
+                                  : connection.connected ? AspectoMac.verde
+                                  : AspectoMac.textoTerciario)
+                            .frame(width: 6, height: 6)
+                        Text(verbatim: detalle ?? connection.detail)
+                            .font(.callout)
+                            .foregroundStyle(connection.expired ? AspectoMac.calido
+                                             : AspectoMac.textoSecundario)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                Spacer(minLength: 8)
+                Text(verbatim: verbo ?? (connection.expired ? cadena("Reconnect")
+                                 : connection.connected ? cadena("Manage")
+                                 : cadena("Connect")))
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(connection.connected && !connection.expired
+                                     ? AspectoMac.textoSecundario
+                                     : AspectoMac.acento)
+                    .padding(.horizontal, 11)
+                    .frame(height: 28)
+                    .background(AspectoMac.cristalAlto, in: Capsule())
             }
-            Spacer(minLength: 8)
-            Button(verbo ?? (connection.expired ? cadena("Reconnect…")
-                             : connection.connected ? cadena("Manage…")
-                             : cadena("Connect…")), action: accion)
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .fontWeight(.semibold)
+            .padding(.vertical, 4)
+            .padding(.horizontal, 6)
+            .background(encima ? AspectoMac.cristal : Color.clear,
+                        in: RoundedRectangle(cornerRadius: AspectoMac.radioControl,
+                                             style: .continuous))
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 2)
+        .buttonStyle(.plain)
+        .onHover { encima = $0 }
     }
 }
 
@@ -424,10 +551,10 @@ private struct PhonePane: View {
                     ForEach(Array(model.phones.enumerated()), id: \.offset) { indice, phone in
                         if indice > 0 { SeparadorMac() }
                         HStack(spacing: 12) {
-                            IconoMac(simbolo: "iphone", tinte: AspectoMac.menta)
+                            IconoMac(simbolo: "iphone", tinte: AspectoMac.verde)
                             Text(verbatim: phone).fontWeight(.semibold)
                             Spacer(minLength: 8)
-                            Circle().fill(AspectoMac.menta).frame(width: 6, height: 6)
+                            Circle().fill(AspectoMac.verde).frame(width: 6, height: 6)
                         }
                     }
                 }
@@ -446,25 +573,23 @@ private struct AgentPane: View {
             SeccionMac(nota: "A private link that lets an AI assistant such as Claude or ChatGPT see and switch your home, with the limits you choose. It ends when you stop it or quit House Control.") {
                 HStack(spacing: 12) {
                     IconoMac(simbolo: "sparkles",
-                             tinte: model.aiLive ? AspectoMac.menta : AspectoMac.textoTerciario)
+                             tinte: model.aiLive ? AspectoMac.verde : AspectoMac.textoTerciario)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(cadena("AI Access")).fontWeight(.semibold)
                         HStack(spacing: 6) {
-                            Circle().fill(model.aiLive ? AspectoMac.menta : AspectoMac.textoTerciario)
+                            Circle().fill(model.aiLive ? AspectoMac.verde : AspectoMac.textoTerciario)
                                 .frame(width: 6, height: 6)
                             Text(model.aiLive ? cadena("Live: an assistant can run your home")
                                  : cadena("Off", comment: "Acceso IA está apagado"))
                                 .font(.callout)
-                                .foregroundStyle(model.aiLive ? AspectoMac.menta
+                                .foregroundStyle(model.aiLive ? AspectoMac.verde
                                                  : AspectoMac.textoSecundario)
                         }
                     }
                     Spacer(minLength: 8)
                     if model.aiLive {
                         Button(cadena("Stop"), role: .destructive, action: model.stopAgent)
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .fontWeight(.semibold)
+                            .buttonStyle(BotonTranquiloMac(destructivo: true))
                     }
                 }
                 SeparadorMac()
@@ -608,7 +733,7 @@ private struct ActionRow: View {
             }
             .padding(.vertical, 4)
             .padding(.horizontal, 6)
-            .background(encima ? AspectoMac.superficieAlta : Color.clear,
+            .background(encima ? AspectoMac.cristalAlto : Color.clear,
                         in: RoundedRectangle(cornerRadius: AspectoMac.radioControl,
                                              style: .continuous))
             .contentShape(Rectangle())
@@ -633,7 +758,7 @@ private struct LinkRow: View {
             }
             .padding(.vertical, 4)
             .padding(.horizontal, 6)
-            .background(encima ? AspectoMac.superficieAlta : Color.clear,
+            .background(encima ? AspectoMac.cristalAlto : Color.clear,
                         in: RoundedRectangle(cornerRadius: AspectoMac.radioControl,
                                              style: .continuous))
             .contentShape(Rectangle())

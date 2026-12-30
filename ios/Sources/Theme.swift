@@ -1,36 +1,36 @@
 import SwiftUI
 
-/// Sistema visual de las pantallas nativas: tinta sólida, superficies
-/// neutras con profundidad sutil y el color solo en el icono y en la
-/// acción. Sin degradados, sin bordes genéricos de lista y sin
-/// chevrons de navegación: una tarjeta se entiende por su título y su
-/// detalle, no por un «>» a la derecha. El único chevron permitido es
-/// el de un desplegable real (`SeccionDesplegable`, hacia abajo) y el
-/// del PTZ de una cámara.
+/// Sistema visual de las pantallas nativas: el cristal azul oscuro
+/// original del panel 3D y de la web (`--bg`, `--glass`, `--glass-hi`,
+/// `--line`, `--accent`). Superficies translúcidas suaves sobre el
+/// fondo, sin bordes marcados ni filos duros: un grupo se entiende
+/// por su título y su contenido, no por un marco. Sin chevrons de
+/// navegación; el único chevron es el de un desplegable real
+/// (`SeccionDesplegable`, hacia abajo) y el del PTZ de una cámara.
 enum Theme {
-    /// Fondo tinta, sólido.
-    static let background = Color(red: 0.035, green: 0.043, blue: 0.059)
-    /// Superficie de tarjeta, sólida (no un velo blanco translúcido).
-    static let raised = Color(red: 0.078, green: 0.094, blue: 0.122)
-    static let surface = Color(red: 0.086, green: 0.102, blue: 0.133)
-    /// Superficie pulsada / botón secundario / chip.
-    static let surfaceHigh = Color(red: 0.125, green: 0.145, blue: 0.184)
-    /// Solo divisores y el filo superior de una tarjeta.
-    static let line = Color.white.opacity(0.07)
-    static let text = Color(red: 0.961, green: 0.969, blue: 0.988)
-    static let muted = Color(red: 0.624, green: 0.663, blue: 0.722)
-    static let faint = Color(red: 0.431, green: 0.471, blue: 0.537)
-    /// Acción principal.
-    static let accent = Color(red: 0.220, green: 0.510, blue: 0.961)
+    /// Fondo azul oscuro original.
+    static let background = Color(red: 0.039, green: 0.055, blue: 0.102)
+    static let raised = Color(red: 0.075, green: 0.094, blue: 0.157)
+    /// Cristal: velo blanco translúcido sobre el fondo, como `--glass`.
+    static let surface = Color.white.opacity(0.055)
+    /// Cristal más presente (pulsado, botón secundario), como `--glass-hi`.
+    static let surfaceHigh = Color.white.opacity(0.1)
+    /// Solo divisores entre filas de un mismo contenedor.
+    static let line = Color.white.opacity(0.085)
+    static let text = Color(red: 0.953, green: 0.961, blue: 0.98)
+    static let muted = Color(red: 0.87, green: 0.9, blue: 0.97).opacity(0.6)
+    static let faint = Color(red: 0.87, green: 0.9, blue: 0.97).opacity(0.36)
+    /// Acción principal, el azul original.
+    static let accent = Color(red: 0.239, green: 0.545, blue: 1)
     /// Avisos y lo cálido (luces).
-    static let warm = Color(red: 1, green: 0.706, blue: 0.420)
+    static let warm = Color(red: 1, green: 0.706, blue: 0.42)
     /// Conectado / se queda.
-    static let green = Color(red: 0.302, green: 0.851, blue: 0.549)
+    static let green = Color(red: 0.29, green: 0.87, blue: 0.5)
     /// Solo eliminar y errores.
-    static let red = Color(red: 1, green: 0.451, blue: 0.420)
+    static let red = Color(red: 1, green: 0.47, blue: 0.43)
 
-    /// Radios coherentes en toda la app.
-    static let radiusCard: CGFloat = 20
+    /// Radios del diseño original: contenedor 22, acción 18/16, campo 12.
+    static let radiusCard: CGFloat = 22
     static let radiusControl: CGFloat = 16
     static let radiusField: CGFloat = 12
 }
@@ -42,25 +42,17 @@ extension View {
         frame(maxWidth: width).frame(maxWidth: .infinity)
     }
 
-    /// El fondo de toda tarjeta: superficie sólida, filo de luz de un
-    /// pelo y sombra corta. Seleccionada, el filo es el acento; nunca
-    /// un borde plano de lista ni un degradado.
+    /// El fondo de un contenedor: cristal translúcido redondeado,
+    /// sin borde ni sombra. Seleccionado, el cristal se tiñe de
+    /// acento en vez de marcarse con un filo.
     func fondoTarjeta(seleccionado: Bool = false,
                       radio: CGFloat = Theme.radiusCard) -> some View {
-        background(Theme.surface,
+        background(seleccionado ? Theme.accent.opacity(0.16) : Theme.surface,
                    in: RoundedRectangle(cornerRadius: radio, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: radio, style: .continuous)
-                    .strokeBorder(seleccionado ? Theme.accent : Theme.line,
-                                  lineWidth: seleccionado ? 1.5 : 1))
-            .shadow(color: seleccionado
-                        ? Theme.accent.opacity(0.18)
-                        : Color.black.opacity(0.32),
-                    radius: 10, y: 4)
     }
 }
 
-/// El contenedor de cada grupo: una tarjeta, no una sección de lista.
+/// Un panel de cristal redondeado: el contenedor de cada grupo.
 struct Card<Content: View>: View {
     var padding: CGFloat = 0
     @ViewBuilder var content: Content
@@ -70,6 +62,8 @@ struct Card<Content: View>: View {
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fondoTarjeta()
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusCard,
+                                        style: .continuous))
     }
 }
 
@@ -91,12 +85,12 @@ struct SectionTitle: View {
         // En mayúsculas como las escribe el idioma (el griego pierde los acentos).
         text
             .textCase(.uppercase)
-            .font(.system(size: 12, weight: .semibold))
-            .kerning(1.2)
-            .foregroundStyle(Theme.muted)
+            .font(.system(size: 12, weight: .bold))
+            .kerning(1.1)
+            .foregroundStyle(Theme.faint)
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 6)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -113,12 +107,9 @@ struct IconBadge: View {
             .font(.system(size: size * 0.45, weight: .semibold))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .background(tint.opacity(0.15),
+            .background(tint.opacity(0.16),
                         in: RoundedRectangle(cornerRadius: size * 0.30,
                                              style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
-                    .strokeBorder(tint.opacity(0.22)))
             .accessibilityHidden(true)
     }
 }
@@ -135,7 +126,7 @@ struct EtiquetaEstado: View {
             .lineLimit(1)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
-            .background(tint.opacity(0.15), in: Capsule())
+            .background(tint.opacity(0.16), in: Capsule())
             .fixedSize(horizontal: true, vertical: false)
     }
 }
@@ -159,7 +150,7 @@ struct StatusDot: View {
 
 struct RowDivider: View {
     var body: some View {
-        Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 64)
+        Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 66)
     }
 }
 
@@ -208,15 +199,15 @@ struct PrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 16.5, weight: .semibold))
+            .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(.white)
             .lineLimit(1)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Theme.accent,
-                        in: RoundedRectangle(cornerRadius: Theme.radiusControl,
-                                             style: .continuous))
-            .shadow(color: Theme.accent.opacity(enabled ? 0.30 : 0),
-                    radius: 12, y: 6)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(
+                LinearGradient(colors: [Color(red: 0.353, green: 0.635, blue: 1), Color(red: 0.184, green: 0.482, blue: 0.949)],
+                               startPoint: .top, endPoint: .bottom),
+                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .shadow(color: Theme.accent.opacity(enabled ? 0.45 : 0), radius: 14, y: 8)
             .opacity(enabled ? (configuration.isPressed ? 0.88 : 1) : 0.38)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.75),
@@ -237,10 +228,6 @@ struct SecondaryButtonStyle: ButtonStyle {
             .background(Theme.surfaceHigh,
                         in: RoundedRectangle(cornerRadius: Theme.radiusControl,
                                              style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.radiusControl,
-                                 style: .continuous)
-                    .strokeBorder(Theme.line))
             .opacity(enabled ? (configuration.isPressed ? 0.85 : 1) : 0.38)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.75),
@@ -272,9 +259,6 @@ struct PillButtonStyle: ButtonStyle {
                             ? AnyShapeStyle(Theme.accent)
                             : AnyShapeStyle(Theme.surfaceHigh),
                         in: Capsule())
-            .overlay(
-                Capsule().strokeBorder(
-                    tint == Theme.accent ? Color.clear : Theme.line))
             .opacity(configuration.isPressed ? 0.85 : 1)
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.75),

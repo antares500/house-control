@@ -193,7 +193,7 @@ export function homeDisplayName(raw) {
 export const safeHomeName = (name) => (typeof name === 'string' && name.trim() && !looksLikeAddress(name) ? name.trim() : t('My home'));
 
 // Dónde está la vivienda dentro de su edificio, todo opcional:
-//   "building": { "floor": 4, "floors": 7, "height": 21.5, "floorHeight": 2.9 }
+//   "building": { "floor": 4, "floors": 7, "height": 21.5, "floorHeight": 2.9, "lat": …, "lon": … }
 // `floor` es la planta de la vivienda sobre la calle (0 = baja, 4 = cuarta; también se aceptan
 // "dwellingFloor" / "floorNumber" / "planta" sueltos en el plano, y "buildingFloors" /
 // "buildingHeight" / "alturaEdificio"). Sin estos datos la vivienda se apoya en el suelo, como
@@ -211,7 +211,13 @@ export function buildingOf(raw, wallHeight = 2.6) {
     0, 200, 0));
   // Con altura total pero sin planta, la vivienda sigue en la baja: la altura solo acota el edificio.
   const baseElevation = floor > 0 ? Math.min(floor * floorHeight, height ? Math.max(0, height - floorHeight) : Infinity) : 0;
-  return { floor, floors: floors || null, height, floorHeight, baseElevation };
+  // Coordenadas de la vivienda, si el plano las trae ("building": {"lat": …, "lon": …}, o
+  // "location" / "catastro" con lat/lon): con ellas la calle de una planta alta es la
+  // cartografía real de Carto/OSM; sin ellas no se inventa ningún suelo (three/house.js).
+  const loc = [b, raw?.location, raw?.catastro].find((o) => o && Number.isFinite(o.lat) && Number.isFinite(o.lon));
+  const lat = loc && Math.abs(loc.lat) <= 85 ? loc.lat : null;
+  const lon = loc && Math.abs(loc.lon) <= 180 ? loc.lon : null;
+  return { floor, floors: floors || null, height, floorHeight, baseElevation, lat, lon };
 }
 
 const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);

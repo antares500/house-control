@@ -98,16 +98,19 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
   sheet.inert = true;
   const toastEl = h('div.panel-toast');
 
-  // Panel inferior flotante deslizable, como el de Apple Maps: flota sobre el modelo 3D a
-  // pantalla completa, colapsado en un vistazo (escenas + habitaciones) mientras no hay nada
-  // seleccionado, y se despliega al seleccionar una habitación o un objeto. El asa lo arrastra
-  // a cualquier altura —las proporciones no son fijas— y al soltar se asienta en el detente
-  // cercano (vistazo / medio / grande) o se queda donde se dejó si no hay ninguno cerca.
+  // Hoja inferior flotante deslizable, como la de Apple Maps: flota sobre el modelo 3D a
+  // pantalla completa y sin selección nace colapsada de verdad —el asa y una sola fila
+  // compacta (las escenas en pastillas; sin escenas, las habitaciones)—, con el modelo
+  // visible alrededor y debajo. Habitaciones y lista de dispositivos solo existen dentro
+  // de la hoja desplegada: en el vistazo no hay zona de desplazamiento alguna. Se despliega
+  // al arrastrar o tocar el asa, o al seleccionar una habitación u objeto, y se colapsa al
+  // soltar la selección. El asa arrastra a cualquier altura y al soltar se asienta en el
+  // detente cercano (vistazo / medio / grande) o se queda donde se dejó si no hay ninguno.
   const grabber = h('div.dock-grabber', {
     role: 'slider', tabindex: 0, 'aria-label': t('Resize panel'),
     'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0',
   });
-  const dock = h('div.dock', grabber, panel, sheet);
+  const dock = h('div.dock.peek', grabber, panel, sheet); // nace colapsada: ni un fotograma desplegada
 
   // Una casa de varias plantas: un botón por planta bajo el modelo 3D, la más baja primero.
   const floorButtons = new Map();
@@ -126,24 +129,30 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     onclick: () => { haptic('tick'); world?.resetView(); },
   }, icon('fit', 15, 2));
 
+  // Atribución de la calle cartográfica bajo una vivienda en planta alta (three/house.js):
+  // solo está si el plano trae coordenadas y la hoja no la tapa (sigue al panel, como las plantas).
+  const mapCredit = config.building?.lat != null && config.building?.baseElevation > 0
+    ? h('div.map-credit', '© OpenStreetMap © CARTO') : null;
+
   const topBar = h('header.top', home, aiBadge, gear, power);
   const clip = h('div.card-clip',
     h('div.stage', canvas, floors, viewReset),
     h('div.tint'),
     topBar,
-    tooltip, dock, toastEl);
+    tooltip, dock, mapCredit, toastEl);
   const card = h('div.card.booting', h('div.notch'), clip);
   root.replaceChildren(card);
 
   /* ---------- panel flotante (dock) ---------- */
 
-  const GRABBER_H = 30;
+  const GRABBER_H = 34;
+  const PEEK_H = 86; // asa (34) + una fila compacta (42) + aire inferior (10): colapsado de verdad
   let dockH = 0;          // altura actual en px (0 = aún sin medir)
   let dockMode = 'peek';  // peek | medium | large | sheet | custom
   const splitLayout = () => document.documentElement.classList.contains('split');
 
-  // Alturas del panel para la tarjeta de ahora: el vistazo se mide de su contenido (asa +
-  // escenas + habitaciones), el máximo deja libre la cabecera —y, en un Duo, el pliegue—.
+  // Alturas del panel para la tarjeta de ahora: el vistazo es fijo (asa + una fila), el
+  // máximo deja libre la cabecera —y, en un Duo, el pliegue—.
   function dockLimits() {
     const cardH = card.clientHeight || innerHeight;
     const html = document.documentElement;
@@ -153,8 +162,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     const foldEnd = parseFloat(html.style.getPropertyValue('--split-end'));
     if (html.classList.contains('table') && foldEnd) max = cardH - foldEnd - dockBottom - 14;
     else if (!splitLayout() && foldStart) max = Math.min(max, cardH - foldStart - dockBottom - 8);
-    const peekContent = (scenes.offsetHeight ? scenes.offsetHeight + 12 : 0) + rooms.offsetHeight;
-    const peek = Math.min(max, GRABBER_H + peekContent + 12);
+    const peek = Math.min(max, PEEK_H);
     const medium = clamp(Math.round(cardH * 0.54), peek + 120, max);
     return { peek, medium, large: max, max };
   }
@@ -168,6 +176,8 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     const collapsed = dockH <= peek + 4;
     dock.classList.toggle('peek', collapsed);
     // Lo que el vistazo no enseña tampoco se alcanza con el teclado ni con VoiceOver.
+    // Las habitaciones solo se quedan alcanzables si son ellas la fila del vistazo.
+    rooms.inert = collapsed && !dock.classList.contains('peek-rooms');
     listHead.inert = collapsed;
     devices.inert = collapsed;
     if (ui.sheet) sheet.inert = collapsed;
@@ -188,6 +198,21 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     card.classList.add('dock-dragging');
   };
   grabber.addEventListener('pointerdown', (ev) => startDockDrag(ev, true));
+  panel.addEventListener('pointerdown', (ev) => {
+    if (dock.classList.contains('peek') && !ev.target.closest('button')) startDockDrag(ev, true);
+  });
+  // La fila visible también arrastra la hoja (en el vistazo, las acciones rápidas; ya
+  // desplegada, las habitaciones): un toque sigue tocando su botón, un arrastre vertical
+  // mueve la hoja y el clic que lo sigue se traga para no accionar nada al soltar.
+  scenes.addEventListener('pointerdown', (ev) => startDockDrag(ev));
+  rooms.addEventListener('pointerdown', (ev) => startDockDrag(ev));
+  let swallowClick = false;
+  dock.addEventListener('click', (ev) => {
+    if (!swallowClick) return;
+    swallowClick = false;
+    ev.preventDefault();
+    ev.stopPropagation();
+  }, true);
   // Como en Mapas, también se arrastra desde la cabecera de la lista o de la hoja abierta.
   listHead.addEventListener('pointerdown', (ev) => { if (!ev.target.closest('button')) startDockDrag(ev); });
   sheet.addEventListener('pointerdown', (ev) => {
@@ -206,6 +231,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     const drag = dockDrag;
     dockDrag = null;
     card.classList.remove('dock-dragging');
+    if (drag.moved) { swallowClick = true; setTimeout(() => { swallowClick = false; }, 350); }
     if (!drag.moved) { // un toque en el asa alterna vistazo / medio, como en Mapas
       if (drag.toggle) {
         haptic('tick');
@@ -232,6 +258,52 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
   };
   window.addEventListener('pointerup', endDockDrag);
   window.addEventListener('pointercancel', endDockDrag);
+  // Hacer scroll dentro del panel va cambiando la hoja, como en Mapas: scroll hacia
+  // arriba despliega un detente (vistazo → medio → grande) antes de desplazar la lista;
+  // con la lista arriba del todo, scroll hacia abajo colapsa un detente. Con una hoja de
+  // objeto abierta, lo mismo entre su cabecera en el vistazo y su altura completa.
+  let wheelAt = 0;
+  dock.addEventListener('wheel', (ev) => {
+    if (splitLayout() || Math.abs(ev.deltaY) < 4) return;
+    const now = performance.now();
+    if (now - wheelAt < 380) { if (dockH < dockLimits().large - 4 && ev.deltaY > 0) ev.preventDefault(); return; }
+    const { peek, medium, large } = dockLimits();
+    if (ev.deltaY > 0 && dockH < large - 4) {
+      ev.preventDefault();
+      wheelAt = now;
+      haptic('tick');
+      if (ui.sheet) fitSheet(); else dockTo(dockH < medium - 4 ? 'medium' : 'large');
+    } else if (ev.deltaY < 0 && dockH > peek + 4
+      && (ui.sheet ? sheet.scrollTop <= 0 : devices.scrollTop <= 0)) {
+      ev.preventDefault();
+      wheelAt = now;
+      haptic('tick');
+      dockTo(dockH > medium + 4 ? 'medium' : 'peek');
+    }
+  }, { passive: false });
+  // Con el dedo, lo mismo tirando de la lista: hacia abajo desde arriba colapsa un
+  // detente; hacia arriba, si la lista no tiene más que desplazar, despliega al grande.
+  let listTouch = null;
+  devices.addEventListener('touchstart', (ev) => {
+    listTouch = { y: ev.touches[0].clientY, top: devices.scrollTop };
+  }, { passive: true });
+  devices.addEventListener('touchmove', (ev) => {
+    if (!listTouch || splitLayout() || ui.sheet) return;
+    const dy = ev.touches[0].clientY - listTouch.y;
+    const { peek, medium, large } = dockLimits();
+    if (dy > 72 && listTouch.top <= 0 && devices.scrollTop <= 0 && dockH > peek + 4) {
+      listTouch = null;
+      haptic('tick');
+      dockTo(dockH > medium + 4 ? 'medium' : 'peek');
+    } else if (dy < -72 && dockH < large - 4
+      && devices.scrollHeight <= devices.clientHeight + 2) {
+      listTouch = null;
+      haptic('tick');
+      dockTo('large');
+    }
+  }, { passive: true });
+  devices.addEventListener('touchend', () => { listTouch = null; }, { passive: true });
+
   grabber.addEventListener('keydown', (ev) => {
     const { peek, medium, large } = dockLimits();
     const step = { ArrowUp: 48, ArrowDown: -48, PageUp: 160, PageDown: -160 }[ev.key];
@@ -254,7 +326,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
 
   const sceneButtons = new Map();
   for (const s of config.scenes) {
-    const b = h('button.scene', { onclick: () => { haptic('medium'); store.applyScene(s.id); } }, icon(s.icon, 19), s.name);
+    const b = h('button.scene', { onclick: () => { haptic('medium'); store.applyScene(s.id); } }, icon(s.icon, 19), h('span', s.name));
     sceneButtons.set(s.id, b);
     scenes.append(b);
   }
@@ -265,10 +337,13 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     ? h('button.scene.festive', {
       'aria-label': t('Christmas mode'),
       onclick: () => { haptic('medium'); store.setFestive(!state.festive); },
-    }, icon('tree', 19), t('Christmas'))
+    }, icon('tree', 19), h('span', t('Christmas')))
     : null;
   if (christmas) scenes.append(christmas);
-  if (!config.scenes.length && !christmas) scenes.style.display = 'none';
+  if (!config.scenes.length && !christmas) {
+    scenes.style.display = 'none';
+    dock.classList.add('peek-rooms'); // sin escenas, la fila del vistazo son las habitaciones
+  }
 
   /* ---------- habitaciones ---------- */
 

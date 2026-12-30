@@ -80,7 +80,7 @@ function facadeMaterial(width, floors) {
   wall.width = wall.height = lit.width = lit.height = S;
   const g = wall.getContext('2d');
   const e = lit.getContext('2d');
-  g.fillStyle = '#252d42';
+  g.fillStyle = '#2f3a56';
   g.fillRect(0, 0, S, S);
   e.fillStyle = '#000';
   e.fillRect(0, 0, S, S);
@@ -95,8 +95,8 @@ function facadeMaterial(width, floors) {
       const y = ((r + 0.2) * S) / ROWS;
       const w = (0.52 * S) / COLS;
       const h = (0.58 * S) / ROWS;
-      const on = rand() < 0.34;
-      g.fillStyle = on ? '#e8b877' : '#10182b';
+      const on = rand() < 0.45;
+      g.fillStyle = on ? '#e8b877' : '#1a2745';
       g.fillRect(x, y, w, h);
       g.fillStyle = 'rgba(255,255,255,0.16)';
       g.fillRect(x, y, w, 2);
@@ -142,26 +142,74 @@ function buildingBelow(config, bounds) {
   );
   shaft.position.set(cx, -0.28 - shaftH / 2, cz);
   group.add(shaft);
-  // La calle, muy abajo: un disco oscuro que se funde con el fondo, sin pretender ser suelo de la vivienda.
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d');
-  const grad = g.createRadialGradient(128, 128, 10, 128, 128, 128);
-  grad.addColorStop(0, 'rgba(38,46,68,0.95)');
-  grad.addColorStop(0.55, 'rgba(28,35,54,0.75)');
-  grad.addColorStop(1, 'rgba(20,26,42,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 256, 256);
-  const streetTex = new THREE.CanvasTexture(c);
-  streetTex.colorSpace = THREE.SRGBColorSpace;
-  const street = new THREE.Mesh(
-    new THREE.CircleGeometry(Math.max(w, d) * 1.7 + 4, 48),
-    new THREE.MeshBasicMaterial({ map: streetTex, transparent: true, depthWrite: false }),
-  );
-  street.rotation.x = -Math.PI / 2;
-  street.position.set(cx, -base, cz);
-  group.add(street);
+  // La calle, muy abajo, solo si el plano sabe dónde está la vivienda: la cartografía
+  // real (teselas oscuras de Carto sobre datos de OpenStreetMap; la atribución la pone
+  // panel.js) tendida a nivel de calle bajo el edificio. Sin coordenadas no se inventa
+  // ningún suelo genérico: la fachada baja hasta la calle y el fondo hace el resto.
+  const street = streetMap(config.building, cx, cz);
+  if (street) { street.position.y = -base; group.add(street); }
   return group;
+}
+
+// La calle real bajo el edificio: 3×3 teselas de Carto (dark_all, datos © OpenStreetMap)
+// a zoom 18 compuestas en un lienzo, centradas en las coordenadas de la vivienda y
+// desvanecidas por los bordes para fundirse con el fondo. El plano se supone con el
+// norte hacia -z y el este hacia +x. Sin red o sin coordenadas no hay calle que poner:
+// el material nace transparente y solo aparece si las teselas llegan.
+function streetMap(building, cx, cz) {
+  const { lat, lon } = building || {};
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const Z = 18;
+  const n = 2 ** Z;
+  const latRad = (lat * Math.PI) / 180;
+  const tileX = ((lon + 180) / 360) * n;
+  const tileY = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+  // Metros por píxel de tesela (256 px) a esta latitud y zoom: el tamaño real del plano.
+  const mPerPx = (156543.03392 * Math.cos(latRad)) / n;
+  const S = 768; // 3×3 teselas
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = S;
+  const g = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const material = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false });
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(S * mPerPx, S * mPerPx), material);
+  plane.rotation.x = -Math.PI / 2;
+  // El centro del lienzo es la vivienda: se desplaza el plano para que caiga en (cx, cz).
+  plane.position.set(cx, 0, cz);
+  let loaded = 0;
+  const draw = () => {
+    // Fundido radial: la cartografía se apaga hacia los bordes en vez de cortarse.
+    g.globalCompositeOperation = 'destination-in';
+    const grad = g.createRadialGradient(S / 2, S / 2, S * 0.18, S / 2, S / 2, S * 0.5);
+    grad.addColorStop(0, 'rgba(0,0,0,1)');
+    grad.addColorStop(0.75, 'rgba(0,0,0,0.85)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, S, S);
+    g.globalCompositeOperation = 'source-over';
+    tex.needsUpdate = true;
+    material.opacity = 0.92;
+  };
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const tx = Math.floor(tileX) + dx;
+      const ty = Math.floor(tileY) + dy;
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        // La vivienda cae dentro de su tesela según la fracción; el lienzo se centra en ella.
+        const px = S / 2 + (tx - tileX) * 256;
+        const py = S / 2 + (ty - tileY) * 256;
+        g.drawImage(img, px, py, 256, 256);
+        if (++loaded === 9) draw();
+      };
+      img.onerror = () => { if (++loaded === 9) draw(); };
+      img.src = `https://basemaps.cartocdn.com/dark_all/${Z}/${tx}/${ty}.png`;
+    }
+  }
+  return plane;
 }
 
 // Una planta de la casa, apoyada en y = 0: `level` es uno de config.levels. La más baja

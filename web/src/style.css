@@ -4,24 +4,22 @@
   initial-value: #17274f;
 }
 
-/* Sistema visual: tinta sólida y superficies neutras que se separan por tono y
-   sombra, no por bordes ni cristal translúcido. El color vive solo en el icono
-   y en el estado (encendido, conectado, aviso); el resto es neutro. Radios en
-   una sola escala: 12 controles, 16 tarjetas pequeñas, 20 tarjetas, 28 paneles.
-   Pesos semibold como máximo. */
+/* Sistema visual original de la app: cristal oscuro azulado sobre el modelo —superficies
+   translúcidas con desenfoque y un filo de luz suave, nunca tinta plana ni bordes duros—,
+   acento azul y tarjetas blandas que se tiñen con el color de su estado. */
 :root {
-  --bg: #0a0b0d;
-  --surface: #15161a;
-  --surface-2: #1e1f24;
-  --surface-3: #292a31;
-  --well: #101114;
-  --float: rgba(21, 22, 26, 0.94);
-  --text: #f4f4f1;
-  --muted: rgba(244, 244, 241, 0.58);
-  --faint: rgba(244, 244, 241, 0.36);
-  --glass: var(--surface-2);
-  --glass-hi: var(--surface-3);
-  --line: rgba(255, 255, 255, 0.07);
+  --bg: #0a0e1a;
+  --surface: rgba(16, 21, 36, 0.86);
+  --surface-2: rgba(255, 255, 255, 0.055);
+  --surface-3: rgba(255, 255, 255, 0.1);
+  --well: rgba(6, 10, 20, 0.5);
+  --float: rgba(16, 22, 40, 0.68);
+  --text: #f3f5fa;
+  --muted: rgba(222, 230, 247, 0.58);
+  --faint: rgba(222, 230, 247, 0.34);
+  --glass: rgba(255, 255, 255, 0.055);
+  --glass-hi: rgba(255, 255, 255, 0.1);
+  --line: rgba(255, 255, 255, 0.085);
   --accent: #3d8bff;
   --warm: #ffb46b;
   --ok: #4ade80;
@@ -29,9 +27,9 @@
   --r-s: 12px;
   --r-m: 16px;
   --r-l: 20px;
-  --r-xl: 28px;
-  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  --shadow-float: 0 24px 54px -18px rgba(0, 0, 0, 0.85), 0 4px 16px -6px rgba(0, 0, 0, 0.6);
+  --r-xl: 30px;
+  --highlight: inset 0 0 0 1px var(--line), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-float: 0 24px 54px -16px rgba(2, 6, 18, 0.85), 0 6px 20px -8px rgba(2, 6, 18, 0.65);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   color-scheme: dark;
@@ -51,7 +49,12 @@ html, body {
   cursor: default;
 }
 
-body { background: var(--bg); }
+body {
+  background:
+    radial-gradient(90% 70% at 20% 0%, #5b6f8f 0%, transparent 60%),
+    radial-gradient(80% 80% at 90% 100%, #6e5a4a 0%, transparent 60%),
+    #2b3140;
+}
 
 html.native body { background: transparent; }
 
@@ -71,8 +74,8 @@ html.native #app { padding: 13px 24px 34px; place-items: stretch; }
 /* ---------- tarjeta ---------- */
 
 .card {
-  --dock-h: 150px;      /* altura del panel flotante; la pone panel.js al arrastrar/seleccionar */
-  --dock-bottom: 10px;  /* su margen inferior flotante */
+  --dock-h: 86px;       /* altura de la hoja flotante (panel.js); nace colapsada: asa + una fila */
+  --dock-bottom: 12px;  /* su margen inferior flotante: el modelo se ve debajo */
   position: relative;
   width: 440px;
   max-width: 100%;
@@ -96,7 +99,7 @@ html.native .card { width: auto; height: auto; box-shadow:
   overflow: hidden;
   overflow: clip; /* a diferencia de hidden, no puede desplazarse por el foco ni scrollIntoView */
   background: var(--bg);
-  box-shadow: var(--highlight);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07) inset;
 }
 
 .notch {
@@ -121,7 +124,7 @@ html.native .card { width: auto; height: auto; box-shadow:
     radial-gradient(120% 34% at 50% 0%, var(--mood) 0%, transparent 100%),
     linear-gradient(180deg, color-mix(in srgb, var(--mood) 38%, transparent) 0%, transparent 46%);
   mix-blend-mode: screen;
-  opacity: 0.5;
+  opacity: 0.8;
   z-index: 2;
 }
 
@@ -146,7 +149,7 @@ html.native .card { width: auto; height: auto; box-shadow:
   position: absolute;
   inset: 0 0 auto 0;
   height: 112px;
-  background: linear-gradient(180deg, rgba(10, 11, 13, 0.88) 0%, rgba(10, 11, 13, 0.5) 55%, transparent 100%);
+  background: linear-gradient(180deg, rgba(10, 14, 26, 0.86) 0%, rgba(10, 14, 26, 0.5) 55%, transparent 100%);
   pointer-events: none;
 }
 
@@ -163,7 +166,9 @@ html.native .card { width: auto; height: auto; box-shadow:
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  background: rgba(30, 31, 36, 0.94);
+  background: rgba(16, 21, 36, 0.82);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
   box-shadow: var(--highlight), 0 10px 26px -8px rgba(0, 0, 0, 0.7);
   pointer-events: none;
   opacity: 0;
@@ -193,7 +198,9 @@ html.native .card { width: auto; height: auto; box-shadow:
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; text-align: left; color: inherit;
   border-radius: var(--r-l); padding: 6px 10px 6px 6px; margin: -6px 0 -6px -6px;
   background: var(--float);
-  box-shadow: var(--highlight), 0 14px 32px -16px rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: var(--highlight), 0 14px 32px -16px rgba(2, 6, 18, 0.8);
   transition: background 200ms, transform 260ms var(--spring);
 }
 .home-text { flex: 1; min-width: 0; }
@@ -203,89 +210,97 @@ html.native .card { width: auto; height: auto; box-shadow:
   transition: transform 320ms var(--ease), color 200ms;
 }
 .home[aria-expanded='true'] .home-chevron { transform: rotate(180deg); color: var(--muted); }
-@media (hover: hover) { .home:hover { background: rgba(30, 31, 36, 0.96); } }
-.home:active { background: rgba(36, 37, 43, 0.97); transform: scale(0.99); }
+@media (hover: hover) { .home:hover { background: rgba(28, 36, 58, 0.78); } }
+.home:active { background: rgba(38, 48, 74, 0.82); transform: scale(0.99); }
 .home-badge {
   width: 34px; height: 34px; border-radius: var(--r-s);
   display: grid; place-items: center;
-  background: var(--surface-3);
-  color: var(--accent);
+  background: var(--glass-hi);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: #cfe0ff;
 }
 .home-name { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-sub { margin-top: 1px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .home-sub b { color: var(--text); font-weight: 600; }
-.live { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+.live { width: 6px; height: 6px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 8px #4ade80; }
 
 .round {
   width: 36px; height: 36px; border-radius: 50%;
   display: grid; place-items: center;
-  background: var(--float);
-  box-shadow: var(--highlight), 0 10px 24px -14px rgba(0, 0, 0, 0.85);
+  background: var(--glass-hi);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: var(--highlight), 0 10px 24px -14px rgba(2, 6, 18, 0.8);
   color: var(--muted);
   transition: transform 260ms var(--spring), background 200ms, color 200ms, box-shadow 300ms;
 }
-@media (hover: hover) { .round:hover { background: rgba(36, 37, 43, 0.97); color: var(--text); } }
+@media (hover: hover) { .round:hover { background: rgba(255, 255, 255, 0.16); color: var(--text); } }
 .round:active { transform: scale(0.9); }
 /* Dentro del panel, el redondo se apoya en su superficie: un tono por encima, sin sombra de flotante. */
-.dock .round { background: var(--surface-3); box-shadow: var(--highlight); }
-@media (hover: hover) { .dock .round:hover { background: color-mix(in srgb, var(--surface-3) 86%, #fff); } }
+.dock .round { background: var(--glass-hi); box-shadow: var(--highlight); backdrop-filter: none; -webkit-backdrop-filter: none; }
+@media (hover: hover) { .dock .round:hover { background: rgba(255, 255, 255, 0.16); } }
 
 .power {
   width: 46px; height: 46px;
   color: var(--muted);
 }
 .power.on {
-  background: var(--accent);
+  background: linear-gradient(180deg, #5aa2ff, #2f7bf2);
   color: #fff;
-  box-shadow: 0 10px 24px -10px rgba(61, 139, 255, 0.8);
+  box-shadow: 0 8px 22px -4px rgba(61, 139, 255, 0.75), inset 0 0 0 1px rgba(255, 255, 255, 0.28);
 }
-@media (hover: hover) { .power.on:hover { background: color-mix(in srgb, var(--accent) 88%, #fff); } }
+@media (hover: hover) { .power.on:hover { background: linear-gradient(180deg, #6aacff, #3a85f8); } }
 
 .top .round { transition: transform 260ms var(--spring), background 200ms, color 200ms, box-shadow 300ms, opacity 220ms; }
 .card.detail .top .round { opacity: 0; transform: scale(0.8); pointer-events: none; }
 
 /* ---------- panel flotante ---------- */
 
-/* Hoja inferior flotante tipo Apple Maps: superficie sólida sobre el modelo, con su
-   sombra y un filo de luz arriba; su altura (--dock-h, panel.js) se arrastra desde el asa. */
+/* Hoja inferior flotante tipo Apple Maps: cristal oscuro azulado despegado de los bordes
+   —margen a los lados y abajo, radio grande, sombra profunda—, con el modelo visible
+   alrededor y debajo. Su altura (--dock-h, panel.js) se arrastra desde el asa; al
+   desplegarse o colapsarse se mueve con la curva de una hoja de iOS. */
 .dock {
   position: absolute;
-  left: 10px; right: 10px; bottom: var(--dock-bottom);
+  left: 12px; right: 12px; bottom: var(--dock-bottom);
   height: var(--dock-h);
   z-index: 4;
   border-radius: var(--r-xl);
   background: var(--float);
-  backdrop-filter: blur(22px) saturate(1.15);
-  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  backdrop-filter: blur(26px) saturate(1.5);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5);
   box-shadow: var(--highlight), var(--shadow-float);
   overflow: hidden;
-  transition: height 480ms var(--ease);
+  transition: height 520ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 .card.dock-dragging .dock, .card.dock-dragging .floors,
 .card.dock-dragging .view-reset, .card.dock-dragging .panel-toast { transition: none; }
+/* El asa se ve: una pastilla clara y gruesa sobre el cristal, con su zona de toque
+   de 34px a todo el ancho de la hoja. Sin ella la hoja parece una sección fija. */
 .dock-grabber {
-  position: absolute; inset: 0 0 auto 0; height: 30px; z-index: 3;
+  position: absolute; inset: 0 0 auto 0; height: 34px; z-index: 3;
   display: grid; place-items: center;
   cursor: grab; touch-action: none; outline: none;
 }
 .dock-grabber::before {
-  content: ''; width: 40px; height: 5px; border-radius: 3px;
-  background: rgba(255, 255, 255, 0.28);
+  content: ''; width: 46px; height: 6px; border-radius: 3px;
+  background: rgba(226, 234, 250, 0.62);
+  box-shadow: 0 1px 4px rgba(2, 6, 18, 0.45);
   transition: background 200ms, width 260ms var(--ease);
 }
-@media (hover: hover) { .dock-grabber:hover::before { background: rgba(255, 255, 255, 0.55); } }
+@media (hover: hover) { .dock-grabber:hover::before { background: rgba(226, 234, 250, 0.85); } }
 .dock-grabber:active { cursor: grabbing; }
-.dock-grabber:active::before { width: 52px; background: rgba(255, 255, 255, 0.65); }
+.dock-grabber:active::before { width: 58px; background: rgba(240, 245, 255, 0.95); }
 .dock-grabber:focus-visible::before { background: var(--accent); }
 /* Arrastrar el panel desde la cabecera de la lista o de la hoja, como en Mapas. */
 .list-head, .sheet-head { touch-action: none; }
 
 .panel, .sheet {
   position: absolute;
-  inset: 30px 0 0 0;
+  inset: 34px 0 0 0;
   display: flex;
   flex-direction: column;
-  padding: 2px 16px 14px;
+  padding: 0 16px 14px;
   transition: opacity 280ms ease, transform 460ms var(--ease);
 }
 
@@ -301,8 +316,33 @@ html.native .card { width: auto; height: auto; box-shadow:
 .panel.hidden { transform: translateY(14px) scale(0.985); }
 .sheet.hidden { transform: translateY(26px); }
 
-.scenes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.scenes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; flex: none; }
+.scene span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Colapsada, la hoja enseña una sola fila compacta —las escenas en pastillas, o las
+   habitaciones si no hay escenas— y nada más: ni habitaciones ni lista ni zona de
+   desplazamiento. Al desplegarse, lo demás entra desvaneciéndose tras la fila. */
+.dock.peek .panel { padding-bottom: 10px; }
+.dock.peek .scenes {
+  display: flex; overflow-x: auto; scrollbar-width: none;
+  margin: 0 -16px; padding: 0 16px; touch-action: pan-x;
+}
+.dock.peek .scenes::-webkit-scrollbar { display: none; }
+.dock.peek .scene { flex: none; }
+.dock.peek .scene {
+  height: 42px; flex-direction: row; gap: 7px; padding: 0 12px;
+  border-radius: 999px; font-size: 12.5px;
+}
+.dock.peek .scene .icon { width: 17px; height: 17px; }
+.dock.peek:not(.peek-rooms) .rooms,
+.dock.peek .list-head,
+.dock.peek .devices { display: none; }
+.dock.peek-rooms.peek .rooms { margin-top: 0; height: 42px; align-items: center; }
+.dock.peek .sheet { padding-bottom: 10px; }
+.dock.peek .sheet > *:not(.sheet-head) { display: none; }
+.dock:not(.peek) .rooms { animation: sheet-content-in 440ms var(--ease) both; }
+.dock:not(.peek) .list-head { animation: sheet-content-in 440ms var(--ease) 40ms both; }
+.dock:not(.peek) .devices { animation: sheet-content-in 440ms var(--ease) 80ms both; }
 .scene {
   position: relative;
   height: 62px;
@@ -315,19 +355,18 @@ html.native .card { width: auto; height: auto; box-shadow:
   font-size: 11.5px;
   font-weight: 600;
   color: var(--muted);
-  background: var(--surface-2);
+  background: var(--glass);
   box-shadow: var(--highlight);
-  transition: transform 300ms var(--spring), background 220ms, color 220ms, box-shadow 300ms;
+  transition: transform 300ms var(--spring), background 220ms, color 220ms, box-shadow 300ms, height 360ms var(--ease), border-radius 360ms var(--ease);
 }
-.scene .icon { color: var(--faint); transition: color 220ms; }
-@media (hover: hover) { .scene:hover { background: var(--surface-3); color: var(--text); } }
+@media (hover: hover) { .scene:hover { background: var(--glass-hi); color: var(--text); } }
 .scene:active { transform: scale(0.94); }
 .scene.active {
-  color: var(--text);
-  background: var(--surface-3);
-  box-shadow: var(--highlight), 0 12px 26px -18px rgba(0, 0, 0, 0.9);
+  color: #fff;
+  background: linear-gradient(180deg, rgba(88, 150, 255, 0.34), rgba(61, 139, 255, 0.14));
+  box-shadow: inset 0 0 0 1px rgba(120, 175, 255, 0.55), 0 10px 24px -10px rgba(61, 139, 255, 0.8);
 }
-.scene.active .icon { color: var(--accent); }
+.scene.active .icon { color: #a9cbff; }
 
 .rooms {
   display: flex;
@@ -353,9 +392,9 @@ html.native .card { width: auto; height: auto; box-shadow:
   color: var(--muted);
   transition: background 220ms, color 220ms, transform 260ms var(--spring);
 }
-@media (hover: hover) { .room:hover { color: var(--text); background: var(--surface-2); } }
+@media (hover: hover) { .room:hover { color: var(--text); background: var(--glass); } }
 .room:active { transform: scale(0.95); }
-.room.active { color: var(--text); background: var(--surface-3); box-shadow: var(--highlight); }
+.room.active { color: var(--text); background: var(--glass-hi); box-shadow: var(--highlight); }
 .room .count {
   min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px;
   display: grid; place-items: center;
@@ -370,7 +409,7 @@ html.native .card { width: auto; height: auto; box-shadow:
 .floors {
   position: absolute;
   bottom: calc(var(--dock-bottom) + var(--dock-h) + 12px);
-  transition: bottom 480ms var(--ease);
+  transition: bottom 520ms cubic-bezier(0.32, 0.72, 0, 1);
   left: 50%;
   transform: translateX(-50%);
   z-index: 4;
@@ -379,8 +418,10 @@ html.native .card { width: auto; height: auto; box-shadow:
   gap: 3px;
   padding: 4px;
   border-radius: var(--r-m);
-  background: var(--float);
-  box-shadow: var(--highlight), 0 14px 32px -16px rgba(0, 0, 0, 0.85);
+  background: rgba(16, 21, 36, 0.55);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: var(--highlight), 0 14px 32px -16px rgba(2, 6, 18, 0.8);
 }
 .floors[hidden] { display: none; }
 .floor {
@@ -398,9 +439,9 @@ html.native .card { width: auto; height: auto; box-shadow:
   transition: background 220ms, color 220ms, transform 260ms var(--spring);
 }
 .floor span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (hover: hover) { .floor:hover { color: var(--text); background: var(--surface-2); } }
+@media (hover: hover) { .floor:hover { color: var(--text); background: var(--glass); } }
 .floor:active { transform: scale(0.95); }
-.floor.active { color: var(--text); background: var(--surface-3); box-shadow: var(--highlight); }
+.floor.active { color: var(--text); background: var(--accent); box-shadow: 0 4px 14px -4px var(--accent); }
 .floor .count {
   min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px;
   display: grid; place-items: center;
@@ -422,17 +463,37 @@ html.native .card { width: auto; height: auto; box-shadow:
   display: grid;
   place-items: center;
   color: var(--text);
-  background: var(--float);
-  box-shadow: var(--highlight), 0 14px 32px -16px rgba(0, 0, 0, 0.85);
+  background: rgba(16, 21, 36, 0.55);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: var(--highlight), 0 14px 32px -16px rgba(2, 6, 18, 0.8);
   opacity: 0;
   pointer-events: none;
   transform: scale(0.8);
-  transition: opacity 200ms, transform 260ms var(--spring), bottom 480ms var(--ease);
+  transition: opacity 200ms, transform 260ms var(--spring), bottom 520ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 .view-reset::after { content: ''; position: absolute; inset: -6px; } /* fácil de acertar con un dedo */
 .view-reset.show { opacity: 1; pointer-events: auto; transform: none; }
 .view-reset:active { transform: scale(0.92); }
-@media (hover: hover) { .view-reset:hover { background: rgba(36, 37, 43, 0.97); } }
+@media (hover: hover) { .view-reset:hover { background: rgba(38, 46, 70, 0.75); } }
+/* Atribución de la calle Carto/OSM, sobre la hoja y siguiéndola como las plantas. */
+.map-credit {
+  position: absolute;
+  left: 14px;
+  bottom: calc(var(--dock-bottom) + var(--dock-h) + 10px);
+  z-index: 4;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--muted);
+  background: rgba(16, 21, 36, 0.5);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  pointer-events: none;
+  transition: bottom 520ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.card.dock-dragging .map-credit { transition: none; }
 .level-label {
   grid-column: 1 / -1;
   margin: 14px 2px 0;
@@ -456,10 +517,10 @@ html.native .card { width: auto; height: auto; box-shadow:
 .pill {
   height: 26px; padding: 0 11px; border-radius: 999px;
   font-size: 11.5px; font-weight: 600; color: var(--muted);
-  background: var(--surface-2); box-shadow: var(--highlight);
+  background: var(--glass); box-shadow: var(--highlight);
   transition: background 200ms, color 200ms, transform 260ms var(--spring);
 }
-@media (hover: hover) { .pill:hover { background: var(--surface-3); color: var(--text); } }
+@media (hover: hover) { .pill:hover { background: var(--glass-hi); color: var(--text); } }
 .pill:active { transform: scale(0.93); }
 
 .devices {
@@ -500,7 +561,7 @@ html.native .card { width: auto; height: auto; box-shadow:
   gap: 11px;
   text-align: left;
   overflow: hidden;
-  background: var(--surface-2);
+  background: var(--glass);
   box-shadow: var(--highlight);
   transition: transform 320ms var(--spring), background 260ms, box-shadow 360ms;
   animation: tile-in 480ms var(--ease) both;
@@ -509,11 +570,14 @@ html.native .card { width: auto; height: auto; box-shadow:
 @keyframes tile-in {
   from { opacity: 0; transform: translateY(10px) scale(0.97); }
 }
-@media (hover: hover) { .tile:hover { background: var(--surface-3); } }
+@keyframes sheet-content-in {
+  from { opacity: 0; transform: translateY(14px); }
+}
+@media (hover: hover) { .tile:hover { background: var(--glass-hi); } }
 .tile.pressed { transform: scale(0.96); }
 .tile.on {
-  background: color-mix(in srgb, var(--c) 15%, var(--surface-2));
-  box-shadow: var(--highlight), 0 14px 28px -20px var(--c);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c) 26%, transparent), color-mix(in srgb, var(--c) 8%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 42%, transparent), 0 12px 26px -16px var(--c);
 }
 
 .bubble {
@@ -521,13 +585,13 @@ html.native .card { width: auto; height: auto; box-shadow:
   width: 38px; height: 38px; border-radius: var(--r-s);
   display: grid; place-items: center;
   color: var(--muted);
-  background: var(--surface-3);
+  background: var(--glass-hi);
   transition: background 260ms, color 260ms, box-shadow 360ms, transform 320ms var(--spring);
 }
 .tile.on .bubble {
   color: #241503;
   background: var(--c);
-  box-shadow: 0 6px 18px -8px var(--c);
+  box-shadow: 0 0 22px -3px var(--c);
 }
 .tile.ac.on .bubble { color: #06162c; }
 
@@ -578,15 +642,15 @@ html.native .card { width: auto; height: auto; box-shadow:
   flex: none;
   width: 34px; height: 34px; border-radius: 50%;
   display: grid; place-items: center;
-  background: var(--surface-3);
+  background: var(--glass-hi);
   color: var(--muted);
   transition: background 220ms, color 220ms, transform 260ms var(--spring), box-shadow 300ms;
 }
-@media (hover: hover) { .mini-power:hover { background: color-mix(in srgb, var(--surface-3) 86%, #fff); color: var(--text); } }
+@media (hover: hover) { .mini-power:hover { background: rgba(255, 255, 255, 0.16); color: var(--text); } }
 .mini-power:active { transform: scale(0.88); }
 .tile.ac.on .mini-power { background: var(--c); color: #06162c; box-shadow: 0 6px 18px -8px var(--c); }
 /* Encendido pero sin funcionar: contorneado en el color del modo en vez de iluminado con él. */
-.tile.ac.on.idle { background: var(--surface-2); box-shadow: var(--highlight); }
+.tile.ac.on.idle { background: var(--glass); box-shadow: var(--highlight); }
 .tile.ac.on.idle .bubble, .tile.ac.on.idle .mini-power { background: transparent; color: var(--c); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent); }
 
 .tile:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
@@ -596,29 +660,39 @@ html.native .card { width: auto; height: auto; box-shadow:
   bottom: calc(var(--dock-bottom) + var(--dock-h) + 12px); z-index: 30;
   padding: 11px 14px; border-radius: var(--r-m);
   font-size: 12.5px; font-weight: 600; line-height: 1.4; color: #ffd9d2;
-  background: color-mix(in srgb, var(--danger) 20%, var(--surface));
-  box-shadow: var(--highlight), var(--shadow-float);
+  background: rgba(60, 20, 22, 0.92);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  box-shadow: inset 0 0 0 1px rgba(255, 120, 110, 0.5), var(--shadow-float);
   opacity: 0; transform: translateY(12px); pointer-events: none;
-  transition: opacity 220ms, transform 360ms var(--ease), bottom 480ms var(--ease);
+  transition: opacity 220ms, transform 360ms var(--ease), bottom 520ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 .panel-toast.show { opacity: 1; transform: none; }
 .panel-toast.ai {
-  display: flex; align-items: center; gap: 9px; color: var(--text);
-  background: var(--surface-3);
+  display: flex; align-items: center; gap: 9px; color: #eef0ff;
+  background: linear-gradient(120deg, rgba(58, 36, 120, 0.94), rgba(28, 46, 110, 0.94));
+  box-shadow: inset 0 0 0 1px rgba(176, 150, 255, 0.5), 0 10px 30px -10px rgba(120, 90, 255, 0.6);
 }
 .toast-ai {
   display: inline-flex; align-items: center; gap: 5px; flex: none;
   padding: 3px 8px 3px 6px; border-radius: 999px; font-size: 11.5px;
-  background: var(--accent); color: #fff;
+  background: rgba(255, 255, 255, 0.14); color: #fff;
 }
 
 /* Un asistente de IA tiene un enlace a esta casa. */
 .ai-badge {
+  position: relative; isolation: isolate;
   display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px 0 7px; margin-right: 2px;
-  border-radius: 999px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; color: #fff;
-  background: #6d5cff;
-  box-shadow: var(--highlight), 0 10px 24px -14px rgba(0, 0, 0, 0.85);
+  border-radius: 999px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.02em; color: #fff;
+  background: linear-gradient(120deg, #7c5cff, #3d8bff);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
 }
+.ai-badge::before {
+  content: ''; position: absolute; inset: -5px; z-index: -1; border-radius: inherit;
+  background: radial-gradient(closest-side, rgba(124, 92, 255, 0.75), rgba(124, 92, 255, 0));
+  animation: ai-glow 3.2s ease-in-out infinite;
+  will-change: opacity;
+}
+@keyframes ai-glow { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 .ai-badge[hidden] { display: none; }
 .card.detail .top .ai-badge { opacity: 0; pointer-events: none; }
 
@@ -676,24 +750,24 @@ html.ios .sheet > * { flex-shrink: 0; }
   height: 44px; padding: 0 10px 0 14px; border-radius: var(--r-m);
   display: flex; align-items: center; gap: 10px;
   font-size: 13px; font-weight: 600;
-  background: var(--surface-2); box-shadow: var(--highlight);
+  background: var(--glass); box-shadow: var(--highlight);
   transition: background 220ms;
 }
-@media (hover: hover) { .toggle-chip:hover { background: var(--surface-3); } }
+@media (hover: hover) { .toggle-chip:hover { background: var(--glass-hi); } }
 .toggle-chip .icon { color: var(--muted); transition: color 220ms; }
-.toggle-chip.on .icon { color: var(--ok); }
+.toggle-chip.on .icon { color: #6ee7a0; }
 /* Eco y el temporizador de apagado automático, uno sobre el otro junto al número grande. */
 .chips { display: flex; flex-direction: column; align-items: stretch; gap: 8px; flex: none; max-width: 58%; }
 .chips > [hidden] { display: none; }
 .timer-chip { padding: 0 14px; justify-content: flex-start; }
 .timer-chip .timer-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.timer-chip.on { background: color-mix(in srgb, var(--accent) 16%, var(--surface-2)); color: var(--text); }
-.timer-chip.on .icon { color: var(--accent); }
-.timer-chip.open { background: var(--surface-3); }
+.timer-chip.on { background: rgba(61, 139, 255, 0.16); box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.4); color: #cfe2ff; }
+.timer-chip.on .icon { color: #7fb4ff; }
+.timer-chip.open { background: var(--glass-hi); }
 .tile-sub .icon { display: inline-block; vertical-align: -1px; margin: 0 3px 0 0; }
-.tile.timed .tile-sub .icon { color: var(--accent); }
+.tile.timed .tile-sub .icon { color: #7fb4ff; }
 .menu-title { padding: 8px 12px 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
-.switch { width: 38px; height: 23px; border-radius: 12px; background: #3a3b42; position: relative; transition: background 240ms; }
+.switch { width: 38px; height: 23px; border-radius: 12px; background: rgba(255, 255, 255, 0.16); position: relative; transition: background 240ms; }
 .switch::after {
   content: ''; position: absolute; top: 2.5px; left: 2.5px; width: 18px; height: 18px; border-radius: 50%;
   background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
@@ -758,18 +832,21 @@ html.ios .sheet > * { flex-shrink: 0; }
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
-  background: var(--surface-2);
+  background: var(--glass);
   box-shadow: var(--highlight);
   transition: background 220ms, transform 300ms var(--spring), box-shadow 300ms;
 }
-@media (hover: hover) { .option:hover { background: var(--surface-3); } }
+@media (hover: hover) { .option:hover { background: var(--glass-hi); } }
 .option:active { transform: scale(0.95); }
-.option.open, .option.active { background: var(--surface-3); }
-.option > .icon { color: var(--accent); }
+.option.open, .option.active {
+  background: linear-gradient(180deg, rgba(88, 150, 255, 0.3), rgba(61, 139, 255, 0.12));
+  box-shadow: inset 0 0 0 1px rgba(120, 175, 255, 0.5);
+}
+.option > .icon { color: #6fb0ff; }
 .option .corner { position: absolute; top: 11px; right: 10px; color: var(--faint); transition: transform 300ms var(--ease); }
 .option.open .corner { transform: rotate(180deg); }
 .option .corner.dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.22); top: 14px; right: 13px; transition: background 220ms, box-shadow 220ms; }
-.option.active .corner.dot { background: var(--accent); }
+.option.active .corner.dot { background: #6fb0ff; box-shadow: 0 0 10px #6fb0ff; }
 .option-label { margin-top: auto; font-size: 12px; color: var(--muted); }
 .option-value { margin-top: 2px; font-size: 13px; font-weight: 650; }
 /* Una palabra larga (griego, ruso…) se hace más pequeña antes de cortarse; la rejilla nunca crece más allá de la hoja. */
@@ -783,7 +860,9 @@ html.ios .sheet > * { flex-shrink: 0; }
   min-width: 150px;
   padding: 6px;
   border-radius: var(--r-m);
-  background: rgba(35, 36, 41, 0.97);
+  background: rgba(24, 31, 52, 0.9);
+  backdrop-filter: blur(22px) saturate(1.5);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
   box-shadow: var(--highlight), 0 28px 56px -16px rgba(0, 0, 0, 0.85);
   transform-origin: var(--origin, bottom right);
   animation: menu-in 260ms var(--ease);
@@ -798,8 +877,8 @@ html.ios .sheet > * { flex-shrink: 0; }
   transition: background 140ms, color 140ms;
 }
 @media (hover: hover) { .menu button:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); } }
-.menu button.selected { background: rgba(255, 255, 255, 0.1); color: var(--text); }
-.menu button.selected .icon { color: var(--accent); }
+.menu button.selected { background: rgba(70, 130, 255, 0.28); color: #fff; font-weight: 650; }
+.menu button.selected .icon { color: #8fbcff; }
 .menu hr { border: 0; height: 1px; margin: 5px 8px; background: var(--line); }
 
 .pad {
@@ -841,7 +920,7 @@ html.ios .sheet > * { flex-shrink: 0; }
 @media (hover: hover) { .swatch:hover { transform: translateY(-2px); } }
 .swatch.selected { border-color: #fff; box-shadow: 0 6px 18px -4px var(--sw); }
 
-.sheet-note { margin-top: auto; padding: 12px 14px; border-radius: var(--r-m); background: var(--surface-2); box-shadow: var(--highlight); font-size: 12px; line-height: 1.45; color: var(--muted); display: flex; gap: 10px; align-items: center; }
+.sheet-note { margin-top: auto; padding: 12px 14px; border-radius: var(--r-m); background: var(--glass); box-shadow: var(--highlight); font-size: 12px; line-height: 1.45; color: var(--muted); display: flex; gap: 10px; align-items: center; }
 
 /* ---------- iPhone ---------- */
 /* El mismo panel llena toda la pantalla: sin tarjeta, sin muesca, áreas seguras respetadas,
@@ -854,7 +933,7 @@ html.ios .card {
   --safe-top: var(--safe-top-preview, env(safe-area-inset-top, 0px));
   --safe-bottom: var(--safe-bottom-preview, env(safe-area-inset-bottom, 0px));
   /* Flotando sobre el indicador de inicio, sin pegarse a él. */
-  --dock-bottom: max(10px, calc(var(--safe-bottom) - 14px));
+  --dock-bottom: max(12px, calc(var(--safe-bottom) - 12px));
   width: auto;
   height: auto;
   border-radius: 0;
@@ -872,12 +951,12 @@ html.ios .round { width: 42px; height: 42px; }
 html.ios .power { width: 50px; height: 50px; }
 
 html.ios .dock {
-  left: max(10px, calc(var(--safe-left, 0px) + 6px));
-  right: max(10px, calc(var(--safe-right, 0px) + 6px));
+  left: max(12px, calc(var(--safe-left, 0px) + 8px));
+  right: max(12px, calc(var(--safe-right, 0px) + 8px));
   border-radius: var(--r-xl);
 }
-html.ios .panel { padding: 2px 16px 0; }
-html.ios .sheet { padding: 2px 20px 16px; }
+html.ios .panel { padding: 0 16px 0; }
+html.ios .sheet { padding: 0 20px 16px; }
 html.ios .scene { height: 68px; border-radius: var(--r-l); font-size: 12.5px; }
 html.ios .room { height: 38px; padding: 0 15px; font-size: 14px; }
 html.ios .list-head { font-size: 13px; margin: 12px 4px 10px; }
@@ -1067,7 +1146,7 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
   width: 100%;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  background: #0d0e11;
+  background: #0d1220;
   isolation: isolate;
 }
 .cam-picture, .cam-picture > * { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -1077,7 +1156,7 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
 .cam-badge {
   height: 18px; padding: 0 6px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;
   font-size: 9.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
-  color: #fff; background: rgba(10, 11, 13, 0.55);
+  color: #fff; background: rgba(10, 14, 26, 0.55);
 }
 .cam-badge.on-air i { width: 6px; height: 6px; border-radius: 50%; background: #ff4157; box-shadow: 0 0 6px #ff4157; animation: cam-blink 1.4s ease-in-out infinite; }
 @keyframes cam-blink { 50% { opacity: 0.25; } }
@@ -1086,7 +1165,7 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
   gap: 8px; padding: 10px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.35;
 }
 .cam-cover[hidden] { display: none; }
-.cam-cover-icon { width: 46px; height: 46px; border-radius: var(--r-m); display: grid; place-items: center; background: var(--surface-3); color: var(--text); }
+.cam-cover-icon { width: 46px; height: 46px; border-radius: var(--r-m); display: grid; place-items: center; background: var(--glass-hi); color: var(--text); }
 .cam-cover-icon.privacy { color: #9fb4d8; }
 .cam-cover-icon.error, .cam-cover-icon.offline { color: #ffb4a8; }
 .cam-cover-icon.loading .icon { animation: cam-spin 1s linear infinite; }
@@ -1098,8 +1177,8 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
 
 /* La tarjeta: una imagen y el nombre de la cámara junto a ella, con todo el ancho de una fila. */
 .tile.camera { grid-column: 1 / -1; height: 92px; padding: 0 12px 0 8px; cursor: pointer; --c: #4fa8ff; }
-.tile.camera.on { background: var(--surface-2); box-shadow: var(--highlight); }
-@media (hover: hover) { .tile.camera:hover { background: var(--surface-3); } }
+.tile.camera.on { background: var(--glass); box-shadow: var(--highlight); }
+@media (hover: hover) { .tile.camera:hover { background: var(--glass-hi); } }
 .tile.camera:active { transform: scale(0.98); }
 .cam-thumb { flex: none; width: 134px; border-radius: var(--r-m); overflow: hidden; box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.85); }
 .cam-thumb .cam-cover { font-size: 10px; gap: 4px; padding: 4px; }
@@ -1121,15 +1200,15 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
 .cam-tools { position: absolute; right: 8px; top: 8px; z-index: 4; display: flex; gap: 6px; }
 .cam-tool {
   width: 32px; height: 32px; border-radius: var(--r-s); display: grid; place-items: center; color: #fff;
-  background: rgba(10, 11, 13, 0.5);
+  background: rgba(10, 14, 26, 0.5);
   transition: background 200ms, transform 240ms var(--spring);
 }
 .cam-tool[hidden] { display: none; }
-@media (hover: hover) { .cam-tool:hover { background: rgba(30, 31, 36, 0.8); } }
+@media (hover: hover) { .cam-tool:hover { background: rgba(28, 36, 58, 0.8); } }
 .cam-tool:active { transform: scale(0.9); }
 .cam-close { display: none; position: absolute; left: 12px; top: 12px; z-index: 4; }
 .cam-ptz { position: absolute; right: 10px; bottom: 10px; z-index: 4; width: 92px; height: 92px; border-radius: 50%;
-  background: rgba(10, 11, 13, 0.45); }
+  background: rgba(10, 14, 26, 0.45); }
 .cam-ptz[hidden] { display: none; }
 .cam-ptz button { position: absolute; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; transition: background 160ms; }
 .cam-ptz button:active { background: rgba(255, 255, 255, 0.22); }
@@ -1150,7 +1229,7 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
 .cam-night { grid-column: 1 / -1; }
 .cam-night .cam-switch-value { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .cam-night > .icon:last-child { color: var(--muted); transition: transform 300ms var(--ease); }
-.cam-night.open { background: var(--surface-3); }
+.cam-night.open { background: var(--glass-hi); }
 .cam-night.open > .icon:last-child { transform: rotate(180deg); }
 .cam-night .icon:first-child { color: var(--accent); }
 .cam-thumb .cam-badges { display: none; }
@@ -1159,7 +1238,7 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
 .cam-events .field-label { align-items: center; }
 .cam-events .pill { height: 24px; padding: 0 10px; font-size: 11.5px; }
 .cam-events .pill[hidden] { display: none; }
-.cam-events-list { margin-top: 8px; border-radius: var(--r-m); background: var(--surface-2); box-shadow: var(--highlight); overflow: hidden; }
+.cam-events-list { margin-top: 8px; border-radius: var(--r-m); background: var(--glass); box-shadow: var(--highlight); overflow: hidden; }
 .cam-event { display: flex; align-items: center; gap: 10px; padding: 9px 12px; font-size: 12.5px; }
 .cam-event + .cam-event { border-top: 1px solid var(--line); }
 .cam-event.empty { color: var(--muted); font-size: 12px; line-height: 1.4; }
@@ -1235,7 +1314,7 @@ html.ios .options.effects .option { height: 70px; }
 .option.vac-action.active .vac-ico { color: #fff; }
 
 .vac-rooms { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 2px 0; flex: none; }
-.vac-rooms .pill.active { background: var(--surface-3); color: var(--text); }
+.vac-rooms .pill.active { background: var(--glass-hi); color: var(--text); }
 .vac-rooms-hint { font-weight: 500; }
 .options.vac-settings { margin-top: 12px; padding-top: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .options.vac-settings .option { height: 96px; }
@@ -1253,13 +1332,13 @@ html.ios .options.effects .option { height: 70px; }
   background: color-mix(in srgb, var(--a, #8aa4d6) 12%, var(--surface-2)); box-shadow: var(--highlight);
   transition: background 300ms;
 }
-.tv-now.off { background: var(--surface-2); }
+.tv-now.off { background: var(--glass); }
 .tv-badge {
   flex: none; width: 40px; height: 40px; border-radius: var(--r-s); display: grid; place-items: center;
   font-size: 19px; font-weight: 650; color: #fff;
   background: var(--a, #8aa4d6);
 }
-.tv-now.off .tv-badge { background: var(--surface-3); color: var(--muted); }
+.tv-now.off .tv-badge { background: var(--glass-hi); color: var(--muted); }
 .tv-now-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .tv-now-app { font-size: 15px; font-weight: 650; }
 .tv-now-title { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1267,7 +1346,7 @@ html.ios .options.effects .option { height: 70px; }
 .tv-remote { display: flex; align-items: center; gap: 14px; margin-top: 16px; flex: none; }
 .tv-pad {
   position: relative; flex: none; width: min(168px, 44%); height: auto; aspect-ratio: 1; border-radius: 50%;
-  background: var(--surface-2);
+  background: var(--glass);
   box-shadow: var(--highlight), inset 0 -18px 36px -24px rgba(0, 0, 0, 0.8);
   touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer;
   transition: opacity 250ms;
@@ -1281,7 +1360,7 @@ html.ios .options.effects .option { height: 70px; }
 .tv-ok {
   position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 66px; height: 66px; border-radius: 50%;
   display: grid; place-items: center; font-size: 13px; font-weight: 600; color: var(--text);
-  background: var(--surface-3); box-shadow: var(--highlight); transition: background 150ms, transform 150ms;
+  background: var(--glass-hi); box-shadow: var(--highlight); transition: background 150ms, transform 150ms;
 }
 .tv-pad[data-press='ok'] .tv-ok { background: color-mix(in srgb, var(--accent) 38%, var(--surface-3)); transform: scale(0.94); }
 .tv-pad[data-press='up'] .tv-arrow.up, .tv-pad[data-press='down'] .tv-arrow.down,
@@ -1297,7 +1376,7 @@ html.ios .options.effects .option { height: 70px; }
 .tv-volume-side { display: inline-flex; align-items: center; gap: 8px; }
 .tv-mute {
   width: 30px; height: 24px; border-radius: 999px; display: grid; place-items: center;
-  background: var(--surface-2); color: var(--muted);
+  background: var(--glass); color: var(--muted);
 }
 .tv-mute.on { color: #ff8a94; background: color-mix(in srgb, var(--danger) 16%, var(--surface-2)); }
 .tv-channel-label { grid-column: span 2; font-size: 11.5px; font-weight: 600; color: var(--muted); padding-left: 4px; }
@@ -1313,11 +1392,11 @@ html.ios .options.effects .option { height: 70px; }
 .tv-apps > * { flex: none; }
 .tv-app {
   display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px 0 5px; border-radius: 999px;
-  background: var(--surface-2); box-shadow: var(--highlight); font-size: 12px; font-weight: 600; color: var(--muted);
+  background: var(--glass); box-shadow: var(--highlight); font-size: 12px; font-weight: 600; color: var(--muted);
   transition: background 200ms, color 200ms, transform 260ms var(--spring);
 }
 .tv-app:active { transform: scale(0.94); }
-@media (hover: hover) { .tv-app:hover { background: var(--surface-3); color: var(--text); } }
+@media (hover: hover) { .tv-app:hover { background: var(--glass-hi); color: var(--text); } }
 .tv-app-dot { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-size: 11px; font-weight: 650; color: #fff; background: var(--a); }
 .tv-app.active { color: var(--text); background: color-mix(in srgb, var(--a) 24%, var(--surface-2)); }
 .tv-input { display: inline-flex; align-items: center; gap: 5px; height: 30px; }
@@ -1338,7 +1417,7 @@ html.ios .options.effects .option { height: 70px; }
 .tv-extra { margin-top: 2px; }
 .tv-keypad { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 8px 0 2px; flex: none; }
 .tv-keypad[hidden] { display: none; }
-.tv-digit { height: 38px; border-radius: var(--r-s); background: var(--surface-3); border: 0; box-shadow: var(--highlight); color: var(--text); font: inherit; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.tv-digit { height: 38px; border-radius: var(--r-s); background: var(--glass-hi); border: 0; box-shadow: var(--highlight); color: var(--text); font: inherit; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
 .tv-digit:active { transform: scale(0.94); }
 .tv-estimated { display: flex; align-items: flex-start; gap: 4px; margin-top: 10px; }
 .tv-estimated svg { flex: none; margin-top: 2px; }
