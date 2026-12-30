@@ -1,0 +1,192 @@
+import XCTest
+import HouseProviders
+@testable import HouseSmartLife
+
+/// Tuya en el modelo común: canales e hijos, tipo propio, energía con
+/// escala, sensores, comandos seguros e histórico local declarado.
+@MainActor
+final class TuyaProveedorTests: XCTestCase {
+
+    private func punto(_ codigo: String, _ valor: Any) -> [String: Any] {
+        ["code": codigo, "value": valor]
+    }
+
+    /// Regleta de dos canales con energía: padre completo y dos hijos.
+    func testRegletaCanalesYEnergia() {
+        let listado: [[String: Any]] = [[
+            "id": "regleta-1", "name": "Regleta cocina", "category": "pc",
+            "product": "Regleta", "online": true,
+            "home": "Casa", "room": "Cocina",
+            "status": [
+                punto("switch_1", true),
+                punto("switch_2", false),
+                punto("cur_power", 1234),
+                punto("cur_voltage", 2301),
+                punto("cur_current", 540),
+                punto("add_ele", 12345),
+            ],
+        ]]
+        let dispositivos = ProveedorTuya.dispositivos(
+            desde: listado, estados: [:])
+        XCTAssertEqual(dispositivos.count, 3)
+        let padre = dispositivos[0]
+        XCTAssertEqual(padre.raw["tipoPropio"]?.stringValue, "regleta")
+        XCTAssertEqual(padre.homeName, "Casa")
+        XCTAssertEqual(padre.roomName, "Cocina")
+        let energia = padre.capabilities.compactMap { capacidad -> Double? in
+            if case .energy(let codigo, .power, let valor, _) = capacidad,
+               codigo == "cur_power" {
+                return valor
+            }
+            return nil
+        }
+        XCTAssertEqual(energia.first ?? 0, 123.4, accuracy: 0.001)
+        XCTAssertTrue(padre.capabilities.contains {
+            if case .energyHistory(let estado) = $0 {
+                return estado.code == "add_ele" && estado.resolutions.isEmpty
+            }
+            return false
+        })
+        let hijos = Array(dispositivos.dropFirst())
+        XCTAssertEqual(hijos.map(\.id),
+                       ["regleta-1#switch_1", "regleta-1#switch_2"])
+        XCTAssertEqual(hijos.map(\.parentID), ["regleta-1", "regleta-1"])
+        XCTAssertEqual(
+            ProveedorTuya.padreDeCanal("regleta-1#switch_2").padre,
+            "regleta-1")
+        XCTAssertEqual(
+            ProveedorTuya.padreDeCanal("regleta-1#switch_2").codigoCanal,
+            "switch_2")
+    }
+
+    /// Enchufe e interruptor simples no se duplican como hijo.
+    func testEnchufeEInterruptorPropios() {
+        let listado: [[String: Any]] = [
+            ["id": "enchufe-1", "name": "Enchufe", "category": "cz",
+             "online": true, "status": [punto("switch_1", true)]],
+            ["id": "interruptor-1", "name": "Interruptor", "category": "kg",
+             "online": true,
+             "status": [punto("switch_1", true), punto("switch_2", true),
+                        punto("switch_3", false)]],
+        ]
+        let dispositivos = ProveedorTuya.dispositivos(
+            desde: listado, estados: [:])
+        XCTAssertEqual(
+            dispositivos.filter { $0.id == "enchufe-1" }.count, 1)
+        XCTAssertFalse(dispositivos.contains {
+            $0.id.hasPrefix("enchufe-1#")
+        })
+        XCTAssertEqual(
+            dispositivos.first { $0.id == "enchufe-1" }?
+                .raw["tipoPropio"]?.stringValue,
+            "enchufe")
+        XCTAssertEqual(
+            dispositivos.filter { $0.parentID == "interruptor-1" }.count, 3)
+        XCTAssertEqual(
+            dispositivos.first { $0.id == "interruptor-1" }?
+                .raw["tipoPropio"]?.stringValue,
+            "interruptor")
+    }
+
+    /// Sensor temperatura/humedad/batería e hijo de pasarela con padre.
+    func testSensoresEHijoPasarela() {
+        let listado: [[String: Any]] = [
+            ["id": "sensor-1", "name": "Sensor", "category": "wsdcg",
+             "online": true, "parentId": "pasarela-1", "sub": true,
+             "status": [
+                punto("va_temperature", 215),
+                punto("va_humidity", 456),
+                punto("battery_percentage", 87),
+                punto("doorcontact_state", true),
+             ]],
+        ]
+        let dispositivos = ProveedorTuya.dispositivos(
+            desde: listado, estados: [:])
+        XCTAssertEqual(dispositivos.count, 1)
+        let sensor = dispositivos[0]
+        XCTAssertEqual(sensor.parentID, "pasarela-1")
+        XCTAssertTrue(sensor.capabilities.contains {
+            if case .temperature(_, let valor, _) = $0 {
+                return valor == 21.5
+            }
+            return false
+        })
+        XCTAssertTrue(sensor.capabilities.contains {
+            if case .humidity(_, let valor) = $0 { return valor == 45.6 }
+            return false
+        })
+        XCTAssertTrue(sensor.capabilities.contains {
+            if case .battery(_, let valor) = $0 { return valor == 87 }
+            return false
+        })
+        XCTAssertTrue(sensor.capabilities.contains {
+            if case .sensorHistory(let estado) = $0 {
+                return estado.code == "va_temperature"
+            }
+            return false
+        })
+        XCTAssertTrue(sensor.capabilities.contains {
+            if case .sensor(let codigo, let valor, _) = $0 {
+                return codigo == "doorcontact_state" && valor == 1
+            }
+            return false
+        })
+    }
+
+    /// Comandos: canal hijo, brillo en rango declarado y genérico seguro.
+    func testComandos() throws {
+        let canal = try ProveedorTuya.comandos(
+            accion: .setPower(channel: 2, isOn: false),
+            codigoCanal: "switch_2",
+            codigos: ["switch_1", "switch_2"])
+        XCTAssertEqual(canal.first?["code"] as? String, "switch_2")
+        XCTAssertEqual(canal.first?["value"] as? Bool, false)
+
+        let brillo = try ProveedorTuya.comandos(
+            accion: .setBrightness(505), codigoCanal: nil,
+            codigos: ["switch_led", "bright_value_v2"])
+        XCTAssertEqual(brillo.first?["code"] as? String, "bright_value_v2")
+        XCTAssertEqual(brillo.first?["value"] as? Int, 505)
+
+        // Desconocido no escribible: no se envía nada.
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .genericBool(code: "misterio", value: true),
+            codigoCanal: nil, codigos: ["misterio"]))
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .genericText(code: "nombre", value: "x"),
+            codigoCanal: nil, codigos: ["nombre"]))
+
+        // Declarado escribible en la especificación: sí, con su escala.
+        let descriptor = ProviderFunctionDescriptor(
+            code: "nivel", type: .integer, writable: true,
+            range: 0...1000, scale: 1)
+        let nivel = try ProveedorTuya.comandos(
+            accion: .genericNumber(code: "nivel", value: 12.3),
+            codigoCanal: nil, codigos: ["nivel"],
+            descriptores: [descriptor])
+        XCTAssertEqual(nivel.first?["value"] as? Int, 123)
+    }
+
+    /// Descriptores: la especificación manda sobre la inferencia.
+    func testDescriptoresEspecificacion() {
+        let especificacion = [
+            ProviderFunctionDescriptor(
+                code: "cur_power", type: .integer, writable: false,
+                range: 0...100000, scale: 2, unit: "W"),
+            ProviderFunctionDescriptor(
+                code: "secreto", type: .string, writable: false),
+        ]
+        let descriptores = ProveedorTuya.descriptoresConValor(
+            estado: [punto("cur_power", 12345), punto("secreto", "x"),
+                     punto("switch_1", true)],
+            especificacion: especificacion, rangos: [:], enums: [:])
+        let potencia = descriptores.first { $0.code == "cur_power" }
+        XCTAssertEqual(potencia?.scale, 2)
+        XCTAssertEqual(potencia?.scaledNumberValue ?? 0, 123.45,
+                       accuracy: 0.001)
+        XCTAssertEqual(
+            descriptores.first { $0.code == "secreto" }?.writable, false)
+        XCTAssertEqual(
+            descriptores.first { $0.code == "switch_1" }?.writable, true)
+    }
+}

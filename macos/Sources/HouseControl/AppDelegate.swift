@@ -76,6 +76,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel = PanelController(host: host)
         panel.onVisibilityChange = { [weak self] visible in self?.setPolling(visible) }
         hub.onStale = { [weak self] in self?.poll() }
+        // Tuya generalizado en el gestor, reutilizando la sesión Smart
+        // Life de este Mac; desconectarlo cierra esa sesión de verdad.
+        gestorProveedores.anadirProveedorTuya(
+            smartLife.proveedorDirecto(),
+            desconectar: { [weak self] in
+                guard let self else { return }
+                smartLife.signOut()
+                connectionsChanged()
+                editor?.host.call("smartLifeChanged", smartLife.smartLifeInfo)
+                editor?.host.call("servicesChanged", hub.servicesInfo)
+            })
         // Smart Life dejó de aceptar la sesión de este Mac, o volvió a aceptarla tras entrar de nuevo.
         smartLife.onSmartLifeExpiredChange = { [weak self] _ in
             guard let self else { return }

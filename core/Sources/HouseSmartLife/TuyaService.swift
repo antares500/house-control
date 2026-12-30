@@ -1,5 +1,6 @@
 import Foundation
 import HouseCore
+import HouseProviders
 import CryptoKit
 
 /// Cliente mínimo para la OpenAPI de Tuya Cloud (proyecto «Smart Home» con la cuenta de la
@@ -39,6 +40,9 @@ final class TuyaService {
     /// Nunca se rellena aquí: esta ruta no lee especificaciones de dispositivo, así que los
     /// mapeos caen a los valores del conjunto de instrucciones estándar.
     private(set) var knownEnums: [String: TuyaMapper.Enums] = [:]
+    /// Esta ruta no lee especificaciones: el proveedor infiere descriptores
+    /// del estado y de los códigos semánticos conocidos, sin fingir el resto.
+    private(set) var descriptoresConocidos: [String: [ProviderFunctionDescriptor]] = [:]
 
     init(directory: URL) {
         fileURL = directory.appendingPathComponent("tuya.json")
@@ -86,14 +90,34 @@ final class TuyaService {
                 let status = d["status"] as? [[String: Any]] ?? []
                 let codes = status.compactMap { $0["code"] as? String }
                 knownCodes[id] = Set(codes)
-                devices.append([
+                var dispositivo: [String: Any] = [
                     "id": id,
                     "name": d["name"] as? String ?? id,
                     "category": d["category"] as? String ?? "",
                     "product": d["product_name"] as? String ?? "",
                     "online": d["online"] as? Bool ?? false,
                     "codes": codes,
-                ])
+                    // Estado crudo y parentesco para el modelo común.
+                    "status": status,
+                ]
+                if let casa = (d["home_name"] as? String)
+                    ?? (d["homeName"] as? String) ?? (d["home"] as? String),
+                   !casa.isEmpty {
+                    dispositivo["home"] = casa
+                }
+                if let habitacion = (d["room_name"] as? String)
+                    ?? (d["roomName"] as? String) ?? (d["room"] as? String),
+                   !habitacion.isEmpty {
+                    dispositivo["room"] = habitacion
+                }
+                if let padre = (d["parent_id"] as? String)
+                    ?? (d["parentId"] as? String)
+                    ?? (d["parent_device_id"] as? String),
+                   !padre.isEmpty {
+                    dispositivo["parentId"] = padre
+                }
+                if let sub = d["sub"] { dispositivo["sub"] = sub }
+                devices.append(dispositivo)
             }
             lastKey = (page["has_more"] as? Bool ?? false) ? page["last_row_key"] as? String : nil
         } while lastKey != nil

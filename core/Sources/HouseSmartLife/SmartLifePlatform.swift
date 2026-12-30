@@ -1,5 +1,6 @@
 import Foundation
 import HouseCore
+import HouseProviders
 
 /// Smart Life para el concentrador de dispositivos: la cuenta enlazada por QR cuando la hay,
 /// si no un proyecto Tuya Cloud («Advanced»). Las compilaciones que incluyen este módulo
@@ -25,6 +26,16 @@ public final class SmartLifePlatform: LinkedCloud {
     }
 
     public var isConnected: Bool { active != nil }
+
+    /// Nube activa para el proveedor generalizado de Tuya, en este módulo.
+    var nubeActiva: DeviceCloud? { active }
+
+    /// Tuya en el modelo común de proveedores, reutilizando esta misma
+    /// sesión QR o proyecto Tuya Cloud: no hay segundo login ni duplicado
+    /// en el hub, porque Smart Life ya entra como nube enlazada.
+    public func proveedorDirecto() -> any DeviceProvider {
+        ProveedorTuya(plataforma: self)
+    }
 
     public var info: [String: Any] {
         smartLife.publicInfo.merging(["connected": isConnected]) { $1 }

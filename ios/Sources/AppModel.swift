@@ -195,6 +195,14 @@ final class AppModel {
         hub = DeviceHub(directory: directory, secret: secret, homeKit: homeKitService,
                         cloud: SmartLifePlatform.init,
                         serviciosExtra: gestorProveedores.serviciosParaHub())
+        // Tuya ya vive en Smart Life: su proveedor generalizado entra en
+        // el gestor para el listado unificado y las casas, reutilizando
+        // la misma sesión QR sin duplicarla en el hub.
+        if let plataforma = hub.smartLife {
+            gestorProveedores.anadirProveedorTuya(
+                plataforma.proveedorDirecto(),
+                desconectar: { [weak self] in self?.signOut() })
+        }
         #else
         hub = DeviceHub(directory: directory, secret: secret, homeKit: homeKitService,
                         serviciosExtra: gestorProveedores.serviciosParaHub())

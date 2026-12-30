@@ -53,13 +53,15 @@ struct FilaMarcaProveedora: View {
     }
 }
 
-/// Filas de todas las marcas directas, con divisores, para insertar en la
-/// tarjeta de conexiones. Tuya lleva a su pantalla QR de siempre.
+/// Filas de las marcas directas, con divisores, para insertar en la
+/// tarjeta de conexiones. Tuya no se repite aquí: ya tiene su fila QR de
+/// Smart Life, aunque sus dispositivos sí entran en el listado unificado.
 struct FilasMarcasDirectas: View {
     @ObservedObject var gestor: GestorProveedoresDirectos
 
     var body: some View {
-        ForEach(Array(gestor.marcas.enumerated()), id: \.element) { indice, marca in
+        ForEach(Array(gestor.marcas.filter { $0 != .tuya }.enumerated()),
+                id: \.element) { indice, marca in
             if indice > 0 { RowDivider() }
             NavigationLink(value: SettingsRoute.proveedor(marca)) {
                 FilaMarcaProveedora(marca: marca, gestor: gestor)

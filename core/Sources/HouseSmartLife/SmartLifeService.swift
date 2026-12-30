@@ -1,6 +1,7 @@
 import Foundation
 import CryptoKit
 import HouseCore
+import HouseProviders
 
 /// Lo que la app necesita de un backend de dispositivos, sea como sea que esté conectada la cuenta.
 @MainActor
@@ -11,6 +12,9 @@ protocol DeviceCloud: AnyObject {
     var knownRanges: [String: TuyaMapper.Ranges] { get }
     /// Valores de los puntos de datos enum de cada dispositivo (las potencias de aspiración de una aspiradora difieren por modelo).
     var knownEnums: [String: TuyaMapper.Enums] { get }
+    /// Descriptores completos de la especificación, cuando la ruta los lee:
+    /// tipo, rango, escala, unidad, valores y si cada punto se puede escribir.
+    var descriptoresConocidos: [String: [ProviderFunctionDescriptor]] { get }
     func listDevices() async throws -> [[String: Any]]
     func status(of ids: [String]) async throws -> [String: [[String: Any]]]
     func send(_ commands: [[String: Any]], to deviceId: String) async throws
@@ -72,6 +76,8 @@ final class SmartLifeService: DeviceCloud {
     private(set) var knownCodes: [String: Set<String>] = [:]
     private(set) var knownRanges: [String: TuyaMapper.Ranges] = [:]
     private(set) var knownEnums: [String: TuyaMapper.Enums] = [:]
+    /// Descriptores de especificación por dispositivo, para el modelo común.
+    private(set) var descriptoresConocidos: [String: [ProviderFunctionDescriptor]] = [:]
     /// El refresco en curso; cada petición que necesita uno espera a este mismo.
     private var refreshTask: Task<Void, Never>?
     /// Se llama con true cuando la sesión murió (hace falta un inicio QR nuevo), false cuando vuelve a funcionar.
@@ -118,6 +124,7 @@ final class SmartLifeService: DeviceCloud {
         knownCodes = [:]
         knownRanges = [:]
         knownEnums = [:]
+        descriptoresConocidos = [:]
     }
 
     // MARK: - Inicio QR
@@ -175,7 +182,7 @@ final class SmartLifeService: DeviceCloud {
                 let status = d["status"] as? [[String: Any]] ?? []
                 let codes = status.compactMap { $0["code"] as? String }
                 knownCodes[id] = Set(codes)
-                devices.append([
+                var dispositivo: [String: Any] = [
                     "id": id,
                     "name": d["name"] as? String ?? id,
                     "category": d["category"] as? String ?? "",
@@ -183,7 +190,24 @@ final class SmartLifeService: DeviceCloud {
                     "online": d["online"] as? Bool ?? false,
                     "codes": codes,
                     "home": home["name"] as? String ?? "",
-                ])
+                    // Estado crudo y parentesco para el modelo común de
+                    // proveedores: canales, hijos de pasarela y sensores
+                    // no se pueden reconstruir solo con los códigos.
+                    "status": status,
+                ]
+                if let habitacion = (d["room_name"] as? String)
+                    ?? (d["roomName"] as? String) ?? (d["room"] as? String),
+                   !habitacion.isEmpty {
+                    dispositivo["room"] = habitacion
+                }
+                if let padre = (d["parent_id"] as? String)
+                    ?? (d["parentId"] as? String)
+                    ?? (d["parent_device_id"] as? String),
+                   !padre.isEmpty {
+                    dispositivo["parentId"] = padre
+                }
+                if let sub = d["sub"] { dispositivo["sub"] = sub }
+                devices.append(dispositivo)
             }
         }
         return devices
@@ -272,20 +296,58 @@ final class SmartLifeService: DeviceCloud {
         var ranges: TuyaMapper.Ranges = [:]
         var enums: TuyaMapper.Enums = [:]
         var codes = knownCodes[id] ?? []
+        // Descriptores completos para el modelo común: «functions» es lo
+        // escribible y «status» lo legible; si un código está en ambos,
+        // gana escribible.
+        var descriptores: [String: ProviderFunctionDescriptor] = [:]
         for key in ["status", "functions"] {
             for item in spec[key] as? [[String: Any]] ?? [] {
                 guard let code = item["code"] as? String else { continue }
                 codes.insert(code)
-                guard let raw = item["values"] as? String,
-                      let values = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] else { continue }
+                let values = (item["values"] as? String).flatMap {
+                    try? JSONSerialization.jsonObject(
+                        with: Data($0.utf8)) as? [String: Any]
+                } ?? [:]
                 if let lo = values["min"] as? Double, let hi = values["max"] as? Double { ranges[code] = (lo, hi) }
                 // Un enum lista sus valores bajo "range", un bitmap nombra sus bits bajo "label".
                 if let list = (values["range"] ?? values["label"]) as? [String] { enums[code] = list }
+                let tipoTexto = (item["type"] as? String ?? "").lowercased()
+                let tipo: FunctionValueType
+                switch tipoTexto {
+                case "boolean", "bool": tipo = .boolean
+                case "integer", "int", "value": tipo = .integer
+                case "enum": tipo = .enumeration
+                case "string", "text": tipo = .string
+                case "fault", "bitmap": tipo = .fault
+                case "raw": tipo = .raw
+                default:
+                    // Sin tipo declarado se infiere de lo que trae values,
+                    // sin inventar escritura fuera de «functions».
+                    if enums[code] != nil { tipo = .enumeration }
+                    else if ranges[code] != nil { tipo = .integer }
+                    else { tipo = .string }
+                }
+                var descriptor = ProviderFunctionDescriptor(
+                    code: code, type: tipo, writable: key == "functions")
+                if let lo = values["min"] as? Double,
+                   let hi = values["max"] as? Double, hi >= lo {
+                    descriptor.range = lo...hi
+                }
+                descriptor.step = values["step"] as? Double
+                descriptor.scale = (values["scale"] as? NSNumber)?.intValue ?? 0
+                descriptor.unit = values["unit"] as? String
+                descriptor.values = enums[code] ?? []
+                if let anterior = descriptores[code] {
+                    descriptor.writable = descriptor.writable || anterior.writable
+                }
+                descriptores[code] = descriptor
             }
         }
         knownCodes[id] = codes
         knownRanges[id] = ranges
         knownEnums[id] = enums
+        descriptoresConocidos[id] = descriptores.values
+            .sorted { $0.code < $1.code }
     }
 
     // MARK: - Transporte cifrado y firmado

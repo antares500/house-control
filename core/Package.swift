@@ -20,11 +20,11 @@ let package = Package(
     ],
     targets: [
         .target(name: "HouseCore", path: "Sources/HouseCore"),
-        .target(name: "HouseSmartLife", dependencies: ["HouseCore"], path: "Sources/HouseSmartLife"),
+        .target(name: "HouseSmartLife", dependencies: ["HouseCore", "HouseProviders"], path: "Sources/HouseSmartLife"),
         .target(name: "HouseProviders", path: "Sources/HouseProviders"),
         .target(name: "HouseProvidersBridge", dependencies: ["HouseCore", "HouseProviders"], path: "Sources/HouseProvidersBridge"),
         .testTarget(name: "HouseCoreTests", dependencies: ["HouseCore"], path: "Tests/HouseCoreTests"),
-        .testTarget(name: "HouseSmartLifeTests", dependencies: ["HouseSmartLife"], path: "Tests/HouseSmartLifeTests"),
+        .testTarget(name: "HouseSmartLifeTests", dependencies: ["HouseSmartLife", "HouseProviders"], path: "Tests/HouseSmartLifeTests"),
         .testTarget(name: "HouseProvidersTests", dependencies: ["HouseProviders"], path: "Tests/HouseProvidersTests"),
         .testTarget(name: "HouseProvidersBridgeTests", dependencies: ["HouseProvidersBridge"], path: "Tests/HouseProvidersBridgeTests"),
     ]
