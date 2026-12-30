@@ -11,6 +11,11 @@ options:
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
+  # XcodeGen deja las dependencias de producto del paquete local (../core)
+  # sin el enlace «package = …» a su referencia, y Xcode no resuelve esos
+  # módulos (HouseProviders, HouseProvidersBridge…). El script lo inserta
+  # tras cada generación; es idempotente.
+  postGenCommand: python3 corregir-enlaces-paquete-local.py || python3 ios/corregir-enlaces-paquete-local.py
   generateEmptyDirectories: true
 configFiles:
   Debug: Config/Base.xcconfig
