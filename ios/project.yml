@@ -59,8 +59,10 @@ targets:
       - name: Compilar la interfaz web
         basedOnDependencyAnalysis: false
         script: |
-          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-          for d in "$HOME"/.nvm/versions/node/*/bin; do
+          # Xcode no hereda el PATH de tu terminal: rutas comunes de Node,
+          # incluida la instalación local en ~/.local/lib/node-arm64.
+          export PATH="$HOME/.local/lib/node-arm64/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+          for d in "$HOME"/.nvm/versions/node/*/bin "$HOME"/.volta/bin "$HOME"/.fnm/aliases/default/bin; do
             [ -d "$d" ] && PATH="$d:$PATH"
           done
           cd "$SRCROOT/../web"
