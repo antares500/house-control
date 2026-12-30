@@ -94,4 +94,32 @@ final class CatastroTests: XCTestCase {
         let nuevo = Catastro.planoConContorno(actual: nil, nombre: "Nueva", casa: casa)
         XCTAssertEqual((nuevo?["rooms"] as? [[String: Any]])?.count, 1)
     }
+
+    func testViviendasPisoPuertaYCasaUnica() {
+        let bloque = """
+        <consulta_dnp><lrcdnp>
+        <rcdnp><rc><pc1>5225043</pc1><pc2>DE7052N</pc2><car>0001</car><cc1>A</cc1><cc2>B</cc2></rc>
+        <dt><locs><lous><lourb><loint><es>1</es><pt>03</pt><pu>A</pu></loint></lourb></lous></locs></dt>
+        <debi><luso>Vivienda</luso><sfc>92</sfc></debi></rcdnp>
+        <rcdnp><rc><pc1>5225043</pc1><pc2>DE7052N</pc2><car>0002</car><cc1>C</cc1><cc2>D</cc2></rc>
+        <dt><locs><lous><lourb><loint><es>1</es><pt>03</pt><pu>B</pu></loint></lourb></lous></locs></dt>
+        <debi><luso>Vivienda</luso><sfc>88</sfc></debi></rcdnp>
+        <rcdnp><rc><pc1>5225043</pc1><pc2>DE7052N</pc2><car>0003</car><cc1>E</cc1><cc2>F</cc2></rc>
+        <debi><luso>Almacén-Estacionamiento</luso><sfc>12</sfc></debi></rcdnp>
+        </lrcdnp></consulta_dnp>
+        """
+        let viviendas = Catastro.analizarViviendas(Data(bloque.utf8))
+        XCTAssertEqual(viviendas.count, 2)
+        XCTAssertEqual(viviendas.first?.etiqueta,
+                       "Escalera 1 · Planta 03 · Puerta A")
+        XCTAssertEqual(viviendas.first?.numeroPlanta, 3)
+        let unica = """
+        <consulta_dnp><lrcdnp><rcdnp>
+        <rc><pc1>5225043</pc1><pc2>DE7052N</pc2><car>0001</car><cc1>A</cc1><cc2>B</cc2></rc>
+        <debi><luso>Vivienda</luso><sfc>140</sfc></debi>
+        </rcdnp></lrcdnp></consulta_dnp>
+        """
+        XCTAssertEqual(Catastro.analizarViviendas(Data(unica.utf8))
+            .first?.etiqueta, "Casa única")
+    }
 }

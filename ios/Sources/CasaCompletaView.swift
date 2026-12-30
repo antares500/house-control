@@ -1,30 +1,47 @@
 import SwiftUI
+import MapKit
+import CoreLocation
 import HouseCore
 
-/// «Casa completa»: busca la dirección (CartoCiudad) o pega la referencia
-/// catastral y enseña la parcela, el edificio y su entorno —calles,
-/// vecinos con altura y árboles de OpenStreetMap— sin claves. El contorno
-/// puede entrar como base del plano sin pisar lo dibujado.
+/// «Casa completa»: toca tu inmueble en el mapa y resolvemos la parcela
+/// y el edificio en el Catastro (CartoCiudad para la dirección). Si en
+/// la parcela hay varias viviendas, se pregunta piso y puerta; si es
+/// una casa única, se confirma. El resultado se ve como volumen 3D con
+/// tu planta señalada y el entorno (calles, vecinos, árboles de OSM).
+/// La referencia catastral a mano queda como vía secundaria.
 struct CasaCompletaView: View {
     @Environment(AppModel.self) private var model
     @State private var texto = ""
     @State private var candidatos: [Catastro.Candidato] = []
     @State private var casa: Catastro.CasaCompleta?
+    @State private var viviendaElegida: Catastro.Vivienda?
     @State private var buscando = false
     @State private var problema: String?
     @State private var aplicado = false
+    @State private var camara = MapCameraPosition.region(MKCoordinateRegion(
+        center: CLLocationCoordinate2D(latitude: 40.4168, longitude: -3.7038),
+        span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)))
+    @State private var puntoTocado: CLLocationCoordinate2D?
+    @State private var mostrarReferencia = false
+    @StateObject private var ubicacion = UbicacionCasa()
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                buscador
+                Text("Toca tu inmueble en el mapa. Resolvemos la parcela y el edificio en el Catastro; si hay varias viviendas te preguntamos piso y puerta.")
+                    .font(.system(size: 14)).foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                mapa
+                buscadorDireccion
                 if buscando { ProgressView("Buscando en la cartografía pública…") }
                 if let problema {
                     Text(problema).font(.system(size: 14)).foregroundStyle(Theme.red)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !candidatos.isEmpty { listaCandidatos }
+                if let casa { viviendas(casa) }
                 if let casa { resultado(casa) }
+                referenciaManual
                 Text(Catastro.CasaCompleta.atribucion)
                     .font(.system(size: 11)).foregroundStyle(Theme.faint)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -35,23 +52,105 @@ struct CasaCompletaView: View {
         .background(Theme.background)
         .navigationTitle("Casa completa")
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var buscador: some View {
-        VStack(spacing: 10) {
-            Text("Escribe tu dirección o tu referencia catastral. Traemos el contorno de la parcela y el edificio del Catastro y el entorno de OpenStreetMap, sin claves ni cuenta.")
-                .font(.system(size: 14)).foregroundStyle(Theme.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 10) {
-                TextField("Calle, número, municipio… o referencia", text: $texto)
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled()
-                    .onSubmit { buscar() }
-                Button("Buscar") { buscar() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(buscando || texto.trimmingCharacters(in: .whitespaces).isEmpty)
+        .onChange(of: ubicacion.coordenada) { _, nueva in
+            if let nueva {
+                camara = .region(MKCoordinateRegion(
+                    center: CLLocationCoordinate2D(
+                        latitude: nueva.lat, longitude: nueva.lon),
+                    span: MKCoordinateSpan(latitudeDelta: 0.004,
+                                           longitudeDelta: 0.004)))
             }
         }
+    }
+
+    // MARK: - Mapa tocable
+
+    private var mapa: some View {
+        MapReader { lector in
+            Map(position: $camara) {
+                if let puntoTocado {
+                    Marker("Tu inmueble", coordinate: puntoTocado)
+                        .tint(Theme.accent)
+                }
+                if let casa, casa.parcela.count >= 3 {
+                    MapPolygon(coordinates: casa.parcela.map {
+                        CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon)
+                    })
+                    .foregroundStyle(Theme.warm.opacity(0.25))
+                    .stroke(Theme.warm, lineWidth: 2)
+                }
+                if let casa {
+                    ForEach(Array(casa.edificios.enumerated()),
+                            id: \.offset) { _, edificio in
+                        MapPolygon(coordinates: edificio.contorno.map {
+                            CLLocationCoordinate2D(latitude: $0.lat,
+                                                   longitude: $0.lon)
+                        })
+                        .foregroundStyle(Theme.accent.opacity(0.45))
+                        .stroke(Theme.accent, lineWidth: 2)
+                    }
+                }
+            }
+            .mapStyle(.standard(elevation: .realistic))
+            .frame(height: 340)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Theme.line))
+            .overlay(alignment: .bottomTrailing) {
+                Button {
+                    ubicacion.pedir()
+                } label: {
+                    Image(systemName: "location.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .padding(10)
+                        .background(Theme.raised, in: Circle())
+                }
+                .padding(12)
+                .accessibilityLabel("Ir a mi ubicación")
+            }
+            .onTapGesture { posicion in
+                guard let coordenada = lector.convert(posicion, from: .local)
+                else { return }
+                puntoTocado = coordenada
+                resolver(punto: Catastro.Punto(
+                    lat: coordenada.latitude, lon: coordenada.longitude))
+            }
+        }
+    }
+
+    private var buscadorDireccion: some View {
+        HStack(spacing: 10) {
+            TextField("Calle, número, municipio…", text: $texto)
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .onSubmit { buscarDireccion() }
+            Button("Buscar") { buscarDireccion() }
+                .buttonStyle(.borderedProminent)
+                .disabled(buscando
+                    || texto.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+    }
+
+    private var referenciaManual: some View {
+        DisclosureGroup(isExpanded: $mostrarReferencia) {
+            HStack(spacing: 10) {
+                TextField("Referencia catastral", text: $texto)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.characters)
+                Button("Usar") { buscarReferencia() }
+                    .buttonStyle(.bordered)
+                    .disabled(buscando
+                        || !Catastro.pareceReferencia(
+                            texto.trimmingCharacters(in: .whitespaces)))
+            }
+            .padding(.top, 8)
+        } label: {
+            Text("Tengo la referencia catastral (opcional)")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.text)
+        }
+        .tint(Theme.accent)
     }
 
     private var listaCandidatos: some View {
@@ -62,8 +161,8 @@ struct CasaCompletaView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(candidato.direccion)
                             .font(.system(size: 15.5, weight: .semibold)).foregroundStyle(Theme.text)
-                        Text([candidato.codigoPostal, candidato.municipio,
-                              candidato.referencia].compactMap { $0 }.joined(separator: " · "))
+                        Text([candidato.codigoPostal, candidato.municipio]
+                            .compactMap { $0 }.joined(separator: " · "))
                             .font(.system(size: 13)).foregroundStyle(Theme.muted)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -75,20 +174,89 @@ struct CasaCompletaView: View {
         }
     }
 
+    // MARK: - Viviendas: piso/puerta o casa única
+
+    @ViewBuilder
+    private func viviendas(_ casa: Catastro.CasaCompleta) -> some View {
+        if casa.viviendas.count > 1 {
+            VStack(spacing: 10) {
+                SectionTitle(verbatim: "¿Cuál es tu vivienda?")
+                Card {
+                    ForEach(Array(casa.viviendas.enumerated()),
+                            id: \.element.id) { indice, vivienda in
+                        if indice > 0 { RowDivider() }
+                        Button { viviendaElegida = vivienda } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(vivienda.etiqueta)
+                                        .font(.system(size: 15.5, weight: .semibold))
+                                        .foregroundStyle(Theme.text)
+                                    if let superficie = vivienda.superficie {
+                                        Text("\(Int(superficie)) m²")
+                                            .font(.system(size: 13))
+                                            .foregroundStyle(Theme.muted)
+                                    }
+                                }
+                                Spacer()
+                                if viviendaElegida?.id == vivienda.id {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(RowButtonStyle())
+                    }
+                }
+                Footnote(text: "En esta parcela hay \(casa.viviendas.count) viviendas. Elige la tuya y su planta quedará señalada en el volumen 3D.")
+            }
+        } else if casa.viviendas.count == 1 {
+            Card(padding: 16) {
+                HStack(spacing: 10) {
+                    Image(systemName: "house.fill").foregroundStyle(Theme.accent)
+                    Text("Es una casa única: una sola vivienda en la parcela.")
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                    Spacer()
+                    if viviendaElegida == nil {
+                        Button("Confirmar") {
+                            viviendaElegida = casa.viviendas.first
+                        }
+                        .buttonStyle(.borderedProminent)
+                    } else {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Theme.accent)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Resultado 3D
+
     private func resultado(_ casa: Catastro.CasaCompleta) -> some View {
         VStack(spacing: 14) {
-            MapaCasaCompleta(casa: casa)
-                .frame(height: 340)
+            VolumenCasaCompleta(casa: casa,
+                                plantaSenalada: viviendaElegida?.numeroPlanta)
+                .frame(height: 360)
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .strokeBorder(Theme.line))
+            datosDeUnVistazo(casa)
+            Footnote(text: "Arrastra para girar el volumen. Tu edificio va en color, tu planta señalada si la elegiste, los vecinos en gris según su altura y las calles con su nombre.")
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 6) {
                     if let direccion = casa.direccion {
                         Text(direccion).font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(Theme.text)
                     }
-                    Text("Referencia \(casa.referencia)")
+                    if let viviendaElegida {
+                        Text(viviendaElegida.etiqueta)
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                    }
+                    Text("Referencia \(viviendaElegida?.referencia ?? casa.referencia)")
                         .font(.system(size: 13.5)).foregroundStyle(Theme.muted)
                     ForEach(filas(casa), id: \.self) { fila in
                         Text(fila).font(.system(size: 14)).foregroundStyle(Theme.text)
@@ -115,6 +283,93 @@ struct CasaCompletaView: View {
         }
     }
 
+    /// Todo lo público, junto y de un vistazo: parcela, edificio,
+    /// plantas, superficie, uso, año y entorno. Con atribución abajo.
+    private func datosDeUnVistazo(_ casa: Catastro.CasaCompleta) -> some View {
+        var datos: [(String, String, String)] = []
+        if casa.parcela.count >= 3 {
+            datos.append(("square.dashed", "Parcela",
+                          "\(Int(superficiePoligono(casa.parcela))) m²"))
+        }
+        if let edificio = casa.edificios.first {
+            if let plantas = edificio.plantas {
+                datos.append(("building.2.fill", "Plantas", "\(plantas)"))
+            }
+            if let superficie = edificio.superficie {
+                datos.append(("ruler.fill", "Edificio",
+                              "\(Int(superficie)) m²"))
+            }
+        }
+        if let superficie = casa.superficie {
+            datos.append(("house.fill", "Tu vivienda",
+                          "\(Int(superficie)) m²"))
+        }
+        if casa.viviendas.count > 1 {
+            datos.append(("person.2.fill", "Viviendas",
+                          "\(casa.viviendas.count)"))
+        }
+        if let uso = casa.uso {
+            datos.append(("tag.fill", "Uso", uso))
+        }
+        if let ano = casa.ano, ano > 0 {
+            datos.append(("calendar", "Construido", "\(ano)"))
+        }
+        if !casa.calles.isEmpty {
+            datos.append(("road.lanes", "Calles", "\(casa.calles.count)"))
+        }
+        if !casa.vecinos.isEmpty {
+            let maxima = casa.vecinos.compactMap {
+                $0.plantas ?? $0.altura.map { Int($0 / 3) }
+            }.max()
+            datos.append(("building.fill", "Vecinos",
+                          maxima.map { "\(casa.vecinos.count) · hasta \($0) plantas" }
+                              ?? "\(casa.vecinos.count)"))
+        }
+        if !casa.arboles.isEmpty {
+            datos.append(("tree.fill", "Árboles", "\(casa.arboles.count)"))
+        }
+        return VStack(spacing: 10) {
+            SectionTitle(verbatim: "Todo esto es información pública")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104),
+                                         spacing: 10)],
+                      spacing: 10) {
+                ForEach(Array(datos.enumerated()), id: \.offset) { _, dato in
+                    Card(padding: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Image(systemName: dato.0)
+                                .foregroundStyle(Theme.accent)
+                            Text(dato.2)
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(Theme.text)
+                                .lineLimit(2)
+                            Text(dato.1)
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(Theme.muted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            Footnote(text: "Parcela y edificio del Catastro, dirección de CartoCiudad y calles, vecinos y árboles de OpenStreetMap. Sin cuenta y sin claves: es cartografía pública, con su atribución al final de la pantalla.")
+        }
+    }
+
+    private func superficiePoligono(_ puntos: [Catastro.Punto]) -> Double {
+        guard let primero = puntos.first, puntos.count >= 3 else { return 0 }
+        let metrosLat = 111_320.0
+        let metrosLon = 111_320.0 * cos(primero.lat * .pi / 180)
+        let xy = puntos.map {
+            (x: ($0.lon - primero.lon) * metrosLon,
+             y: ($0.lat - primero.lat) * metrosLat)
+        }
+        var suma = 0.0
+        for i in xy.indices {
+            let a = xy[i], b = xy[(i + 1) % xy.count]
+            suma += a.x * b.y - b.x * a.y
+        }
+        return abs(suma) / 2
+    }
+
     private func filas(_ casa: Catastro.CasaCompleta) -> [String] {
         var filas: [String] = []
         if let uso = casa.uso { filas.append("Uso: \(uso)") }
@@ -135,24 +390,61 @@ struct CasaCompletaView: View {
         return filas
     }
 
-    private func buscar() {
+    // MARK: - Acciones
+
+    private func resolver(punto: Catastro.Punto) {
+        buscando = true
+        problema = nil
+        aplicado = false
+        viviendaElegida = nil
+        Task {
+            do {
+                let referencia = try await Catastro.referenciaEn(punto)
+                casa = try await Catastro.casaCompleta(
+                    referencia: referencia, centro: punto)
+                candidatos = []
+            } catch {
+                problema = "Ahí no hay parcela catastral (o el Catastro no respondió). Toca justo sobre tu edificio o busca tu dirección."
+            }
+            buscando = false
+        }
+    }
+
+    private func buscarDireccion() {
         let consulta = texto.trimmingCharacters(in: .whitespaces)
         guard !consulta.isEmpty else { return }
         buscando = true
         problema = nil
         candidatos = []
-        casa = nil
-        aplicado = false
         Task {
             do {
-                if Catastro.pareceReferencia(consulta) {
-                    casa = try await Catastro.casaCompleta(referencia: consulta)
-                } else {
-                    candidatos = try await Catastro.buscarDireccion(consulta)
-                    if candidatos.isEmpty {
-                        problema = "No se ha encontrado esa dirección. Revisa la calle, el número y el municipio, o pega la referencia catastral."
-                    }
+                candidatos = try await Catastro.buscarDireccion(consulta)
+                if let primero = candidatos.first?.punto {
+                    camara = .region(MKCoordinateRegion(
+                        center: CLLocationCoordinate2D(
+                            latitude: primero.lat, longitude: primero.lon),
+                        span: MKCoordinateSpan(latitudeDelta: 0.003,
+                                               longitudeDelta: 0.003)))
                 }
+                if candidatos.isEmpty {
+                    problema = "No se ha encontrado esa dirección. Revisa la calle, el número y el municipio, o toca tu inmueble en el mapa."
+                }
+            } catch {
+                problema = error.localizedDescription
+            }
+            buscando = false
+        }
+    }
+
+    private func buscarReferencia() {
+        let consulta = texto.trimmingCharacters(in: .whitespaces)
+        buscando = true
+        problema = nil
+        viviendaElegida = nil
+        Task {
+            do {
+                casa = try await Catastro.casaCompleta(referencia: consulta)
+                centrarEnCasa()
             } catch {
                 problema = error.localizedDescription
             }
@@ -164,108 +456,212 @@ struct CasaCompletaView: View {
         buscando = true
         problema = nil
         aplicado = false
+        viviendaElegida = nil
         Task {
             do {
-                if let referencia = candidato.referencia {
-                    casa = try await Catastro.casaCompleta(
-                        referencia: referencia, direccion: candidato.direccion,
-                        centro: candidato.punto)
-                } else if let punto = candidato.punto {
+                if let punto = candidato.punto {
+                    puntoTocado = CLLocationCoordinate2D(
+                        latitude: punto.lat, longitude: punto.lon)
                     let referencia = try await Catastro.referenciaEn(punto)
                     casa = try await Catastro.casaCompleta(
-                        referencia: referencia, direccion: candidato.direccion, centro: punto)
+                        referencia: referencia,
+                        direccion: candidato.direccion, centro: punto)
+                } else if let referencia = candidato.referencia {
+                    casa = try await Catastro.casaCompleta(
+                        referencia: referencia,
+                        direccion: candidato.direccion)
                 } else {
-                    problema = "Ese candidato no trae referencia catastral ni coordenadas."
+                    problema = "Ese candidato no trae coordenadas."
                 }
-                if casa != nil { candidatos = [] }
+                if casa != nil { candidatos = []; centrarEnCasa() }
             } catch {
                 problema = error.localizedDescription
             }
             buscando = false
         }
     }
+
+    private func centrarEnCasa() {
+        guard let centro = casa?.centro else { return }
+        camara = .region(MKCoordinateRegion(
+            center: CLLocationCoordinate2D(
+                latitude: centro.lat, longitude: centro.lon),
+            span: MKCoordinateSpan(latitudeDelta: 0.0025,
+                                   longitudeDelta: 0.0025)))
+    }
 }
 
-/// El dibujo: parcela, edificio, calles, vecinos y árboles en un lienzo,
-/// norte arriba y escala común para todo.
-struct MapaCasaCompleta: View {
+/// Ubicación solo cuando la persona pulsa el botón del mapa.
+final class UbicacionCasa: NSObject, ObservableObject,
+    CLLocationManagerDelegate {
+    @Published var coordenada: Catastro.Punto?
+    private let gestor = CLLocationManager()
+
+    override init() {
+        super.init()
+        gestor.delegate = self
+        gestor.desiredAccuracy = kCLLocationAccuracyHundredMeters
+    }
+
+    func pedir() {
+        gestor.requestWhenInUseAuthorization()
+        gestor.requestLocation()
+    }
+
+    func locationManager(_ manager: CLLocationManager,
+                         didUpdateLocations locations: [CLLocation]) {
+        if let c = locations.last?.coordinate {
+            coordenada = Catastro.Punto(lat: c.latitude, lon: c.longitude)
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager,
+                         didFailWithError error: Error) {}
+}
+
+/// Volumen 3D del edificio y su entorno: extrusión isométrica del
+/// contorno catastral por plantas, vecinos según altura, calles y
+/// árboles, con la planta elegida señalada. Arrastra para girar.
+struct VolumenCasaCompleta: View {
     let casa: Catastro.CasaCompleta
+    var plantaSenalada: Int?
+    @State private var azimut = 35.0
+    @State private var azimutBase = 35.0
 
     var body: some View {
         Canvas { contexto, tamano in
-            let todos = casa.parcela + casa.edificios.flatMap(\.contorno)
-                + casa.vecinos.flatMap(\.contorno) + casa.calles.flatMap(\.linea)
-                + casa.arboles
-            guard let centro = casa.centro ?? todos.first else { return }
-            let metrosLat = 111_320.0
-            let metrosLon = 111_320.0 * cos(centro.lat * .pi / 180)
-            func enMetros(_ punto: Catastro.Punto) -> CGPoint {
-                CGPoint(x: (punto.lon - centro.lon) * metrosLon,
-                        y: (centro.lat - punto.lat) * metrosLat)
+            dibujar(contexto, tamano)
+        }
+        .background(Theme.raised)
+        .gesture(DragGesture()
+            .onChanged { gesto in
+                azimut = azimutBase + Double(gesto.translation.width) * 0.4
             }
-            let puntos = todos.map(enMetros)
-            let minX = puntos.map(\.x).min() ?? -50
-            let maxX = puntos.map(\.x).max() ?? 50
-            let minY = puntos.map(\.y).min() ?? -50
-            let maxY = puntos.map(\.y).max() ?? 50
-            let escala = min(tamano.width / max(20, maxX - minX + 16),
-                             tamano.height / max(20, maxY - minY + 16))
-            func enPantalla(_ punto: Catastro.Punto) -> CGPoint {
-                let metros = enMetros(punto)
-                return CGPoint(x: tamano.width / 2 + (metros.x - (minX + maxX) / 2) * escala,
-                               y: tamano.height / 2 + (metros.y - (minY + maxY) / 2) * escala)
-            }
-            func camino(_ linea: [Catastro.Punto], cerrar: Bool) -> Path {
-                var camino = Path()
-                for (indice, punto) in linea.enumerated() {
-                    if indice == 0 { camino.move(to: enPantalla(punto)) }
-                    else { camino.addLine(to: enPantalla(punto)) }
-                }
-                if cerrar { camino.closeSubpath() }
-                return camino
-            }
+            .onEnded { _ in azimutBase = azimut })
+        .accessibilityLabel("Volumen 3D de tu edificio y su entorno")
+    }
 
-            contexto.fill(Path(CGRect(origin: .zero, size: tamano)),
-                          with: .color(Theme.raised))
-            for vecino in casa.vecinos {
-                let forma = camino(vecino.contorno, cerrar: true)
-                // Más alto, más opaco: la altura se lee de un vistazo.
-                let plantas = vecino.plantas ?? vecino.altura.map { Int($0 / 3) } ?? 1
-                contexto.fill(forma, with: .color(
-                    Theme.muted.opacity(min(0.5, 0.12 + Double(plantas) * 0.05))))
-                contexto.stroke(forma, with: .color(Theme.faint), lineWidth: 1)
+    private func dibujar(_ contexto: GraphicsContext, _ tamano: CGSize) {
+        let todos = casa.parcela + casa.edificios.flatMap(\.contorno)
+            + casa.vecinos.flatMap(\.contorno) + casa.calles.flatMap(\.linea)
+            + casa.arboles
+        guard let centro = casa.centro ?? todos.first else { return }
+        let metrosLat = 111_320.0
+        let metrosLon = 111_320.0 * cos(centro.lat * .pi / 180)
+        func enMetros(_ punto: Catastro.Punto) -> (x: Double, z: Double) {
+            ((punto.lon - centro.lon) * metrosLon,
+             (centro.lat - punto.lat) * metrosLat)
+        }
+        let puntos = todos.map(enMetros)
+        let radio = max(25, (puntos.map { max(abs($0.x), abs($0.z)) }.max() ?? 50))
+        let escala = min(tamano.width, tamano.height) / (radio * 2.6)
+        let rad = azimut * .pi / 180
+        let cosA = cos(rad), sinA = sin(rad)
+        let inclinacion = 0.55
+        func proyectar(_ p: (x: Double, z: Double), altura: Double) -> CGPoint {
+            let x = p.x * cosA - p.z * sinA
+            let z = p.x * sinA + p.z * cosA
+            return CGPoint(
+                x: tamano.width / 2 + x * escala,
+                y: tamano.height * 0.62 + z * escala * inclinacion
+                    - altura * escala)
+        }
+        func camino(_ linea: [Catastro.Punto], altura: Double,
+                    cerrar: Bool) -> Path {
+            var camino = Path()
+            for (indice, punto) in linea.enumerated() {
+                let destino = proyectar(enMetros(punto), altura: altura)
+                if indice == 0 { camino.move(to: destino) }
+                else { camino.addLine(to: destino) }
             }
-            for calle in casa.calles {
-                contexto.stroke(camino(calle.linea, cerrar: false),
-                                with: .color(Theme.text.opacity(0.55)),
-                                style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+            if cerrar { camino.closeSubpath() }
+            return camino
+        }
+        func extruir(_ contorno: [Catastro.Punto], altura: Double,
+                     color: Color, opacidad: Double) {
+            guard contorno.count >= 3, altura > 0 else { return }
+            // Paredes: cada arista como cara, ordenadas por profundidad.
+            let aristas = zip(contorno, contorno.dropFirst() + contorno.prefix(1))
+            let ordenadas = aristas.sorted { a, b in
+                let pa = enMetros(a.0), pb = enMetros(b.0)
+                return (pa.x * sinA + pa.z * cosA)
+                    < (pb.x * sinA + pb.z * cosA)
             }
-            for arbol in casa.arboles {
-                let centroArbol = enPantalla(arbol)
-                contexto.fill(Path(ellipseIn: CGRect(
-                    x: centroArbol.x - 4, y: centroArbol.y - 4, width: 8, height: 8)),
-                    with: .color(Theme.green.opacity(0.8)))
+            for (a, b) in ordenadas {
+                var cara = Path()
+                cara.move(to: proyectar(enMetros(a), altura: 0))
+                cara.addLine(to: proyectar(enMetros(b), altura: 0))
+                cara.addLine(to: proyectar(enMetros(b), altura: altura))
+                cara.addLine(to: proyectar(enMetros(a), altura: altura))
+                cara.closeSubpath()
+                contexto.fill(cara, with: .color(color.opacity(opacidad)))
+                contexto.stroke(cara, with: .color(color.opacity(0.7)),
+                                lineWidth: 0.7)
             }
-            if casa.parcela.count >= 3 {
-                let forma = camino(casa.parcela, cerrar: true)
-                contexto.fill(forma, with: .color(Theme.warm.opacity(0.18)))
-                contexto.stroke(forma, with: .color(Theme.warm), lineWidth: 2)
-            }
-            for edificio in casa.edificios {
-                let forma = camino(edificio.contorno, cerrar: true)
-                contexto.fill(forma, with: .color(Theme.accent.opacity(0.45)))
-                contexto.stroke(forma, with: .color(Theme.accent), lineWidth: 2)
-            }
-            let nombres = casa.calles.compactMap { calle -> (String, Catastro.Punto)? in
-                guard let nombre = calle.nombre, let medio = calle.linea.dropFirst().first
-                else { return nil }
-                return (nombre, medio)
-            }
-            for (nombre, punto) in nombres.prefix(6) {
-                contexto.draw(Text(nombre).font(.system(size: 10))
-                    .foregroundStyle(Theme.muted), at: enPantalla(punto))
+            let techo = camino(contorno, altura: altura, cerrar: true)
+            contexto.fill(techo, with: .color(color.opacity(min(1, opacidad + 0.25))))
+            contexto.stroke(techo, with: .color(color), lineWidth: 1.2)
+        }
+
+        // Suelo: parcela y calles.
+        if casa.parcela.count >= 3 {
+            let forma = camino(casa.parcela, altura: 0, cerrar: true)
+            contexto.fill(forma, with: .color(Theme.warm.opacity(0.20)))
+            contexto.stroke(forma, with: .color(Theme.warm), lineWidth: 1.6)
+        }
+        for calle in casa.calles {
+            contexto.stroke(camino(calle.linea, altura: 0, cerrar: false),
+                            with: .color(Theme.text.opacity(0.5)),
+                            style: StrokeStyle(lineWidth: 4, lineCap: .round,
+                                               lineJoin: .round))
+        }
+        // Vecinos primero, tu edificio encima.
+        for vecino in casa.vecinos {
+            let plantas = vecino.plantas
+                ?? vecino.altura.map { max(1, Int($0 / 3)) } ?? 2
+            extruir(vecino.contorno, altura: Double(plantas) * 3,
+                    color: Theme.muted, opacidad: 0.35)
+        }
+        for arbol in casa.arboles {
+            let base = proyectar(enMetros(arbol), altura: 0)
+            let copa = proyectar(enMetros(arbol), altura: 5)
+            var tronco = Path()
+            tronco.move(to: base); tronco.addLine(to: copa)
+            contexto.stroke(tronco, with: .color(Theme.green.opacity(0.7)),
+                            lineWidth: 1.6)
+            contexto.fill(Path(ellipseIn: CGRect(
+                x: copa.x - 5, y: copa.y - 5, width: 10, height: 10)),
+                with: .color(Theme.green.opacity(0.85)))
+        }
+        for edificio in casa.edificios {
+            let plantas = max(1, edificio.plantas ?? 2)
+            extruir(edificio.contorno, altura: Double(plantas) * 3,
+                    color: Theme.accent, opacidad: 0.55)
+            // Banda de tu planta, señalada sobre el volumen.
+            if let plantaSenalada, plantaSenalada >= 0,
+               plantaSenalada < plantas {
+                let base = Double(plantaSenalada) * 3
+                extruir(edificio.contorno, altura: base + 3,
+                        color: Theme.warm, opacidad: 0.0)
+                let banda = camino(edificio.contorno, altura: base + 3,
+                                   cerrar: true)
+                contexto.stroke(banda, with: .color(Theme.warm),
+                                lineWidth: 3)
+                let bandaBase = camino(edificio.contorno, altura: base,
+                                       cerrar: true)
+                contexto.stroke(bandaBase, with: .color(Theme.warm),
+                                lineWidth: 3)
             }
         }
-        .accessibilityLabel("Mapa de la parcela, el edificio y su entorno")
+        let nombres = casa.calles.compactMap { calle -> (String, Catastro.Punto)? in
+            guard let nombre = calle.nombre, let medio = calle.linea.dropFirst().first
+            else { return nil }
+            return (nombre, medio)
+        }
+        for (nombre, punto) in nombres.prefix(6) {
+            contexto.draw(Text(nombre).font(.system(size: 10))
+                .foregroundStyle(Theme.muted),
+                at: proyectar(enMetros(punto), altura: 0))
+        }
     }
 }

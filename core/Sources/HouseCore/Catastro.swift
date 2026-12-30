@@ -55,6 +55,27 @@ public enum Catastro {
         public var plantas: Int?
     }
 
+    /// Una vivienda (inmueble) dentro de la parcela: en un bloque hay
+    /// varias y hay que preguntar piso y puerta; en una casa única, una.
+    public struct Vivienda: Identifiable, Equatable, Sendable {
+        public var referencia: String
+        public var escalera: String?
+        public var planta: String?
+        public var puerta: String?
+        public var uso: String?
+        public var superficie: Double?
+        public var id: String { referencia }
+        /// «Escalera 1 · Planta 3 · Puerta A», o «Casa única».
+        public var etiqueta: String {
+            var partes: [String] = []
+            if let escalera, !escalera.isEmpty { partes.append("Escalera \(escalera)") }
+            if let planta, !planta.isEmpty { partes.append("Planta \(planta)") }
+            if let puerta, !puerta.isEmpty { partes.append("Puerta \(puerta)") }
+            return partes.isEmpty ? "Casa única" : partes.joined(separator: " · ")
+        }
+        public var numeroPlanta: Int? { planta.flatMap { Int($0) } }
+    }
+
     /// Todo lo que se sabe de la casa y su entorno, listo para dibujar.
     public struct CasaCompleta: Equatable, Sendable {
         public var referencia: String
@@ -70,6 +91,9 @@ public enum Catastro {
         public var uso: String?
         public var superficie: Double?
         public var ano: Int?
+        /// Viviendas de la parcela, para preguntar piso y puerta si hay
+        /// varias o confirmar la casa única si solo hay una.
+        public var viviendas: [Vivienda] = []
         /// Avisos honestos de lo que no se pudo traer.
         public var avisos: [String] = []
 
@@ -180,6 +204,9 @@ public enum Catastro {
         }
         if casa.edificios.isEmpty {
             casa.avisos.append("Sin edificios catastrales en esta parcela: puede ser un solar o un dato no publicado.")
+        }
+        if let datos = await inmuebleDatos {
+            casa.viviendas = analizarViviendas(datos)
         }
         if let datos = await inmuebleDatos, let inmueble = analizarInmueble(datos) {
             casa.uso = inmueble.uso
@@ -365,6 +392,41 @@ public enum Catastro {
         let ano = extraer(texto, etiqueta: "ant").flatMap { Int($0) }
         guard uso != nil || superficie != nil || ano != nil else { return nil }
         return (uso, superficie, ano, extraer(texto, etiqueta: "ldt"))
+    }
+
+    /// Viviendas de la parcela desde Consulta_DNPRC: con la referencia
+    /// de parcela (14) devuelve un `rcdnp` por inmueble, con escalera
+    /// (`es`), planta (`pt`) y puerta (`pu`) cuando es un bloque.
+    public static func analizarViviendas(_ datos: Data) -> [Vivienda] {
+        let texto = String(decoding: datos, as: UTF8.self)
+        var viviendas: [Vivienda] = []
+        var resto = Substring(texto)
+        while let inicio = resto.range(of: "<rcdnp>"),
+              let cierre = resto.range(of: "</rcdnp>"),
+              inicio.lowerBound < cierre.lowerBound {
+            let bloque = String(resto[inicio.lowerBound..<cierre.upperBound])
+            resto = resto[cierre.upperBound...]
+            let partes = ["pc1", "pc2", "car", "cc1", "cc2"]
+                .map { extraer(bloque, etiqueta: $0) ?? "" }
+            let referencia = partes.joined()
+            guard referencia.count >= 14 else { continue }
+            viviendas.append(Vivienda(
+                referencia: referencia,
+                escalera: extraer(bloque, etiqueta: "es"),
+                planta: extraer(bloque, etiqueta: "pt"),
+                puerta: extraer(bloque, etiqueta: "pu"),
+                uso: extraer(bloque, etiqueta: "luso"),
+                superficie: extraer(bloque, etiqueta: "sfc")
+                    .flatMap { Double($0) }))
+        }
+        // Solo viviendas cuando el uso lo dice o no hay otro filtro:
+        // garajes y trasteros no se ofrecen como casa.
+        let habitables = viviendas.filter {
+            let uso = ($0.uso ?? "").lowercased()
+            return uso.isEmpty || uso.contains("vivienda")
+                || uso.contains("residencial")
+        }
+        return habitables.isEmpty ? viviendas : habitables
     }
 
     /// Entorno Overpass: calles, edificios con altura/plantas y árboles.
