@@ -37,6 +37,8 @@ enum SettingsRoute: Hashable, Identifiable {
     case proveedor(ProviderID)
     /// Listado unificado y casas multifabricante de los proveedores.
     case casasProveedores
+    /// Panel de salud de conexiones y diagnóstico saneado para soporte.
+    case saludConexiones
     /// Las habitaciones propuestas tras conectar las cuentas, dentro de «conectar primero».
     case propuestaHabitaciones
     /// La casa a mano de siempre (`NewHomeView`), también dentro de «conectar primero».

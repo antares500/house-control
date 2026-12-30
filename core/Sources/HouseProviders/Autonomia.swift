@@ -268,6 +268,9 @@ public actor CoordinadorAutoconexion {
     public private(set) var dispositivos: [ProviderID: [ProviderDevice]] = [:]
     private var proveedores: [ProviderID: any DeviceProvider] = [:]
     private var ultimoSondeo: [ProviderID: Date] = [:]
+    /// Último éxito por marca, para el panel de salud: `ultimoSondeo`
+    /// marca el intento, esto marca cuándo respondió bien por última vez.
+    private var ultimoExito: [ProviderID: Date] = [:]
     private var fallosSeguidos: [ProviderID: Int] = [:]
 
     public init(
@@ -306,6 +309,7 @@ public actor CoordinadorAutoconexion {
                 if estado == .conectado {
                     self.dispositivos[marca] = dispositivos
                     ultimoSondeo[marca] = now()
+                    ultimoExito[marca] = now()
                     fallosSeguidos[marca] = 0
                 }
             }
@@ -379,6 +383,7 @@ public actor CoordinadorAutoconexion {
                 ultimoSondeo[marca] = now()
                 if let dispositivos {
                     self.dispositivos[marca] = dispositivos
+                    ultimoExito[marca] = now()
                     fallosSeguidos[marca] = 0
                 } else {
                     fallosSeguidos[marca] = (fallosSeguidos[marca] ?? 0) + 1
@@ -404,6 +409,7 @@ public actor CoordinadorAutoconexion {
         dispositivos[marca] = nuevos
         estados[marca] = .conectado
         ultimoSondeo[marca] = now()
+        ultimoExito[marca] = now()
         fallosSeguidos[marca] = 0
     }
 
@@ -428,10 +434,12 @@ public actor CoordinadorAutoconexion {
             dispositivos[marca] = nuevos
             estados[marca] = .conectado
             ultimoSondeo[marca] = now()
+            ultimoExito[marca] = now()
             fallosSeguidos[marca] = 0
             return nuevos
         } catch {
             estados[marca] = Self.clasificar(error, now: now)
+            ultimoSondeo[marca] = now()
             fallosSeguidos[marca] = (fallosSeguidos[marca] ?? 0) + 1
             throw error
         }
@@ -454,8 +462,22 @@ public actor CoordinadorAutoconexion {
         await proveedores[marca]?.disconnect()
         proveedores[marca] = nil
         dispositivos[marca] = nil
+        ultimoExito[marca] = nil
+        fallosSeguidos[marca] = 0
         estados[marca] = .desconectado
         try? almacen.borrarMarca(marca)
+    }
+
+    /// Foto de salud por marca para el panel y el diagnóstico exportable:
+    /// última sincronización con éxito y fallos seguidos, sin secretos.
+    public func fotoSalud() -> [ProviderID: FotoSaludMarca] {
+        var foto: [ProviderID: FotoSaludMarca] = [:]
+        for fuente in fuentes {
+            foto[fuente.marca] = FotoSaludMarca(
+                ultimaSincronizacion: ultimoExito[fuente.marca],
+                fallosSeguidos: fallosSeguidos[fuente.marca] ?? 0)
+        }
+        return foto
     }
 
     /// Traduce el error de cada marca a un estado que la interfaz entiende.

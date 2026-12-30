@@ -35,6 +35,7 @@ final class SettingsModel: ObservableObject {
     var gestorProveedores: GestorProveedoresDirectos?
     @Published var marcaEnHoja: ProviderID?
     @Published var mostrarCasasProveedores = false
+    @Published var mostrarSaludConexiones = false
     var alCambiarProveedores: () -> Void = {}
 
     var setOpenAtLogin: (Bool) -> Void = { _ in }
@@ -223,6 +224,16 @@ private struct ConnectionsPane: View {
                     + "todas las marcas y permite asignarlas a tus casas.")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if model.gestorProveedores != nil {
+                    Button {
+                        model.mostrarSaludConexiones = true
+                    } label: {
+                        Label("Salud de conexiones…",
+                              systemImage: "heart.text.square.fill")
+                    }
+                }
+            } footer: {
+                Footnote("Estado por marca, última sincronización y un diagnóstico saneado para copiar y pegar en soporte, sin credenciales ni identificadores.")
             }
         }
         .sheet(isPresented: Binding(
@@ -240,6 +251,11 @@ private struct ConnectionsPane: View {
             if let gestor = model.gestorProveedores {
                 VistaCasasProveedoresMac(
                     gestor: gestor, alCambiar: model.alCambiarProveedores)
+            }
+        }
+        .sheet(isPresented: $model.mostrarSaludConexiones) {
+            if let gestor = model.gestorProveedores {
+                VistaSaludConexionesMac(gestor: gestor)
             }
         }
     }

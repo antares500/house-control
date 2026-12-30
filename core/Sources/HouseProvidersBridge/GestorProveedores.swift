@@ -34,6 +34,8 @@ public final class GestorProveedoresDirectos: ObservableObject {
     @Published public private(set) var dispositivosPorMarca: [ProviderID: [ProviderDevice]] = [:]
     @Published public private(set) var organizacion = OrganizacionCasas()
     @Published public private(set) var arrancado = false
+    /// Salud por marca para el panel y el diagnóstico saneado.
+    @Published public private(set) var saludPorMarca: [ProviderID: SaludMarca] = [:]
 
     private let almacen: any AlmacenSeguro
     private let organizacionURL: URL
@@ -145,6 +147,15 @@ public final class GestorProveedoresDirectos: ObservableObject {
             }
         }
         estados = nuevosEstados
+        let foto = await coordinador.fotoSalud()
+        saludPorMarca = Dictionary(uniqueKeysWithValues: marcas.map { marca in
+            (marca, SaludMarca(
+                marca: marca,
+                estado: estado(marca),
+                configurada: estaConfigurada(marca),
+                dispositivos: dispositivosPorMarca[marca] ?? [],
+                foto: foto[marca] ?? FotoSaludMarca()))
+        })
         for servicio in servicios { servicio.notificarCambio() }
     }
 
@@ -194,6 +205,53 @@ public final class GestorProveedoresDirectos: ObservableObject {
         case .desconectado:
             return estaConfigurada(marca) ? "Desconectado" : "Sin conectar"
         }
+    }
+
+    // MARK: - Salud y diagnóstico
+
+    /// Recalcula la salud publicada sin tocar la red: al abrir el panel,
+    /// también antes de que la autoconexión haya terminado.
+    public func refrescarSalud() async {
+        await sincronizarPublicado()
+    }
+
+    /// «Actualizar ahora» del panel: refresca solo las marcas conectadas,
+    /// una a una para que una lenta no bloquee a las demás en la interfaz.
+    /// Devuelve las que fallaron; su estado ya queda en el panel.
+    @discardableResult
+    public func actualizarMarcasConectadas() async -> [ProviderID] {
+        var fallidas: [ProviderID] = []
+        for marca in marcas where estaConectada(marca) {
+            do { try await refrescar(marca: marca) }
+            catch { fallidas.append(marca) }
+        }
+        await sincronizarPublicado()
+        return fallidas
+    }
+
+    /// Informe saneado para copiar y pegar en soporte. No lee el llavero
+    /// ni incluye nombres de dispositivos, casas o habitaciones: solo
+    /// estados, cuentas y fechas.
+    public func informeSalud(
+        plataforma: String, versionApp: String
+    ) -> InformeSaludConexiones {
+        let asignados = Set(organizacion.asignaciones.keys)
+        let sinAsignar = dispositivosTodos.filter {
+            !asignados.contains(ClaveDispositivo($0).texto)
+        }.count
+        return InformeSaludConexiones(
+            plataforma: plataforma,
+            versionApp: versionApp,
+            marcas: marcas.map { marca in
+                saludPorMarca[marca] ?? SaludMarca(
+                    marca: marca,
+                    estado: estado(marca),
+                    configurada: estaConfigurada(marca),
+                    dispositivos: dispositivosPorMarca[marca] ?? [])
+            },
+            casas: organizacion.casas.count,
+            habitaciones: organizacion.habitaciones.count,
+            dispositivosSinAsignar: sinAsignar)
     }
 
     /// Campos no secretos ya guardados, para rellenar la pantalla sin

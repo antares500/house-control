@@ -36,6 +36,8 @@ struct DestinoAjustes: View {
             }
         case .casasProveedores:
             VistaCasasProveedores(gestor: model.gestorProveedores)
+        case .saludConexiones:
+            SaludConexionesView(gestor: model.gestorProveedores)
         case .propuestaHabitaciones: PropuestaHabitacionesView()
         case .nuevaCasaManual: NewHomeView(incrustada: true)
         case .accesoIA: AccesoIAView()
@@ -182,6 +184,14 @@ struct ConectarPrimeroView: View {
                                                  ? String(localized: "On — link live on this Wi-Fi", comment: "Settings: under AI Access while live")
                                                  : String(localized: "Off — your assistant cannot reach this home", comment: "Settings: under AI Access while off"),
                                              on: model.accesoIA.isLive)
+                            }
+                            .buttonStyle(RowButtonStyle())
+                            RowDivider()
+                            NavigationLink(value: SettingsRoute.casaCompleta) {
+                                FilaConexion(symbol: "map.fill", tint: Theme.warm,
+                                             title: "Casa completa",
+                                             detail: "Parcela y edificio del Catastro, con calles y árboles",
+                                             on: false)
                             }
                             .buttonStyle(RowButtonStyle())
                         }

@@ -31,6 +31,8 @@ struct EditorScreen: View {
                             marca: marca, gestor: model.gestorProveedores)
                     case .casasProveedores:
                         VistaCasasProveedores(gestor: model.gestorProveedores)
+                    case .saludConexiones:
+                        SaludConexionesView(gestor: model.gestorProveedores)
                     default: EmptyView()
                     }
                 }

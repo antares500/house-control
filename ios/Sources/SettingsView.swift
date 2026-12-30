@@ -457,6 +457,18 @@ struct SettingsView: View {
                         on: model.gestorProveedores.algunaConectada)
                 }
                 .buttonStyle(RowButtonStyle())
+                RowDivider()
+                NavigationLink(value: SettingsRoute.saludConexiones) {
+                    FilaConexion(
+                        symbol: "heart.text.square.fill", tint: Theme.green,
+                        title: "Salud de conexiones",
+                        detail: model.gestorProveedores.saludPorMarca.isEmpty
+                            ? "Estado por marca y diagnóstico para soporte"
+                            : model.gestorProveedores.informeSalud(
+                                plataforma: "", versionApp: "").resumen,
+                        on: model.gestorProveedores.algunaConectada)
+                }
+                .buttonStyle(RowButtonStyle())
             }
             footnote("Aqara, Tapo, Xiaomi, Ring, SmartThings, 4HEAT y "
                 + "Ariston NET se conectan directamente con tu cuenta, sin "
@@ -542,10 +554,10 @@ struct SettingsView: View {
 
     private var privacyFootnote: String {
         switch (AppModel.includesSmartLife, Device.isPad) {
-        case (true, false): String(localized: "House Control talks to your own devices: Tuya's servers for Smart Life, your Home Assistant, your Hue Bridge, your Homebridge, Roborock's servers for your robot vacuums, Apple Home, and your paired computer. Nothing else leaves this iPhone.")
-        case (true, true): String(localized: "House Control talks to your own devices: Tuya's servers for Smart Life, your Home Assistant, your Hue Bridge, your Homebridge, Roborock's servers for your robot vacuums, Apple Home, and your paired computer. Nothing else leaves this iPad.")
-        case (false, false): String(localized: "House Control talks to your own devices: your Home Assistant, your Hue Bridge, your Homebridge, Roborock's servers for your robot vacuums, Apple Home, and your paired computer. Nothing else leaves this iPhone.")
-        case (false, true): String(localized: "House Control talks to your own devices: your Home Assistant, your Hue Bridge, your Homebridge, Roborock's servers for your robot vacuums, Apple Home, and your paired computer. Nothing else leaves this iPad.")
+        case (true, false): String(localized: "House Control talks to your own devices: Tuya's servers for Smart Life, your Home Assistant, your Hue Bridge, your Homebridge, Roborock's servers for your robot vacuums, Apple Home, the clouds of the direct brands you connect (Aqara, Tapo, Xiaomi, Ring, SmartThings, 4HEAT and Ariston NET), and your paired computer. Casa completa queries public mapping (Catastro, CartoCiudad and OpenStreetMap) only when you search, and AI Access only listens on your Wi-Fi while you keep it on. Nothing else leaves this iPhone.")
+        case (true, true): String(localized: "House Control talks to your own devices: Tuya's servers for Smart Life, your Home Assistant, your Hue Bridge, your Homebridge, Roborock's servers for your robot vacuums, Apple Home, the clouds of the direct brands you connect (Aqara, Tapo, Xiaomi, Ring, SmartThings, 4HEAT and Ariston NET), and your paired computer. Casa completa queries public mapping (Catastro, CartoCiudad and OpenStreetMap) only when you search, and AI Access only listens on your Wi-Fi while you keep it on. Nothing else leaves this iPad.")
+        case (false, false): String(localized: "House Control talks to your own devices: your Home Assistant, your Hue Bridge, your Homebridge, Roborock's servers for your robot vacuums, Apple Home, the clouds of the direct brands you connect (Aqara, Tapo, Xiaomi, Ring, SmartThings, 4HEAT and Ariston NET), and your paired computer. Casa completa queries public mapping (Catastro, CartoCiudad and OpenStreetMap) only when you search, and AI Access only listens on your Wi-Fi while you keep it on. Nothing else leaves this iPhone.")
+        case (false, true): String(localized: "House Control talks to your own devices: your Home Assistant, your Hue Bridge, your Homebridge, Roborock's servers for your robot vacuums, Apple Home, the clouds of the direct brands you connect (Aqara, Tapo, Xiaomi, Ring, SmartThings, 4HEAT and Ariston NET), and your paired computer. Casa completa queries public mapping (Catastro, CartoCiudad and OpenStreetMap) only when you search, and AI Access only listens on your Wi-Fi while you keep it on. Nothing else leaves this iPad.")
         }
     }
 
