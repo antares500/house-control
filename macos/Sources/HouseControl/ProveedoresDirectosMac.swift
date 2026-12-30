@@ -565,11 +565,13 @@ struct VistaMarcaProveedoraMac: View {
         let texto: String
         switch marca {
         case .aqara:
-            texto = "Aqara usa la Open API oficial con las claves de tu "
-                + "propio proyecto de desarrollador; la cuenta se autoriza "
-                + "con un código, sin contraseña. La cuota mensual de "
-                + "llamadas se respeta sondeando cada cinco minutos. La API "
-                + "oficial no ofrece vídeo en directo de cámaras."
+            texto = "Aqara no deja entrar a terceros solo con usuario "
+                + "y contraseña: su puerta oficial exige las claves de "
+                + "un proyecto de desarrollador en cada petición, y la "
+                + "privada de su app firma con una identidad secreta de "
+                + "Aqara que no va en House Control. Por eso se piden "
+                + "tus claves y la cuenta se autoriza con un código. "
+                + "La API oficial no ofrece vídeo en directo."
         case .tapo:
             texto = "Compatibilidad no oficial con la nube de TP-Link. Sin "
                 + "una identidad de aplicación válida, TP-Link rechaza el "
@@ -591,12 +593,12 @@ struct VistaMarcaProveedoraMac: View {
                 + "contraseña no se guarda; solo la sesión renovable. Hay "
                 + "estado, instantánea e historial, pero no vídeo en directo."
         case .smartThings:
-            texto = "OAuth oficial de Samsung con tu aplicación de acceso "
-                + "propia: el secreto no puede ir incrustado en una "
-                + "aplicación distribuida. Desde diciembre de 2026 el plan "
-                + "de API puede ser de pago y su disponibilidad por país "
-                + "debe comprobarse; sin plan activo, Samsung puede limitar "
-                + "o pausar el acceso."
+            texto = "Samsung no deja entrar a terceros solo con tu "
+                + "cuenta: exige una aplicación OAuth registrada con su "
+                + "clientId y clientSecret, y el secreto no puede ir "
+                + "incrustado en House Control. Por eso pegas los de tu "
+                + "aplicación de acceso y autorizas en Samsung. Desde "
+                + "diciembre de 2026 el plan de API puede ser de pago."
         case .fourHeat:
             texto = "Nube 4HEAT/TiEmme de marcas blancas. Sin el mapa de "
                 + "parámetros confirmado de tu placa (ID y PIN), la estufa "

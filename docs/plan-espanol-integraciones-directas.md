@@ -196,3 +196,40 @@ requisito visible por defecto.
 | Ring | Correo, contraseña y código 2FA si Ring lo exige | Igual que la app oficial | Ninguno en el login |
 | Xiaomi Mi Home | QR con Mi Home | Usuario y contraseña, QR solo alternativa en Mac | Identidad de cliente no oficial o acuerdo con Xiaomi |
 | Roborock | Correo y código por correo | Igual; la oficial también ofrece código | Ninguno conocido |
+
+### Aqara y SmartThings: por qué aún piden claves (investigado el 2026-12-30)
+
+- **Aqara, puerta oficial:** la Open API exige en cada petición las
+  cabeceras `Appid`, `Keyid` y `Sign` (firma con la `appKey` del proyecto
+  de desarrollador), también para pedir el código de autorización y en el
+  OAuth 2.0 de navegador, donde el `client_id` es ese mismo `AppID`. Sin
+  proyecto registrado el servidor no acepta ni el primer paso: no hay
+  login de terceros solo con usuario y contraseña por esta puerta.
+- **Aqara, puerta privada de su app:** proyectos abiertos (Aqara-LANLink,
+  MIT; aqara-ble) confirman que la app entra con correo y contraseña y
+  obtiene token, listado y valores, pero firmando con la identidad global
+  de la aplicación oficial (`appid`/`appkey` incrustados en esos
+  proyectos). Esa identidad es un secreto de Aqara: no va en este
+  repositorio. Sin ella el servidor rechaza la firma («invalid sign»).
+  Además el token privado no sirve en la Open API de traits actual:
+  haría falta reimplementar listado, estado y control sobre la API
+  privada completa, no solo el login. LANLink, además, controla en local,
+  contra la regla de «nada en local».
+- **SmartThings:** Samsung exige aplicación OAuth registrada con
+  `clientId` y `clientSecret` (la documentación actual pide además plan
+  de pago y servidor HTTPS público para registrarla). PKCE existe en
+  clientes comunitarios, pero sigue necesitando crear antes esa
+  aplicación y pegar sus credenciales; no elimina el paso extra. La
+  puerta privada de las apps Samsung (proyectos tipo SmartThings Find)
+  usa identidad de cliente de Samsung, flujo frágil con redirecciones
+  `ms-app://` y copiar/pegar URL: pide más que la oficial, no menos.
+  Los PAT caducan a las 24 horas desde finales de 2024, así que tampoco
+  son login permanente.
+- **Qué haría falta para cumplir la regla en ambas:** acuerdo de socio
+  con Aqara y Samsung (identidad propia de House Control registrada por
+  nosotros, invisible para la persona usuaria, que solo vería usuario y
+  contraseña o la autorización en navegador), o asumir compatibilidad
+  no oficial inyectando la identidad de la app oficial fuera del
+  repositorio, como ya se hace con Tapo/Xiaomi. Mientras tanto las
+  claves quedan como están, explicadas en pantalla, sin fingir un login
+  que el servidor rechazaría.
