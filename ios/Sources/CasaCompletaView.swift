@@ -23,6 +23,8 @@ struct CasaCompletaView: View {
         span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)))
     @State private var puntoTocado: CLLocationCoordinate2D?
     @State private var mostrarReferencia = false
+    @State private var habitaciones: [String] = []
+    @State private var propuestaAplicada = false
     @StateObject private var ubicacion = UbicacionCasa()
 
     var body: some View {
@@ -40,6 +42,9 @@ struct CasaCompletaView: View {
                 }
                 if !candidatos.isEmpty { listaCandidatos }
                 if let casa { viviendas(casa) }
+                if let casa, viviendaElegida != nil || casa.viviendas.isEmpty {
+                    propuestaPlano(casa)
+                }
                 if let casa { resultado(casa) }
                 referenciaManual
                 Text(Catastro.CasaCompleta.atribucion)
@@ -52,6 +57,18 @@ struct CasaCompletaView: View {
         .background(Theme.background)
         .navigationTitle("Casa completa")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: viviendaElegida?.id) { _, _ in
+            habitaciones = Catastro.habitacionesPropuestas(
+                superficie: viviendaElegida?.superficie ?? casa?.superficie)
+            propuestaAplicada = false
+        }
+        .onChange(of: casa?.referencia) { _, _ in
+            if viviendaElegida == nil {
+                habitaciones = Catastro.habitacionesPropuestas(
+                    superficie: casa?.superficie)
+            }
+            propuestaAplicada = false
+        }
         .onChange(of: ubicacion.coordenada) { _, nueva in
             if let nueva {
                 camara = .region(MKCoordinateRegion(
@@ -231,6 +248,121 @@ struct CasaCompletaView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Propuesta de plano: corregir, no dibujar
+
+    /// Hacer el mapa es un coñazo y a nadie le gusta: preguntamos qué
+    /// habitaciones hay (con propuesta según la superficie pública) y
+    /// generamos el plano repartido dentro del contorno. Solo quedan
+    /// los detalles por corregir en el editor.
+    private func propuestaPlano(_ casa: Catastro.CasaCompleta) -> some View {
+        VStack(spacing: 10) {
+            SectionTitle(verbatim: "¿Qué habitaciones hay?")
+            Footnote(text: "Te proponemos estas según los \(Int(viviendaElegida?.superficie ?? casa.superficie ?? 0)) m² públicos de tu vivienda. Añade, quita o renombra: el plano se genera solo dentro del contorno y luego solo corriges detalles.")
+            Card {
+                ForEach(Array(habitaciones.enumerated()),
+                        id: \.offset) { indice, _ in
+                    if indice > 0 { RowDivider() }
+                    HStack(spacing: 10) {
+                        Image(systemName: "door.left.hand.open")
+                            .foregroundStyle(Theme.accent)
+                        TextField("Habitación", text: $habitaciones[indice])
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                        Button {
+                            habitaciones.remove(at: indice)
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .foregroundStyle(Theme.red)
+                        }
+                        .accessibilityLabel("Quitar \(habitaciones[indice])")
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(["Dormitorio", "Baño", "Cocina", "Estudio",
+                             "Terraza", "Pasillo", "Trastero"],
+                            id: \.self) { extra in
+                        Button {
+                            let repetidas = habitaciones.filter {
+                                $0.hasPrefix(extra)
+                            }.count
+                            habitaciones.append(repetidas == 0
+                                ? extra : "\(extra) \(repetidas + 1)")
+                        } label: {
+                            Label(extra, systemImage: "plus")
+                                .font(.system(size: 13.5, weight: .semibold))
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
+            vistaPreviaPropuesta(casa)
+            Button {
+                propuestaAplicada = model.aplicarPropuestaCatastral(
+                    casa, habitaciones: habitaciones,
+                    superficieVivienda: viviendaElegida?.superficie)
+                if !propuestaAplicada {
+                    problema = "No se pudo generar el plano: falta el contorno público o alguna habitación."
+                }
+            } label: {
+                Label(propuestaAplicada
+                        ? "Plano creado: corrige los detalles"
+                        : "Crear el plano con esta propuesta",
+                      systemImage: propuestaAplicada
+                        ? "checkmark.circle.fill" : "wand.and.stars")
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(propuestaAplicada
+                || habitaciones.allSatisfy {
+                    $0.trimmingCharacters(in: .whitespaces).isEmpty
+                })
+            Footnote(text: "Se abre el editor encima para mover, renombrar o ajustar cada habitación. Nada de lo que ya tengas dibujado se borra.")
+        }
+    }
+
+    /// Vista previa del reparto automático, con la proporción real
+    /// del contorno público.
+    private func vistaPreviaPropuesta(
+        _ casa: Catastro.CasaCompleta) -> some View {
+        let contorno = casa.edificios.first?.contorno ?? casa.parcela
+        let metros = Catastro.contornoEnMetros(contorno)
+        let ancho = max(4, metros.map { $0[0] }.max() ?? 10)
+        let fondo = max(4, metros.map { $0[1] }.max() ?? 8)
+        let reparto = Catastro.repartoPropuesta(
+            habitaciones: habitaciones, ancho: ancho, fondo: fondo)
+        return Canvas { contexto, tamano in
+            let escala = min(tamano.width / ancho, tamano.height / fondo)
+            let origenX = (tamano.width - ancho * escala) / 2
+            let origenY = (tamano.height - fondo * escala) / 2
+            for pieza in reparto {
+                let rect = CGRect(
+                    x: origenX + pieza.rect[0] * escala,
+                    y: origenY + pieza.rect[1] * escala,
+                    width: pieza.rect[2] * escala,
+                    height: pieza.rect[3] * escala)
+                contexto.fill(Path(rect),
+                              with: .color(Theme.accent.opacity(0.16)))
+                contexto.stroke(Path(rect),
+                                with: .color(Theme.accent), lineWidth: 1.4)
+                if rect.width > 52, rect.height > 26 {
+                    contexto.draw(
+                        Text(pieza.nombre)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(Theme.text),
+                        at: CGPoint(x: rect.midX, y: rect.midY))
+                }
+            }
+        }
+        .frame(height: 230)
+        .background(Theme.raised)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .strokeBorder(Theme.line))
+        .accessibilityLabel("Vista previa del plano propuesto")
     }
 
     // MARK: - Resultado 3D

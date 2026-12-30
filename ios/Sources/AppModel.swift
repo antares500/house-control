@@ -683,6 +683,32 @@ final class AppModel {
         }
     }
 
+    /// Crea el plano desde la propuesta de Casa completa: habitaciones
+    /// repartidas dentro del contorno público y el editor abierto
+    /// encima para corregir detalles, no dibujar desde cero.
+    @discardableResult
+    func aplicarPropuestaCatastral(_ casa: Catastro.CasaCompleta,
+                                   habitaciones: [String],
+                                   superficieVivienda: Double?) -> Bool {
+        let actual = plans.hasCustomPlan ? plans.customPlan() : nil
+        guard let plan = Catastro.planoConPropuesta(
+            actual: actual,
+            nombre: customPlanName ?? casa.direccion ?? "Mi casa",
+            casa: casa, habitaciones: habitaciones,
+            superficieVivienda: superficieVivienda) else { return false }
+        do {
+            try savePlan(plan)
+        } catch {
+            return false
+        }
+        showSettings = false
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            openEditor()
+        }
+        return true
+    }
+
     // MARK: - Editor
 
     /// `section` («light:<id>», «connections»…) abre el editor en ese dispositivo o pantalla.

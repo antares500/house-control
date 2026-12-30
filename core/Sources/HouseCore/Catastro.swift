@@ -582,4 +582,123 @@ public enum Catastro {
         }
         return plan
     }
+
+    // MARK: - Propuesta de plano: habitaciones sin dibujar desde cero
+
+    /// Habitaciones propuestas según la superficie pública de la
+    /// vivienda: punto de partida para corregir, no una verdad. La
+    /// persona añade, quita o renombra antes de crear el plano.
+    public static func habitacionesPropuestas(superficie: Double?) -> [String] {
+        let m2 = superficie ?? 80
+        var lista = ["Salón", "Cocina", "Dormitorio", "Baño"]
+        if m2 >= 55 { lista.insert("Dormitorio 2", at: 3) }
+        if m2 >= 85 { lista.insert("Dormitorio 3", at: 4) }
+        if m2 >= 110 { lista.append("Baño 2") }
+        if m2 >= 140 { lista.append("Estudio") }
+        if m2 >= 180 { lista.append("Terraza") }
+        return lista
+    }
+
+    /// Peso relativo de cada estancia al repartir la superficie: el
+    /// salón se lleva la parte grande y el baño la pequeña.
+    static func pesoHabitacion(_ nombre: String) -> Double {
+        let n = nombre.lowercased()
+        if n.contains("salón") || n.contains("salon") { return 3.2 }
+        if n.contains("cocina") { return 1.6 }
+        if n.contains("dormitorio") { return 2.2 }
+        if n.contains("baño") || n.contains("bano") { return 0.8 }
+        if n.contains("terraza") || n.contains("patio") { return 1.4 }
+        if n.contains("pasillo") || n.contains("recibidor") { return 0.7 }
+        return 1.5
+    }
+
+    /// Reparte un rectángulo (ancho × fondo, en metros) entre las
+    /// habitaciones cortando siempre el lado largo en proporción a
+    /// sus pesos: propuesta automática dentro del contorno público.
+    /// Devuelve nombre y rect `[x, z, ancho, fondo]` de cada una.
+    public static func repartoPropuesta(
+        habitaciones: [String], ancho: Double, fondo: Double
+    ) -> [(nombre: String, rect: [Double])] {
+        let limpias = habitaciones
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard !limpias.isEmpty, ancho > 0.5, fondo > 0.5 else { return [] }
+        func repartir(_ nombres: [String], _ x: Double, _ z: Double,
+                      _ w: Double, _ d: Double)
+            -> [(nombre: String, rect: [Double])] {
+            guard nombres.count > 1 else {
+                return [(nombres[0], [x, z, w, d])]
+            }
+            let pesos = nombres.map(pesoHabitacion)
+            let total = pesos.reduce(0, +)
+            // Corte por la mitad del peso, sin dejar una estancia sola
+            // con una franja imposible si se puede evitar.
+            var acumulado = 0.0
+            var corte = 1
+            for i in 0..<(nombres.count - 1) {
+                acumulado += pesos[i]
+                corte = i + 1
+                if acumulado >= total / 2 { break }
+            }
+            let fraccion = pesos[..<corte].reduce(0, +) / total
+            if w >= d {
+                let w1 = w * fraccion
+                return repartir(Array(nombres[..<corte]), x, z, w1, d)
+                    + repartir(Array(nombres[corte...]), x + w1, z, w - w1, d)
+            }
+            let d1 = d * fraccion
+            return repartir(Array(nombres[..<corte]), x, z, w, d1)
+                + repartir(Array(nombres[corte...]), x, z + d1, w, d - d1)
+        }
+        return repartir(limpias, 0, 0, ancho, fondo)
+    }
+
+    /// Crea el plano con la propuesta: las habitaciones aceptadas
+    /// repartidas dentro del contorno público, escalado a la
+    /// superficie de la vivienda si consta (un piso no ocupa toda la
+    /// huella del edificio). Con casa previa, la propuesta entra al
+    /// este sin pisar lo dibujado. Todo queda editable en el editor:
+    /// corregir detalles, no dibujar desde cero.
+    public static func planoConPropuesta(
+        actual: [String: Any]?, nombre: String, casa: CasaCompleta,
+        habitaciones: [String], superficieVivienda: Double?
+    ) -> [String: Any]? {
+        let contorno = casa.edificios.first?.contorno ?? casa.parcela
+        let metros = contornoEnMetros(contorno)
+        guard metros.count >= 3 else { return nil }
+        var ancho = metros.map { $0[0] }.max() ?? 0
+        var fondo = metros.map { $0[1] }.max() ?? 0
+        guard ancho > 0.5, fondo > 0.5 else { return nil }
+        if let superficie = superficieVivienda ?? casa.superficie,
+           superficie > 10 {
+            let escala = (superficie / (ancho * fondo)).squareRoot()
+            if escala < 1 { ancho *= escala; fondo *= escala }
+        }
+        let reparto = repartoPropuesta(habitaciones: habitaciones,
+                                       ancho: ancho, fondo: fondo)
+        guard !reparto.isEmpty else { return nil }
+        var editor: PlanEditor
+        var desplazamiento = 0.0
+        if let actual {
+            editor = PlanEditor(plan: actual)
+            let previas = (actual["rooms"] as? [[String: Any]]) ?? []
+            desplazamiento = (previas.compactMap {
+                ($0["rect"] as? [NSNumber])?.map(\.doubleValue)
+            }.filter { $0.count == 4 }.map { $0[0] + $0[2] }.max() ?? -1) + 1
+        } else {
+            var plan = PlanEditor.blank(name: nombre)
+            plan["rooms"] = [[String: Any]]()
+            editor = PlanEditor(plan: plan)
+        }
+        for pieza in reparto {
+            editor.addRoom(
+                named: pieza.nombre,
+                x: pieza.rect[0] + desplazamiento, z: pieza.rect[1],
+                width: pieza.rect[2], depth: pieza.rect[3],
+                polygon: nil,
+                source: ["servicio": "catastro-propuesta",
+                         "referencia": casa.referencia])
+        }
+        return editor.plan
+    }
 }

@@ -122,4 +122,43 @@ final class CatastroTests: XCTestCase {
         XCTAssertEqual(Catastro.analizarViviendas(Data(unica.utf8))
             .first?.etiqueta, "Casa única")
     }
+
+    func testPropuestaHabitacionesPorSuperficie() {
+        XCTAssertEqual(Catastro.habitacionesPropuestas(superficie: 40),
+                       ["Salón", "Cocina", "Dormitorio", "Baño"])
+        XCTAssertTrue(Catastro.habitacionesPropuestas(superficie: 92)
+            .contains("Dormitorio 3"))
+        XCTAssertTrue(Catastro.habitacionesPropuestas(superficie: 200)
+            .contains("Terraza"))
+    }
+
+    func testPlanoConPropuestaReparteElContorno() {
+        var casa = Catastro.CasaCompleta(referencia: "5225043DE7052N")
+        casa.parcela = [
+            .init(lat: 39.4700, lon: -0.3700), .init(lat: 39.4700, lon: -0.3698),
+            .init(lat: 39.4702, lon: -0.3698), .init(lat: 39.4702, lon: -0.3700),
+        ]
+        let nombres = ["Salón", "Cocina", "Dormitorio", "Baño"]
+        let plan = Catastro.planoConPropuesta(
+            actual: nil, nombre: "Mi casa", casa: casa,
+            habitaciones: nombres, superficieVivienda: 80)
+        let habitaciones = plan?["rooms"] as? [[String: Any]] ?? []
+        XCTAssertEqual(habitaciones.compactMap { $0["name"] as? String },
+                       nombres)
+        // El reparto suma la superficie de la vivienda, no la huella.
+        let area = habitaciones.compactMap {
+            ($0["rect"] as? [NSNumber])?.map(\.doubleValue)
+        }.filter { $0.count == 4 }.map { $0[2] * $0[3] }.reduce(0, +)
+        XCTAssertEqual(area, 80, accuracy: 1.5)
+        // Con casa previa entra al este sin pisar lo dibujado.
+        let conPrevia = Catastro.planoConPropuesta(
+            actual: PlanEditor.blank(name: "Mi casa"), nombre: "Mi casa",
+            casa: casa, habitaciones: nombres, superficieVivienda: 80)
+        let todas = conPrevia?["rooms"] as? [[String: Any]] ?? []
+        XCTAssertEqual(todas.count, nombres.count + 1)
+        let minX = todas.dropFirst().compactMap {
+            ($0["rect"] as? [NSNumber])?.map(\.doubleValue).first
+        }.min() ?? 0
+        XCTAssertGreaterThan(minX, 5)
+    }
 }
