@@ -80,6 +80,12 @@ struct SettingsView: View {
                         detail: String(localized: "Demo · 2 floors, 10 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración"), symbol: "stairs", tint: Theme.accent)
             }
             Card {
+                NavigationLink(value: SettingsRoute.casaCompleta) {
+                    linkRow(symbol: "map.fill", tint: Theme.green, title: "Casa completa",
+                            detail: "Parcela y edificio del Catastro, con calles y árboles")
+                }
+                .buttonStyle(RowButtonStyle())
+                RowDivider()
                 Button { model.openEditor() } label: {
                     linkRow(symbol: "pencil.and.ruler.fill", tint: Theme.accent, title: String(localized: "Edit floor plan"),
                             detail: String(localized: "Rooms, lamps, air conditioners, furniture", comment: "Ajustes: bajo Editar plano"))

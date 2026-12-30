@@ -39,6 +39,7 @@ struct DestinoAjustes: View {
         case .propuestaHabitaciones: PropuestaHabitacionesView()
         case .nuevaCasaManual: NewHomeView(incrustada: true)
         case .accesoIA: AccesoIAView()
+        case .casaCompleta: CasaCompletaView()
         }
     }
 }

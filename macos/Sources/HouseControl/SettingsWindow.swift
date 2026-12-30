@@ -48,6 +48,9 @@ final class SettingsModel: ObservableObject {
     var openAgent: () -> Void = {}
     var stopAgent: () -> Void = {}
     var revealLog: () -> Void = {}
+    /// Aplica el contorno catastral al plano sin pisar lo dibujado.
+    var aplicarContorno: (Catastro.CasaCompleta) -> Bool = { _ in false }
+    @Published var mostrarCasaCompleta = false
 }
 
 /// House Control → Ajustes… (⌘,): las opciones de la aplicación en una ventana, como en toda aplicación de Mac.
@@ -174,9 +177,13 @@ private struct HomePane: View {
             }
             Section {
                 ActionRow(symbol: "pencil.and.ruler", title: "Edit Home…", detail: "Rooms, lamps, ACs, furniture and scenes", action: model.editHome)
+                ActionRow(symbol: "map", title: "Casa completa…", detail: "Parcela y edificio del Catastro, con calles y árboles") { model.mostrarCasaCompleta = true }
                 ActionRow(symbol: "square.and.arrow.down", title: "Load Floor Plan…", detail: "A plan file from another Mac or a backup", action: model.loadPlan)
                 ActionRow(symbol: "folder", title: "Reveal Plan File", detail: "The plan as JSON, in the Finder", action: model.revealPlan)
             }
+        }
+        .sheet(isPresented: $model.mostrarCasaCompleta) {
+            CasaCompletaMac(aplicar: model.aplicarContorno)
         }
     }
 }

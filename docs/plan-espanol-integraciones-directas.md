@@ -233,3 +233,26 @@ requisito visible por defecto.
   repositorio, como ya se hace con Tapo/Xiaomi. Mientras tanto las
   claves quedan como están, explicadas en pantalla, sin fingir un login
   que el servidor rechazaría.
+
+## Casa completa con cartografía pública (España)
+
+- **CartoCiudad (IGN):** geocodificador REST sin claves
+  (`candidates`/`find`/`reverseGeocode`); un portal trae coordenadas y
+  referencia catastral. Datos CC BY 4.0 con atribución al IGN.
+- **Catastro:** servicios libres OVC (datos no protegidos por referencia,
+  dirección o coordenadas: uso, superficie, año) e INSPIRE WFS de parcelas
+  (`GetParcel`) y edificios (`GetBuildingByParcel`: contorno, plantas,
+  superficie oficial, uso, año). CC BY 4.0 con atribución a la Dirección
+  General del Catastro. Ámbito estatal salvo País Vasco y Navarra, con
+  catastros forales: ahí se degrada con aviso, sin inventar contorno.
+- **OpenStreetMap (Overpass):** calles, edificios vecinos con `height` o
+  `building:levels` si están cartografiados y árboles (`natural=tree`) en
+  unos 120 m. ODbL con atribución a los colaboradores; consulta acotada y
+  una por búsqueda, respetando la política de uso razonable.
+- **En la app:** Ajustes → Casa → «Casa completa» en iPhone y Mac. Buscar
+  por dirección o referencia, ver parcela/edificio/entorno en un lienzo
+  norte arriba, y «Usar el contorno como base del plano» lo añade como
+  estancia al este de lo dibujado (o crea la casa con él si no había),
+  guardando referencia y origen. Nada se borra ni se mueve.
+- **Sin verificar** con una referencia real todavía: la forma de las
+  respuestas se probó con datos de ejemplo en `CatastroTests`.

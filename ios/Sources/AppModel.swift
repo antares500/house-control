@@ -43,6 +43,8 @@ enum SettingsRoute: Hashable, Identifiable {
     case nuevaCasaManual
     /// Acceso IA: el anfitrión local para el asistente de la persona (AgentAccess.swift).
     case accesoIA
+    /// La casa completa desde cartografía pública (Catastro y entorno).
+    case casaCompleta
 
     var id: Self { self }
 
@@ -584,6 +586,24 @@ final class AppModel {
             openEditor()
         }
         return true
+    }
+
+    /// Añade el contorno catastral como base del plano sin pisar lo
+    /// dibujado: con casa propia entra como estancia al este; sin ella,
+    /// nace la casa con ese contorno. Devuelve si se guardó.
+    @discardableResult
+    func aplicarContornoCatastral(_ casa: Catastro.CasaCompleta) -> Bool {
+        let actual = plans.hasCustomPlan ? plans.customPlan() : nil
+        guard let plan = Catastro.planoConContorno(
+            actual: actual,
+            nombre: customPlanName ?? casa.direccion ?? "Mi casa",
+            casa: casa) else { return false }
+        do {
+            try savePlan(plan)
+            return true
+        } catch {
+            return false
+        }
     }
 
     // MARK: - Editor

@@ -1043,6 +1043,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.openAgent = { [weak self] in self?.openAgent() }
             model.stopAgent = { [weak self] in self?.agent.stop() }
             model.revealLog = { [weak self] in self?.revealLog() }
+            model.aplicarContorno = { [weak self] casa in
+                guard let self else { return false }
+                let actual = plans.hasCustomPlan ? plans.customPlan() : nil
+                guard let plan = Catastro.planoConContorno(
+                    actual: actual,
+                    nombre: plans.customPlanName ?? casa.direccion ?? "Mi casa",
+                    casa: casa) else { return false }
+                do {
+                    try plans.saveCustom(plan)
+                    reloadAll()
+                    editor?.host.load()
+                    refreshSettings()
+                    return true
+                } catch {
+                    return false
+                }
+            }
             controller.onShow = { [weak self] in self?.refreshSettings() }
             settings = controller
         }
