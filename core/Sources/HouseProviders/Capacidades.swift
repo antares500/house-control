@@ -54,6 +54,9 @@ public enum Capability: Codable, Equatable, Sendable {
     case doorViewer(DoorViewerState)
     /// Robot aspirador con estado, succión, agua y base declarados.
     case vacuum(VacuumState)
+    case alarm(AlarmState)
+    case mediaPlayer(MediaPlayerState)
+    case siren(SirenState)
     /// Presencia/ocupación declarada por el proveedor, con historial si lo da.
     case presence(PresenceState)
     /// Sensor con serie histórica consultable, igual que energía.
@@ -100,6 +103,9 @@ public enum Capability: Codable, Equatable, Sendable {
         case .cameraControl(let state): return state.code
         case .doorViewer(let state): return state.code
         case .vacuum(let state): return state.code
+        case .alarm(let state): return state.code
+        case .mediaPlayer(let state): return state.code
+        case .siren(let state): return state.code
         case .presence(let state): return state.code
         case .sensorHistory(let state): return state.code
         case .energyHistory(let state): return state.code
@@ -141,6 +147,13 @@ public enum Capability: Codable, Equatable, Sendable {
         case .vacuum(let state):
             return state.codigoEmpezar != nil || state.codigoPausar != nil
                 || state.codigoBase != nil || state.codigoSuccion != nil
+        case .alarm(let state):
+            return state.codigoModo != nil
+        case .mediaPlayer(let state):
+            return state.codigoVolumen != nil || state.codigoSilencio != nil
+                || state.codigoFuente != nil
+        case .siren(let state):
+            return state.codigo != nil
         case .presence, .sensorHistory, .energyHistory,
              .energy, .temperature, .humidity, .battery, .sensor, .unknown:
             return false

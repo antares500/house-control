@@ -259,6 +259,9 @@ public struct PerfilDispositivo: Equatable, Sendable {
                             rango: ClosedRange<Double>?)?
     public let electrodomestico: ApplianceState?
     public let aspirador: VacuumState?
+    public let alarma: AlarmState?
+    public let reproductor: MediaPlayerState?
+    public let sirena: SirenState?
     public let presencia: PresenceState?
     /// Volumen de altavoz/timbre si la cuenta lo declara (genérico
     /// escribible con código de volumen), con su rango si lo da.
@@ -289,6 +292,9 @@ public struct PerfilDispositivo: Equatable, Sendable {
         var ventilador: (Bool?, Double?, ClosedRange<Double>?)?
         var electrodomestico: ApplianceState?
         var aspirador: VacuumState?
+        var alarma: AlarmState?
+        var reproductor: MediaPlayerState?
+        var sirena: SirenState?
         var presencia: PresenceState?
         var volumen: (String, Double?, ClosedRange<Double>?, Bool)?
         var genericos: [Capability] = []
@@ -334,6 +340,12 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 electrodomestico = estado
             case .vacuum(let estado):
                 aspirador = estado
+            case .alarm(let estado):
+                alarma = estado
+            case .mediaPlayer(let estado):
+                reproductor = estado
+            case .siren(let estado):
+                sirena = estado
             case .presence(let estado):
                 presencia = estado
             case .sensor(let codigo, let valor, let unidad):
@@ -366,6 +378,9 @@ public struct PerfilDispositivo: Equatable, Sendable {
         self.ventilador = ventilador
         self.electrodomestico = electrodomestico
         self.aspirador = aspirador
+        self.alarma = alarma
+        self.reproductor = reproductor
+        self.sirena = sirena
         self.presencia = presencia
         self.volumen = volumen
         self.genericos = genericos

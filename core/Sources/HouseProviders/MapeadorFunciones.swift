@@ -119,6 +119,20 @@ public enum ProviderCapabilityMapper {
         }
         var vacuum = VacuumState()
         var vacuumIndex: Int?
+        var alarm = AlarmState()
+        var alarmIndex: Int?
+        func markAlarm(_ code: String) {
+            if alarmIndex == nil { alarmIndex = result.count }
+            if alarm.code == nil { alarm.code = code }
+        }
+        var media = MediaPlayerState()
+        var mediaIndex: Int?
+        func markMedia(_ code: String) {
+            if mediaIndex == nil { mediaIndex = result.count }
+            if media.code == nil { media.code = code }
+        }
+        var siren = SirenState()
+        var sirenIndex: Int?
         func markVacuum(_ code: String) {
             if vacuumIndex == nil { vacuumIndex = result.count }
             if vacuum.code == nil { vacuum.code = code }
@@ -328,6 +342,30 @@ public enum ProviderCapabilityMapper {
             case "vacuum_status", "clean_status", "robot_status":
                 markVacuum(code)
                 vacuum.estado = text
+            case "alarm_mode", "arm_mode", "security_mode", "alarm_state":
+                markAlarm(code)
+                alarm.estado = text
+                alarm.modos = descriptor.values
+                if descriptor.writable { alarm.codigoModo = code }
+            case "volume", "media_volume", "speaker_volume":
+                markMedia(code)
+                media.volumen = number
+                media.rangoVolumen = descriptor.scaledRange
+                if descriptor.writable { media.codigoVolumen = code }
+            case "mute", "media_mute", "speaker_mute":
+                markMedia(code)
+                media.silencio = bool
+                if descriptor.writable { media.codigoSilencio = code }
+            case "source", "input_source", "media_source":
+                markMedia(code)
+                media.fuente = text
+                media.fuentes = descriptor.values
+                if descriptor.writable { media.codigoFuente = code }
+            case "siren", "siren_switch", "alarm_siren":
+                if sirenIndex == nil { sirenIndex = result.count }
+                siren.code = code
+                siren.encendida = bool
+                if descriptor.writable { siren.codigo = code }
             case "doorbell", "doorbell_ring", "visitor":
                 result.append(.doorViewer(DoorViewerState(
                     code: code, canChime: descriptor.writable
@@ -374,6 +412,15 @@ public enum ProviderCapabilityMapper {
         }
         if let vacuumIndex {
             insertions.append((vacuumIndex, .vacuum(vacuum)))
+        }
+        if let alarmIndex {
+            insertions.append((alarmIndex, .alarm(alarm)))
+        }
+        if let mediaIndex {
+            insertions.append((mediaIndex, .mediaPlayer(media)))
+        }
+        if let sirenIndex {
+            insertions.append((sirenIndex, .siren(siren)))
         }
         for insertion in insertions.sorted(by: { $0.index > $1.index }) {
             result.insert(insertion.capability, at: min(insertion.index, result.count))

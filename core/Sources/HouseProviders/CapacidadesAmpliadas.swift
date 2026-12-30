@@ -315,3 +315,65 @@ public struct VacuumState: Codable, Equatable, Sendable {
         self.codigoBase = codigoBase
     }
 }
+
+/// Panel de alarma (Ring Alarm, concentrador Aqara/Xiaomi, Tuya):
+/// modos de armado declarados y estado, como el dominio
+/// alarm_control_panel de Home Assistant (fuente de hechos, Apache-2.0;
+/// implementación propia). Desarmar puede exigir código: la interfaz
+/// lo pide, nunca lo guarda.
+public struct AlarmState: Codable, Equatable, Sendable {
+    public var code: String?
+    /// desarmada, armada_hogar, armada_ausente, armada_noche,
+    /// disparada, armando, pendiente… tal como lo declare la marca.
+    public var estado: String?
+    public var modos: [String]
+    public var codigoModo: String?
+    public var requiereCodigo: Bool
+    public init(code: String? = nil, estado: String? = nil,
+                modos: [String] = [], codigoModo: String? = nil,
+                requiereCodigo: Bool = false) {
+        self.code = code; self.estado = estado; self.modos = modos
+        self.codigoModo = codigoModo; self.requiereCodigo = requiereCodigo
+    }
+}
+
+/// Reproductor (altavoz/TV): volumen y silencio tipados, fuente y
+/// reproducción si la cuenta los declara. Sustituye el volumen
+/// genérico suelto en las familias altavoz y televisión.
+public struct MediaPlayerState: Codable, Equatable, Sendable {
+    public var code: String?
+    public var volumen: Double?
+    public var rangoVolumen: ClosedRange<Double>?
+    public var codigoVolumen: String?
+    public var silencio: Bool?
+    public var codigoSilencio: String?
+    public var reproduciendo: Bool?
+    public var fuente: String?
+    public var fuentes: [String]
+    public var codigoFuente: String?
+    public init(code: String? = nil, volumen: Double? = nil,
+                rangoVolumen: ClosedRange<Double>? = nil,
+                codigoVolumen: String? = nil, silencio: Bool? = nil,
+                codigoSilencio: String? = nil,
+                reproduciendo: Bool? = nil, fuente: String? = nil,
+                fuentes: [String] = [], codigoFuente: String? = nil) {
+        self.code = code; self.volumen = volumen
+        self.rangoVolumen = rangoVolumen; self.codigoVolumen = codigoVolumen
+        self.silencio = silencio; self.codigoSilencio = codigoSilencio
+        self.reproduciendo = reproduciendo; self.fuente = fuente
+        self.fuentes = fuentes; self.codigoFuente = codigoFuente
+    }
+}
+
+/// Sirena de cámara, concentrador o alarma, con duración si se declara.
+public struct SirenState: Codable, Equatable, Sendable {
+    public var code: String?
+    public var encendida: Bool?
+    public var codigo: String?
+    public var duracionSegundos: Double?
+    public init(code: String? = nil, encendida: Bool? = nil,
+                codigo: String? = nil, duracionSegundos: Double? = nil) {
+        self.code = code; self.encendida = encendida; self.codigo = codigo
+        self.duracionSegundos = duracionSegundos
+    }
+}

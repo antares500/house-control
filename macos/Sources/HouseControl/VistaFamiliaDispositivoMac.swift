@@ -33,6 +33,7 @@ struct VistaFamiliaDispositivoMac: View {
                     camara
                     clima
                     aspirador
+                    alarmaYMedia
                     resto
                     genericos
                 }
@@ -321,6 +322,68 @@ struct VistaFamiliaDispositivoMac: View {
                 }
                 if let agua = aspirador.agua {
                     filaDato(titulo: "Agua de fregado", valor: agua)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var alarmaYMedia: some View {
+        if let alarma = perfil.alarma {
+            seccion("Alarma") {
+                if let estado = alarma.estado {
+                    filaDato(titulo: "Estado", valor: estado)
+                }
+                if let codigo = alarma.codigoModo, !alarma.modos.isEmpty {
+                    Picker("Modo", selection: Binding(
+                        get: { alarma.estado ?? "" },
+                        set: {
+                            pedir(.genericEnum(code: codigo, value: $0),
+                                  sensible: true)
+                        })) {
+                        ForEach(alarma.modos, id: \.self) {
+                            Text(verbatim: $0).tag($0)
+                        }
+                    }
+                    .disabled(ocupado)
+                }
+            }
+        }
+        if let reproductor = perfil.reproductor {
+            seccion("Reproductor") {
+                if let codigo = reproductor.codigoVolumen {
+                    filaDeslizador(titulo: "Volumen",
+                                   valor: reproductor.volumen,
+                                   rango: reproductor.rangoVolumen ?? 0...100) {
+                        ejecutar(.genericNumber(code: codigo, value: $0))
+                    }
+                }
+                if let codigo = reproductor.codigoSilencio {
+                    filaInterruptor(titulo: "Silencio",
+                                    encendido: reproductor.silencio) {
+                        ejecutar(.genericBool(code: codigo, value: $0))
+                    }
+                }
+                if let codigo = reproductor.codigoFuente,
+                   !reproductor.fuentes.isEmpty {
+                    Picker("Fuente", selection: Binding(
+                        get: { reproductor.fuente ?? "" },
+                        set: {
+                            ejecutar(.genericEnum(code: codigo, value: $0))
+                        })) {
+                        ForEach(reproductor.fuentes, id: \.self) {
+                            Text(verbatim: $0).tag($0)
+                        }
+                    }
+                    .disabled(ocupado)
+                }
+            }
+        }
+        if let sirena = perfil.sirena, let codigo = sirena.codigo {
+            seccion("Sirena") {
+                filaInterruptor(titulo: "Sirena",
+                                encendido: sirena.encendida) {
+                    pedir(.genericBool(code: codigo, value: $0),
+                          sensible: true)
                 }
             }
         }
