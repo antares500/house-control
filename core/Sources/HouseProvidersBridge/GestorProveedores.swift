@@ -43,6 +43,9 @@ public final class GestorProveedoresDirectos: ObservableObject {
     /// objeto debe completar el paso que empezó.
     private var proveedoresEnCurso: [ProviderID: any DeviceProvider] = [:]
     private var nubeMFAEnCurso: TapoCloud?
+    /// Si Xiaomi pidió captcha (true) o código (false) en el último intento
+    /// con contraseña, para reenviar la verificación en su campo.
+    private var xiaomiPideCaptcha = false
     private var estadoOAuthEnCurso: String?
     private var desconectarTuya: (@MainActor () -> Void)?
     private var servicios: [ServicioProveedorDirecto] = []
@@ -215,7 +218,8 @@ public final class GestorProveedoresDirectos: ObservableObject {
             let c = try? almacen.leerCodable(
                 CredencialesXiaomi.self, marca: marca,
                 nombre: GuardadoProveedor.credenciales)
-            return ["region": c?.regiones.first?.rawValue ?? XiaomiRegion.europa.rawValue,
+            return ["usuario": c?.usuario ?? "",
+                    "region": c?.regiones.first?.rawValue ?? XiaomiRegion.europa.rawValue,
                     "buscarTodas": (c?.buscarTodasLasRegiones == true) ? "si" : ""]
         case .ring:
             let c = try? almacen.leerCodable(
@@ -547,9 +551,72 @@ public final class GestorProveedoresDirectos: ObservableObject {
         return try await adoptar(proveedor, marca: .tapo)
     }
 
-    /// Xiaomi, paso 1: guarda región y pide el QR de Mi Home. Sin
-    /// contraseña: se escanea con la aplicación de Xiaomi.
+    /// Xiaomi: usuario y contraseña en la propia aplicación, como vía
+    /// principal. La contraseña no se guarda; solo el usuario, la región
+    /// y la sesión. Si Xiaomi exige captcha o código, se devuelve ese
+    /// paso y la pantalla reintenta una vez con la verificación, sin
+    /// bucles. El QR queda como alternativa secundaria en Mac, donde
+    /// hay otro dispositivo para escanearlo.
     public func conectarXiaomi(
+        usuario: String, contrasena: String,
+        region: XiaomiRegion, buscarTodasLasRegiones: Bool = false,
+        verificacion: String? = nil
+    ) async throws -> PasoConexion {
+        let anteriores = try? almacen.leerCodable(
+            CredencialesXiaomi.self, marca: .xiaomi,
+            nombre: GuardadoProveedor.credenciales)
+        let usuarioLimpio = usuario.trimmingCharacters(in: .whitespaces)
+        try almacen.guardarCodable(
+            CredencialesXiaomi(
+                usuario: usuarioLimpio.isEmpty
+                    ? (anteriores?.usuario ?? "") : usuarioLimpio,
+                idCliente: anteriores?.idCliente ?? "",
+                regiones: [region],
+                buscarTodasLasRegiones: buscarTodasLasRegiones),
+            marca: .xiaomi, nombre: GuardadoProveedor.credenciales)
+        let proveedor = try FabricaProveedores.construir(
+            marca: .xiaomi, almacen: almacen) as! XiaomiProvider
+        proveedoresEnCurso[.xiaomi] = proveedor
+        if contrasena.isEmpty, await !proveedor.connectedRegions.isEmpty {
+            try await proveedor.connect()
+            return try await adoptar(proveedor, marca: .xiaomi)
+        }
+        guard !usuarioLimpio.isEmpty, !contrasena.isEmpty else {
+            throw ProveedorNoConfigurado.faltaSesion(
+                marca: .xiaomi,
+                detalle: "Introduce tu usuario y contraseña de Xiaomi.")
+        }
+        do {
+            try await proveedor.login(
+                username: usuarioLimpio,
+                password: contrasena,
+                captcha: xiaomiPideCaptcha ? verificacion : nil,
+                code: xiaomiPideCaptcha ? nil : verificacion,
+                region: region)
+        } catch XiaomiError.necesitaCaptcha {
+            xiaomiPideCaptcha = true
+            await marcarEstado(.necesitaCodigo, marca: .xiaomi)
+            return .necesitaCodigo(detalle:
+                "Xiaomi pide resolver un captcha para entrar con "
+                + "contraseña. Introduce el texto del captcha que "
+                + "muestra Xiaomi y confirma; no se reintenta en bucle.")
+        } catch XiaomiError.necesitaCodigo {
+            xiaomiPideCaptcha = false
+            await marcarEstado(.necesitaCodigo, marca: .xiaomi)
+            return .necesitaCodigo(detalle:
+                "Xiaomi pide un código de verificación para esta "
+                + "cuenta. Introdúcelo y confirma; los códigos por "
+                + "correo tienen límite diario, así que no se piden "
+                + "en bucle.")
+        }
+        xiaomiPideCaptcha = false
+        return try await adoptar(proveedor, marca: .xiaomi)
+    }
+
+    /// Xiaomi por QR, alternativa secundaria: solo tiene sentido donde
+    /// hay otro dispositivo para escanear, como en Mac. En el iPhone la
+    /// vía es usuario y contraseña, sin salir a Mi Home.
+    public func conectarXiaomiQR(
         region: XiaomiRegion, buscarTodasLasRegiones: Bool = false
     ) async throws -> PasoConexion {
         let anteriores = try? almacen.leerCodable(
@@ -557,6 +624,7 @@ public final class GestorProveedoresDirectos: ObservableObject {
             nombre: GuardadoProveedor.credenciales)
         try almacen.guardarCodable(
             CredencialesXiaomi(
+                usuario: anteriores?.usuario ?? "",
                 idCliente: anteriores?.idCliente ?? "",
                 regiones: [region],
                 buscarTodasLasRegiones: buscarTodasLasRegiones),
@@ -578,7 +646,7 @@ public final class GestorProveedoresDirectos: ObservableObject {
         guard let proveedor = proveedoresEnCurso[.xiaomi] as? XiaomiProvider else {
             throw ProveedorNoConfigurado.faltaSesion(
                 marca: .xiaomi,
-                detalle: "Vuelve a pedir el código QR de Xiaomi.")
+                detalle: "Vuelve a pedir el código QR de Xiaomi o entra con usuario y contraseña.")
         }
         try await proveedor.completarLoginQR()
         return try await adoptar(proveedor, marca: .xiaomi)

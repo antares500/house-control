@@ -345,7 +345,8 @@ public actor XiaomiProvider: DeviceProvider {
 
     // MARK: - Sesión por QR y contraseña
 
-    /// Reanuda la sesión guardada; sin sesión pide conectar por QR.
+    /// Reanuda la sesión guardada; sin sesión toca entrar con usuario
+    /// y contraseña (o, en Mac, con el QR como alternativa).
     public func connect() async throws {
         guard !sessions.isEmpty else {
             state = .necesitaLogin
@@ -408,8 +409,9 @@ public actor XiaomiProvider: DeviceProvider {
         try adoptSession(from: json, regionHint: region)
     }
 
-    /// Empieza el login por QR: devuelve la URL a mostrar para escanear con
-    /// Mi Home. Sin contraseña, sin captcha y sin gastar códigos.
+    /// Alternativa secundaria: empieza el login por QR y devuelve la URL
+    /// a mostrar para escanear con Mi Home desde otro dispositivo. En el
+    /// mismo móvil no sirve: ahí la vía es usuario y contraseña.
     @discardableResult
     public func beginQRLogin() async throws -> String {
         var components = URLComponents(
@@ -470,8 +472,10 @@ public actor XiaomiProvider: DeviceProvider {
         throw XiaomiError.necesitaLogin
     }
 
-    /// Alternativa guiada con contraseña. Nunca reintenta en bucle: captcha y
-    /// código se comunican como estados para que la interfaz los pida una vez.
+    /// Vía principal: usuario y contraseña de la cuenta Xiaomi en la
+    /// propia aplicación. Nunca reintenta en bucle: captcha y código se
+    /// comunican como estados para que la interfaz los pida una vez, solo
+    /// si Xiaomi los exige en este flujo.
     public func login(
         username: String,
         password: String,

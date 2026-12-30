@@ -43,7 +43,7 @@ Consecuencias por marca:
 | Ring | Nube con usuario, contraseña y código 2FA | Se guardará un token renovable. El vídeo en directo y los eventos son la parte más frágil. |
 | Ariston NET | Nube con usuario y contraseña | Integración comunitaria de referencia en Home Assistant; hay que verificar modelos y límites de consulta. |
 | 4HEAT | Nube de la marca blanca | Listado, mapa de parámetros y control desde la cuenta. Sin mapa confirmado de la placa, solo lectura por seguridad. |
-| Xiaomi Mi Home | Nube Mi Home con QR primero | Octava marca. Catálogo MIoT en tiempo de ejecución: los controles se generan desde la especificación de cada producto, sin lista cerrada de modelos. Identidad de cliente aislada y compatibilidad no oficial documentada; la identidad oficial de Xiaomi para Home Assistant no puede reutilizarse. Vídeo de cámaras P2P como módulo final. |
+| Xiaomi Mi Home | Nube Mi Home con usuario y contraseña en la propia aplicación (QR solo como alternativa en Mac, donde hay otro dispositivo para escanear) | Octava marca. Catálogo MIoT en tiempo de ejecución: los controles se generan desde la especificación de cada producto, sin lista cerrada de modelos. Identidad de cliente aislada y compatibilidad no oficial documentada; la identidad oficial de Xiaomi para Home Assistant no puede reutilizarse. Vídeo de cámaras P2P como módulo final. |
 
 Home Assistant y sus integraciones comunitarias se usarán como referencia técnica de autenticación y protocolo. Antes de reutilizar código se revisará la licencia de cada proyecto; la implementación en Swift será propia.
 
@@ -86,7 +86,7 @@ antes de dar cualquier tanda por cerrada.
 | Tapo | Sesión dual Kasa/Tapo con MFA, listado deduplicado, control IOT/SMART e hijos de regleta; identidad de aplicación inyectada, sin constantes reales en el repositorio | Compilación, cuenta real, decisión de identidad, vídeo de cámaras |
 | Aqara | Open API oficial sin backend, claves propias del usuario, código de verificación, traits en lotes, cuota mensual | Compilación, proyecto y cuenta reales, ruta base de la API |
 | 4HEAT | Nube TiEmme, filemap por emparejamiento o modelo, códecs syevo y 2ways, encendido solo con confirmación | Compilación, listado automático de estufas, filemaps reales |
-| Xiaomi Mi Home | QR primero, sesiones simultáneas por región de la misma cuenta (Singapur, China y Europa a la vez, token por región), clave did+región, una región caída no tumba las demás, catálogo MIoT, escritura validada por rango | Compilación, login QR y catálogo contra la nube real, vídeo P2P |
+| Xiaomi Mi Home | Usuario y contraseña como vía principal, captcha/código solo si Xiaomi lo exige y sin bucles, QR como alternativa secundaria en Mac, sesiones simultáneas por región de la misma cuenta (Singapur, China y Europa a la vez, token por región), clave did+región, una región caída no tumba las demás, catálogo MIoT, escritura validada por rango | Compilación, login con usuario y contraseña y catálogo contra la nube real, vídeo P2P |
 | SmartThings | OAuth con credenciales propias del usuario, listado paginado multicomponente, comandos ACCEPTED como pendientes hasta relectura, escenas, cuota mensual | Compilación, cuenta real, plan de API de pago y disponibilidad por país |
 
 Tuya/Smart Life ya existía en el proyecto y falta generalizarlo al modelo

@@ -443,6 +443,10 @@ struct VistaMarcaProveedoraMac: View {
                     Text(verbatim: "Identidad de aplicación (avanzado)")
                 }
             case .xiaomi:
+                campo("usuario", titulo: "Usuario Xiaomi (correo, teléfono o ID)",
+                      prompt: "tu@correo.es")
+                campoSecreto("contrasena", titulo: "Contraseña Xiaomi",
+                             prompt: "No se guarda")
                 Picker("Región de tu cuenta Mi Home", selection: $regionXiaomi) {
                     ForEach(XiaomiRegion.allCases, id: \.self) { region in
                         Text(verbatim: nombreRegion(region)).tag(region)
@@ -489,6 +493,15 @@ struct VistaMarcaProveedoraMac: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(ocupado)
             }
+            if marca == .xiaomi {
+                // Alternativa secundaria: en Mac sí hay otro dispositivo
+                // (el móvil) para escanear el QR con Mi Home.
+                Button { conectarQRXiaomi() } label: {
+                    Label { Text(verbatim: "Entrar con código QR desde Mi Home") }
+                        icon: { Image(systemName: "qrcode") }
+                }
+                .disabled(ocupado)
+            }
         }
     }
 
@@ -500,7 +513,6 @@ struct VistaMarcaProveedoraMac: View {
     private var tituloBotonConectar: String {
         switch marca {
         case .aqara: return "Pedir código a Aqara"
-        case .xiaomi: return "Mostrar código QR"
         case .smartThings: return "Autorizar SmartThings"
         default: return "Conectar \(marca.displayName)"
         }
@@ -508,7 +520,6 @@ struct VistaMarcaProveedoraMac: View {
 
     private var iconoBotonConectar: String {
         switch marca {
-        case .xiaomi: return "qrcode"
         case .aqara, .ring, .tapo: return "envelope"
         default: return "link"
         }
@@ -545,9 +556,12 @@ struct VistaMarcaProveedoraMac: View {
                 + "TP-Link lo exige."
         case .xiaomi:
             texto = "Compatibilidad no oficial con la nube de Xiaomi Mi "
-                + "Home: puede cambiar sin aviso. Se entra por QR, sin "
-                + "guardar contraseña, y cada región guarda su sesión. El "
-                + "vídeo de cámaras usa P2P cifrado y aún no se reproduce."
+                + "Home: puede cambiar sin aviso. Se entra con tu usuario "
+                + "y contraseña aquí mismo; la contraseña no se guarda y "
+                + "cada región guarda su sesión. Si Xiaomi exige captcha "
+                + "o código, se pide en esta pantalla. El QR queda como "
+                + "alternativa escaneándolo con el móvil. El vídeo de "
+                + "cámaras usa P2P cifrado y aún no se reproduce."
         case .ring:
             texto = "Ring no ofrece API pública para cuentas de usuario: "
                 + "esto usa su nube privada y puede cambiar sin aviso. La "
@@ -674,8 +688,11 @@ struct VistaMarcaProveedoraMac: View {
         case .xiaomi:
             ejecutar {
                 try await gestor.conectarXiaomi(
+                    usuario: campos["usuario"] ?? "",
+                    contrasena: secretos["contrasena"] ?? "",
                     region: regionXiaomi,
-                    buscarTodasLasRegiones: buscarTodasXiaomi)
+                    buscarTodasLasRegiones: buscarTodasXiaomi,
+                    verificacion: codigo.isEmpty ? nil : codigo)
             }
         case .ring:
             ejecutar {
@@ -716,12 +733,20 @@ struct VistaMarcaProveedoraMac: View {
             ejecutar { try await gestor.confirmarCodigoAqara(codigo) }
         case .tapo:
             ejecutar { try await gestor.confirmarCodigoTapo(codigo) }
-        case .ring:
+        case .ring, .xiaomi:
             conectar()
         case .smartThings:
             ejecutar { try await gestor.confirmarAutorizacionSmartThings(codigo) }
         default:
             break
+        }
+    }
+
+    private func conectarQRXiaomi() {
+        ejecutar {
+            try await gestor.conectarXiaomiQR(
+                region: regionXiaomi,
+                buscarTodasLasRegiones: buscarTodasXiaomi)
         }
     }
 

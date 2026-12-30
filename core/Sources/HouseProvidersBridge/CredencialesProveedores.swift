@@ -107,20 +107,37 @@ public struct CredencialesTapo: Codable, Equatable, Sendable {
     }
 }
 
-/// Cuenta Xiaomi: sin contraseña guardada (QR primero). La identidad de
-/// cliente va vacía salvo que Xiaomi conceda una propia; la compatibilidad
-/// es no oficial y la interfaz lo dice.
+/// Cuenta Xiaomi: se entra con usuario y contraseña en la propia
+/// aplicación; la contraseña no se guarda, solo el usuario para rellenar
+/// la pantalla y la sesión renovable aparte. La identidad de cliente va
+/// vacía salvo que Xiaomi conceda una propia; la compatibilidad es no
+/// oficial y la interfaz lo dice.
 public struct CredencialesXiaomi: Codable, Equatable, Sendable {
+    public var usuario: String
     public var idCliente: String
     public var regiones: [XiaomiRegion]
     public var buscarTodasLasRegiones: Bool
 
-    public init(idCliente: String = "",
+    public init(usuario: String = "",
+                idCliente: String = "",
                 regiones: [XiaomiRegion] = [.europa],
                 buscarTodasLasRegiones: Bool = false) {
+        self.usuario = usuario
         self.idCliente = idCliente
         self.regiones = regiones
         self.buscarTodasLasRegiones = buscarTodasLasRegiones
+    }
+
+    public init(from decoder: Decoder) throws {
+        let contenedor = try decoder.container(keyedBy: CodingKeys.self)
+        usuario = try contenedor.decodeIfPresent(
+            String.self, forKey: .usuario) ?? ""
+        idCliente = try contenedor.decodeIfPresent(
+            String.self, forKey: .idCliente) ?? ""
+        regiones = try contenedor.decodeIfPresent(
+            [XiaomiRegion].self, forKey: .regiones) ?? [.europa]
+        buscarTodasLasRegiones = try contenedor.decodeIfPresent(
+            Bool.self, forKey: .buscarTodasLasRegiones) ?? false
     }
 }
 

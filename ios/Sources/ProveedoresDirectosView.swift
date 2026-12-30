@@ -280,40 +280,11 @@ struct VistaMarcaProveedora: View {
                     .disabled(ocupado || codigo.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-        case .necesitaQR(let contenido):
-            VStack(spacing: 10) {
-                SectionTitle(verbatim: "Escanea con Mi Home")
-                Card(padding: 16) {
-                    VStack(spacing: 14) {
-                        if let imagen = QRCode.image(for: contenido, scale: 12) {
-                            Image(uiImage: UIImage(cgImage: imagen))
-                                .interpolation(.none)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(maxWidth: 260)
-                                .padding(14)
-                                .background(.white, in: RoundedRectangle(
-                                    cornerRadius: 18, style: .continuous))
-                        }
-                        Text(verbatim: "Abre Mi Home, toca el escáner y apunta "
-                            + "a este código. Después pulsa «Ya lo he escaneado» "
-                            + "y espera a que Xiaomi confirme; no se guarda "
-                            + "ninguna contraseña.")
-                            .font(.system(size: 14)).foregroundStyle(Theme.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                Button { completarQR() } label: {
-                    if ocupado { ProgressView().tint(.white) }
-                    else {
-                        Label { Text(verbatim: "Ya lo he escaneado") }
-                            icon: { Image(systemName: "checkmark.circle") }
-                    }
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(ocupado)
-            }
+        case .necesitaQR:
+            // En el iPhone no se ofrece QR: no se puede abrir Mi Home y
+            // apuntar a la propia pantalla. Se entra con usuario y
+            // contraseña en el formulario de abajo.
+            EmptyView()
         case .necesitaAutorizacion(let url):
             VStack(spacing: 10) {
                 SectionTitle(verbatim: "Autoriza en Samsung")
@@ -410,6 +381,11 @@ struct VistaMarcaProveedora: View {
                         }
                         .tint(Theme.accent)
                     case .xiaomi:
+                        campo("usuario", titulo: "Usuario Xiaomi (correo, teléfono o ID)",
+                              prompt: "tu@correo.es", secreto: false,
+                              teclado: .emailAddress)
+                        campoSecreto("contrasena", titulo: "Contraseña Xiaomi",
+                                     prompt: "No se guarda")
                         Picker("Región de tu cuenta Mi Home",
                                selection: $regionXiaomi) {
                             ForEach(XiaomiRegion.allCases, id: \.self) { region in
@@ -483,7 +459,6 @@ struct VistaMarcaProveedora: View {
     private var tituloBotonConectar: String {
         switch marca {
         case .aqara: return "Pedir código a Aqara"
-        case .xiaomi: return "Mostrar código QR"
         case .smartThings: return "Autorizar SmartThings"
         default: return "Conectar \(marca.displayName)"
         }
@@ -491,7 +466,6 @@ struct VistaMarcaProveedora: View {
 
     private var iconoBotonConectar: String {
         switch marca {
-        case .xiaomi: return "qrcode"
         case .aqara, .ring, .tapo: return "envelope"
         default: return "link"
         }
@@ -530,9 +504,12 @@ struct VistaMarcaProveedora: View {
                 + "TP-Link lo exige."
         case .xiaomi:
             texto = "Compatibilidad no oficial con la nube de Xiaomi Mi "
-                + "Home: puede cambiar sin aviso. Se entra por QR, sin "
-                + "guardar contraseña, y cada región guarda su sesión. El "
-                + "vídeo de cámaras usa P2P cifrado y aún no se reproduce."
+                + "Home: puede cambiar sin aviso. Se entra con tu usuario "
+                + "y contraseña aquí mismo, sin salir a Mi Home; la "
+                + "contraseña no se guarda y cada región guarda su "
+                + "sesión. Si Xiaomi exige captcha o código, se pide en "
+                + "esta pantalla. El vídeo de cámaras usa P2P cifrado y "
+                + "aún no se reproduce."
         case .ring:
             texto = "Ring no ofrece API pública para cuentas de usuario: "
                 + "esto usa su nube privada y puede cambiar sin aviso. La "
@@ -672,8 +649,11 @@ struct VistaMarcaProveedora: View {
         case .xiaomi:
             ejecutar {
                 try await gestor.conectarXiaomi(
+                    usuario: campos["usuario"] ?? "",
+                    contrasena: secretos["contrasena"] ?? "",
                     region: regionXiaomi,
-                    buscarTodasLasRegiones: buscarTodasXiaomi)
+                    buscarTodasLasRegiones: buscarTodasXiaomi,
+                    verificacion: codigo.isEmpty ? nil : codigo)
             }
         case .ring:
             ejecutar {
@@ -714,8 +694,9 @@ struct VistaMarcaProveedora: View {
             ejecutar { try await gestor.confirmarCodigoAqara(codigo) }
         case .tapo:
             ejecutar { try await gestor.confirmarCodigoTapo(codigo) }
-        case .ring:
-            // Ring reintenta el login con contraseña y código a la vez.
+        case .ring, .xiaomi:
+            // Ring y Xiaomi reintentan el login con contraseña y la
+            // verificación (código o captcha) a la vez, una sola vez.
             conectar()
         case .smartThings:
             ejecutar {
@@ -724,10 +705,6 @@ struct VistaMarcaProveedora: View {
         default:
             break
         }
-    }
-
-    private func completarQR() {
-        ejecutar { try await gestor.completarQRXiaomi() }
     }
 
     private func refrescar() {
