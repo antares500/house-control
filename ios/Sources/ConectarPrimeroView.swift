@@ -108,12 +108,12 @@ struct FilaAppleHome: View {
 
     private var detalle: String {
         switch model.homeKit {
-        case .off: return String(localized: "Lamps, ACs and sensors from the Home app", comment: "Settings: under Apple Home while not connected")
-        case .waiting: return String(localized: "Opening your homes…", comment: "Settings: under Apple Home while HomeKit loads")
-        case .denied: return String(localized: "Not allowed. Turn on House Control in Settings → Privacy → HomeKit", comment: "Settings: under Apple Home; the path is in iOS Settings")
+        case .off: return String(localized: "Lamps, ACs and sensors from the Home app", comment: "Ajustes: bajo Apple Home mientras no está conectado")
+        case .waiting: return String(localized: "Opening your homes…", comment: "Ajustes: bajo Apple Home mientras HomeKit carga")
+        case .denied: return String(localized: "Not allowed. Turn on House Control in Settings → Privacy → HomeKit", comment: "Ajustes: bajo Apple Home; la ruta está en Ajustes de iOS")
         case .ready(let homes, let accessories):
             if homes.isEmpty { return String(localized: "No homes yet. Set one up in the Home app") }
-            let count = String(localized: "\(accessories) accessories", comment: "Settings: under Apple Home; how many HomeKit accessories it has. The names of the homes follow")
+            let count = String(localized: "\(accessories) accessories", comment: "Ajustes: bajo Apple Home; cuántos accesorios HomeKit tiene. Siguen los nombres de las casas")
             return ([count] + homes).joined(separator: " · ")
         }
     }
@@ -138,7 +138,7 @@ struct ConectarPrimeroView: View {
                         SectionTitle("Connections")
                         Card { conexiones }
                         Footnote(text: String(localized: "Connect the ones you have. You can also connect them later, in Settings; nothing is created until you confirm the rooms.",
-                                              comment: "Connect first: under the connections list"))
+                                              comment: "Conectar primero: bajo la lista de conexiones"))
                     }
                     VStack(spacing: 10) {
                         NavigationLink(value: SettingsRoute.propuestaHabitaciones) {
@@ -150,7 +150,7 @@ struct ConectarPrimeroView: View {
                         }
                         .buttonStyle(SecondaryButtonStyle())
                         Footnote(text: String(localized: "By hand starts from one room or a layout to adapt, as before. The suggested rooms start from your connected accounts, with their lights and air conditioners already linked.",
-                                              comment: "Connect first: under the two ways to create the home"))
+                                              comment: "Conectar primero: bajo las dos formas de crear la casa"))
                     }
                     VStack(spacing: 10) {
                         SectionTitle("More ways")
@@ -239,30 +239,30 @@ struct ConectarPrimeroView: View {
         #endif
         NavigationLink(value: SettingsRoute.homeAssistant) {
             FilaConexion(symbol: "server.rack", tint: ConnectionLook.homeAssistant, title: "Home Assistant",
-                         detail: model.homeAssistantName ?? String(localized: "Connect your server", comment: "Settings: under Home Assistant while not connected"),
+                         detail: model.homeAssistantName ?? String(localized: "Connect your server", comment: "Ajustes: bajo Home Assistant mientras no está conectado"),
                          on: model.homeAssistantName != nil)
         }
         .buttonStyle(RowButtonStyle())
         RowDivider()
         NavigationLink(value: SettingsRoute.hue) {
             FilaConexion(symbol: "lightbulb.led.fill", tint: ConnectionLook.hue, title: "Philips Hue",
-                         detail: model.hueName ?? String(localized: "Pair your Hue Bridge", comment: "Settings: under Philips Hue while not connected"),
+                         detail: model.hueName ?? String(localized: "Pair your Hue Bridge", comment: "Ajustes: bajo Philips Hue mientras no está conectado"),
                          on: model.hueName != nil)
         }
         .buttonStyle(RowButtonStyle())
         RowDivider()
         NavigationLink(value: SettingsRoute.homebridge) {
             FilaConexion(symbol: ConnectionLook.symbol("homebridge"), tint: ConnectionLook.homebridge, title: "Homebridge",
-                         detail: model.homebridgeExpired ? String(localized: "Sign in again", comment: "Settings: under Homebridge when its session ran out")
-                             : model.homebridgeName ?? String(localized: "Plugins for hundreds of brands", comment: "Settings: under Homebridge while not connected"),
+                         detail: model.homebridgeExpired ? String(localized: "Sign in again", comment: "Ajustes: bajo Homebridge cuando su sesión se acabó")
+                             : model.homebridgeName ?? String(localized: "Plugins for hundreds of brands", comment: "Ajustes: bajo Homebridge mientras no está conectado"),
                          on: model.homebridgeName != nil && !model.homebridgeExpired)
         }
         .buttonStyle(RowButtonStyle())
         RowDivider()
         NavigationLink(value: SettingsRoute.roborock) {
             FilaConexion(symbol: ConnectionLook.symbol("roborock"), tint: ConnectionLook.roborock, title: "Roborock",
-                         detail: model.roborockNeedsSignIn ? String(localized: "Sign in again", comment: "Settings: under Homebridge when its session ran out")
-                             : model.roborockName ?? String(localized: "Robot vacuums from your Roborock app", comment: "Settings: under Roborock while not connected"),
+                         detail: model.roborockNeedsSignIn ? String(localized: "Sign in again", comment: "Ajustes: bajo Homebridge cuando su sesión se acabó")
+                             : model.roborockName ?? String(localized: "Robot vacuums from your Roborock app", comment: "Ajustes: bajo Roborock mientras no está conectado"),
                          on: model.roborockName != nil && !model.roborockNeedsSignIn)
         }
         .buttonStyle(RowButtonStyle())
@@ -270,10 +270,10 @@ struct ConectarPrimeroView: View {
         // Los televisores se enlazan en las conexiones del editor, como en Ajustes: esta hoja
         // se cierra y el editor se abre en su pantalla, sin dejar dos hojas peleándose.
         Button { abrirTelevisores() } label: {
-            FilaConexion(symbol: "tv", tint: ConnectionLook.tv, title: String(localized: "TVs", comment: "Settings: the TV connection's title"),
+            FilaConexion(symbol: "tv", tint: ConnectionLook.tv, title: String(localized: "TVs", comment: "Ajustes: el título de la conexión de televisores"),
                          detail: model.tvCount > 0
-                             ? String(localized: "\(model.tvCount) paired", comment: "Settings: under TVs; the placeholder is how many TVs are paired")
-                             : String(localized: "Android TV, Samsung, LG, Roku", comment: "Settings: under TVs while none is paired"),
+                             ? String(localized: "\(model.tvCount) paired", comment: "Ajustes: bajo Televisores; el marcador es cuántos televisores están enlazados")
+                             : String(localized: "Android TV, Samsung, LG, Roku", comment: "Ajustes: bajo Televisores mientras ninguno está enlazado"),
                          on: model.tvCount > 0)
         }
         .buttonStyle(RowButtonStyle())
@@ -286,11 +286,11 @@ struct ConectarPrimeroView: View {
     #if SMART_LIFE
     private var detalleSmartLife: String {
         if model.smartLifeConnected && model.smartLifeExpired {
-            return String(localized: "Sign in again", comment: "Settings: under Homebridge when its session ran out")
+            return String(localized: "Sign in again", comment: "Ajustes: bajo Homebridge cuando su sesión se acabó")
         }
         if model.smartLifeConnected {
             return model.smartLifeAccount.isEmpty
-                ? String(localized: "Signed in", comment: "Settings: Smart Life account when its name is unknown")
+                ? String(localized: "Signed in", comment: "Ajustes: cuenta Smart Life cuando su nombre es desconocido")
                 : model.smartLifeAccount
         }
         return String(localized: "Connect Smart Life")

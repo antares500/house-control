@@ -33,7 +33,7 @@ final class SyncTests: XCTestCase {
         XCTAssertNil(SyncState(message: ["type": "hello"]))
     }
 
-    /// A server and a client in one process, over the real TLS-PSK transport.
+    /// Un servidor y un cliente en un proceso, sobre el transporte TLS-PSK real.
     private func makePair(clientKey: Data? = nil) -> (SyncServer, SyncClient) {
         let server = SyncServer(store: MemorySecretStore())
         let pairing = server.reset(name: "Test Mac")
@@ -52,7 +52,7 @@ final class SyncTests: XCTestCase {
             if let port = server.port, port != 0 { return .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!) }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        throw XCTSkip("The listener did not start (no network access in this environment?)")
+        throw XCTSkip("El listener no arrancó (¿sin acceso a red en este entorno?)")
     }
 
     func testPlanTravelsFromMacToPhoneAndUpdatesArePushed() async throws {
@@ -65,14 +65,14 @@ final class SyncTests: XCTestCase {
         var held: Data?
         client.planRevision = { held.map(PlanStore.revision(of:)) }
 
-        let first = expectation(description: "first state")
+        let first = expectation(description: "primer estado")
         var received: [SyncState] = []
         client.onState = { state in
             received.append(state)
             if let data = state.plan { held = data }
             if received.count == 1 { first.fulfill() }
         }
-        let peerSeen = expectation(description: "server saw the phone")
+        let peerSeen = expectation(description: "el servidor vio el móvil")
         server.onPeersChanged = { if server.connectedDevices == ["Test iPhone"] { peerSeen.fulfill() } }
 
         client.fixedEndpoint = try await waitForPort(server)
@@ -82,16 +82,16 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(received[0].plan, plan)
         XCTAssertEqual(received[0].userCode, "code-1")
 
-        // Asking again with the same revision must not resend the plan.
-        let second = expectation(description: "refresh")
+        // Preguntar otra vez con la misma revisión no debe reenviar el plano.
+        let second = expectation(description: "refresco")
         client.onState = { state in received.append(state); second.fulfill() }
         client.refresh()
         await fulfillment(of: [second], timeout: 10)
         XCTAssertNil(received[1].plan)
         XCTAssertEqual(received[1].revision, PlanStore.revision(of: plan))
 
-        // Saving a new plan on the Mac reaches the phone without it asking.
-        let third = expectation(description: "push")
+        // Guardar un plano nuevo en el Mac llega al móvil sin que pregunte.
+        let third = expectation(description: "empuje")
         client.onState = { state in received.append(state); third.fulfill() }
         plan = Data("{\"name\":\"Two\",\"rooms\":[]}".utf8)
         server.broadcast()
@@ -103,16 +103,16 @@ final class SyncTests: XCTestCase {
         let (server, client) = makePair()
         defer { client.stop(); server.stop() }
         server.snapshot = { SyncState(macName: "Test Mac", revision: "", plan: nil, userCode: "", smartLifeConnected: false) }
-        let connected = expectation(description: "connected")
+        let connected = expectation(description: "conectado")
         client.onState = { _ in connected.fulfill() }
         client.fixedEndpoint = try await waitForPort(server)
         client.start()
         await fulfillment(of: [connected], timeout: 10)
 
-        let shown = expectation(description: "shown")
-        let hiddenWhileAway = expectation(description: "hidden while the phone was away")
+        let shown = expectation(description: "mostrado")
+        let hiddenWhileAway = expectation(description: "oculto mientras el móvil estaba fuera")
         hiddenWhileAway.isInverted = true
-        let hidden = expectation(description: "hidden")
+        let hidden = expectation(description: "oculto")
         let away = Flag()
         server.onShowQR = { content, device in
             XCTAssertEqual(device, "Test iPhone")
@@ -122,9 +122,9 @@ final class SyncTests: XCTestCase {
         XCTAssertTrue(client.showQR("tuyaSmart--qrLogin?token=t1"))
         await fulfillment(of: [shown], timeout: 10)
 
-        // The code is scanned from another app: ours goes to the background and iOS cuts
-        // the connection. The code must stay up on the Mac.
-        let gone = expectation(description: "phone disconnected")
+        // El código se escanea desde otra app: la nuestra pasa a segundo plano e iOS corta
+        // la conexión. El código debe quedarse en el Mac.
+        let gone = expectation(description: "móvil desconectado")
         server.onPeersChanged = { if server.connectedDevices.isEmpty { gone.fulfill() } }
         away.isSet = true
         client.stop()
@@ -132,10 +132,10 @@ final class SyncTests: XCTestCase {
         server.onPeersChanged = nil
         await fulfillment(of: [hiddenWhileAway], timeout: 0.4)
 
-        // Signed in while away: the Mac is told to take the code down once the phone is back.
+        // Sesión iniciada mientras estaba fuera: al Mac se le dice retirar el código cuando el móvil vuelve.
         XCTAssertFalse(client.showQR(nil))
         away.isSet = false
-        let back = expectation(description: "reconnected")
+        let back = expectation(description: "reconectado")
         client.onState = { _ in back.fulfill() }
         client.start()
         await fulfillment(of: [back, hidden], timeout: 10)
@@ -148,12 +148,12 @@ final class SyncTests: XCTestCase {
                                      "hue": ["host": "10.0.0.2", "key": "k"]]
         server.snapshot = { SyncState(macName: "Test Mac", revision: "", plan: nil, userCode: "", smartLifeConnected: false,
                                       connections: shared) }
-        // Catalogs sent before the Mac is reachable are delivered once it is.
+        // Los catálogos enviados antes de que el Mac sea alcanzable se entregan cuando lo es.
         client.sendCatalog([["id": "A1", "name": "Hall lamp", "kind": "light"]])
-        let state = expectation(description: "state")
+        let state = expectation(description: "estado")
         var connections: [String: Any]?
         client.onState = { connections = $0.connections; state.fulfill() }
-        let catalog = expectation(description: "catalog")
+        let catalog = expectation(description: "catálogo")
         server.onCatalog = { devices, phone in
             XCTAssertEqual(phone, "Test iPhone")
             XCTAssertEqual(devices.first?["name"] as? String, "Hall lamp")
@@ -164,7 +164,7 @@ final class SyncTests: XCTestCase {
         await fulfillment(of: [state, catalog], timeout: 10)
         XCTAssertEqual((connections?["homeassistant"] as? [String: Any])?["token"] as? String, "t")
         XCTAssertEqual((connections?["hue"] as? [String: Any])?["key"] as? String, "k")
-        // A Mac that predates connections sends none: the phone must keep its own.
+        // Un Mac anterior a las conexiones no envía ninguna: el móvil debe conservar las suyas.
         XCTAssertNil(SyncState(message: ["type": "state", "mac": "Old Mac"])?.connections)
     }
 
@@ -178,21 +178,21 @@ final class SyncTests: XCTestCase {
         }
         let phonePlan = Data("{\"name\":\"Phone home\",\"rooms\":[{\"id\":\"a\",\"rect\":[0,0,3,3]}]}".utf8)
         client.planRevision = { PlanStore.revision(of: phonePlan) }
-        let connected = expectation(description: "connected")
+        let connected = expectation(description: "conectado")
         client.onState = { _ in connected.fulfill() }
         client.fixedEndpoint = try await waitForPort(server)
         client.start()
         await fulfillment(of: [connected], timeout: 10)
 
-        // The plan arrives byte for byte; the Mac's broadcast does not send it back.
-        let arrived = expectation(description: "plan on the Mac")
+        // El plano llega byte a byte; la difusión del Mac no lo devuelve.
+        let arrived = expectation(description: "plano en el Mac")
         server.onPlan = { data, phone in
             XCTAssertEqual(phone, "Test iPhone")
             macPlan = data
             arrived.fulfill()
             server.broadcast()
         }
-        let echoed = expectation(description: "state after the push")
+        let echoed = expectation(description: "estado tras el empuje")
         var after: SyncState?
         client.onState = { after = $0; echoed.fulfill() }
         XCTAssertTrue(client.sendPlan(phonePlan))
@@ -201,9 +201,9 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(after?.revision, PlanStore.revision(of: phonePlan))
         XCTAssertNil(after?.plan)
 
-        // Something that is not a plan is dropped.
-        server.onPlan = { _, _ in XCTFail("not a plan") }
-        let shared = expectation(description: "connections on the Mac")
+        // Algo que no es un plano se descarta.
+        server.onPlan = { _, _ in XCTFail("no es un plano") }
+        let shared = expectation(description: "conexiones en el Mac")
         server.onConnections = { connections, userCode, _ in
             XCTAssertEqual((connections["hue"] as? [String: Any])?["key"] as? String, "k")
             XCTAssertEqual(userCode, "u9")
@@ -221,21 +221,21 @@ final class SyncTests: XCTestCase {
         let hub = DeviceHub(directory: folder)
         defer { hub.disconnect(service: "hue"); hub.disconnect(service: "homeassistant") }
 
-        // Nothing set here yet: a peer's connection is taken, stamps and all.
+        // Nada puesto aquí aún: la conexión de un par se toma, marcas y todo.
         XCTAssertTrue(hub.adoptConnections(["hue": ["host": "10.0.0.2", "key": "k1", "updated": 100.0]]))
         XCTAssertEqual(hub.hue.info["host"] as? String, "10.0.0.2")
         XCTAssertEqual((hub.shareableConnections["hue"] as? [String: Any])?["updated"] as? Double, 100)
-        // An older one is ignored, a newer one replaces it.
+        // Una más vieja se ignora, una más nueva la sustituye.
         XCTAssertFalse(hub.adoptConnections(["hue": ["host": "10.0.0.3", "key": "k0", "updated": 50.0]]))
         XCTAssertTrue(hub.adoptConnections(["hue": ["host": "10.0.0.4", "key": "k2", "updated": 200.0]]))
         XCTAssertEqual(hub.hue.info["host"] as? String, "10.0.0.4")
-        // A platform the peer does not mention is left alone.
+        // Una plataforma que el par no menciona se deja en paz.
         XCTAssertFalse(hub.adoptConnections([:]))
         XCTAssertTrue(hub.hue.isConnected)
-        // A newer disconnect travels as "removed".
+        // Una desconexión más nueva viaja como "removed".
         XCTAssertTrue(hub.adoptConnections(["hue": ["removed": true, "updated": 300.0]]))
         XCTAssertFalse(hub.hue.isConnected)
-        // Disconnecting here is newer than anything the peer had, and is shared.
+        // Desconectar aquí es más nuevo que cualquier cosa que tuviera el par, y se comparte.
         XCTAssertTrue(hub.adoptConnections(["homeassistant": ["url": "http://ha.local:8123", "token": "t", "updated": 10.0]]))
         hub.disconnect(service: "homeassistant")
         XCTAssertEqual((hub.shareableConnections["homeassistant"] as? [String: Any])?["removed"] as? Bool, true)
@@ -248,10 +248,10 @@ final class SyncTests: XCTestCase {
         defer { client.stop(); server.stop() }
         var served = false
         server.snapshot = { served = true; return SyncState(macName: "Test Mac", revision: "", plan: nil, userCode: "", smartLifeConnected: false) }
-        let refused = expectation(description: "refused")
+        let refused = expectation(description: "rechazado")
         refused.assertForOverFulfill = false
         client.onStatus = { if case .failed = client.status { refused.fulfill() } }
-        client.onState = { _ in XCTFail("a phone with the wrong key must not receive anything") }
+        client.onState = { _ in XCTFail("un móvil con la clave incorrecta no debe recibir nada") }
         client.fixedEndpoint = try await waitForPort(server)
         client.start()
         await fulfillment(of: [refused], timeout: 10)

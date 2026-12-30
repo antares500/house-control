@@ -1,13 +1,13 @@
-// A TV on its cabinet or on the wall. When it is on, its screen shows the app in that app's
-// colours — the home screen as a grid of tiles, a film as slow drifting light — and spills a
-// little of that light into the room.
+// Una tele en su mueble o en la pared. Cuando está encendida, su pantalla muestra la app en los colores de esa
+// app — la pantalla de inicio como rejilla de tarjetas, una película como luz que deriva despacio — y derrama un
+// poco de esa luz en la habitación.
 import * as THREE from 'three';
 import { box, mat, at } from './kit.js';
 
 const BLACK = '#121317';
 const DARK_WOOD = '#5a4636';
 
-// The colours each app paints its screen with: background, accent, and a third for the light.
+// Los colores con los que cada app pinta su pantalla: fondo, acento, y un tercero para la luz.
 const APP_LOOK = {
   youtube: ['#0f0f0f', '#ff0033', '#ffffff'],
   netflix: ['#000000', '#e50914', '#b20710'],
@@ -25,7 +25,7 @@ const APP_LOOK = {
   'vk video': ['#0b0b0b', '#0077ff', '#ffffff'],
   'live tv': ['#071224', '#2f6dff', '#ffb21f'],
 };
-// Without an app: a TV's home screen, a row of coloured tiles.
+// Sin una app: la pantalla de inicio de una tele, una fila de tarjetas de colores.
 const HOME_TILES = ['#ff0033', '#e50914', '#00a8e1', '#1db954', '#113ccf', '#ffb21f'];
 
 function lookOf(app) {
@@ -39,7 +39,7 @@ function lookOf(app) {
   return ['#0c0d12', `#${c.getHexString()}`, '#ffffff'];
 }
 
-/** The colour an app is known by, for the panel's tile and tooltip. */
+/** El color por el que se conoce una app, para la tarjeta y la información emergente del panel. */
 export function tvAccent(app) {
   return lookOf(app)?.[1] || '#8aa4d6';
 }
@@ -57,7 +57,7 @@ export class TVUnit {
     const set = new THREE.Group();
     let screenY;
     if (cfg.wall) {
-      // On the wall: the screen's centre at a seated eye height, close to the wall.
+      // En la pared: el centro de la pantalla a una altura de ojos sentado, cerca de la pared.
       screenY = 1.25;
       set.add(at(box(sw + 0.03, sh + 0.03, 0.04, mat(BLACK, { rough: 0.4 }), { r: 0.008 }), 0, screenY - sh / 2 - 0.015, -0.16));
     } else {
@@ -74,7 +74,7 @@ export class TVUnit {
     set.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.group.add(set);
 
-    // The picture: a small canvas, redrawn a few times a second while something plays.
+    // La imagen: un lienzo pequeño, redibujado unas veces por segundo mientras algo se reproduce.
     this.canvas = document.createElement('canvas');
     this.canvas.width = 320;
     this.canvas.height = 180;
@@ -89,7 +89,7 @@ export class TVUnit {
     this.panel.position.set(0, screenY, z);
     this.group.add(this.panel);
 
-    // The light the picture throws into the room.
+    // La luz que la imagen arroja a la habitación.
     this.glow = new THREE.PointLight(0xffffff, 0, 3.2, 2);
     this.glow.position.set(0, screenY, z + 0.55);
     this.group.add(this.glow);
@@ -114,12 +114,12 @@ export class TVUnit {
     this.hoverGoal = 0;
   }
 
-  /** Where the tooltip points: the top of the screen. */
+  /** Dónde apunta la información emergente: lo alto de la pantalla. */
   anchor(out) {
     return out.set(0, this.screenY + this.cfg.width * 0.3, this.screenZ).applyMatrix4(this.group.matrixWorld);
   }
 
-  /** The point to look at when the TV is opened, and which way it faces. */
+  /** El punto al que mirar cuando se abre la tele, y hacia dónde mira. */
   focusPoint(out) {
     return out.set(0, this.screenY, this.screenZ).applyMatrix4(this.group.matrixWorld);
   }
@@ -135,7 +135,7 @@ export class TVUnit {
     if (instant) this.power = this.goal;
   }
 
-  /** A key was pressed: the screen answers with a blink. */
+  /** Se pulsó una tecla: la pantalla responde con un parpadeo. */
   pulse() { if (this.goal) this.flash = 1; }
 
   draw() {
@@ -145,7 +145,7 @@ export class TVUnit {
     const t = this.clock;
     const look = this.look;
     if (!look) {
-      // Home screen: a dark backdrop, a row of app tiles, a highlighted one.
+      // Pantalla de inicio: un fondo oscuro, una fila de tarjetas de apps, una resaltada.
       const g = ctx.createLinearGradient(0, 0, W, H);
       g.addColorStop(0, '#16233f');
       g.addColorStop(1, '#0a0f1c');
@@ -168,7 +168,7 @@ export class TVUnit {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
     if (this.state.playing && this.state.playing !== 'idle') {
-      // A film: soft pools of light drifting about, in the app's colours.
+      // Una película: charcos suaves de luz derivando, en los colores de la app.
       const blobs = [[accent, 0.31, 0.7], [third, 0.53, 0.5], ['#ffffff', 0.17, 0.35], [accent, 0.71, 0.45]];
       for (const [i, [color, speed, size]] of blobs.entries()) {
         const x = W * (0.5 + 0.38 * Math.sin(t * speed + i * 1.9));
@@ -189,13 +189,13 @@ export class TVUnit {
         ctx.fillRect(W / 2 - 14, H / 2 - 18, 10, 36);
         ctx.fillRect(W / 2 + 4, H / 2 - 18, 10, 36);
       }
-      // The progress bar along the bottom.
+      // La barra de progreso a lo largo de la parte inferior.
       ctx.fillStyle = 'rgba(255,255,255,0.25)';
       ctx.fillRect(16, H - 12, W - 32, 3);
       ctx.fillStyle = accent;
       ctx.fillRect(16, H - 12, (W - 32) * ((t * 0.01) % 1), 3);
     } else {
-      // The app's own home: its name, and rows of thumbnails.
+      // El inicio propio de la app: su nombre, y filas de miniaturas.
       ctx.fillStyle = accent;
       ctx.font = 'bold 26px -apple-system, "Segoe UI", Roboto, sans-serif';
       ctx.fillText(this.state.app || '', 18, 42);
@@ -218,7 +218,7 @@ export class TVUnit {
     let moving = this.power !== this.goal || this.flash > 0;
     if (this.power > 0.01) {
       this.clock += dt;
-      // Ten frames a second is plenty for drifting light, and cheap.
+      // Diez fotogramas por segundo bastan para la luz que deriva, y es barato.
       const frame = this.animating ? Math.floor(this.clock * 10) : 0;
       if (frame !== this.drawn) { this.draw(); this.texture.needsUpdate = true; this.drawn = frame; }
       moving = moving || this.animating;

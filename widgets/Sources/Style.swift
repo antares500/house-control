@@ -2,7 +2,7 @@ import SwiftUI
 import WidgetKit
 import HouseCore
 
-/// The panel's palette (web/src/style.css), so a widget reads as the same app.
+/// La paleta del panel (web/src/style.css), para que un widget se lea como la misma app.
 enum Palette {
     static let night = Color(hex: "#0a0e1a")
     static let dusk = Color(hex: "#161d33")
@@ -27,7 +27,7 @@ extension Color {
                   blue: Double(value & 0xff) / 255)
     }
 
-    /// The colour of white light at `kelvin` (Tanner Helland's fit), as warm as the 3D view draws it.
+    /// El color de la luz blanca a `kelvin` (el ajuste de Tanner Helland), tan cálido como lo dibuja la vista 3D.
     init(kelvin: Double) {
         let t = max(1000, min(40000, kelvin)) / 100
         let r = t <= 66 ? 255 : 329.698727446 * pow(t - 60, -0.1332047592)
@@ -39,7 +39,7 @@ extension Color {
 }
 
 extension HomeSnapshot.Light {
-    /// What the lamp shines in: its colour, or its white temperature (plugs glow warm).
+    /// En qué brilla la lámpara: su color, o su temperatura de blanco (los enchufes brillan cálidos).
     var glow: Color {
         if let color { return Color(hex: color) }
         return capabilities.contains("temp") ? Color(kelvin: temp) : Palette.warm
@@ -66,26 +66,26 @@ extension HomeSnapshot.AC {
 
     var modeName: String { Self.modeName(mode) }
 
-    /// An AC mode's name, as the panel's mode buttons say it.
+    /// El nombre de un modo del aire acondicionado, como lo dicen los botones de modo del panel.
     static func modeName(_ mode: String) -> String {
         switch mode {
-        case "cool": String(localized: "ac.mode.cool", defaultValue: "Cool", comment: "Air conditioner mode: cooling")
-        case "heat": String(localized: "ac.mode.heat", defaultValue: "Heat", comment: "Air conditioner mode: heating")
-        case "dry": String(localized: "ac.mode.dry", defaultValue: "Dry", comment: "Air conditioner mode: dehumidifying")
-        case "fan": String(localized: "ac.mode.fan", defaultValue: "Fan", comment: "Air conditioner mode: fan only, no cooling or heating")
-        case "auto": String(localized: "ac.mode.auto", defaultValue: "Auto", comment: "Air conditioner mode: automatic")
+        case "cool": String(localized: "ac.mode.cool", defaultValue: "Cool", comment: "Modo del aire acondicionado: frío")
+        case "heat": String(localized: "ac.mode.heat", defaultValue: "Heat", comment: "Modo del aire acondicionado: calor")
+        case "dry": String(localized: "ac.mode.dry", defaultValue: "Dry", comment: "Modo del aire acondicionado: deshumidificar")
+        case "fan": String(localized: "ac.mode.fan", defaultValue: "Fan", comment: "Modo del aire acondicionado: solo ventilador, sin frío ni calor")
+        case "auto": String(localized: "ac.mode.auto", defaultValue: "Auto", comment: "Modo del aire acondicionado: automático")
         default: mode.prefix(1).uppercased() + mode.dropFirst()
         }
     }
 
-    /// The fan speed's name.
+    /// El nombre de la velocidad del ventilador.
     var fanName: String {
         switch fan {
-        case "auto": String(localized: "ac.fan.auto", defaultValue: "Auto", comment: "Air conditioner fan speed: automatic")
-        case "low": String(localized: "ac.fan.low", defaultValue: "Low", comment: "Air conditioner fan speed")
-        case "medium": String(localized: "ac.fan.medium", defaultValue: "Medium", comment: "Air conditioner fan speed")
-        case "high": String(localized: "ac.fan.high", defaultValue: "High", comment: "Air conditioner fan speed")
-        case "turbo": String(localized: "ac.fan.turbo", defaultValue: "Turbo", comment: "Air conditioner fan speed: the strongest")
+        case "auto": String(localized: "ac.fan.auto", defaultValue: "Auto", comment: "Velocidad del ventilador del aire acondicionado: automática")
+        case "low": String(localized: "ac.fan.low", defaultValue: "Low", comment: "Velocidad del ventilador del aire acondicionado")
+        case "medium": String(localized: "ac.fan.medium", defaultValue: "Medium", comment: "Velocidad del ventilador del aire acondicionado")
+        case "high": String(localized: "ac.fan.high", defaultValue: "High", comment: "Velocidad del ventilador del aire acondicionado")
+        case "turbo": String(localized: "ac.fan.turbo", defaultValue: "Turbo", comment: "Velocidad del ventilador del aire acondicionado: la más fuerte")
         default: fan
         }
     }
@@ -105,7 +105,7 @@ extension HomeSnapshot.AC {
 }
 
 extension HomeSnapshot.Scene {
-    /// A colour that says what the scene does: its brightest colour, else warm or cool white.
+    /// Un color que dice qué hace el ambiente: su color más brillante, si no blanco cálido o frío.
     var tint: Color {
         let patches = lights.values
         if let hex = patches.compactMap({ $0["color"]?.string }).first { return Color(hex: hex) }
@@ -117,10 +117,10 @@ extension HomeSnapshot.Scene {
 }
 
 extension HomeSnapshot {
-    /// "6 of 11 lights on", "All lights off".
+    /// «6 de 11 luces encendidas», «Todas las luces apagadas».
     var lightsLine: String {
-        lightsOn == 0 ? String(localized: "All lights off", comment: "Widget: every lamp of the home is off")
-            : String(localized: "\(lightsOn) of \(lights.count) lights on", comment: "Widget: how many of the home's lamps are on, e.g. “6 of 11 lights on”")
+        lightsOn == 0 ? String(localized: "All lights off", comment: "Widget: cada lámpara de la casa está apagada")
+            : String(localized: "\(lightsOn) of \(lights.count) lights on", comment: "Widget: cuántas lámparas de la casa están encendidas, p. ej. «6 de 11 luces encendidas»")
     }
 
     var climateLine: String? {
@@ -130,10 +130,10 @@ extension HomeSnapshot {
 
     var activeScene: Scene? { scenes.first { $0.id == scene } }
 
-    /// Rooms with lamps, in plan order.
+    /// Habitaciones con lámparas, en orden del plano.
     var roomsWithLights: [Room] { rooms.filter { r in lights.contains { $0.room == r.id } } }
 
-    /// Just one room, with its lamps, ACs and furniture: for a model of that room alone.
+    /// Solo una habitación, con sus lámparas, aires acondicionados y muebles: para un modelo de esa habitación sola.
     func only(_ id: String) -> HomeSnapshot {
         guard let room = room(id) else { return self }
         var copy = self
@@ -148,7 +148,7 @@ extension HomeSnapshot {
     }
 }
 
-/// The night-blue background every widget sits on, with a warm bloom when lamps are on.
+/// El fondo azul noche sobre el que se sienta cada widget, con un resplandor cálido cuando hay lámparas encendidas.
 struct WidgetBackdrop: View {
     var warmth: Double = 0
 
@@ -162,26 +162,26 @@ struct WidgetBackdrop: View {
 }
 
 extension View {
-    /// The widget's background, which the system removes in StandBy or the tinted home screen.
+    /// El fondo del widget, que el sistema quita en StandBy o en la pantalla de inicio teñida.
     func homeBackground(warmth: Double = 0) -> some View {
         containerBackground(for: .widget) { WidgetBackdrop(warmth: warmth) }
     }
 }
 
-/// A small caps label above a group ("SCENES", "LIVING").
-/// The words the widgets and controls say about a device's state. A lamp's and an AC's "Off"
-/// are separate keys: many languages give them different forms.
+/// Una etiqueta en versalitas sobre un grupo («AMBIENTES», «SALÓN»).
+/// Las palabras que los widgets y controles dicen sobre el estado de un dispositivo. El «Apagada» de una lámpara y el de un aire acondicionado
+/// son claves separadas: muchos idiomas les dan formas distintas.
 enum Words {
-    static var lightOn: String { String(localized: "light.on", defaultValue: "On", comment: "A lamp's state: switched on") }
-    static var lightOff: String { String(localized: "light.off", defaultValue: "Off", comment: "A lamp's state: switched off") }
-    static var lightsOn: String { String(localized: "lights.on", defaultValue: "On", comment: "Every lamp of the home: switched on (plural)") }
-    static var lightsOff: String { String(localized: "lights.off", defaultValue: "Off", comment: "Every lamp of the home: switched off (plural)") }
-    static var acOff: String { String(localized: "ac.off", defaultValue: "Off", comment: "An air conditioner's state: switched off") }
+    static var lightOn: String { String(localized: "light.on", defaultValue: "On", comment: "Estado de una lámpara: encendida") }
+    static var lightOff: String { String(localized: "light.off", defaultValue: "Off", comment: "Estado de una lámpara: apagada") }
+    static var lightsOn: String { String(localized: "lights.on", defaultValue: "On", comment: "Cada lámpara de la casa: encendida (plural)") }
+    static var lightsOff: String { String(localized: "lights.off", defaultValue: "Off", comment: "Cada lámpara de la casa: apagada (plural)") }
+    static var acOff: String { String(localized: "ac.off", defaultValue: "Off", comment: "Estado de un aire acondicionado: apagado") }
 
-    /// What VoiceOver says for a lamp: its name and whether it is on.
+    /// Qué dice VoiceOver de una lámpara: su nombre y si está encendida.
     static func spoken(_ name: String, on: Bool) -> String {
-        on ? String(localized: "\(name), on", comment: "VoiceOver: a lamp that is on; the placeholder is its name")
-            : String(localized: "\(name), off", comment: "VoiceOver: a lamp that is off; the placeholder is its name")
+        on ? String(localized: "\(name), on", comment: "VoiceOver: una lámpara que está encendida; el marcador es su nombre")
+            : String(localized: "\(name), off", comment: "VoiceOver: una lámpara que está apagada; el marcador es su nombre")
     }
 }
 
@@ -190,7 +190,7 @@ struct Caption: View {
     init(_ text: LocalizedStringKey) { self.text = text }
 
     var body: some View {
-        // In capitals the way the language writes them (Greek drops its accents).
+        // En mayúsculas como las escribe el idioma (el griego pierde los acentos).
         Text(text)
             .textCase(.uppercase)
             .font(.system(size: 10.5, weight: .bold))
@@ -200,7 +200,7 @@ struct Caption: View {
     }
 }
 
-/// The deep links the app understands.
+/// Los enlaces profundos que entiende la app.
 enum DeepLink {
     static func home() -> URL { URL(string: "housecontrol://open")! }
     static func device(_ id: String) -> URL {
@@ -212,14 +212,14 @@ enum DeepLink {
     }
 }
 
-// MARK: - Family and rendering mode
+// MARK: - Familia y modo de renderizado
 
 private struct StillFamilyKey: EnvironmentKey { static let defaultValue: WidgetFamily? = nil }
 private struct StillModeKey: EnvironmentKey { static let defaultValue: WidgetRenderingMode? = nil }
 
 extension EnvironmentValues {
-    /// Set by `widgets/Render`, which draws the widgets as still images outside WidgetKit
-    /// (the system's own values cannot be set there).
+    /// Fijado por `widgets/Render`, que dibuja los widgets como imágenes fijas fuera de WidgetKit
+    /// (los valores propios del sistema no se pueden fijar ahí).
     var stillFamily: WidgetFamily? {
         get { self[StillFamilyKey.self] }
         set { self[StillFamilyKey.self] = newValue }
@@ -231,8 +231,8 @@ extension EnvironmentValues {
     }
 }
 
-/// The family a widget is drawn for and whether it is in full colour (not the tinted or
-/// clear home screen, StandBy at night, or the Lock Screen).
+/// La familia para la que se dibuja un widget y si está a todo color (no la pantalla de inicio teñida o
+/// transparente, StandBy de noche, o la pantalla de bloqueo).
 struct WidgetLook: DynamicProperty {
     @Environment(\.widgetFamily) private var widgetFamily
     @Environment(\.widgetRenderingMode) private var widgetRenderingMode
@@ -243,7 +243,7 @@ struct WidgetLook: DynamicProperty {
 
     enum Accessory { case circular, rectangular, inline }
 
-    /// Which Lock Screen shape this is (accessory families exist on the iPhone only).
+    /// Qué forma de pantalla de bloqueo es esta (las familias de accesorio existen solo en el iPhone).
     var accessory: Accessory? {
         #if os(iOS)
         switch family {

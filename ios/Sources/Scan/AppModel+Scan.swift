@@ -3,16 +3,16 @@ import SwiftUI
 import HouseCore
 
 extension AppModel {
-    /// True on an iPhone that has a LiDAR camera.
+    /// True en un iPhone que tiene cámara LiDAR.
     var canScan: Bool { ScanController.isSupported }
 
-    /// Where the last scan is kept as RoomPlan measured it, beside the plan.
+    /// Dónde se guarda el último escaneo tal como lo midió RoomPlan, junto al plano.
     var scanSaveURL: URL { plans.directory.appendingPathComponent("last-scan.json") }
 
-    /// Opens the scanner for a home called `name`, once any sheet in the way has gone.
+    /// Abre el escáner para una casa llamada `name`, una vez que se haya ido cualquier hoja que estorbe.
     func openScan(name: String? = nil) {
         scanReplay = nil
-        if let name, !name.isEmpty { scanName = name } else { scanName = customPlanName ?? String(localized: "My home", comment: "Name of the user's own home while it has none") }
+        if let name, !name.isEmpty { scanName = name } else { scanName = customPlanName ?? String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno") }
         let covered = showSettings || showNewHome || showWelcome
         showSettings = false
         showNewHome = false
@@ -23,17 +23,17 @@ extension AppModel {
         }
     }
 
-    /// What the banner says once a scan is saved: a floor added, or the home ready.
+    /// Qué dice el aviso una vez guardado un escaneo: una planta añadida, o la casa lista.
     private func scannedBanner(floor: String?) -> String {
         switch (floor, customPlanName) {
-        case let (floor?, home?): String(localized: "\(floor) added to \(home)", comment: "Banner after a scan: a floor added to the home; the placeholders are the floor's and the home's names")
-        case let (floor?, nil): String(localized: "\(floor) added to your home", comment: "Banner after a scan; the placeholder is the floor's name")
-        case let (nil, home?): String(localized: "\(home) is ready", comment: "Banner after a scan; the placeholder is the home's name")
-        case (nil, nil): String(localized: "Your home is ready", comment: "Banner after a scan")
+        case let (floor?, home?): String(localized: "\(floor) added to \(home)", comment: "Aviso tras un escaneo: una planta añadida a la casa; los marcadores son los nombres de la planta y de la casa")
+        case let (floor?, nil): String(localized: "\(floor) added to your home", comment: "Aviso tras un escaneo; el marcador es el nombre de la planta")
+        case let (nil, home?): String(localized: "\(home) is ready", comment: "Aviso tras un escaneo; el marcador es el nombre de la casa")
+        case (nil, nil): String(localized: "Your home is ready", comment: "Aviso tras un escaneo")
         }
     }
 
-    /// Saves a scanned home as this phone's home, or as a new floor of the home already here.
+    /// Guarda una casa escaneada como casa de este teléfono, o como planta nueva de la casa que ya está aquí.
     func saveScan(_ scanned: [String: Any], asFloor floor: String?, edit: Bool) {
         var plan = scanned
         if let floor, let home = plans.customPlan() {
@@ -42,7 +42,7 @@ extension AppModel {
         do {
             try savePlan(plan)
         } catch {
-            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not save the scanned home", comment: "Banner"), tint: Theme.red))
+            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not save the scanned home", comment: "Aviso"), tint: Theme.red))
             return
         }
         UserDefaults.standard.set(true, forKey: "welcomed")

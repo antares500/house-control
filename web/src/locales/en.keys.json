@@ -857,6 +857,10 @@
     "at": "web/src/editor/editor.js:1590"
   },
   {
+    "key": "Antenna",
+    "at": "web/src/store.js:71"
+  },
+  {
     "key": "Any chat",
     "at": "web/src/agent/console.js:18"
   },
@@ -1803,6 +1807,10 @@
     ]
   },
   {
+    "key": "Evening football",
+    "at": "web/src/store.js:78"
+  },
+  {
     "key": "Every accessory its plugins bring: Govee, Xiaomi, Nest, Sonoff…",
     "at": "web/src/editor/connections.js:16"
   },
@@ -2078,6 +2086,10 @@
     "at": "web/src/editor/connections.js:19"
   },
   {
+    "key": "How a snowflake forms",
+    "at": "web/src/store.js:73"
+  },
+  {
     "key": "How it works",
     "at": "web/src/editor/connections.js:546"
   },
@@ -2241,6 +2253,10 @@
   {
     "key": "Its lamps, air conditioners and thermometers appear here. Link them like any other device.",
     "at": "web/src/editor/connections.js:550"
+  },
+  {
+    "key": "Jazz for a quiet evening",
+    "at": "web/src/store.js:77"
   },
   {
     "key": "just now",
@@ -2419,6 +2435,10 @@
     "text": "Warm white"
   },
   {
+    "key": "Link is live",
+    "at": "web/src/agent/console.js:308"
+  },
+  {
     "key": "Linked",
     "at": "web/src/editor/editor.js:589"
   },
@@ -2430,6 +2450,14 @@
     "key": "Live",
     "at": "web/src/agent/console.js:233",
     "note": "The AI Access link is running."
+  },
+  {
+    "key": "Lo-fi beats to relax to",
+    "at": "web/src/store.js:73"
+  },
+  {
+    "key": "Live TV",
+    "at": "web/src/store.js:69"
   },
   {
     "key": "Load floor plan…",
@@ -2598,6 +2626,10 @@
     "at": "web/src/editor/editor.js:710"
   },
   {
+    "key": "News at nine",
+    "at": "web/src/store.js:78"
+  },
+  {
     "key": "Next",
     "at": "web/src/ui/tv.js:133"
   },
@@ -2674,6 +2706,10 @@
   {
     "key": "North wall",
     "at": "web/src/editor/editor.js:43"
+  },
+  {
+    "key": "Northern lights over Lofoten — 4K",
+    "at": "web/src/store.js:73"
   },
   {
     "key": "Not a valid plan: {error}",
@@ -2810,6 +2846,10 @@
     "placeholders": [
       "tab"
     ]
+  },
+  {
+    "key": "Only available inside the app",
+    "at": "web/src/bridge.js:34"
   },
   {
     "key": "Only if you already have a project on platform.tuya.com with your app account linked. The QR sign-in above takes priority when both are set.",
@@ -3562,6 +3602,10 @@
     "at": "web/src/agent/console.js:234"
   },
   {
+    "key": "Stopped — the link no longer works",
+    "at": "web/src/agent/console.js:311"
+  },
+  {
     "key": "Stream address",
     "at": "web/src/editor/connections.js:755"
   },
@@ -4005,6 +4049,10 @@
     "at": "web/src/editor/connections.js:209"
   },
   {
+    "key": "Undid the last floor plan change",
+    "at": "web/src/agent/console.js:316"
+  },
+  {
     "key": "Undo",
     "at": "web/src/editor/editor.js:165"
   },
@@ -4203,6 +4251,10 @@
     "text": "Off"
   },
   {
+    "key": "Weather",
+    "at": "web/src/store.js:78"
+  },
+  {
     "key": "West wall",
     "at": "web/src/editor/editor.js:43"
   },
@@ -4273,6 +4325,10 @@
   {
     "key": "Windows only show on the far walls; the walls facing the camera are cut away.",
     "at": "web/src/editor/editor.js:1653"
+  },
+  {
+    "key": "Winter playlist",
+    "at": "web/src/store.js:77"
   },
   {
     "key": "Works with assistants that can open web pages: ChatGPT, Claude, Gemini, Perplexity, Grok.",

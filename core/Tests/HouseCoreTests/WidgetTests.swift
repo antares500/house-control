@@ -24,8 +24,8 @@ final class WidgetTests: XCTestCase {
 
     func testWidgetsDrawTheShownFloorOfAHomeOnSeveral() {
         var h = home()
-        XCTAssertEqual(h.shownFloor, h, "a home on one floor is drawn whole")
-        h.levels = [.init(id: "ground", name: "Ground floor"), .init(id: "up", name: "First floor")]
+        XCTAssertEqual(h.shownFloor, h, "una casa de una planta se dibuja entera")
+        h.levels = [.init(id: "ground", name: "Planta baja"), .init(id: "up", name: "Primera planta")]
         h.rooms[0].level = "ground"
         h.rooms.append(.init(id: "bed", name: "Bedroom", x: 0, z: 0, w: 4, d: 3, floor: "walnut", level: "up"))
         h.lights.append(.init(id: "bedside", name: "Bedside", room: "bed", type: "table", x: 1, z: 1, capabilities: [],
@@ -70,13 +70,13 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(main.temp, 2400)
         XCTAssertEqual(h.light("tv")!.color, "#ff7a3c")
         XCTAssertFalse(h.light("plug")!.on)
-        // A plug cannot take a colour: the scene's temperature rule leaves it alone.
+        // Un enchufe no puede tomar un color: la regla de temperatura de la escena lo deja en paz.
         XCTAssertEqual(h.light("plug")!.color, "#ffffff")
         let ac = h.ac("ac")!
         XCTAssertTrue(ac.on)
         XCTAssertEqual(ac.target, 22)
         XCTAssertEqual(Set(changes.map(\.id)), ["main", "tv", "plug", "ac"])
-        // Changing a lamp by hand leaves the scene.
+        // Cambiar una lámpara a mano sale de la escena.
         _ = h.apply(.light("tv", on: false))
         XCTAssertNil(h.scene)
     }
@@ -89,10 +89,10 @@ final class WidgetTests: XCTestCase {
         XCTAssertFalse(h.isActive(room))
         _ = h.apply(.scene("room"))
         XCTAssertTrue(h.light("main")!.on && h.light("tv")!.on)
-        // A lamp it does not name is left alone.
+        // Una lámpara que no nombra se deja en paz.
         XCTAssertTrue(h.light("plug")!.on)
         XCTAssertTrue(h.isActive(room))
-        // Any of its lamps still on: the next tap turns them off.
+        // Alguna de sus lámparas aún encendida: el siguiente toque las apaga.
         _ = h.apply(.light("main", on: false))
         let (_, changes) = h.apply(.scene("room"))
         XCTAssertEqual(changes.map(\.id), ["tv"])
@@ -109,12 +109,12 @@ final class WidgetTests: XCTestCase {
         let home: [String: Any] = ["name": "Flat", "rooms": [["id": "living"], ["id": "bed"]], "lights": [["id": "a"]]]
         try store.saveCustom(home)
         XCTAssertTrue(store.earlierHomes().isEmpty)
-        // An edit of the same home soon after the last copy is not kept again.
+        // Una edición de la misma casa poco después de la última copia no se guarda otra vez.
         try store.saveCustom(["name": "Flat", "rooms": [["id": "living"], ["id": "bed"]], "lights": [] as [Any]])
         XCTAssertEqual(store.earlierHomes().count, 1)
         try store.saveCustom(["name": "Flat", "rooms": [["id": "living"], ["id": "bed"]], "lights": [["id": "b"]]])
         XCTAssertEqual(store.earlierHomes().count, 1)
-        // A scan in its place is another home: the one before it is kept.
+        // Un escaneo en su lugar es otra casa: la de antes se guarda.
         try store.saveCustom(["name": "Scan", "rooms": [["id": "r1"]]])
         let kept = store.earlierHomes()
         XCTAssertEqual(kept.count, 2)
@@ -153,13 +153,13 @@ final class WidgetTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
         let shared = SharedHome(directory: dir)
-        XCTAssertNil(shared.perform(.light("main")), "no snapshot yet")
+        XCTAssertNil(shared.perform(.light("main")), "aún sin instantánea")
         XCTAssertTrue(shared.publish(home()))
         XCTAssertFalse(shared.publish(home()), "unchanged")
         let done = try XCTUnwrap(shared.perform(.light("main")))
         XCTAssertEqual(done.entry.action.on, true)
         XCTAssertTrue(shared.snapshot()!.light("main")!.on)
-        // The app's older view must not overwrite what the widget did.
+        // La vista antigua de la app no debe sobrescribir lo que hizo el widget.
         XCTAssertFalse(shared.publish(home()))
         XCTAssertFalse(shared.isTaken(done.entry.id))
         let taken = shared.takeActions()
@@ -168,7 +168,7 @@ final class WidgetTests: XCTestCase {
         XCTAssertTrue(shared.publish(home()))
     }
 
-    /// The app starting up must show what a widget did, not overwrite it with its own older view.
+    /// La app al arrancar debe mostrar lo que hizo un widget, no sobrescribirlo con su vista antigua.
     @MainActor
     func testBridgeAdoptsBeforePublishing() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -185,9 +185,9 @@ final class WidgetTests: XCTestCase {
         bridge.isReady = true
         let stale = try JSONSerialization.jsonObject(with: JSONEncoder().encode(home()))
         bridge.publish(["snapshot": stale])
-        XCTAssertTrue(ran.isEmpty, "delivered by the widget: not sent again")
+        XCTAssertTrue(ran.isEmpty, "entregado por el widget: no se envía otra vez")
         let lights = try XCTUnwrap(adopted?["lights"] as? [String: Any])
         XCTAssertEqual((lights["main"] as? [String: Any])?["on"] as? Bool, true)
-        XCTAssertTrue(shared.snapshot()!.light("main")!.on, "the stale snapshot was not stored")
+        XCTAssertTrue(shared.snapshot()!.light("main")!.on, "la instantánea vieja no se guardó")
     }
 }

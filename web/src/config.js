@@ -1,5 +1,5 @@
-// Loads and normalises a floor plan ("home.json"). Everything the 3D scene and the UI
-// know about the apartment comes from this one document, so swapping the file swaps the home.
+// Carga y normaliza un plano ("home.json"). Todo lo que la escena 3D y la interfaz
+// saben del piso viene de este único documento, así que cambiar el archivo cambia la casa.
 import { t, tc } from './i18n.js';
 
 const LIGHT_TYPES = ['ceiling', 'pendant', 'spots', 'floor', 'table', 'strip'];
@@ -9,10 +9,10 @@ export class ConfigError extends Error {}
 
 export const LIGHT_KINDS = LIGHT_TYPES;
 
-// A lamp or an AC is real when it is linked to a device of a connected platform:
-// `link: { service, id }` (Home Assistant, Philips Hue, Homebridge, Apple Home) or, for Smart Life,
-// `tuya: { deviceId }`. An AC's `sensor: { service, id }` is a thermometer for its room.
-// A camera may instead name its own stream: `stream: { url }` (HLS, MJPEG or a JPEG snapshot).
+// Una lámpara o un aire acondicionado es real cuando está vinculado a un dispositivo de una plataforma conectada:
+// `link: { service, id }` (Home Assistant, Philips Hue, Homebridge, Apple Home) o, para Smart Life,
+// `tuya: { deviceId }`. El `sensor: { service, id }` de un aire es un termómetro para su habitación.
+// Una cámara puede indicar en su lugar su propia emisión: `stream: { url }` (HLS, MJPEG o una captura JPEG).
 export const LINK_FIELDS = ['tuya', 'link', 'sensor', 'stream'];
 
 export function linkOf(d) {
@@ -21,12 +21,12 @@ export function linkOf(d) {
   return null;
 }
 
-/** A camera's own stream address, when it has one (an IP camera linked by its URL). */
+/** La dirección de emisión propia de una cámara, cuando la tiene (una cámara IP vinculada por su URL). */
 export const streamOf = (d) => (typeof d?.stream?.url === 'string' && /^https?:\/\//i.test(d.stream.url.trim()) ? d.stream.url.trim() : null);
 
 export const isLinked = (d) => Boolean(linkOf(d) || streamOf(d));
 
-/** The platforms House Control can link to, in the order the editor lists them. */
+/** Las plataformas a las que House Control puede vincularse, en el orden en que las lista el editor. */
 export const SERVICES = {
   smartlife: { name: 'Smart Life', short: 'Smart Life' },
   homeassistant: { name: 'Home Assistant', short: 'Home Assistant' },
@@ -38,31 +38,31 @@ export const SERVICES = {
 };
 export const FLOOR_KINDS = ['oak', 'walnut', 'tile', 'stone'];
 
-// Christmas: a smart plug (or a smart string of lights) can look like a Christmas tree or a
-// garland. Both are lamps to everything else — scenes, widgets, the devices behind them — and
-// older apps, which do not know `tree` / `garland`, show the lamp `type` they were saved with.
+// Navidad: un enchufe inteligente (o una guirnalda inteligente) puede parecer un árbol de Navidad o una
+// guirnalda. Para todo lo demás ambos son lámparas —escenas, widgets, los dispositivos detrás— y las
+// apps antiguas, que no conocen `tree` / `garland`, muestran el `type` de lámpara con el que se guardaron.
 export const TREE_STYLES = ['classic', 'slim', 'full', 'spiral'];
 export const TREE_COLORS = ['green', 'blue', 'frosted', 'white', 'silver', 'gold'];
 export const TREE_ORNAMENTS = ['classic', 'silver', 'candy', 'rainbow', 'none'];
 export const TREE_TOPPERS = ['star', 'snowflake', 'none'];
 export const GARLAND_STYLES = ['swag', 'straight', 'curtain'];
-// What colour the bulbs are and what they do. These are the panel's to change, like a lamp's
-// colour; the plan only says what a tree or a garland starts with.
+// De qué color son las bombillas y qué hacen. Cambiarlo es cosa del panel, como el color de una
+// lámpara; el plano solo dice con qué empieza un árbol o una guirnalda.
 export const FESTIVE_PALETTES = ['multi', 'warm', 'cool', 'blue', 'icy', 'red', 'green', 'purple'];
 export const FESTIVE_EFFECTS = ['steady', 'twinkle', 'chase', 'fade'];
-// How wide a tree of each style is, for its height, when the plan does not say.
+// Cuánto de ancho es un árbol de cada estilo, para su altura, cuando el plano no lo dice.
 const TREE_WIDTH = { classic: 0.6, slim: 0.36, full: 0.78, spiral: 0.5 };
 
 const pick = (value, list, fallback) => (list.includes(value) ? value : fallback);
 
-/** The Christmas season, from mid-November to the Orthodox Old New Year and a few days after. */
+/** La temporada navideña, de mediados de noviembre al Año Nuevo viejo ortodoxo y unos días después. */
 export function christmasSeason(now = new Date()) {
   const m = now.getMonth();
   const d = now.getDate();
   return (m === 10 && d >= 15) || m === 11 || (m === 0 && d <= 20);
 }
 
-/** A lamp's festive look, normalised, or null for an ordinary lamp. `H` is its room's ceiling. */
+/** El aspecto festivo de una lámpara, normalizado, o null para una lámpara normal. `H` es el techo de su habitación. */
 function festiveOf(l, H) {
   if (l.tree && typeof l.tree === 'object') {
     const t = l.tree;
@@ -86,7 +86,7 @@ function festiveOf(l, H) {
     return {
       kind: 'garland',
       style: pick(g.style, GARLAND_STYLES, 'swag'),
-      // Along the wall it hangs on; how far it drops for a curtain of lights.
+      // A lo largo de la pared de la que cuelga; cuánto cae en una cortina de luces.
       length: clampNum(l.length, 0.4, 20, 2.4),
       drop: clampNum(g.drop, 0.2, Math.max(0.3, H - 0.4), Math.min(1.1, H * 0.45)),
       lights: pick(g.lights, FESTIVE_PALETTES, 'warm'),
@@ -96,9 +96,9 @@ function festiveOf(l, H) {
   return null;
 }
 
-/** Where an outlet at `pos` sits: on the nearest wall of `room`, facing into it. `rot` turns
- *  the model's front (+z) into the room; `inset` is half the wall's thickness, so the plate
- *  touches the wall's face (exterior walls are thicker than the ones between two rooms). */
+/** Dónde va un enchufe en `pos`: en la pared más cercana de `room`, mirando hacia dentro. `rot` gira
+ *  el frente del modelo (+z) hacia la habitación; `inset` es la mitad del grosor de la pared, para que la placa
+ *  toque la cara de la pared (las paredes exteriores son más gruesas que las de entre dos habitaciones). */
 export function wallMount(room, rooms, [x, z]) {
   const walls = [
     { d: z - room.z, pos: [x, room.z], rot: 0, n: [0, 1] },
@@ -107,12 +107,12 @@ export function wallMount(room, rooms, [x, z]) {
     { d: room.x + room.w - x, pos: [room.x + room.w, z], rot: -90, n: [-1, 0] },
   ];
   const wall = walls.reduce((a, b) => (b.d < a.d ? b : a));
-  const along = wall.n[0] ? 1 : 0; // the coordinate that runs along the wall
+  const along = wall.n[0] ? 1 : 0; // la coordenada que corre a lo largo de la pared
   const lo = along ? room.z : room.x;
   const hi = along ? room.z + room.d : room.x + room.w;
   const p = [...wall.pos];
   p[along] = Math.min(hi - 0.15, Math.max(lo + 0.15, p[along]));
-  // Interior when another room on the same floor lies right behind this wall at that point.
+  // Interior cuando otra habitación de la misma planta está justo detrás de esta pared en ese punto.
   const behind = [p[0] - wall.n[0] * 0.1, p[1] - wall.n[1] * 0.1];
   const interior = rooms.some((r) => r !== room && r.level === room.level
     && behind[0] > r.x && behind[0] < r.x + r.w && behind[1] > r.z && behind[1] < r.z + r.d);
@@ -120,19 +120,19 @@ export function wallMount(room, rooms, [x, z]) {
   return { pos: [p[0] + wall.n[0] * inset, p[1] + wall.n[1] * inset], rot: wall.rot, interior, out: [-wall.n[0], -wall.n[1]] };
 }
 
-// A home on several floors lists them in "levels", lowest first: [{ id, name, wallHeight? }].
-// Rooms, furniture and openings say which one they are on with "level"; lamps and ACs are on
-// their room's. Without "levels" (or without "level" on an item) everything is on the first.
-export const SLAB = 0.3; // thickness of the floor between two levels, metres
+// Una casa de varias plantas las lista en "levels", de la más baja a la más alta: [{ id, name, wallHeight? }].
+// Las habitaciones, los muebles y las aberturas dicen en cuál están con "level"; las lámparas y los aires, en la de
+// su habitación. Sin "levels" (o sin "level" en un elemento) todo está en la primera.
+export const SLAB = 0.3; // grosor del suelo entre dos plantas, en metros
 
 export function levelsOf(raw) {
   const list = Array.isArray(raw?.levels) ? raw.levels.filter((l) => l && typeof l.id === 'string' && l.id) : [];
   return list.length ? list : [{ id: 'main', name: t('Ground floor') }];
 }
 
-// The demo homes that come with the app (web/public/plans) are written in English. Shown in
-// another language their names are too (tc('demo', …), keys taken from those files by
-// tools/l10n/web-keys.mjs); a person's own plan ("custom") is never translated.
+// Las casas de demostración que vienen con la app (web/public/plans) están escritas en inglés. Al mostrarse en
+// otro idioma, sus nombres también (tc('demo', …), claves tomadas de esos archivos por
+// tools/l10n/web-keys.mjs); el plano propio de una persona ("custom") nunca se traduce.
 export const DEMO_PLANS = ['home', 'studio', 'house'];
 
 function translateDemo(raw) {
@@ -143,11 +143,11 @@ function translateDemo(raw) {
   return plan;
 }
 
-// The plan exactly as written on disk (the editor works on this form).
+// El plano tal como está escrito en el disco (el editor trabaja con esta forma).
 export async function loadRawConfig() {
   const boot = window.__HOUSE_BOOT__;
-  // The native app hands over the plan itself for the person's own home (and for a demo the
-  // iPhone's editor opens); `plan` says which one it is.
+  // La app nativa entrega el plano mismo para la casa propia de la persona (y para una demostración que
+  // abre el editor del iPhone); `plan` dice cuál es.
   if (boot?.config) return DEMO_PLANS.includes(boot.plan) ? translateDemo(boot.config) : boot.config;
   const plan = (boot?.plan !== 'custom' && boot?.plan) || new URLSearchParams(location.search).get('plan') || 'home';
   const res = await fetch(`./plans/${plan}.json`);
@@ -196,7 +196,7 @@ export function normalize(raw) {
     return level;
   });
   const ground = levels[0].id;
-  // `unknown`: the error for an item on a floor the plan does not have, made from that floor's id.
+  // `unknown`: el error para un elemento en una planta que el plano no tiene, hecho desde el id de esa planta.
   const levelOf = (item, unknown) => {
     if (item.level == null) return ground;
     need(levelIds.has(item.level), unknown(item.level));
@@ -222,10 +222,10 @@ export function normalize(raw) {
     return { type: o.type || 'door', from: o.from, to: o.to, sill: o.sill ?? 0.85, head: o.head ?? 2.1, level };
   });
 
-  // An outlet ("outlet": true) is a lamp that looks like a wall socket: on/off only, drawn on
-  // the wall of its room nearest to where it was put. Older apps ignore the flag and show a lamp.
-  // A tree stands on the floor where it was put; a garland hangs on the nearest wall, like an outlet.
-  // The trees of the demo homes ("seasonal") are only put up for the Christmas season.
+  // Un enchufe ("outlet": true) es una lámpara que parece una toma de pared: solo encendido/apagado, dibujada en
+  // la pared de su habitación más cercana a donde se puso. Las apps antiguas ignoran la marca y muestran una lámpara.
+  // Un árbol se apoya en el suelo donde se puso; una guirnalda cuelga de la pared más cercana, como un enchufe.
+  // Los árboles de las casas de demostración ("seasonal") solo se ponen en temporada navideña.
   const lights = (raw.lights || []).filter((l) => l.seasonal !== true || christmasSeason()).map((l) => {
     unique(l.id, t('A light is missing an "id"'));
     need(roomIds.has(l.room), t('Light "{id}" refers to unknown room "{room}"', { id: l.id, room: l.room }));
@@ -241,7 +241,7 @@ export function normalize(raw) {
       rot: l.rot || 0,
       outlet,
       festive,
-      capabilities: outlet ? [] : l.capabilities || [], // plain smart plugs: on/off only
+      capabilities: outlet ? [] : l.capabilities || [], // enchufes inteligentes simples: solo encendido/apagado
       level: roomLevel.get(l.room),
       ...(onWall ? { mount: wallMount(room, rooms, l.pos) } : {}),
     };
@@ -255,9 +255,9 @@ export function normalize(raw) {
     return { ...a, name: a.name || a.id, y: a.y ?? 2.2, min: a.min ?? 16, max: a.max ?? 30, level: roomLevel.get(a.room) };
   });
 
-  // A camera hangs high on a wall of its room, looking into it: `aim` turns it left (+) or
-  // right (−) of straight ahead, `tilt` is how far it looks down, both in degrees. One that
-  // is not linked to a real camera is a demo camera: it shows the 3D model from where it hangs.
+  // Una cámara cuelga alta en una pared de su habitación, mirando hacia dentro: `aim` la gira a la izquierda (+) o
+  // a la derecha (−) de mirar de frente, `tilt` es cuánto mira hacia abajo, ambos en grados. Una que
+  // no está vinculada a una cámara real es una cámara de demostración: muestra el modelo 3D desde donde cuelga.
   const cameras = (raw.cameras || []).map((c) => {
     unique(c.id, t('A camera is missing an "id"'));
     need(roomIds.has(c.room), t('Camera "{id}" refers to unknown room "{room}"', { id: c.id, room: c.room }));
@@ -276,8 +276,8 @@ export function normalize(raw) {
     };
   });
 
-  // A robot vacuum lives at its dock, against a wall of its room; it cleans the rooms of its
-  // floor. Linked like a lamp (`link`, `tuya`); one that is not is a demo that cleans by itself.
+  // Un robot aspirador vive en su base, contra una pared de su habitación; limpia las habitaciones de su
+  // planta. Vinculado como una lámpara (`link`, `tuya`); uno que no lo está es de demostración y limpia solo.
   const vacuums = (raw.vacuums || []).map((v) => {
     unique(v.id, t('A vacuum is missing an "id"'));
     need(roomIds.has(v.room), t('Vacuum "{id}" refers to unknown room "{room}"', { id: v.id, room: v.room }));
@@ -286,9 +286,9 @@ export function normalize(raw) {
     return { ...v, name: v.name || v.id, level: room.level, mount: wallMount(room, rooms, v.pos) };
   });
 
-  // A TV stands on its cabinet (`stand`, the default) or hangs on the wall, `pos` and `rot`
-  // placing it like a piece of furniture (`rot` 0 faces south, +z); `width` is the screen's in
-  // metres (a 55" screen is 1.22 m). Linked like a lamp; one that is not is a demo TV.
+  // Una tele se apoya en su mueble (`stand`, por defecto) o cuelga de la pared, con `pos` y `rot`
+  // colocándola como un mueble (`rot` 0 mira al sur, +z); `width` es el ancho de la pantalla en
+  // metros (una pantalla de 55" mide 1,22 m). Vinculada como una lámpara; una que no lo está es una tele de demostración.
   const tvs = (raw.tvs || []).map((v) => {
     unique(v.id, t('A TV is missing an "id"'));
     need(roomIds.has(v.room), t('TV "{id}" refers to unknown room "{room}"', { id: v.id, room: v.room }));
@@ -308,12 +308,12 @@ export function normalize(raw) {
     return { id: s.id, name: s.name || s.id, icon: s.icon || 'sun', lights: s.lights || {}, acs: s.acs || {}, tvs: s.tvs || {}, toggle: s.toggle === true };
   });
 
-  // A TV cabinet the editor keeps under a TV for older apps (`device` names the TV) is drawn
-  // by the TV itself.
+  // Un mueble de tele que el editor mantiene bajo una tele para las apps antiguas (`device` nombra la tele) lo dibuja
+  // la propia tele.
   const tvIds = new Set(tvs.map((v) => v.id));
   const furniture = (raw.furniture || []).filter((f) => !(f.type === 'tv' && tvIds.has(f.device))).map((f, i) => {
     const level = levelOf(f, (floor) => t('Furniture #{n} is on unknown floor "{floor}"', { n: i + 1, floor }));
-    // Stairs climb to the floor above unless told otherwise.
+    // Las escaleras suben a la planta de arriba salvo que se diga otra cosa.
     const H = levels.find((l) => l.id === level).wallHeight;
     return f.type === 'stairs' && f.height == null ? { ...f, level, height: H + SLAB } : { ...f, level };
   });
@@ -324,7 +324,7 @@ export function normalize(raw) {
     maxX: Math.max(...rs.map((r) => r.x + r.w)),
     maxZ: Math.max(...rs.map((r) => r.z + r.d)),
   });
-  // A floor with no rooms yet borrows the outline of the whole home.
+  // Una planta sin habitaciones todavía toma prestado el contorno de toda la casa.
   const all = box(rooms);
   for (const l of levels) {
     const own = rooms.filter((r) => r.level === l.id);

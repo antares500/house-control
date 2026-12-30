@@ -170,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        agent.stop(reason: "House Control quit")
+        agent.stop(reason: cadena("House Control quit"))
     }
 
     /// `kill`, cerrar sesión o Ctrl-C terminan la aplicación sin applicationWillTerminate: el túnel de
@@ -181,7 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             signal(sig, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
             source.setEventHandler { [weak self] in
-                MainActor.assumeIsolated { self?.agent.stop(reason: "House Control quit") }
+                MainActor.assumeIsolated { self?.agent.stop(reason: cadena("House Control quit")) }
                 exit(0)
             }
             source.resume()
@@ -294,7 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let earlier = earlierHomesMenuItem() { menu.addItem(earlier) }
             menu.addItem(withTitle: cadena("Reveal Device Log"), action: #selector(revealLog), keyEquivalent: "").target = self
             menu.addItem(.separator())
-            let islandItem = menu.addItem(withTitle: cadena("Show Island", comment: "Menu: the Island at the top of the screen, on or off"), action: #selector(toggleIsland), keyEquivalent: "")
+            let islandItem = menu.addItem(withTitle: cadena("Show Island", comment: "Menú: la Isla en lo alto de la pantalla, encendida o apagada"), action: #selector(toggleIsland), keyEquivalent: "")
             islandItem.target = self
             islandItem.state = island?.isShown == true ? .on : .off
             let login = LoginItem.state
@@ -310,12 +310,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 menu.addItem(withTitle: cadena("Stop AI Access"), action: #selector(stopAgent), keyEquivalent: "").target = self
             }
             for device in sync.connectedDevices {
-                let item = menu.addItem(withTitle: cadena("\(device) is connected", comment: "Menu: a paired phone that is connected now"), action: nil, keyEquivalent: "")
+                let item = menu.addItem(withTitle: cadena("\(device) is connected", comment: "Menú: un teléfono enlazado que está conectado ahora"), action: nil, keyEquivalent: "")
                 item.image = NSImage(systemSymbolName: "iphone", accessibilityDescription: nil)
             }
             menu.addItem(.separator())
             menu.addItem(aboutMenuItem())
-            menu.addItem(withTitle: cadena("Reload", comment: "Menu: loads the panel, the island and the editor again"), action: #selector(reloadAll), keyEquivalent: "").target = self
+            menu.addItem(withTitle: cadena("Reload", comment: "Menú: carga el panel, la isla y el editor otra vez"), action: #selector(reloadAll), keyEquivalent: "").target = self
             menu.addItem(withTitle: cadena("Quit House Control"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
             statusItem.menu = menu
             statusItem.button?.performClick(nil)
@@ -364,7 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Una plataforma se conectó o desconectó: leer los dispositivos de nuevo y avisar a los teléfonos.
     private func connectionsChanged() {
         reloadLinks()
-        setPolling(false) // reads at once while the panel or the island is open
+        setPolling(false) // lee al momento mientras el panel o la isla están abiertos
         sync.broadcast()
         refreshSettings()
     }
@@ -784,7 +784,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func poll() {
         Task { @MainActor in
             guard let update = await hub.poll() else { return }
-            panel.host.call("applyRemote", update) // the island adopts it from the panel
+            panel.host.call("applyRemote", update) // la isla lo adopta del panel
         }
     }
 
@@ -880,7 +880,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.refreshSettings()
         }
         sync.onShowQR = { [weak self] content, device in self?.showLoginCode(content, for: device) }
-        sync.start() // only listens once a phone has been paired
+        sync.start() // solo escucha una vez que se ha enlazado un teléfono
     }
 
     /// Guarda un plano que guardó un iPhone. El primero pasa a ser la casa activa; los siguientes
@@ -890,7 +890,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try plans.saveCustom(data: data, select: first || plans.activePlan == "custom")
         } catch {
-            NSLog("House Control: could not store the plan from %@: %@", phone, error.localizedDescription)
+            NSLog("House Control: no se pudo guardar el plano de %@: %@", phone, error.localizedDescription)
             return
         }
         reloadLinks()
@@ -907,7 +907,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.hide()
         let pairing = sync.enable(name: computerName)
         if pairingWindow == nil {
-            let window = QRWindowController(title: cadena("Pair Phone", comment: "Window title"))
+            let window = QRWindowController(title: cadena("Pair Phone", comment: "Título de ventana"))
             window.onClose = { [weak self] in self?.pairingWindow = nil }
             window.addButton(cadena("Copy Pairing Link")) { [weak self] in
                 guard let link = self?.sync.pairing?.link else { return }
@@ -927,7 +927,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = cadena("Reset pairing?")
         alert.informativeText = cadena("Every phone paired so far stops syncing until it scans the new code.")
-        alert.addButton(withTitle: cadena("Reset", comment: "Button: reset the pairing"))
+        alert.addButton(withTitle: cadena("Reset", comment: "Botón: restablecer el enlace"))
         alert.addButton(withTitle: cadena("Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         sync.reset(name: computerName)
@@ -937,7 +937,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func refreshPairingWindow() {
         let devices = sync.connectedDevices
         if !devices.isEmpty {
-            pairingWindow?.setStatus(cadena("Connected: \(devices.formatted(.list(type: .and)))", comment: "Pairing window: the phones connected now"), active: true)
+            pairingWindow?.setStatus(cadena("Connected: \(devices.formatted(.list(type: .and)))", comment: "Ventana de enlace: los teléfonos conectados ahora"), active: true)
         } else if sync.isAdvertised {
             pairingWindow?.setStatus(cadena("Waiting for a phone…"), active: false)
         } else {
@@ -1073,7 +1073,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .init(id: "homekit", name: "Apple Home", symbol: "homekit", tint: .yellow,
                   detail: connected("homekit")
                     ? cadena("\(cadena("\(homeKit["count"] as? Int ?? 0) devices")), from \(homeKit["from"] as? String ?? cadena("your iPhone"))",
-                             comment: "Apple Home in Settings: how many devices, and the paired iPhone that listed them")
+                             comment: "Apple Home en Ajustes: cuántos dispositivos, y el iPhone enlazado que los listó")
                     : cadena("Comes from a paired iPhone"), connected: connected("homekit")),
         ]
         // Marcas directas y casas multifabricante, con su estado honesto.
@@ -1130,7 +1130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         main.addItem(appItem)
 
         let editItem = NSMenuItem()
-        let edit = NSMenu(title: cadena("Edit", comment: "The Edit menu"))
+        let edit = NSMenu(title: cadena("Edit", comment: "El menú Edición"))
         edit.addItem(withTitle: cadena("Undo"), action: Selector(("undo:")), keyEquivalent: "z")
         edit.addItem(withTitle: cadena("Redo"), action: Selector(("redo:")), keyEquivalent: "Z")
         edit.addItem(.separator())
@@ -1142,8 +1142,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         main.addItem(editItem)
 
         let windowItem = NSMenuItem()
-        let window = NSMenu(title: cadena("Window", comment: "The Window menu"))
-        window.addItem(withTitle: cadena("Close", comment: "Window menu: closes the window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let window = NSMenu(title: cadena("Window", comment: "El menú Ventana"))
+        window.addItem(withTitle: cadena("Close", comment: "Menú Ventana: cierra la ventana"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         window.addItem(withTitle: cadena("Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowItem.submenu = window
         main.addItem(windowItem)

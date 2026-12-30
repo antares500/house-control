@@ -1,5 +1,5 @@
-# The Mac's widget extension, embedded into HouseControl.app by scripts/build-app.sh
-# (the Mac app itself is a Swift package; the iPhone's extension is in ../ios/project.yml).
+# La extensión de widgets del Mac, incrustada en HouseControl.app por scripts/build-app.sh
+# (la app del Mac misma es un paquete Swift; la extensión del iPhone está en ../ios/project.yml).
 name: HouseWidgetsMac
 options:
   bundleIdPrefix: io.github.0xprobabillity

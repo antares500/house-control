@@ -62,17 +62,17 @@ final class SettingsWindowController: NSWindowController {
         tabs.tabStyle = .toolbar
         // El nombre en inglés es el id del panel (show(pane:), HOUSE_OPEN_SETTINGS); la pestaña lo muestra traducido.
         let panes: [(String, String, String, AnyView)] = [
-            ("General", cadena("General", comment: "Settings pane"), "gearshape", AnyView(GeneralPane())),
-            ("Home", cadena("Home", comment: "Settings pane: the floor plan"), "house", AnyView(HomePane())),
-            ("Connections", cadena("Connections", comment: "Settings pane"), "point.3.connected.trianglepath.dotted", AnyView(ConnectionsPane())),
-            ("Phone", cadena("Phone", comment: "Settings pane: pairing a phone"), "iphone", AnyView(PhonePane())),
+            ("General", cadena("General", comment: "Panel de ajustes"), "gearshape", AnyView(GeneralPane())),
+            ("Home", cadena("Home", comment: "Panel de ajustes: el plano"), "house", AnyView(HomePane())),
+            ("Connections", cadena("Connections", comment: "Panel de ajustes"), "point.3.connected.trianglepath.dotted", AnyView(ConnectionsPane())),
+            ("Phone", cadena("Phone", comment: "Panel de ajustes: enlazar un teléfono"), "iphone", AnyView(PhonePane())),
             ("AI Access", cadena("AI Access"), "sparkles", AnyView(AgentPane())),
-            ("About", cadena("About", comment: "Settings pane: version and links"), "info.circle", AnyView(AboutPane())),
+            ("About", cadena("About", comment: "Panel de ajustes: versión y enlaces"), "info.circle", AnyView(AboutPane())),
         ]
         for (id, title, symbol, view) in panes {
             let host = NSHostingController(rootView: view.environmentObject(model).environment(\.locale, .cadenas))
             host.sizingOptions = .preferredContentSize
-            host.title = title // the tab controller names the window after the pane on show
+            host.title = title // el controlador de pestañas nombra la ventana como el panel al mostrarlo
             let item = NSTabViewItem(viewController: host)
             item.identifier = id
             item.label = title
@@ -272,7 +272,7 @@ private struct AgentPane: View {
                         Badge(symbol: "sparkles", tint: .purple)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(cadena("AI Access"))
-                            Text(model.aiLive ? cadena("Live: an assistant can run your home") : cadena("Off", comment: "AI Access is off"))
+                            Text(model.aiLive ? cadena("Live: an assistant can run your home") : cadena("Off", comment: "Acceso IA está apagado"))
                                 .foregroundStyle(model.aiLive ? .green : .secondary).font(.callout)
                         }
                     }

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Merges translations into the String Catalogs.
+"""Fusiona traducciones en los String Catalogs.
 
-    tools/l10n/merge.py <lang> translations.json
+    tools/l10n/merge.py <idioma> translations.json
 
-translations.json: [{"catalog": …, "key": …, "value": "…"}] or, for a count, a plural:
-{"catalog": …, "key": …, "plural": {"one": "…", "other": "…"}} (the key's only number decides).
-"catalog" is the path from the repository's root (ios/Resources/Localizable.xcstrings…); a
-permission text both editions share goes to both InfoPlist catalogs. Keys that are not in the
-catalog any more are reported and skipped. Taken from GlassDash.
+translations.json: [{"catalog": …, "key": …, "value": "…"}] o, para un recuento, un plural:
+{"catalog": …, "key": …, "plural": {"one": "…", "other": "…"}} (decide el único número de la clave).
+"catalog" es la ruta desde la raíz del repositorio (ios/Resources/Localizable.xcstrings…); un
+texto de permiso que comparten ambas ediciones va a los dos catálogos InfoPlist. Las claves que ya no están en el
+catálogo se avisan y se saltan. Tomado de GlassDash.
 """
 import json
 import os
@@ -34,7 +34,7 @@ def main():
             entry = data["strings"].get(it["key"])
             if entry is None:
                 missing += 1
-                print(f"  not in {cat}: {it['key']!r}")
+                print(f"  no está en {cat}: {it['key']!r}")
                 continue
             locs = entry.setdefault("localizations", {})
             if it.get("plural"):
@@ -44,7 +44,7 @@ def main():
         with open(file, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2, sort_keys=True, separators=(",", " : "))
             f.write("\n")
-        print(f"{cat}: {len(its) - missing} merged for {lang}, {missing} missing")
+        print(f"{cat}: {len(its) - missing} fusionadas para {lang}, {missing} ausentes")
 
 
 if __name__ == "__main__":

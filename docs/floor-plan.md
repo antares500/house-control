@@ -1,26 +1,26 @@
-# The floor plan file
+# El archivo del plano
 
-A home is one JSON document. The 3D scene, the panel and the editor are all built from it, so swapping the
-file swaps the home.
+Una casa es un documento JSON. La escena 3D, el panel y el editor se construyen desde él, así que cambiar el
+archivo cambia la casa.
 
-- Your plan: `~/Library/Application Support/HouseControl/plan.json`
-- Bundled demos: [`web/public/plans/home.json`](../web/public/plans/home.json),
-  [`studio.json`](../web/public/plans/studio.json) and, on two floors, [`house.json`](../web/public/plans/house.json)
+- Tu plano: `~/Library/Application Support/HouseControl/plan.json`
+- Demostraciones incluidas: [`web/public/plans/home.json`](../web/public/plans/home.json),
+  [`studio.json`](../web/public/plans/studio.json) y, en dos plantas, [`house.json`](../web/public/plans/house.json)
 
-You rarely need to write it by hand — **Edit Home…** does it for you — but it is plain, stable and easy to
-generate or version. Load a file with **Load Floor Plan…** in the menu bar icon's right-click menu, or with
-**Import…** in the editor.
+Rara vez necesitas escribirlo a mano — **Editar casa…** lo hace por ti — pero es simple, estable y fácil de
+generar o versionar. Carga un archivo con **Cargar plano…** en el menú de clic derecho del icono de la barra de menús, o con
+**Importar…** en el editor.
 
 <p align="center">
-  <img src="studio.png" width="300" alt="The Studio demo plan">
+  <img src="studio.png" width="300" alt="El plano de demostración Studio">
 </p>
 
-## Coordinates
+## Coordenadas
 
-Everything is in metres, seen from above: `x` grows to the right (east), `z` grows downwards (south).
-Heights (`y`, `sill`, `head`) are metres above the floor. Angles are degrees.
+Todo está en metros, visto desde arriba: `x` crece hacia la derecha (este), `z` crece hacia abajo (sur).
+Las alturas (`y`, `sill`, `head`) son metros sobre el suelo. Los ángulos son grados.
 
-## A complete small example
+## Un ejemplo pequeño completo
 
 ```jsonc
 {
@@ -65,20 +65,20 @@ Heights (`y`, `sill`, `head`) are metres above the floor. Angles are degrees.
 }
 ```
 
-## Top level
+## Nivel superior
 
-| Field | Default | Meaning |
+| Campo | Por defecto | Significado |
 | --- | --- | --- |
-| `name` | `"Home"` | Shown in the panel header |
-| `wallHeight` | `2.6` | Height of the outer walls |
-| `interiorWallHeight` | `1.25` | How much of the inner walls is drawn, so they do not hide the rooms |
-| `outdoorTemp` | `27` | Used to estimate the room temperature of an AC that has no sensor |
-| `camera.azimuth`, `camera.elevation` | `34`, `47` | Default view. Walls facing the camera are cut away, so the azimuth decides which side is open |
-| `levels` | one floor | The floors of a home on several, lowest first. See [Floors](#levels-floors) |
+| `name` | `"Home"` | Se muestra en la cabecera del panel |
+| `wallHeight` | `2.6` | Altura de las paredes exteriores |
+| `interiorWallHeight` | `1.25` | Cuánto se dibuja de las paredes interiores, para que no oculten las habitaciones |
+| `outdoorTemp` | `27` | Se usa para estimar la temperatura de la habitación de un aire acondicionado sin sensor |
+| `camera.azimuth`, `camera.elevation` | `34`, `47` | Vista por defecto. Las paredes frente a la cámara se recortan, así que el acimut decide qué lado está abierto |
+| `levels` | una planta | Las plantas de una casa con varias, la más baja primero. Ver [Plantas](#levels-plantas) |
 
-## `levels`: floors
+## `levels`: plantas
 
-A home on one floor needs nothing here. A house on several lists its floors, lowest first:
+Una casa de una planta no necesita nada aquí. Una con varias lista sus plantas, la más baja primero:
 
 ```jsonc
 "levels": [
@@ -87,48 +87,48 @@ A home on one floor needs nothing here. A house on several lists its floors, low
 ]
 ```
 
-| Field | Meaning |
+| Campo | Significado |
 | --- | --- |
-| `id` | Unique. Rooms, furniture and openings refer to it with `"level"` |
-| `name` | Shown on the floor buttons of the panel and the editor |
-| `wallHeight` | Optional: this floor's own wall height (the home's `wallHeight` otherwise) |
+| `id` | Único. Habitaciones, muebles y aberturas se refieren a él con `"level"` |
+| `name` | Se muestra en los botones de planta del panel y el editor |
+| `wallHeight` | Opcional: la altura de pared propia de esta planta (si no, el `wallHeight` de la casa) |
 
-Every room, piece of furniture and opening then says which floor it is on with `"level": "<id>"`; without it, it
-is on the first. Lamps and ACs are on their room's floor. All floors share one grid, so a room upstairs at
-`[0, 0, 4, 3]` sits right above the room at `[0, 0, 4, 3]` downstairs. Each floor stands on the one under it
-(its walls plus a 30 cm slab); the 3D view shows one floor at a time, with the floors under it, and the editor
-draws the floor below faintly so walls and stairs line up. Stairs are furniture on the lower floor
+Cada habitación, mueble y abertura dice entonces en qué planta está con `"level": "<id>"`; sin él, está
+en la primera. Las lámparas y los aires acondicionados están en la planta de su habitación. Todas las plantas comparten una rejilla, así que una habitación arriba en
+`[0, 0, 4, 3]` queda justo sobre la habitación en `[0, 0, 4, 3]` de abajo. Cada planta se apoya en la de debajo
+(sus paredes más una losa de 30 cm); la vista 3D muestra una planta cada vez, con las de debajo, y el editor
+dibuja la planta inferior atenuada para que paredes y escaleras alineen. Las escaleras son un mueble en la planta inferior
 (`"type": "stairs"`).
 
 ## `rooms`
 
-| Field | Meaning |
+| Campo | Significado |
 | --- | --- |
-| `id` | Unique. Lights and ACs refer to it |
-| `name` | Shown in the room filter |
+| `id` | Único. Las luces y los aires acondicionados se refieren a él |
+| `name` | Se muestra en el filtro de habitaciones |
 | `rect` | `[x, z, width, depth]` |
 | `floor` | `oak`, `walnut`, `tile` or `stone` |
-| `level` | The floor (storey) it is on, on a home with [several](#levels-floors) |
+| `level` | La planta en la que está, en una casa con [varias](#levels-plantas) |
 
-Rooms are rectangles. Where two of them touch, an inner wall appears on its own; make an L-shaped room out of two.
+Las habitaciones son rectángulos. Donde dos se tocan, aparece una pared interior por sí sola; haz una habitación en L con dos.
 
 ## `openings`
 
-A gap in a wall, given by its two end points on that wall. It must be horizontal or vertical.
+Un hueco en una pared, dado por sus dos extremos sobre esa pared. Debe ser horizontal o vertical.
 
-| Field | Meaning |
+| Campo | Significado |
 | --- | --- |
-| `type` | `door`, `window`, or `open` (a doorway without a door, or a missing piece of wall) |
-| `from`, `to` | `[x, z]` end points |
-| `sill`, `head` | Bottom and top of a window. Defaults `0.85` and `2.1` |
-| `level` | Its floor, on a home with [several](#levels-floors) |
+| `type` | `door`, `window`, u `open` (un paso sin puerta, o un trozo de pared ausente) |
+| `from`, `to` | Extremos `[x, z]` |
+| `sill`, `head` | Parte inferior y superior de una ventana. Por defecto `0.85` y `2.1` |
+| `level` | Su planta, en una casa con [varias](#levels-plantas) |
 
 ## `furniture`
 
-Decoration only. Every piece has `type`, `pos` (`[x, z]` of its centre), an optional `rot` and, on a home with
-[several floors](#levels-floors), its `level`.
+Solo decoración. Cada pieza tiene `type`, `pos` (`[x, z]` de su centro), un `rot` opcional y, en una casa con
+[varias plantas](#levels-plantas), su `level`.
 
-| `type` | Extra options |
+| `type` | Opciones extra |
 | --- | --- |
 | `sofa` | `width`, `color` |
 | `armchair` | `color` |
@@ -137,55 +137,55 @@ Decoration only. Every piece has `type`, `pos` (`[x, z]` of its centre), an opti
 | `tv`, `sideboard`, `dresser`, `desk`, `vanity` | `width` |
 | `diningSet` | `width`, `chairs` |
 | `island` | `width`, `stools` |
-| `kitchen` | `width`, `upper` (wall cabinets, `true` by default) |
+| `kitchen` | `width`, `upper` (muebles altos, `true` por defecto) |
 | `bed` | `width`, `color` |
 | `wardrobe`, `bookshelf` | `width`, `height` |
 | `plant` | `height` |
-| `stairs` | `width`, `depth` (its length), `height` (up to the floor above by default). They climb away from the front |
+| `stairs` | `width`, `depth` (su longitud), `height` (hasta la planta de arriba por defecto). Suben alejándose del frente |
 | `fridge`, `nightstand`, `bathtub`, `toilet` | — |
 
 ## `lights`
 
-| Field | Meaning |
+| Campo | Significado |
 | --- | --- |
-| `id` | Unique |
-| `name` | Shown on the tile |
-| `room` | The `id` of its room |
+| `id` | Único |
+| `name` | Se muestra en la tarjeta |
+| `room` | El `id` de su habitación |
 | `type` | `ceiling`, `pendant`, `spots`, `floor`, `table` or `strip` |
 | `pos` | `[x, z]` |
-| `y` | Height, if the default for the type does not fit |
-| `rot` | Rotation, for strips and spots |
-| `length` | Length of a `strip` |
-| `capabilities` | Any of `brightness`, `temp`, `color`. Leave it out for a plain smart plug that only switches |
-| `outlet` | `true` shows it as an outlet (a socket on the nearest wall of its room, on/off only) instead of a lamp. Apps before 1.7 ignore it and show the `type` |
-| `tree` | Shows it as a Christmas tree standing where `pos` is — see below. Give it `"type": "floor"`, which apps before 1.9 show instead |
-| `garland` | Shows it as a garland on the nearest wall of its room, `length` metres long — see below. Give it `"type": "strip"` |
-| `color` | Initial colour of a colour light |
-| `link`, `tuya` | Link to a real device (`"service"`: `homeassistant`, `hue`, `homebridge`, `homekit`) — see below |
+| `y` | Altura, si la por defecto del tipo no encaja |
+| `rot` | Rotación, para tiras y focos |
+| `length` | Longitud de una `strip` |
+| `capabilities` | Cualquiera de `brightness`, `temp`, `color`. Omítelo para un enchufe inteligente simple que solo conmuta |
+| `outlet` | `true` lo muestra como enchufe (una toma en la pared más cercana de su habitación, solo encendido/apagado) en vez de lámpara. Las apps anteriores a 1.7 lo ignoran y muestran el `type` |
+| `tree` | Lo muestra como un árbol de Navidad donde está `pos` — ver abajo. Ponle `"type": "floor"`, que es lo que muestran en su lugar las apps anteriores a 1.9 |
+| `garland` | Lo muestra como una guirnalda en la pared más cercana de su habitación, de `length` metros — ver abajo. Ponle `"type": "strip"` |
+| `color` | Color inicial de una luz de color |
+| `link`, `tuya` | Enlace a un dispositivo real (`"service"`: `homeassistant`, `hue`, `homebridge`, `homekit`) — ver abajo |
 
-### Christmas trees and garlands
+### Árboles de Navidad y guirnaldas
 
-A tree or a garland is a lamp to everything else — scenes, widgets, the smart plug (or smart string of lights)
-it is linked to. Its look is in the plan; the colour of its bulbs and what they do are changed in its card in the
-panel, like a lamp's colour, and start as the plan says.
+Un árbol o una guirnalda es una lámpara para todo lo demás — escenas, widgets, el enchufe inteligente (o la tira de luces inteligente)
+al que está enlazado. Su aspecto está en el plano; el color de sus bombillas y lo que hacen se cambian en su tarjeta en el
+panel, como el color de una lámpara, y empiezan como dice el plano.
 
-| `tree` field | Meaning |
+| Campo de `tree` | Significado |
 | --- | --- |
-| `style` | `classic`, `slim`, `full` or `spiral` (a cone of lights on a wire). Default `classic` |
-| `height` | Metres, `0.4` up to just under the ceiling. Default `1.8` |
-| `width` | Metres across at the bottom. Default: from the style and the height |
-| `color` | The needles: `green`, `blue` (blue spruce), `frosted`, `white`, `silver` or `gold` |
-| `ornaments` | `classic` (red and gold), `silver` (silver and blue), `candy`, `rainbow` or `none` |
+| `style` | `classic`, `slim`, `full` o `spiral` (un cono de luces en un alambre). Por defecto `classic` |
+| `height` | Metros, de `0.4` hasta justo bajo el techo. Por defecto `1.8` |
+| `width` | Metros de ancho en la base. Por defecto: según el estilo y la altura |
+| `color` | Las agujas: `green`, `blue` (pícea azul), `frosted`, `white`, `silver` o `gold` |
+| `ornaments` | `classic` (rojo y dorado), `silver` (plata y azul), `candy`, `rainbow` o `none` |
 | `topper` | `star`, `snowflake` or `none` |
-| `gifts` | `false` for no presents under it |
+| `gifts` | `false` para que no haya regalos debajo |
 | `lights` | `multi`, `warm`, `cool`, `blue`, `icy`, `red`, `green` or `purple` |
 | `effect` | `steady`, `twinkle`, `chase` or `fade` |
 
-| `garland` field | Meaning |
+| Campo de `garland` | Significado |
 | --- | --- |
-| `style` | `swag` (draped between hooks), `straight` or `curtain` (strands hanging down) |
-| `drop` | How far a curtain hangs, metres |
-| `lights`, `effect` | As for a tree. Default `warm`, `steady` |
+| `style` | `swag` (colgando entre ganchos), `straight` o `curtain` (hilos colgando) |
+| `drop` | Cuánto cuelga una cortina, en metros |
+| `lights`, `effect` | Como en un árbol. Por defecto `warm`, `steady` |
 
 ```jsonc
 { "id": "living.tree", "name": "Christmas tree", "room": "living", "type": "floor", "pos": [5.5, 4.3],
@@ -193,96 +193,96 @@ panel, like a lamp's colour, and start as the plan says.
   "link": { "service": "homeassistant", "id": "switch.tree_plug" } }
 ```
 
-A light with `"seasonal": true` is only put up from mid-November to January 20 (the demo homes' trees).
+Una luz con `"seasonal": true` solo se pone desde mediados de noviembre hasta el 20 de enero (los árboles de las casas de demostración).
 
 ## `vacuums`
 
-A robot vacuum and its dock. It cleans the rooms of its floor and drives between them through the doors and open
-passages. Apps before 1.9 ignore `vacuums`.
+Un robot aspirador y su base. Limpia las habitaciones de su planta y se mueve entre ellas por las puertas y pasos
+abiertos. Las apps anteriores a 1.9 ignoran `vacuums`.
 
-| Field | Meaning |
+| Campo | Significado |
 | --- | --- |
-| `id`, `name` | As for lights |
-| `room` | The room its dock is in |
-| `pos` | `[x, z]` of the dock; it stands against the nearest wall of the room |
-| `link`, `tuya` | Link to a real vacuum (`"service"`: `roborock`, `homeassistant`); one that is not linked is a demo vacuum that cleans the 3D model |
+| `id`, `name` | Como en las luces |
+| `room` | La habitación en la que está su base |
+| `pos` | `[x, z]` de la base; se apoya en la pared más cercana de la habitación |
+| `link`, `tuya` | Enlace a un aspirador real (`"service"`: `roborock`, `homeassistant`); uno no enlazado es un aspirador de demostración que limpia el modelo 3D |
 
 ## `tvs`
 
-A TV on its cabinet or on the wall. Apps before 1.10 ignore `tvs`; for them the editor also keeps a plain TV cabinet
-in `furniture` (with `"device"` naming the TV) under each TV that stands.
+Un televisor sobre su mueble o en la pared. Las apps anteriores a 1.10 ignoran `tvs`; para ellas el editor también mantiene un mueble de TV simple
+en `furniture` (con `"device"` nombrando el televisor) bajo cada televisor apoyado.
 
-| Field | Meaning |
+| Campo | Significado |
 | --- | --- |
-| `id`, `name` | As for lights |
-| `room` | The room it is in |
-| `pos` | `[x, z]` of its middle |
-| `rot` | Which way the screen faces, in degrees, like furniture: `0` faces south (+z) |
-| `width` | The screen's width in metres (default `1.22`, a 55-inch screen; 65 inches is `1.43`) |
-| `wall` | `true` for a TV on the wall instead of on a cabinet |
-| `link` | Link to a real TV (`"service"`: `tv`, `homeassistant`, `homebridge`, `homekit`); one that is not linked is a demo TV that plays by itself |
-| `tuya` | Instead of `link`, an IR remote of a Smart Life blaster: `{"deviceId": "<remote>"}`, plus for learned keys `"homeId"` and `"keys": {"power": "<Tap-to-Run scene id>", "volumeUp": "…"}` (key names as the remote's: `power`, `powerOn`, `powerOff`, `volumeUp`, `volumeDown`, `mute`, `channelUp`, `channelDown`, `up`, `down`, `left`, `right`, `ok`, `back`, `home`, `menu`, `input`, `playpause`, `info`, `settings`) |
+| `id`, `name` | Como en las luces |
+| `room` | La habitación en la que está |
+| `pos` | `[x, z]` de su centro |
+| `rot` | Hacia dónde mira la pantalla, en grados, como los muebles: `0` mira al sur (+z) |
+| `width` | El ancho de la pantalla en metros (por defecto `1.22`, una pantalla de 55 pulgadas; 65 pulgadas son `1.43`) |
+| `wall` | `true` para un televisor en la pared en vez de sobre un mueble |
+| `link` | Enlace a un televisor real (`"service"`: `tv`, `homeassistant`, `homebridge`, `homekit`); uno no enlazado es un televisor de demostración que reproduce solo |
+| `tuya` | En vez de `link`, un mando IR de un emisor Smart Life: `{"deviceId": "<remote>"}`, más, para teclas aprendidas `"homeId"` and `"keys": {"power": "<Tap-to-Run scene id>", "volumeUp": "…"}` (nombres de tecla como los del mando: `power`, `powerOn`, `powerOff`, `volumeUp`, `volumeDown`, `mute`, `channelUp`, `channelDown`, `up`, `down`, `left`, `right`, `ok`, `back`, `home`, `menu`, `input`, `playpause`, `info`, `settings`) |
 
-A scene can switch TVs too: `"tvs": { "living.screen": { "on": true, "volume": 20 }, "*": { "on": false } }`.
+Una escena también puede conmutar televisores: `"tvs": { "living.screen": { "on": true, "volume": 20 }, "*": { "on": false } }`.
 
 ## `acs`
 
-| Field | Meaning |
+| Campo | Significado |
 | --- | --- |
-| `id`, `name`, `room` | As for lights |
-| `wall` | The wall it hangs on: `north`, `south`, `east` or `west` |
-| `pos` | `[x, z]`, on that wall |
-| `y` | Height. Default `2.2` |
-| `min`, `max` | Range of the target temperature. Defaults `16` and `30` |
-| `link`, `tuya` | Link to a real device — see below |
-| `sensor` | A thermometer for the room — see below |
+| `id`, `name`, `room` | Como en las luces |
+| `wall` | La pared de la que cuelga: `north`, `south`, `east` o `west` |
+| `pos` | `[x, z]`, en esa pared |
+| `y` | Altura. Por defecto `2.2` |
+| `min`, `max` | Rango de la temperatura objetivo. Por defecto `16` y `30` |
+| `link`, `tuya` | Enlace a un dispositivo real — ver abajo |
+| `sensor` | Un termómetro para la habitación — ver abajo |
 
 ## `scenes`
 
-| Field | Meaning |
+| Campo | Significado |
 | --- | --- |
-| `id`, `name` | Unique id and the label of the button |
+| `id`, `name` | Id único y la etiqueta del botón |
 | `icon` | `sun`, `sofa`, `film`, `moon`, `door`, `table`, `bed`, `tv` or `sparkles` |
-| `lights` | Light id → what to set: `on`, `brightness` (0–1), `temp` (2200–6500 K), `color` (`#rrggbb`) |
-| `acs` | AC id → what to set: `on`, `target`, `mode` (`cool`, `heat`, `dry`, `fan`, `auto`), `fan` (`auto`, `low`, `medium`, `high`, `turbo`) |
+| `lights` | Id de luz → qué poner: `on`, `brightness` (0–1), `temp` (2200–6500 K), `color` (`#rrggbb`) |
+| `acs` | Id de aire acondicionado → qué poner: `on`, `target`, `mode` (`cool`, `heat`, `dry`, `fan`, `auto`), `fan` (`auto`, `low`, `medium`, `high`, `turbo`) |
 
-In both maps the key `"*"` applies to every device, and a device's own entry overrides it.
+En ambos mapas la clave `"*"` se aplica a todos los dispositivos, y la entrada propia de un dispositivo la sustituye.
 
-## Linking real devices
+## Enlazar dispositivos reales
 
-A light or an AC becomes real when it is linked to a device of a connected platform. The editor fills the link
-in when you pick a device under **Real device**; by hand it looks like this:
+Una luz o un aire acondicionado se vuelve real cuando se enlaza a un dispositivo de una plataforma conectada. El editor rellena el enlace
+cuando eliges un dispositivo en **Dispositivo real**; a mano se ve así:
 
 ```jsonc
-// Home Assistant (an entity id), Philips Hue (the bridge's light id), Apple Home (HomeKit's service id)
+// Home Assistant (un id de entidad), Philips Hue (el id de luz del bridge), Apple Home (el id de servicio de HomeKit)
 { "id": "living.floor", "name": "Floor lamp", "room": "living", "type": "floor", "pos": [5.8, 0.6],
   "link": { "service": "homeassistant", "id": "light.floor_lamp" } }
 
-// An AC with a thermometer from any platform for its room temperature
+// Un aire acondicionado con un termómetro de cualquier plataforma para su temperatura de habitación
 { "id": "living.ac", "name": "Living AC", "room": "living", "wall": "west", "pos": [0, 0.8],
   "link": { "service": "homeassistant", "id": "climate.living_room" },
-  "sensor": { "service": "hue", "id": "<id of a Hue motion sensor's thermometer>" } }
+  "sensor": { "service": "hue", "id": "<id del termómetro de un sensor de movimiento Hue>" } }
 
-// Smart Life keeps its own object
+// Smart Life mantiene su propio objeto
 { "id": "bed.ac", "name": "Bedroom AC", "room": "bedroom", "wall": "north", "pos": [2, 0],
-  "tuya": { "deviceId": "<device id>", "sensorId": "<id of a Smart Life temperature sensor in the room>" } }
+  "tuya": { "deviceId": "<id de dispositivo>", "sensorId": "<id de un sensor de temperatura Smart Life en la habitación>" } }
 ```
 
-| Field | Meaning |
+| Campo | Significado |
 | --- | --- |
 | `link.service` | `homeassistant`, `hue` or `homekit` |
-| `link.id` | The device on that platform |
-| `sensor` | ACs only, optional: `{ "service", "id" }` of a temperature sensor whose reading is shown as the room temperature. A simulated AC can have one too |
-| `tuya.deviceId` | The Smart Life device |
-| `tuya.sensorId` | ACs linked to Smart Life only, optional: a Smart Life temperature sensor |
-| `tuya.codes.switch` | Optional: the data point that switches the device, when it is not the usual one — e.g. `"switch_2"` for the second gang of a double switch |
+| `link.id` | El dispositivo en esa plataforma |
+| `sensor` | Solo aires acondicionados, opcional: `{ "service", "id" }` de un sensor de temperatura cuya lectura se muestra como temperatura de la habitación. Un aire simulado también puede tener uno |
+| `tuya.deviceId` | El dispositivo Smart Life |
+| `tuya.sensorId` | Solo aires enlazados a Smart Life, opcional: un sensor de temperatura Smart Life |
+| `tuya.codes.switch` | Opcional: el punto de datos que conmuta el dispositivo, cuando no es el habitual — p. ej. `"switch_2"` para el segundo canal de un interruptor doble |
 
-Devices without a link stay simulated, so a plan can mix real and imaginary ones, and one home can mix
-platforms: Hue lamps, a Home Assistant air conditioner and a Smart Life plug side by side.
+Los dispositivos sin enlace siguen simulados, así que un plano puede mezclar reales e imaginarios, y una casa puede mezclar
+plataformas: lámparas Hue, un aire acondicionado de Home Assistant y un enchufe Smart Life lado a lado.
 
-Device IDs identify your hardware. Remove the `link`, `sensor` and `tuya` objects before you share a plan.
+Los IDs de dispositivo identifican tu hardware. Quita los objetos `link`, `sensor` y `tuya` antes de compartir un plano.
 
-## Errors
+## Errores
 
-A plan that does not add up — an unknown room, a duplicate id, an opening that is not axis-aligned — is not
-rendered half-way: the panel says what is wrong and where, and the editor shows the same in its status bar.
+Un plano que no cuadra — una habitación desconocida, un id duplicado, una abertura no alineada con los ejes — no se
+dibuja a medias: el panel dice qué está mal y dónde, y el editor muestra lo mismo en su barra de estado.

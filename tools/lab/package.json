@@ -1,7 +1,7 @@
 {
   "name": "house-control-lab",
   "private": true,
-  "description": "Pretend smart homes for testing House Control without hardware",
+  "description": "Casas inteligentes de mentira para probar House Control sin hardware",
   "type": "module",
   "scripts": {
     "homekit": "node homekit.mjs",

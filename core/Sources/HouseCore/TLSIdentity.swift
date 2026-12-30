@@ -1,13 +1,13 @@
 import Foundation
 import Security
 
-/// A client certificate of our own, for the devices that know their remotes by the certificate
-/// they present (Android TV): an RSA key made here and a self-signed certificate for it, built
-/// with just enough DER to be a valid X.509 v3 certificate.
+/// Un certificado de cliente propio, para los dispositivos que conocen sus mandos por el
+/// certificado que presentan (Android TV): una clave RSA hecha aquí y un certificado
+/// autofirmado para ella, construido con el DER justo para ser un X.509 v3 válido.
 public struct TLSIdentity {
-    /// PKCS#1 RSAPrivateKey, as `SecKeyCopyExternalRepresentation` gives it.
+    /// PKCS#1 RSAPrivateKey, tal como lo da `SecKeyCopyExternalRepresentation`.
     public let keyDER: Data
-    /// The X.509 certificate.
+    /// El certificado X.509.
     public let certificateDER: Data
 
     public init(keyDER: Data, certificateDER: Data) {
@@ -15,7 +15,7 @@ public struct TLSIdentity {
         self.certificateDER = certificateDER
     }
 
-    /// A new 2048-bit RSA key and a certificate for it, valid for 30 years.
+    /// Una clave RSA nueva de 2048 bits y un certificado para ella, válido 30 años.
     public static func generate(commonName: String) throws -> TLSIdentity {
         let attributes: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits as String: 2048]
         var error: Unmanaged<CFError>?
@@ -23,7 +23,7 @@ public struct TLSIdentity {
               let publicKey = SecKeyCopyPublicKey(key),
               let publicDER = SecKeyCopyExternalRepresentation(publicKey, &error) as Data?,
               let privateDER = SecKeyCopyExternalRepresentation(key, &error) as Data? else {
-            throw ServiceFailure("Could not make a key: \(error?.takeRetainedValue().localizedDescription ?? "unknown")")
+            throw ServiceFailure("No se pudo crear una clave: \(error?.takeRetainedValue().localizedDescription ?? "desconocido")")
         }
         let now = Date()
         let name = DER.sequence([DER.set([DER.sequence([DER.oid([2, 5, 4, 3]), DER.utf8(commonName)])])])
@@ -40,10 +40,10 @@ public struct TLSIdentity {
             DER.sequence([DER.sequence([DER.oid([1, 2, 840, 113549, 1, 1, 1]), DER.null]), DER.bitString(publicDER)]),
         ])
         guard let signature = SecKeyCreateSignature(key, .rsaSignatureMessagePKCS1v15SHA256, tbs as CFData, &error) as Data? else {
-            throw ServiceFailure("Could not sign the certificate")
+            throw ServiceFailure("No se pudo firmar el certificado")
         }
         let certificate = DER.sequence([tbs, algorithm, DER.bitString(signature)])
-        guard SecCertificateCreateWithData(nil, certificate as CFData) != nil else { throw ServiceFailure("Could not make a certificate") }
+        guard SecCertificateCreateWithData(nil, certificate as CFData) != nil else { throw ServiceFailure("No se pudo crear un certificado") }
         return TLSIdentity(keyDER: privateDER, certificateDER: certificate)
     }
 
@@ -54,13 +54,13 @@ public struct TLSIdentity {
         return SecKeyCreateWithData(keyDER as CFData, attributes as CFDictionary, nil)
     }
 
-    /// The certificate's RSA modulus and exponent, as big-endian bytes without leading zeros.
+    /// El módulo y el exponente RSA del certificado, en bytes big-endian sin ceros delante.
     public var publicNumbers: (modulus: Data, exponent: Data)? {
         guard let certificate, let key = SecCertificateCopyKey(certificate) else { return nil }
         return Self.rsaNumbers(key)
     }
 
-    /// Modulus and exponent of an RSA public key.
+    /// Módulo y exponente de una clave pública RSA.
     public static func rsaNumbers(_ key: SecKey) -> (modulus: Data, exponent: Data)? {
         guard let der = SecKeyCopyExternalRepresentation(key, nil) as Data?,
               let outer = DER.read(der), outer.tag == 0x30, let parts = DER.readAll(outer.body), parts.count >= 2,
@@ -69,10 +69,10 @@ public struct TLSIdentity {
         return (trimmed(parts[0].body), trimmed(parts[1].body))
     }
 
-    /// The `SecIdentity` TLS wants. On the Mac it is made in memory; on iOS, where that needs a
-    /// private call, the key and certificate go into this app's Keychain and come back joined.
+    /// La `SecIdentity` que quiere TLS. En el Mac se hace en memoria; en iOS, donde eso exige una
+    /// llamada privada, la clave y el certificado van al llavero de esta app y vuelven unidos.
     public func secIdentity() throws -> SecIdentity {
-        guard let certificate, let key = privateKey else { throw ServiceFailure("The TV pairing is damaged: pair the TV again") }
+        guard let certificate, let key = privateKey else { throw ServiceFailure("El emparejamiento del televisor está dañado: emparéjalo otra vez") }
         #if os(macOS)
         typealias Create = @convention(c) (CFAllocator?, SecCertificate, SecKey) -> Unmanaged<SecIdentity>?
         if let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "SecIdentityCreate") {
@@ -93,24 +93,24 @@ public struct TLSIdentity {
         let addCert: [String: Any] = [kSecClass as String: kSecClassCertificate, kSecValueRef as String: certificate, kSecAttrLabel as String: label]
         let certStatus = SecItemAdd(addCert as CFDictionary, nil)
         guard [errSecSuccess, errSecDuplicateItem].contains(keyStatus), [errSecSuccess, errSecDuplicateItem].contains(certStatus) else {
-            throw ServiceFailure("Could not keep the TV's certificate (Keychain error \(keyStatus)/\(certStatus))")
+            throw ServiceFailure("No se pudo guardar el certificado del televisor (error de llavero \(keyStatus)/\(certStatus))")
         }
         let query: [String: Any] = [kSecClass as String: kSecClassIdentity, kSecReturnRef as String: true,
                                     kSecMatchLimit as String: kSecMatchLimitAll]
         var out: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let all = out as? [SecIdentity] else {
-            throw ServiceFailure("Could not find the TV's certificate in the Keychain")
+            throw ServiceFailure("No se encontró el certificado del televisor en el llavero")
         }
         for identity in all {
             var cert: SecCertificate?
             if SecIdentityCopyCertificate(identity, &cert) == errSecSuccess, let cert,
                SecCertificateCopyData(cert) as Data == certificateDER { return identity }
         }
-        throw ServiceFailure("Could not find the TV's certificate in the Keychain")
+        throw ServiceFailure("No se encontró el certificado del televisor en el llavero")
     }
 }
 
-/// The few DER (ASN.1) shapes a certificate needs, and a reader for TLV structures.
+/// Las pocas formas DER (ASN.1) que necesita un certificado, y un lector de estructuras TLV.
 enum DER {
     static func tlv(_ tag: UInt8, _ body: Data) -> Data {
         var out = Data([tag])
@@ -135,7 +135,7 @@ enum DER {
     static func utf8(_ s: String) -> Data { tlv(0x0C, Data(s.utf8)) }
     static func bitString(_ d: Data) -> Data { tlv(0x03, Data([0]) + d) }
 
-    /// A non-negative INTEGER from big-endian bytes.
+    /// Un INTEGER no negativo desde bytes big-endian.
     static func integer(_ bytes: Data) -> Data {
         var b = Data(bytes.drop { $0 == 0 })
         if b.isEmpty { b = Data([0]) }
@@ -154,7 +154,7 @@ enum DER {
         return tlv(0x06, body)
     }
 
-    /// UTCTime before 2050, GeneralizedTime after, as RFC 5280 wants.
+    /// UTCTime antes de 2050, GeneralizedTime después, como quiere RFC 5280.
     static func time(_ date: Date) -> Data {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -174,7 +174,7 @@ enum DER {
         var size: Int
     }
 
-    /// The first element of `data`, or nil when it is cut short.
+    /// El primer elemento de `data`, o nil cuando está cortado.
     static func read(_ data: Data) -> Element? {
         let d = [UInt8](data)
         guard d.count >= 2 else { return nil }

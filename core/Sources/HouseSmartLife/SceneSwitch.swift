@@ -1,6 +1,6 @@
 import Foundation
 
-/// An explicit pair of Tap-to-Run actions for a learned IR light switch.
+/// Un par explícito de acciones Tap-to-Run para un interruptor de luz IR aprendido.
 enum SceneSwitch {
     struct Command { let homeId: String; let sceneId: String; let on: Bool }
 
@@ -10,10 +10,10 @@ enum SceneSwitch {
               let onScene = pair["on"] as? String, !onScene.isEmpty,
               let offScene = pair["off"] as? String, !offScene.isEmpty,
               onScene != offScene, let on = patch["on"] as? Bool else {
-            throw SmartLifeService.Failure(message: "Link separate Smart Life ON and OFF commands for this IR light")
+            throw SmartLifeService.Failure(message: "Enlaza comandos ON y OFF de Smart Life separados para esta luz IR")
         }
         guard Set(patch.keys).isSubset(of: ["on"]) else {
-            throw SmartLifeService.Failure(message: "This IR light supports on/off only")
+            throw SmartLifeService.Failure(message: "Esta luz IR solo admite encendido/apagado")
         }
         return Command(homeId: home, sceneId: on ? onScene : offScene, on: on)
     }

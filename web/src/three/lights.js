@@ -1,5 +1,5 @@
-// Light fixtures: a small model, the real three.js light(s) it drives and the
-// animation that eases both towards the device state.
+// Luminarias: un modelo pequeño, la(s) luz(ces) real(es) de three.js que mueve y la
+// animación que suaviza ambas hacia el estado del dispositivo.
 import * as THREE from 'three';
 import { box, cyl, mat, at } from './kit.js';
 
@@ -63,7 +63,7 @@ function point(intensity, y, { shadow = true, distance = 0, x = 0, z = 0 } = {})
   return light;
 }
 
-// Each fixture: { parts: Mesh[], glow: Mesh[] (emissive when on), lights: Light[], hit: [w, h, d, y] }
+// Cada luminaria: { parts: Mesh[], glow: Mesh[] (emisivo cuando está encendida), lights: Light[], hit: [w, h, d, y] }
 const fixtures = {
   ceiling(cfg, H) {
     const y = cfg.y ?? H - 0.14;
@@ -127,8 +127,8 @@ const fixtures = {
     };
   },
 
-  // A wall socket with a smart plug in it; its ring glows while it is switched on. Exaggerated
-  // in size, so it reads in a view of the whole home. Mounted by LightUnit (cfg.mount).
+  // Una toma de pared con un enchufe inteligente; su anillo brilla mientras está encendido. Exagerado
+  // de tamaño, para que se lea en una vista de toda la casa. Montado por LightUnit (cfg.mount).
   outlet(cfg) {
     const y = cfg.y ?? 0.13;
     const plate = mat('#d8dbe2', { rough: 0.45 });
@@ -200,7 +200,7 @@ export class LightUnit {
     this.hit.userData = { kind: 'light', id: cfg.id };
     this.group.add(this.hit);
 
-    this.level = 0;        // eased 0..1 output
+    this.level = 0;        // salida suavizada 0..1
     this.goal = 0;
     this.color = new THREE.Color('#ffbd7a');
     this.goalColor = this.color.clone();
@@ -211,7 +211,7 @@ export class LightUnit {
     this.write();
   }
 
-  // Anchor used for tooltips.
+  // Ancla usada para las informaciones emergentes.
   anchor(out) {
     return out.set(0, this.pivotY + 0.25, 0).applyMatrix4(this.group.matrixWorld);
   }
@@ -219,7 +219,7 @@ export class LightUnit {
   apply(state, { instant = false, delay = 0 } = {}) {
     const dimmable = this.cfg.capabilities.includes('brightness');
     this.goal = state.on ? (dimmable ? state.brightness : 1) : 0;
-    // An outlet's ring shows that it is on, not the colour of what is plugged in.
+    // El anillo de un enchufe muestra que está encendido, no el color de lo enchufado.
     if (this.cfg.outlet) this.goalColor.set('#62f0a2');
     else lightColor(state, this.goalColor);
     this.delay = delay;
@@ -228,7 +228,7 @@ export class LightUnit {
       this.color.copy(this.goalColor);
       this.write();
     } else if (this.level < 0.01) {
-      this.color.copy(this.goalColor); // nothing visible yet: no need to fade the hue
+      this.color.copy(this.goalColor); // nada visible todavía: no hace falta desvanecer el tono
     }
   }
 
@@ -265,7 +265,7 @@ export class LightUnit {
       l.intensity = l.userData.max * out;
       l.color.copy(this.color);
     }
-    // Lamp bodies stay faintly readable when off and hot enough to bloom when on.
+    // Los cuerpos de las lámparas siguen siendo apenas legibles apagados y bastante calientes para florecer encendidos.
     const e = this.level > 0.001 ? 0.8 + 1.7 * Math.pow(this.level, 0.7) : 0;
     for (const m of this.glow) {
       m.emissive.copy(this.color);

@@ -1,9 +1,9 @@
-// A Homebridge plugin with pretend devices, for testing House Control's Homebridge connection
-// without hardware: lamps with every kind of control, a plug and a switch, an air conditioner
-// (HomeKit "heater cooler"), a thermostat and a thermometer. Started by tools/lab/homebridge.sh.
+// Un plugin de Homebridge con dispositivos de mentira, para probar la conexión de House Control con Homebridge
+// sin hardware: lámparas con todo tipo de control, un enchufe y un interruptor, un aire acondicionado
+// («heater cooler» de HomeKit), un termostato y un termómetro. Lo arranca tools/lab/homebridge.sh.
 //
-// Every change an app makes is logged, and the thermometer drifts towards what the AC is set to,
-// so both directions can be watched.
+// Cada cambio que hace una app se registra, y el termómetro deriva hacia la consigna del aire acondicionado,
+// para poder observar ambas direcciones.
 'use strict';
 
 module.exports = (api) => {
@@ -30,9 +30,9 @@ class HouseLab {
       made.push({ name, getServices: () => [info, ...services] });
       return services[0];
     };
-    // Characteristics keep their own value; a setter only has to log it.
+    // Las características guardan su propio valor; un setter solo tiene que registrarlo.
     const watch = (name, service, characteristic) => {
-      service.getCharacteristic(characteristic).onSet((value) => log.info(`${name}: ${characteristic.name || 'value'} → ${JSON.stringify(value)}`));
+      service.getCharacteristic(characteristic).onSet((value) => log.info(`${name}: ${characteristic.name || 'valor'} → ${JSON.stringify(value)}`));
     };
 
     const lamp = (name, { dim = false, white = false, colour = false } = {}) => accessory(name, () => {
@@ -66,7 +66,7 @@ class HouseLab {
       s.getCharacteristic(Characteristic.SwingMode).updateValue(0);
       for (const c of [Characteristic.Active, Characteristic.TargetHeaterCoolerState, Characteristic.CoolingThresholdTemperature,
         Characteristic.HeatingThresholdTemperature, Characteristic.RotationSpeed, Characteristic.SwingMode]) watch(name, s, c);
-      // The unit reports what it is doing from what it was asked to do.
+      // La unidad reporta lo que está haciendo a partir de lo que se le pidió.
       const C = Characteristic.CurrentHeaterCoolerState;
       const current = () => {
         const active = s.getCharacteristic(Characteristic.Active).value === 1;
@@ -103,7 +103,7 @@ class HouseLab {
     thermostat('Lab Heating');
     const thermometer = sensor('Lab Thermometer', 26.5);
 
-    // The room cools while the AC runs, and warms up again when it stops.
+    // La habitación se enfría mientras funciona el aire acondicionado, y se calienta de nuevo cuando para.
     setInterval(() => {
       const t = thermometer.getCharacteristic(Characteristic.CurrentTemperature);
       const on = ac.getCharacteristic(Characteristic.Active).value === 1;

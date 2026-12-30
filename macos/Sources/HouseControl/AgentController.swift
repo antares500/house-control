@@ -139,7 +139,7 @@ final class AgentController: NSObject, AgentBackend {
         push()
     }
 
-    func stop(reason: String = "Stopped") {
+    func stop(reason: String = cadena("Stopped")) {
         guard phase != .off else { return }
         let wasLive = phase == .live
         tunnel.stop()
@@ -149,7 +149,7 @@ final class AgentController: NSObject, AgentBackend {
         stopsAt = nil
         startedAt = nil
         phase = .off
-        gateway.rotateToken() // the old link is dead even if the same address came back
+        gateway.rotateToken() // el enlace viejo está muerto aunque volviera la misma dirección
         if wasLive {
             log(AgentActivity(date: Date(), client: "House Control", title: cadena("\(reason) — the link no longer works"), ok: true, quiet: false))
             onLiveChange?(false)
@@ -165,7 +165,7 @@ final class AgentController: NSObject, AgentBackend {
         let when = startedAt.addingTimeInterval(hours * 3600)
         stopsAt = when
         stopTimer = Timer.scheduledTimer(withTimeInterval: max(1, when.timeIntervalSinceNow), repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.stop(reason: "Stopped automatically") }
+            MainActor.assumeIsolated { self?.stop(reason: cadena("Stopped automatically")) }
         }
     }
 
@@ -322,7 +322,7 @@ final class AgentController: NSObject, AgentBackend {
             "edit": permissions.edit,
             "canUndo": !history.isEmpty,
             "activity": activity.suffix(80).map(\.json),
-            "home": plans.activePlan == "custom" ? (plans.customPlanName ?? "My home") : "Demo home",
+            "home": plans.activePlan == "custom" ? (plans.customPlanName ?? cadena("My home")) : cadena("Demo home"),
             "tunnel": ["installed": tunnel.binary != nil, "downloading": tunnel.isDownloading, "error": tunnelError],
         ]
         switch phase {

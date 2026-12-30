@@ -1,7 +1,7 @@
 import { haptic } from '../bridge.js';
 import { t } from '../i18n.js';
 
-// Minimal hyperscript helper: h('div.class', { onclick, style, ... }, ...children)
+// Ayudante mínimo de hyperscript: h('div.class', { onclick, style, ... }, ...children)
 export function h(spec, props, ...children) {
   const [tag, ...classes] = spec.split('.');
   const el = document.createElement(tag || 'div');
@@ -25,8 +25,8 @@ export function h(spec, props, ...children) {
 }
 
 /**
- * A (translated) text as children for h(): `**…**` around the parts drawn in bold, and
- * `{name}` placeholders filled with the nodes in `nodes` (an <em> example, say):
+ * Un texto (traducido) como hijos para h(): `**…**` alrededor de las partes en negrita, y
+ * marcadores `{name}` rellenados con los nodos de `nodes` (un ejemplo en <em>, por ejemplo):
  *   richText(t('Add what you want: {example}.'), { example: h('em', t('“dim the lights”')) })
  */
 export function richText(text, nodes = {}) {
@@ -43,15 +43,15 @@ export function richText(text, nodes = {}) {
 
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-// A slider or the colour pad on a sheet that scrolls (style.css gives them `touch-action: pan-y`
-// there): a touch decides what it is by its first few pixels. Up or down first, it is the sheet
-// being scrolled, and the browser takes it (pointercancel) without the value changing; sideways
-// first, it drags the value; a tap sets it where it landed. Anywhere else (a mouse, a sheet that
-// fits) a touch takes the value at once, as before.
+// Un deslizador o el panel de color en una hoja que se desplaza (style.css les da `touch-action: pan-y`
+// ahí): un toque decide qué es por sus primeros píxeles. Primero hacia arriba o abajo, es la hoja
+// desplazándose, y el navegador se lo queda (pointercancel) sin que cambie el valor; primero de lado,
+// arrastra el valor; una pulsación lo pone donde cayó. En cualquier otro sitio (un ratón, una hoja que
+// cabe) un toque toma el valor al instante, como antes.
 const DECIDE_PX = 8;
 function dragGesture(el, { start, move, end }) {
   let g = null;
-  const take = (ev) => { g.taken = true; try { el.setPointerCapture(ev.pointerId); } catch { /* a nicety */ } start(ev); };
+  const take = (ev) => { g.taken = true; try { el.setPointerCapture(ev.pointerId); } catch { /* un detalle */ } start(ev); };
   el.addEventListener('pointerdown', (ev) => {
     if (ev.button !== 0 && ev.pointerType === 'mouse') return;
     const waits = ev.pointerType === 'touch' && getComputedStyle(el).touchAction.includes('pan-y');
@@ -64,11 +64,11 @@ function dragGesture(el, { start, move, end }) {
     const dx = Math.abs(ev.clientX - g.x);
     const dy = Math.abs(ev.clientY - g.y);
     if (Math.max(dx, dy) < DECIDE_PX) return;
-    if (dx > dy) { take(ev); move(ev); } else g = null; // a scroll: the value is left alone
+    if (dx > dy) { take(ev); move(ev); } else g = null; // un desplazamiento: el valor no se toca
   });
   el.addEventListener('pointerup', (ev) => {
     if (!g || ev.pointerId !== g.id) return;
-    if (!g.taken) start(ev); // a tap
+    if (!g.taken) start(ev); // una pulsación
     g = null;
     end();
   });
@@ -78,12 +78,12 @@ function dragGesture(el, { start, move, end }) {
     g = null;
     if (taken) end();
   });
-  // Once the value has the touch, the sheet must not start scrolling under it.
+  // Una vez que el valor tiene el toque, la hoja no debe empezar a desplazarse bajo él.
   el.addEventListener('touchmove', (ev) => { if (g?.taken && ev.cancelable) ev.preventDefault(); }, { passive: false });
 }
 
-// Horizontal slider with a gradient fill that reveals under a chunky thumb.
-// `detent` is how far the value travels between two haptic ticks on a phone.
+// Deslizador horizontal con un relleno degradado que se revela bajo un pulgar grueso.
+// `detent` es cuánto recorre el valor entre dos vibraciones hápticas en un teléfono.
 export function createSlider({ min, max, step = 1, value, gradient, compact = false, labels, onInput, detent = step }) {
   const fill = h('div.slider-fill');
   const thumb = h('div.slider-thumb');
@@ -107,7 +107,7 @@ export function createSlider({ min, max, step = 1, value, gradient, compact = fa
 
   const fromEvent = (ev) => {
     const r = track.getBoundingClientRect();
-    const size = r.height; // the thumb is square
+    const size = r.height; // el pulgar es cuadrado
     const p = clamp((ev.clientX - r.left - size / 2) / (r.width - size), 0, 1);
     const raw = min + p * (max - min);
     return clamp(Math.round(raw / step) * step, min, max);
@@ -130,7 +130,7 @@ export function createSlider({ min, max, step = 1, value, gradient, compact = fa
   };
 }
 
-// Popup menu anchored to an element, opening upwards (the tiles sit at the bottom of the card).
+// Menú emergente anclado a un elemento, que se abre hacia arriba (las tarjetas están al fondo de la ficha).
 export function openMenu(host, anchor, items, { onClose, title } = {}) {
   const menu = h('div.menu', { role: 'menu' });
   if (title) menu.append(h('div.menu-title', title));
@@ -146,7 +146,7 @@ export function openMenu(host, anchor, items, { onClose, title } = {}) {
   };
   const outside = (ev) => {
     if (menu.contains(ev.target)) return;
-    if (anchor.contains(ev.target)) ev.stopPropagation(); // the click that would re-open it
+    if (anchor.contains(ev.target)) ev.stopPropagation(); // el clic que lo reabriría
     close();
   };
   const onKey = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
@@ -177,7 +177,7 @@ export function openMenu(host, anchor, items, { onClose, title } = {}) {
   return close;
 }
 
-/* ---------- colour helpers + picker ---------- */
+/* ---------- ayudantes de color + selector ---------- */
 
 export function hexToHsv(hex) {
   const n = parseInt(String(hex).replace('#', ''), 16);
@@ -205,8 +205,8 @@ export function hsvToHex(hue, s, v = 1) {
   return `#${f(5)}${f(3)}${f(1)}`;
 }
 
-// Hue runs left to right, saturation fades towards white at the bottom.
-// Brightness is not part of the pad: the lamp's own brightness slider owns it.
+// El tono va de izquierda a derecha; la saturación se desvanece hacia el blanco abajo.
+// El brillo no forma parte del panel: es del deslizador de brillo de la propia lámpara.
 const PAD_MIN_SAT = 0.12;
 
 export function createColorPad({ value, onInput }) {

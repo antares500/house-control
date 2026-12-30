@@ -1,12 +1,12 @@
 #!/bin/bash
-# Builds the iPhone app for the simulator and launches it there.
-#   ./scripts/ios-sim.sh                 build + install + launch on the booted simulator
-#   HOUSE_SCREEN=settings ./scripts/ios-sim.sh   …opening on a given screen (settings, pairing, smartlife, welcome, home)
-#   EDITION=appstore ./scripts/ios-sim.sh        …the App Store edition, without Smart Life
-# Any HOUSE_* variable set here is passed on to the app.
+# Compila la app de iPhone para el simulador y la lanza ahí.
+#   ./scripts/ios-sim.sh                 compila + instala + lanza en el simulador arrancado
+#   HOUSE_SCREEN=settings ./scripts/ios-sim.sh   …abriendo en una pantalla dada (settings, pairing, smartlife, welcome, home)
+#   EDITION=appstore ./scripts/ios-sim.sh        …la edición App Store, sin Smart Life
+# Cualquier variable HOUSE_* puesta aquí se pasa a la app.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DEVICE="${DEVICE:-iPhone 17 Pro}"   # a simulator's name or UDID
+DEVICE="${DEVICE:-iPhone 17 Pro}"   # nombre o UDID de un simulador
 [[ "$DEVICE" =~ ^[0-9A-F-]{36}$ ]] && DEST="id=$DEVICE" || DEST="name=$DEVICE"
 
 if [ -z "${SKIP_WEB:-}" ]; then
@@ -22,10 +22,10 @@ xcodebuild -project HouseControl.xcodeproj -scheme HouseControl -configuration D
   -destination "platform=iOS Simulator,$DEST" -derivedDataPath build/DerivedData \
   CODE_SIGN_IDENTITY=- build 2>&1 | grep -E "error|warning: |BUILD" | grep -v appintentsmetadataprocessor || true
 APP="build/DerivedData/Build/Products/Debug-iphonesimulator/HouseControl.app"
-[ -d "$APP" ] || { echo "Build failed"; exit 1; }
-# Choosing a lamp, room or AC for a widget needs a signature with a team: the simulator's
-# App Intents service ignores the entities of an ad-hoc signed app. Uses your Apple
-# Development certificate when there is one (CODESIGN_IDENTITY=… picks another).
+[ -d "$APP" ] || { echo "La compilación ha fallado"; exit 1; }
+# Elegir una lámpara, habitación o aire acondicionado para un widget necesita una firma con equipo: el servicio
+# App Intents del simulador ignora las entidades de una app firmada ad hoc. Usa tu certificado
+# Apple Development si lo hay (CODESIGN_IDENTITY=… elige otro).
 SIGN="${CODESIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk '/Apple Development/{print $2; exit}')}"
 if [ -n "$SIGN" ]; then
   for bundle in "$APP"/PlugIns/*.appex "$APP"; do

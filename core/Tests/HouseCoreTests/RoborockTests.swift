@@ -1,14 +1,14 @@
 import XCTest
 @testable import HouseCore
 
-/// Roborock: the cloud protocol's signatures and frames against values computed independently
-/// (Python's hashlib/zlib and OpenSSL), the MQTT packets byte by byte, and the robot's
-/// status in the panel's words. Nothing here talks to Roborock.
+/// Roborock: las firmas y tramas del protocolo en la nube contra valores calculados de forma
+/// independiente (hashlib/zlib de Python y OpenSSL), los paquetes MQTT byte a byte, y el
+/// estado del robot en las palabras del panel. Nada aquí habla con Roborock.
 @MainActor
 final class RoborockTests: XCTestCase {
     private typealias P = RoborockProtocol
 
-    // MARK: - Frames
+    // MARK: - Tramas
 
     private let vectorPlaintext = #"{"dps":{"101":"{\"id\":12345,\"method\":\"get_status\",\"params\":[]}"},"t":1700000000}"#
     private let vectorFrame = "312e30000186a1000030396553f10000650060cd75d0cc7be588661f01a212fcb60d6beb2cc7abec7dfb460f123abaa8f7c1749e39307b23d48dab10d077bd85816d986dc21cfda2fbf778441e893e19a2e78204c155cd49b2f2e43160389a86c8500ed340a39fd8e8af87a6ece520e97c666327991e3f"
@@ -33,10 +33,10 @@ final class RoborockTests: XCTestCase {
         corrupted[25] ^= 0x01
         XCTAssertThrowsError(try P.decode(corrupted, localKey: "localKeyOfRobot1"))
         XCTAssertThrowsError(try P.decode(bytes.prefix(10), localKey: "localKeyOfRobot1"))
-        // Another robot's key never yields the request (the padding check may or may not catch it).
+        // La clave de otro robot nunca produce la petición (la comprobación de relleno puede cazarlo o no).
         XCTAssertNotEqual((try? P.decode(bytes, localKey: "anotherRobotsKey"))?.payload, payload)
 
-        // The request carries the call as a JSON string under dps 101, with the frame's timestamp.
+        // La petición lleva la llamada como cadena JSON bajo dps 101, con la marca de tiempo de la trama.
         let outer = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: Any])
         XCTAssertEqual(outer["t"] as? Int, 1_712_345_678)
         let inner = try XCTUnwrap((outer["dps"] as? [String: Any])?["101"] as? String)
@@ -52,7 +52,7 @@ final class RoborockTests: XCTestCase {
         XCTAssertEqual(P.crc32(Data()), 0)
     }
 
-    // MARK: - Signatures and credentials
+    // MARK: - Firmas y credenciales
 
     func testMQTTCredentialsAndEndpoint() {
         let credentials = P.mqttCredentials(u: "uid123", s: "sec456", k: "key789")
@@ -85,7 +85,7 @@ final class RoborockTests: XCTestCase {
         XCTAssertEqual(RoborockService.encode([("email", "a+b@x.io"), ("platform", "")]), "email=a%2Bb%40x.io&platform=")
     }
 
-    // MARK: - MQTT packets
+    // MARK: - Paquetes MQTT
 
     func testRemainingLengthVarint() {
         let cases: [(Int, [UInt8])] = [(0, [0x00]), (127, [0x7F]), (128, [0x80, 0x01]), (321, [0xC1, 0x02]),
@@ -100,7 +100,7 @@ final class RoborockTests: XCTestCase {
                        [0x82, 9, 0, 1, 0, 0, 3, 0x61, 0x2F, 0x62, 0])
         XCTAssertEqual([UInt8](MQTTPacket.publish(topic: "t", payload: Data([0xAA, 0xBB]))),
                        [0x30, 6, 0, 1, 0x74, 0, 0xAA, 0xBB])
-        // A payload past 127 bytes needs a two-byte length.
+        // Una carga de más de 127 bytes necesita una longitud de dos bytes.
         let big = MQTTPacket.publish(topic: "t", payload: Data(count: 200))
         XCTAssertEqual([UInt8](big.prefix(3)), [0x30, 0xCC, 0x01])
         XCTAssertEqual(big.count, 3 + 204)
@@ -108,21 +108,21 @@ final class RoborockTests: XCTestCase {
 
     func testParsesIncomingPackets() throws {
         var buffer = Data([0x20, 0x03, 0x00, 0x87, 0x00, // CONNACK 135
-                           0x90, 0x04, 0x00, 0x01, 0x00, 0x00, // SUBACK id 1, granted QoS 0
+                           0x90, 0x04, 0x00, 0x01, 0x00, 0x00, // SUBACK id 1, QoS 0 concedido
                            0x30, 0x08, 0x00, 0x03, 0x61, 0x2F, 0x62, 0x00, 0x68, 0x69, // PUBLISH a/b "hi"
-                           0x32, 0x0A, 0x00, 0x01, 0x74, 0x00, 0x07, 0x02, 0x01, 0x01, 0x6F, 0x6B, // QoS 1 with a property
+                           0x32, 0x0A, 0x00, 0x01, 0x74, 0x00, 0x07, 0x02, 0x01, 0x01, 0x6F, 0x6B, // QoS 1 con una propiedad
                            0xD0, 0x00,
-                           0x30, 0x10, 0x00]) // a PUBLISH that has not all arrived
+                           0x30, 0x10, 0x00]) // un PUBLISH que no ha llegado entero
         XCTAssertEqual(try MQTTPacket.parse(&buffer), .connack(reason: 135))
         XCTAssertEqual(try MQTTPacket.parse(&buffer), .suback(packetId: 1, reasons: [0]))
         XCTAssertEqual(try MQTTPacket.parse(&buffer), .publish(topic: "a/b", payload: Data("hi".utf8), qos: 0, packetId: nil))
         XCTAssertEqual(try MQTTPacket.parse(&buffer), .publish(topic: "t", payload: Data("ok".utf8), qos: 1, packetId: 7))
         XCTAssertEqual(try MQTTPacket.parse(&buffer), .pingResponse)
         XCTAssertNil(try MQTTPacket.parse(&buffer))
-        XCTAssertEqual(buffer.count, 3) // kept for when the rest arrives
+        XCTAssertEqual(buffer.count, 3) // conservado para cuando llegue el resto
     }
 
-    // MARK: - The robot in the panel's words
+    // MARK: - El robot en las palabras del panel
 
     func testStatusInPanelTerms() {
         let cleaning: [String: Any] = ["state": 5, "battery": 87, "fan_power": 102, "water_box_mode": 201,
@@ -149,8 +149,8 @@ final class RoborockTests: XCTestCase {
         XCTAssertEqual(RoborockStatus.reading(["state": 103, "battery": 40]).state["status"] as? String, "idle")
         let stuck = RoborockStatus.reading(["state": 12, "battery": 40, "error_code": 5]).state
         XCTAssertEqual(stuck["status"] as? String, "error")
-        XCTAssertEqual(stuck["error"] as? String, "Main brush jammed")
-        XCTAssertEqual(RoborockStatus.errorText(41), "Clean water tank empty")
+        XCTAssertEqual(stuck["error"] as? String, "Cepillo principal atascado")
+        XCTAssertEqual(RoborockStatus.errorText(41), "Depósito de agua limpia vacío")
         XCTAssertEqual(RoborockStatus.errorText(77), "Error 77")
         XCTAssertFalse(RoborockStatus.reading(["state": 101, "battery": 40]).online)
         for status in [5, 8, 10, 12, 15, 3].compactMap({ RoborockStatus.panelStatus(state: $0, battery: 50) }) {
@@ -163,7 +163,7 @@ final class RoborockTests: XCTestCase {
         XCTAssertEqual(RoborockStatus.fan(104), "max")
         XCTAssertEqual(RoborockStatus.fan(108), "max")
         XCTAssertNil(RoborockStatus.fan(105))
-        // Older models: percentages.
+        // Modelos viejos: porcentajes.
         XCTAssertEqual([38, 60, 75, 77, 90, 100].map { RoborockStatus.fan($0) }, ["quiet", "balanced", "turbo", "turbo", "max", "max"])
         XCTAssertTrue(RoborockStatus.isPercentFan(60))
         XCTAssertFalse(RoborockStatus.isPercentFan(102))
@@ -199,10 +199,10 @@ final class RoborockTests: XCTestCase {
         XCTAssertNoThrow(try RoborockService.check("ok", what: "fan"))
         XCTAssertThrowsError(try RoborockService.check("unknown_method", what: "fan"))
         XCTAssertEqual(RoborockService.rpcFailure(["code": -10007, "message": "invalid status"]).message,
-                       "The vacuum cannot do that right now.")
+                       "La aspiradora no puede hacer eso ahora mismo.")
     }
 
-    // MARK: - Account data
+    // MARK: - Datos de cuenta
 
     func testHomeDataAndRooms() {
         let result: [String: Any] = [
@@ -224,7 +224,7 @@ final class RoborockTests: XCTestCase {
         XCTAssertEqual(home.rooms["1234567"], "Kitchen")
 
         let rooms = RoborockService.rooms([[16, "1234567"], [17, "1234568", 14], [18, "999"]], names: home.rooms)
-        XCTAssertEqual(rooms, [["id": "16", "name": "Kitchen"], ["id": "17", "name": "Hall"], ["id": "18", "name": "Room 18"]])
+        XCTAssertEqual(rooms, [["id": "16", "name": "Kitchen"], ["id": "17", "name": "Hall"], ["id": "18", "name": "Habitación 18"]])
     }
 
     private let login: [String: Any] = [
@@ -247,7 +247,7 @@ final class RoborockTests: XCTestCase {
         XCTAssertNil(service.shareable)
         XCTAssertEqual(service.info["connected"] as? Bool, false)
 
-        // A paired device hands over its session.
+        // Un dispositivo emparejado entrega su sesión.
         let config = RoborockService.Config(deviceIdentifier: "device-abc", email: "owner@example.com",
                                             baseURL: "https://euiot.roborock.com", user: user)
         let shared = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(config)) as? [String: Any])
@@ -259,10 +259,10 @@ final class RoborockTests: XCTestCase {
         XCTAssertNil(service.info["needsSignIn"])
         XCTAssertEqual((service.shareable?["user"] as? [String: Any])?["token"] as? String, "rr-token")
 
-        // A new instance reads it back from the vault.
+        // Una instancia nueva la lee de vuelta de la caja.
         XCTAssertTrue(RoborockService(vault: vault).isConnected)
 
-        // Disconnecting forgets the session but keeps the installation's identifier.
+        // Desconectar olvida la sesión pero conserva el identificador de la instalación.
         service.disconnect()
         XCTAssertFalse(service.isConnected)
         let kept = try XCTUnwrap(vault.read().flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
@@ -271,10 +271,10 @@ final class RoborockTests: XCTestCase {
     }
 
     func testAccountErrorsInWords() {
-        XCTAssertTrue(RoborockService.failure(.init(code: 2018, message: "")).message.contains("code is not right"))
-        XCTAssertTrue(RoborockService.failure(.init(code: 3009, message: "")).message.contains("agreement"))
-        XCTAssertTrue(RoborockService.failure(.init(code: 9002, message: "")).message.contains("too many codes"))
-        XCTAssertEqual(RoborockService.failure(.init(code: 1234, message: "nope")).message, "Roborock answered 1234 (nope).")
+        XCTAssertTrue(RoborockService.failure(.init(code: 2018, message: "")).message.contains("código no es correcto"))
+        XCTAssertTrue(RoborockService.failure(.init(code: 3009, message: "")).message.contains("acuerdo"))
+        XCTAssertTrue(RoborockService.failure(.init(code: 9002, message: "")).message.contains("demasiados códigos"))
+        XCTAssertEqual(RoborockService.failure(.init(code: 1234, message: "nope")).message, "Roborock respondió 1234 (nope).")
     }
 
     func testHubRegistersRoborock() throws {
@@ -293,20 +293,20 @@ final class RoborockTests: XCTestCase {
         XCTAssertNotNil(hub.shareableConnections["roborock"])
     }
 
-    /// `HOUSE_TEST_ROBOROCK_BROKER=mqtt-eu-3.roborock.com` opens one TLS connection to a real
-    /// broker with made-up credentials: it must parse our MQTT 5 CONNECT and turn it down.
+    /// `HOUSE_TEST_ROBOROCK_BROKER=mqtt-eu-3.roborock.com` abre una conexión TLS a un broker real
+    /// con credenciales inventadas: debe analizar nuestro CONNECT MQTT 5 y rechazarlo.
     func testRealBrokerRefusesMadeUpCredentials() async throws {
         guard let host = ProcessInfo.processInfo.environment["HOUSE_TEST_ROBOROCK_BROKER"] else {
-            throw XCTSkip("Set HOUSE_TEST_ROBOROCK_BROKER to try a real Roborock broker")
+            throw XCTSkip("Pon HOUSE_TEST_ROBOROCK_BROKER para probar un broker Roborock real")
         }
         let client = RoborockMQTT(host: host, port: 8883, tls: true, clientId: P.hex(P.randomBytes(8)),
                                   username: "00000000", password: "0000000000000000")
         do {
             try await client.connect()
             client.close()
-            XCTFail("The broker accepted made-up credentials")
+            XCTFail("El broker aceptó credenciales inventadas")
         } catch let refused as RoborockMQTT.Refused {
-            XCTAssertTrue([134, 135].contains(refused.reason), "reason \(refused.reason)")
+            XCTAssertTrue([134, 135].contains(refused.reason), "razón \(refused.reason)")
         }
     }
 }

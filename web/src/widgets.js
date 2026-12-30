@@ -1,6 +1,6 @@
-// The home as the widgets and controls draw it (HomeSnapshot in core/…/HomeSnapshot.swift):
-// rooms, lamps, ACs and scenes with their current state. Posted to the native shell, which
-// keeps it where its widgets can read it; only the panel posts, the other views are copies.
+// La casa tal como la dibujan los widgets y controles (HomeSnapshot en core/…/HomeSnapshot.swift):
+// habitaciones, lámparas, aires acondicionados y escenas con su estado actual. Se envía a la carcasa nativa, que
+// lo guarda donde sus widgets pueden leerlo; solo envía el panel, las demás vistas son copias.
 import { post } from './bridge.js';
 import { linkOf, LINK_FIELDS } from './config.js';
 import { footprint } from './three/furniture.js';
@@ -13,7 +13,7 @@ function links(device) {
   return Object.keys(out).length ? out : null;
 }
 
-// On a home with several floors the widgets draw one: the one with the most lamps on, or the first.
+// En una casa con varias plantas los widgets dibujan una: la que tenga más lámparas encendidas, o la primera.
 function shownLevel(config, state) {
   if (config.levels.length < 2) return null;
   const on = (id) => config.lights.filter((l) => l.level === id && state.lights[l.id].on).length;
@@ -57,7 +57,7 @@ export function widgetSnapshot(config, store, plan) {
   };
 }
 
-/** Posts the snapshot after every change (and now and then while a room's temperature drifts). */
+/** Envía la instantánea tras cada cambio (y de vez en cuando mientras deriva la temperatura de una habitación). */
 export function publishWidgets(config, store) {
   const plan = window.__HOUSE_BOOT__?.plan || new URLSearchParams(location.search).get('plan') || 'home';
   let timer = 0;
@@ -66,13 +66,13 @@ export function publishWidgets(config, store) {
   const soon = (delay) => { if (!timer) timer = setTimeout(send, delay); };
   store.on((change) => {
     if (change.type !== 'tick') { soon(250); return; }
-    // The simulated room temperature creeps a tenth of a degree at a time: once a minute is plenty.
+    // La temperatura simulada de la habitación avanza de décima en décima: una vez por minuto basta.
     if (Date.now() - lastTick > 60000) { lastTick = Date.now(); soon(250); }
   });
   send();
 }
 
-/** Runs an action a widget made (HomeAction in Swift), like a tap in the panel would. */
+/** Ejecuta una acción hecha desde un widget (HomeAction en Swift), como haría una pulsación en el panel. */
 export function runWidgetAction(store, config, action) {
   const { kind, id } = action;
   switch (kind) {

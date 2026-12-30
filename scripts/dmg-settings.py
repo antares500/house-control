@@ -1,11 +1,11 @@
-# Layout of the House Control disk image, for dmgbuild (scripts/release-mac.sh runs it).
-# The positions match the arrow drawn by scripts/make-dmg-background.swift.
+# Composición de la imagen de disco de House Control, para dmgbuild (lo ejecuta scripts/release-mac.sh).
+# Las posiciones coinciden con la flecha que dibuja scripts/make-dmg-background.swift.
 import os
 
-app = defines["app"]  # noqa: F821 (dmgbuild passes -D app=… -D root=…)
+app = defines["app"]  # noqa: F821 (dmgbuild pasa -D app=… -D root=…)
 root = defines["root"]  # noqa: F821
 
-format = "ULFO"  # LZFSE: smallest, opens on macOS 10.11 and later
+format = "ULFO"  # LZFSE: el más pequeño, se abre en macOS 10.11 y posteriores
 files = [app]
 symlinks = {"Applications": "/Applications"}
 icon = os.path.join(root, "macos", "AppIcon.icns")

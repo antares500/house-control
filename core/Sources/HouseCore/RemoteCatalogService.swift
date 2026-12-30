@@ -1,8 +1,8 @@
 import Foundation
 
-/// A platform this device cannot reach itself, known from the list another device sent:
-/// Apple Home on the Mac, as seen by the paired iPhone. Its devices can be linked in the
-/// editor; they are switched from the iPhone, and stay simulated on the Mac.
+/// Una plataforma a la que este dispositivo no puede llegar por sí mismo, conocida por la lista
+/// que envió otro dispositivo: Apple Home en el Mac, vista desde el iPhone emparejado. Sus
+/// dispositivos se pueden enlazar en el editor; se conmutan desde el iPhone y en el Mac siguen simulados.
 @MainActor
 public final class RemoteCatalogService: DeviceService {
     public let id: String
@@ -11,7 +11,7 @@ public final class RemoteCatalogService: DeviceService {
     private let file: URL
     private var catalog: [String: Any]
 
-    /// The catalog is cached in `file`, so the editor has it while the phone is away.
+    /// El catálogo se guarda en caché en `file`, para que el editor lo tenga mientras el móvil está lejos.
     public init(id: String, title: String, file: URL) {
         self.id = id
         self.title = title
@@ -27,7 +27,7 @@ public final class RemoteCatalogService: DeviceService {
          "updated": catalog["updated"] as? Double ?? 0, "count": (catalog["devices"] as? [Any])?.count ?? 0]
     }
 
-    /// Stores what `device` (the iPhone's name) reported.
+    /// Guarda lo que informó `device` (el nombre del iPhone).
     public func update(devices: [[String: Any]], from device: String) {
         catalog = ["devices": devices, "from": device, "updated": Date().timeIntervalSince1970]
         if let data = try? JSONSerialization.data(withJSONObject: catalog) { try? data.write(to: file, options: .atomic) }

@@ -1,7 +1,7 @@
-// The editor's "Connections": the smart home platforms House Control can link the plan's
-// lamps, ACs and robot vacuums to (Smart Life, Home Assistant, Philips Hue, Homebridge, Roborock,
-// Apple Home), the screens that connect each one, and the pickers that link a plan item to one of
-// their devices.
+// Las "Conexiones" del editor: las plataformas de hogar inteligente a las que House Control puede vincular las
+// lámparas, aires y robots aspiradores del plano (Smart Life, Home Assistant, Philips Hue, Homebridge, Roborock,
+// Apple Home), las pantallas que conectan cada una, y los selectores que vinculan un elemento del plano a uno de
+// sus dispositivos.
 import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { isNative, call } from '../bridge.js';
@@ -21,7 +21,7 @@ const LOOK = {
 const KIND_TITLES = {
   light: t('Lights and plugs'), ac: t('Air conditioners'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'),
 };
-// What a lamp can do, as the note after linking one names it.
+// Lo que puede hacer una lámpara, tal como lo nombra la nota tras vincular una.
 const CAPABILITY_LABEL = { brightness: t('brightness'), temp: t('white temperature'), color: t('colour') };
 
 export function createConnections({ rerender, toast, usedBy, onOpen }) {
@@ -31,13 +31,13 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     devices: null,
     errors: {},
     loading: false,
-    found: {},       // service -> discovered servers / bridges
+    found: {},       // servicio -> servidores / Bridges descubiertos
     scanning: {},
-    pairing: null,   // { host, until } while waiting for the Hue button
+    pairing: null,   // { host, until } mientras se espera el botón Hue
   };
 
-  // The platforms this app offers: the native side lists them (the iPhone's App Store
-  // edition has no Smart Life). A plain browser shows them all.
+  // Las plataformas que ofrece esta app: las lista el lado nativo (la edición del App Store del iPhone
+  // no tiene Smart Life). Un navegador normal las muestra todas.
   const offered = () => (isNative && boot.services ? ORDER.filter((id) => id in state.info) : ORDER);
   const connected = (id) => Boolean(state.info[id]?.connected);
   const anyConnected = () => offered().some(connected);
@@ -45,7 +45,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
 
   async function refreshInfo() {
     if (!isNative) return;
-    try { state.info = await call('services.info'); } catch { /* keep what we had */ }
+    try { state.info = await call('services.info'); } catch { /* quédate con lo que teníamos */ }
   }
 
   async function load({ quiet = false } = {}) {
@@ -63,11 +63,11 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     rerender();
   }
 
-  // The Mac pushes this when the paired iPhone sent its Apple Home devices.
+  // El Mac envía esto cuando el iPhone enlazado mandó sus dispositivos de Apple Home.
   window.house = window.house || {};
   window.house.servicesChanged = (info) => { state.info = info; load({ quiet: true }); };
 
-  /* ---------- sidebar ---------- */
+  /* ---------- barra lateral ---------- */
 
   function sidebarRow(active, select) {
     const n = offered().filter(connected).length;
@@ -76,7 +76,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       h(`span.pill${n ? '.on' : ''}`, n ? tn(n, '{n} connected', '{n} connected') : t('Demo mode')));
   }
 
-  /* ---------- overview ---------- */
+  /* ---------- resumen ---------- */
 
   function tile(id, size = 34) {
     return h('span.svc-tile', { vars: { '--tint': LOOK[id].tint, '--size': `${size}px` } }, icon(LOOK[id].icon, Math.round(size * 0.52), 2));
@@ -111,7 +111,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     ];
   }
 
-  /* ---------- shared pieces ---------- */
+  /* ---------- piezas compartidas ---------- */
 
   const section = (title, ...nodes) => h('section.block', h('h3', title), nodes);
 
@@ -360,7 +360,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
 
   /* ---------- Roborock ---------- */
 
-  // Sign-in by email: Roborock emails a code, which signs in. `sent` is the email the code went to.
+  // Inicio de sesión por correo: Roborock envía un código por correo, que inicia sesión. `sent` es el correo al que fue el código.
   const rr = { email: '', code: '', sent: '', error: null, busy: false };
 
   function roborock() {
@@ -425,10 +425,10 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     ];
   }
 
-  /* ---------- TVs ---------- */
+  /* ---------- teles ---------- */
 
-  // Pairing: a TV found on the network (or typed in) is paired with one tap. An Android TV then
-  // shows a code to type here; Samsung and LG ask on their screen to allow House Control.
+  // Enlace: una tele encontrada en la red (o escrita) se enlaza con una pulsación. Una Android TV muestra entonces
+  // un código para escribir aquí; Samsung y LG preguntan en su pantalla si permitir House Control.
   const tvp = { host: '', kind: '', code: '', busy: false, error: null, asking: null };
   const TV_KINDS = { androidtv: 'Android TV', cast: 'Google Cast', samsung: 'Samsung', lg: 'LG webOS', roku: 'Roku' };
 
@@ -552,7 +552,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     return nodes;
   }
 
-  /* ---------- detail screen ---------- */
+  /* ---------- pantalla de detalle ---------- */
 
   function detail(id, smartLifePanel) {
     if (id === 'smartlife') return smartLifePanel();
@@ -564,7 +564,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     return homeKit();
   }
 
-  /* ---------- linking a lamp or an AC ---------- */
+  /* ---------- vincular una lámpara o un aire ---------- */
 
   function optionLabel(d) {
     const name = d.room ? `${d.name} — ${d.room}` : d.name;
@@ -594,7 +594,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
 
   const find = (value) => (state.devices || []).find((d) => `${d.service}|${d.id}` === value);
 
-  /** The "Real device" section of a lamp, an AC, a camera or a robot vacuum. `changed(note)` reports the change. */
+  /** La sección "Dispositivo real" de una lámpara, un aire, una cámara o un robot aspirador. `changed(note)` informa del cambio. */
   function deviceSection(item, kind, { snapshot, changed }) {
     const link = linkOf(item);
     const current = link ? `${link.service}|${link.id}` : '';
@@ -621,7 +621,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
         const [service, id] = value.split('|');
         if (service === 'smartlife') item.tuya = { ...(item.tuya || {}), deviceId: id };
         else item.link = { service, id };
-        // Smart Life sensors only work beside a Smart Life AC.
+        // Los sensores Smart Life solo funcionan junto a un aire Smart Life.
         if (service !== 'smartlife' && item.tuya) delete item.tuya;
       }
       let note = null;
@@ -647,7 +647,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       Object.keys(state.errors).length ? h('p.note.bad', Object.entries(state.errors).map(([s, e]) => `${SERVICES[s]?.name || s}: ${e}`).join(' · ')) : null);
   }
 
-  // The keys an IR TV remote can have, in the order its section lists them.
+  // Las teclas que puede tener un mando de tele IR, en el orden en que las lista su sección.
   const IR_KEYS = [
     ['power', t('Power')], ['powerOn', t('Turn on')], ['powerOff', t('Turn off')],
     ['volumeUp', t('Louder')], ['volumeDown', t('Quieter')], ['mute', t('Mute')],
@@ -672,8 +672,8 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
   }
 
   /**
-   * An IR TV's keys learned by the blaster: each one is a Smart Life Tap-to-Run that sends it.
-   * Needed for a learned (DIY) remote; for a remote from the library it adds keys it lacks.
+   * Las teclas de una tele IR aprendidas por el emisor: cada una es un Tap-to-Run de Smart Life que la envía.
+   * Necesario para un mando aprendido (DIY); para un mando de la biblioteca añade las teclas que le faltan.
    */
   function irKeysSection(item, { snapshot, changed }) {
     const deviceId = item.tuya?.deviceId;
@@ -683,7 +683,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     if (!device?.infrared && !item.tuya.keys) return null;
     if (!sceneState.list && !sceneState.error && !sceneState.loading) setTimeout(loadScenes, 0);
     const keys = item.tuya.keys || {};
-    // The scenes that drive this remote first, then the rest of the account's.
+    // Primero las escenas que mueven este mando, luego el resto de las de la cuenta.
     const scenes = [...(sceneState.list || [])].sort((a, b) =>
       Number((b.devices || []).includes(deviceId)) - Number((a.devices || []).includes(deviceId)) || a.name.localeCompare(b.name, locale));
     const own = scenes.filter((sc) => (sc.devices || []).includes(deviceId));
@@ -718,7 +718,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     else if (!sceneState.list) body.push(h('p.note', t('Loading your Tap-to-Run scenes…')));
     else if (!scenes.length) body.push(h('p.note', t('No Tap-to-Run scenes in Smart Life yet.')));
     if (sceneState.list && scenes.length) {
-      // A library remote keeps the list folded: it rarely needs any.
+      // Un mando de biblioteca mantiene la lista plegada: rara vez necesita ninguna.
       body.push(learned || linked ? h('div.fields', rows)
         : h('details.advanced.ir-keys', h('summary', t('Learned keys')), h('div.fields', rows)));
     }
@@ -726,7 +726,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     return section(learned ? t('Learned keys') : t('Infrared remote'), ...body);
   }
 
-  /** A camera's "Real camera" section: a camera of a connected platform, or its own stream address. */
+  /** La sección "Cámara real" de una cámara: una cámara de una plataforma conectada, o su propia dirección de emisión. */
   function cameraSection(item, hooks) {
     const own = streamOf(item) || item.stream?.url || '';
     const url = h('input', { type: 'url', placeholder: 'http://192.168.1.20/stream.m3u8', value: own, spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' });
@@ -758,7 +758,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       h('p.note', t('For a camera on your network that serves its own picture: an HLS playlist, an MJPEG stream or a JPEG snapshot. The address may carry the camera’s user name and password.')))];
   }
 
-  /** An AC's thermometer: any platform's sensor (a Smart Life one only beside a Smart Life AC). */
+  /** El termómetro de un aire: el sensor de cualquier plataforma (uno Smart Life solo junto a un aire Smart Life). */
   function sensorSection(item, { snapshot, changed }) {
     const link = linkOf(item);
     const current = item.sensor?.id ? `${item.sensor.service}|${item.sensor.id}`
@@ -778,7 +778,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       h('p.note', t('A temperature sensor in the same room. Without one, the AC’s own reading is used, or the temperature is estimated.')));
   }
 
-  /** "id → plan item name" for every device the plan links, to mark them in the lists. */
+  /** "id → nombre del elemento del plano" para cada dispositivo que vincula el plano, para marcarlos en las listas. */
   function usedMap(doc) {
     const out = new Map();
     for (const d of [...doc.lights, ...doc.acs, ...(doc.cameras || []), ...(doc.vacuums || []), ...(doc.tvs || [])]) {

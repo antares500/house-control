@@ -1,11 +1,11 @@
-// The control panel that lives in the menu bar popover: header, scenes, rooms,
-// device tiles and the detail sheets for a light or an AC.
+// El panel de control que vive en la ventana emergente de la barra de menús: cabecera, escenas, habitaciones,
+// tarjetas de dispositivos y las hojas de detalle de una luz o un aire acondicionado.
 import * as THREE from 'three';
 import { h, clamp, createSlider, createColorPad, openMenu, richText } from './dom.js';
 import { icon } from './icons.js';
 import { lightColor } from '../three/lights.js';
 
-// The glow of an outlet that is on: what is plugged in has no colour of its own.
+// El resplandor de un enchufe encendido: lo que está enchufado no tiene color propio.
 const OUTLET_ON = '#62f0a2';
 import { MODE_COLORS } from '../three/ac.js';
 import { AC_SWINGS, AC_TIMER_STEPS, PALETTE_COLORS } from '../store.js';
@@ -17,19 +17,19 @@ import { christmasSeason } from '../config.js';
 import { vacuumTile, vacuumSheet, vacuumStatus, VACUUM_COLOR } from './vacuum.js';
 import { tvTile, tvSheet, tvStatus, tvColor } from './tv.js';
 
-// t() knows the language when this module loads, so the labels are translated once, here.
+// t() conoce el idioma cuando este módulo se carga, así que las etiquetas se traducen una vez, aquí.
 const MODE_LABEL = { cool: tc('ac mode', 'Cool'), heat: tc('ac mode', 'Heat'), dry: tc('ac mode', 'Dry'), fan: tc('ac mode', 'Fan'), auto: tc('ac mode', 'Auto') };
 const FAN_LABEL = { auto: tc('fan speed', 'Auto'), low: tc('fan speed', 'Low'), medium: tc('fan speed', 'Medium'), high: tc('fan speed', 'High'), turbo: tc('fan speed', 'Turbo') };
-// L1–L5 are the louvre positions as an AC's remote names them: not translated.
+// L1–L5 son las posiciones de las lamas tal como las nombra el mando de un aire: no se traducen.
 const SWING_LABEL = { swing: tc('airflow', 'Swing'), l1: 'L1', l2: 'L2', l3: 'L3', l4: 'L4', l5: 'L5', off: tc('airflow', 'Off') };
-// The bulbs' colours and what they do, as the tree and garland sheets name them.
+// Los colores de las bombillas y lo que hacen, tal como los nombran las hojas del árbol y la guirnalda.
 const PALETTE_LABEL = {
   multi: tc('lights', 'Multicolour'), warm: tc('lights', 'Warm white'), cool: tc('lights', 'Cool white'), blue: tc('lights', 'Blue'),
   icy: tc('lights', 'Icy'), red: tc('lights', 'Red'), green: tc('lights', 'Green'), purple: tc('lights', 'Purple'),
 };
 const EFFECT_LABEL = { steady: tc('lights', 'Steady'), twinkle: tc('lights', 'Twinkle'), chase: tc('lights', 'Chase'), fade: tc('lights', 'Fade') };
 const EFFECT_ICON = { steady: 'bulb', twinkle: 'sparkles', chase: 'waves', fade: 'moon' };
-/** A palette as a swatch: its colours side by side. */
+/** Una paleta como muestra: sus colores uno junto al otro. */
 export const paletteCss = (palette) => {
   const c = PALETTE_COLORS[palette] || PALETTE_COLORS.warm;
   return c.length === 1 ? c[0] : `linear-gradient(90deg, ${c.map((x, i) => `${x} ${(i / c.length) * 100}% ${((i + 1) / c.length) * 100}%`).join(', ')})`;
@@ -64,14 +64,14 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
   const roomLevel = new Map(config.rooms.map((r) => [r.id, r.level]));
   const multiLevel = config.levels.length > 1;
 
-  /* ---------- skeleton ---------- */
+  /* ---------- esqueleto ---------- */
 
   const canvas = h('canvas', { tabindex: -1 });
   const tooltip = h('div.tooltip');
   const homeSub = h('div.home-sub');
   const power = h('button.round.power', { title: t('Everything on / off'), 'aria-label': t('Toggle everything'), onclick: toggleEverything }, icon('power', 21, 2.2));
   const gear = h('button.round', { title: t('Settings and floor plans'), 'aria-label': t('Settings and floor plans'), onclick: () => onMenu(gear) }, icon('settings', 17));
-  // Shown while an AI assistant has a link to this home (AI Access on the Mac).
+  // Se muestra mientras un asistente de IA tiene un enlace a esta casa (Acceso IA en el Mac).
   const aiBadge = h('button.ai-badge', { hidden: true, title: t('An AI assistant has access — click to manage'), 'aria-label': t('AI access'),
     onclick: () => onMenu(aiBadge, 'agent') }, icon('sparkles', 13, 2.2), h('span', t('AI')));
 
@@ -89,7 +89,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
   sheet.inert = true;
   const toastEl = h('div.panel-toast');
 
-  // A home on several floors: one button per floor under the 3D model, lowest first.
+  // Una casa de varias plantas: un botón por planta bajo el modelo 3D, la más baja primero.
   const floorButtons = new Map();
   const floors = h('div.floors', { role: 'group', 'aria-label': t('Floors'), hidden: !multiLevel },
     config.levels.map((l) => {
@@ -99,7 +99,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
       return b;
     }));
 
-  // Back from wherever the camera was moved to; only there while it is somewhere else.
+  // Volver de donde se haya movido la cámara; solo está mientras está en otro sitio.
   const viewReset = h('button.view-reset', {
     title: t('Reset view'),
     'aria-label': t('Reset view'),
@@ -117,7 +117,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
   const card = h('div.card.booting', h('div.notch'), clip);
   root.replaceChildren(card);
 
-  /* ---------- scenes ---------- */
+  /* ---------- escenas ---------- */
 
   const sceneButtons = new Map();
   for (const s of config.scenes) {
@@ -125,8 +125,8 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     sceneButtons.set(s.id, b);
     scenes.append(b);
   }
-  // Christmas: a button of its own after the scenes, while the home has a tree or a garland or
-  // it is the season. It dresses the home (snow, lights on the walls) and lights its trees.
+  // Navidad: un botón propio tras las escenas, mientras la casa tenga un árbol o una guirnalda o
+  // sea la temporada. Viste la casa (nieve, luces en las paredes) y enciende sus árboles.
   const festiveIds = store.festiveLights();
   const christmas = festiveIds.length || christmasSeason()
     ? h('button.scene.festive', {
@@ -137,7 +137,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
   if (christmas) scenes.append(christmas);
   if (!config.scenes.length && !christmas) scenes.style.display = 'none';
 
-  /* ---------- rooms ---------- */
+  /* ---------- habitaciones ---------- */
 
   const roomButtons = new Map();
   for (const r of [{ id: 'all', name: t('All') }, ...config.rooms]) {
@@ -156,7 +156,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     onFocus(id === 'all' ? null : { kind: 'room', id });
   }
 
-  // The model shows another floor; a room on a different one is let go.
+  // El modelo muestra otra planta; una habitación de otra se suelta.
   function showLevel(id) {
     if (ui.room !== 'all' && roomLevel.get(ui.room) !== id) { ui.room = 'all'; layoutTiles(); }
     world?.setLevel(id);
@@ -191,7 +191,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     }
   }
 
-  /* ---------- tiles ---------- */
+  /* ---------- tarjetas ---------- */
 
   const tiles = new Map();
 
@@ -199,7 +199,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     const dimmable = cfg.capabilities.includes('brightness');
     const hasSheet = cfg.capabilities.length > 0 || Boolean(cfg.festive);
     const sub = h('div.tile-sub');
-    // A phone has no room for the button: touching and holding the tile opens the sheet there.
+    // Un teléfono no tiene sitio para el botón: tocar y mantener la tarjeta abre la hoja ahí.
     const more = hasSheet && !isPhone
       ? h('button.tile-more', { 'aria-label': t('{name} settings', { name: cfg.name }), onclick: (e) => { e.stopPropagation(); openSheet({ kind: 'light', id: cfg.id }); } }, icon('sliders', 15))
       : null;
@@ -209,7 +209,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
       more,
       h('div.tile-level'));
 
-    // Tap toggles; dragging sideways dims (HomeKit-style).
+    // Pulsar alterna; arrastrar de lado atenúa (al estilo HomeKit).
     let gesture = null;
     el.addEventListener('pointerdown', (ev) => {
       if (ev.target.closest('.tile-more') || ev.button !== 0) return;
@@ -231,7 +231,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
       if (!gesture) return;
       const dx = ev.clientX - gesture.x;
       if (Math.hypot(dx, ev.clientY - gesture.y) > 8) clearTimeout(gesture.hold);
-      // A mostly vertical move is the list being scrolled, not a dim.
+      // Un movimiento casi vertical es la lista desplazándose, no una atenuación.
       if (!gesture.moved && dimmable && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(ev.clientY - gesture.y)) {
         gesture.moved = true;
         el.classList.add('dragging');
@@ -265,7 +265,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
         el.style.setProperty('--c', cfg.outlet ? OUTLET_ON : cfg.festive ? (PALETTE_COLORS[s.palette] || PALETTE_COLORS.warm)[0] : css(lightColor(s, tmp)));
         if (cfg.festive) el.style.setProperty('--festive', paletteCss(s.palette));
         el.style.setProperty('--level', s.on ? String(s.brightness) : '0');
-        // On a phone the group heading above the tile already names the room.
+        // En un teléfono el encabezado de grupo sobre la tarjeta ya nombra la habitación.
         sub.textContent = ui.room === 'all' && !isPhone ? `${lightStatus(cfg, s)} · ${roomName.get(cfg.room)}` : lightStatus(cfg, s);
       },
     };
@@ -302,7 +302,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
         value.textContent = `${s.target}°`;
         const left = store.timerLeft(cfg.id);
         const status = !s.on ? t('Off') : s.idle ? t('Idle') : MODE_LABEL[s.mode];
-        // A running timer takes the room temperature's place: it is what matters until then.
+        // Un temporizador en marcha ocupa el lugar de la temperatura de la habitación: es lo que importa hasta entonces.
         if (left) sub.replaceChildren(`${status} · `, icon('timer', 11, 2.4), formatDuration(left));
         else sub.textContent = `${status} · ${t('Room {temp}°', { temp: formatNumber(s.roomTemp, isPhone ? 0 : 1) })}`;
         el.classList.toggle('timed', Boolean(left));
@@ -316,7 +316,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     tiles.set(cfg.id, cameraTile({
       store, feeds, cfg,
       open: () => openSheet({ kind: 'camera', id: cfg.id }),
-      // On a phone the group heading above the tile already names the room.
+      // En un teléfono el encabezado de grupo sobre la tarjeta ya nombra la habitación.
       roomLabel: () => (ui.room === 'all' && !isPhone ? roomName.get(cfg.room) : ''),
     }));
   }
@@ -346,7 +346,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     const nodes = [];
     let i = 0;
     const add = (tile) => { tile.el.style.setProperty('--i', i++); nodes.push(tile.el); };
-    // On several floors the one on show comes first, each under its own heading.
+    // En varias plantas la que se muestra va primero, cada una bajo su propio encabezado.
     const levels = [...config.levels].sort((a, b) => (b.id === ui.level) - (a.id === ui.level));
     for (const level of levels) {
       const before = nodes.length;
@@ -371,7 +371,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     grid.parentElement.scrollTop = 0;
   }
 
-  /* ---------- sheets ---------- */
+  /* ---------- hojas ---------- */
 
   let sheetView = null;
 
@@ -415,10 +415,10 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     return true;
   }
 
-  // On a phone the sheet sits under the 3D model, and a colour light's (or an AC's with every
-  // function) is taller than the room the model leaves it on most iPhones: the model gives up
-  // what the sheet needs, down to a floor, and whatever still does not fit scrolls. A layout that
-  // fixes where the controls start (beside the model, or a Duo's crease or fold) only scrolls.
+  // En un teléfono la hoja está bajo el modelo 3D, y la de una luz de color (o la de un aire con todas las
+  // funciones) es más alta que el espacio que el modelo le deja en la mayoría de los iPhone: el modelo cede
+  // lo que la hoja necesita, hasta un mínimo, y lo que aún no quepa se desplaza. Un diseño que
+  // fija dónde empiezan los controles (junto al modelo, o la marca o el pliegue de un Duo) solo se desplaza.
   const STAGE_FLOOR = 0.3;
   const STAGE_FLOOR_PX = 210;
   let fitted = null;
@@ -435,7 +435,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     const stage = clip.querySelector('.stage');
     const full = stage.offsetHeight;
     const top = sheet.offsetTop;
-    // The sheet's own height, as tall as its content: pinned to the bottom it would only fill the gap.
+    // La altura propia de la hoja, tan alta como su contenido: fijada abajo solo llenaría el hueco.
     const { bottom, height } = sheet.style;
     sheet.style.bottom = 'auto';
     sheet.style.height = 'auto';
@@ -448,7 +448,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     fitted = Math.max(floor, Math.round(full - (natural - room)));
     if (fitted < full) card.style.setProperty('--stage-h', `${fitted}px`);
   }
-  // `scrolls`: a swipe up or down on its sliders and colour pad scrolls it (style.css, dom.js).
+    // `scrolls`: un deslizamiento hacia arriba o abajo en sus deslizadores y panel de color la desplaza (style.css, dom.js).
   const markMore = () => {
     sheet.classList.toggle('more', sheet.scrollHeight - sheet.scrollTop - sheet.clientHeight > 2);
     sheet.classList.toggle('scrolls', isPhone && sheet.scrollHeight > sheet.clientHeight + 2);
@@ -492,7 +492,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     const powerBtn = h('button.round.power', { 'aria-label': t('Power'), onclick: () => { haptic('medium'); set({ on: !s().on }); } }, icon('power', 21, 2.2));
     const big = bigNumber('°C');
     const eco = h('button.toggle-chip', { onclick: () => { haptic('light'); set({ eco: !s().eco }); } }, icon('leaf', 17), t('Eco Mode'), h('span.switch'));
-    // The auto-off timer: a choice of how long, or the time left and a way to cancel it.
+    // El temporizador de apagado automático: una elección de cuánto, o el tiempo que queda y una forma de cancelarlo.
     const timerValue = h('span.timer-value');
     const timer = h('button.toggle-chip.timer-chip', {
       'aria-haspopup': 'menu',
@@ -559,7 +559,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
       ],
       update() {
         const a = s();
-        // A real AC only shows the controls it has a function for.
+        // Un aire real solo muestra los controles para los que tiene función.
         const f = features();
         const shown = [[mode.el, f.modes.length > 0], [fan.el, f.fans.length > 0], [sleep, f.sleep], [swing.el, f.swing]];
         for (const [el, on] of shown) el.hidden = !on;
@@ -578,7 +578,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
         mode.update(); fan.update(); swing.update();
         sleep.classList.toggle('active', a.sleep);
         sleepValue.textContent = a.sleep ? t('On') : t('Off');
-        // A value too long for its tile (some languages' mode names) steps down a size.
+        // Un valor demasiado largo para su tarjeta (los nombres de modo de algunos idiomas) baja un tamaño.
         for (const v of options.querySelectorAll('.option-value, .option-label')) {
           v.classList.remove('tight');
           if (v.scrollWidth > v.clientWidth + 1) v.classList.add('tight');
@@ -649,8 +649,8 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     };
   }
 
-  // A Christmas tree or a garland: the colour of its bulbs and what they do, its brightness when
-  // it dims, and a way to the editor for the rest of its look (style, height, decorations).
+  // Un árbol de Navidad o una guirnalda: el color de sus bombillas y lo que hacen, su brillo cuando
+  // se atenúa, y un camino al editor para el resto de su aspecto (estilo, altura, adornos).
   function festiveSheet(id) {
     const cfg = store.lightCfg.get(id);
     const s = () => state.lights[id];
@@ -695,7 +695,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     };
   }
 
-  /* ---------- tooltip ---------- */
+  /* ---------- información emergente ---------- */
 
   function hideTooltip() { tooltip.classList.remove('show'); }
 
@@ -734,7 +734,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     tooltip.classList.add('show');
   }
 
-  /* ---------- derived state ---------- */
+  /* ---------- estado derivado ---------- */
 
   function mood() {
     if (ui.sheet?.kind === 'camera' || ui.sheet?.kind === 'vacuum' || ui.sheet?.kind === 'tv') return NAVY.clone().multiplyScalar(0.7);
@@ -748,7 +748,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     let weight = 0;
     for (const cfg of config.lights) {
       const s = state.lights[cfg.id];
-      if (!s.on || cfg.outlet) continue; // an outlet does not light the room
+      if (!s.on || cfg.outlet) continue; // un enchufe no ilumina la habitación
       const w = (cfg.capabilities.includes('brightness') ? s.brightness : 1) * (cfg.festive ? 0.6 : 1);
       if (cfg.festive) tmp.set((PALETTE_COLORS[s.palette] || PALETTE_COLORS.warm)[0]); else lightColor(s, tmp);
       sum.r += tmp.r * w; sum.g += tmp.g * w; sum.b += tmp.b * w;
@@ -814,7 +814,7 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     canvas,
     card,
     attach(w) { world = w; card.classList.remove('booting'); levelShown(w.level); },
-    /** The model went to another floor by itself (a room or a device on it was picked). */
+    /** El modelo fue a otra planta por su cuenta (se eligió una habitación o un dispositivo de ella). */
     levelShown,
     viewMoved(moved) { viewReset.classList.toggle('show', moved); },
     showTooltip,
@@ -825,18 +825,18 @@ export function createPanel(root, config, store, { onFocus, onMenu }) {
     get room() { return ui.room; },
     setNotch(x) { card.style.setProperty('--notch-x', `${x}px`); },
     setAgentLive(live) { aiBadge.hidden = !live; },
-    /** Where the controls start changed: an open sheet takes the room it needs again. */
+    /** Cambió dónde empiezan los controles: una hoja abierta vuelve a ocupar el espacio que necesita. */
     refit() { if (ui.sheet) fitSheet(); },
-    /** The stage and the controls moved (a Duo folded or opened): the controls settle in place. */
+    /** El escenario y los controles se movieron (un Duo se plegó o se abrió): los controles se asientan en su sitio. */
     relayout() {
       fitSheet();
       card.classList.remove('relayout');
-      void card.offsetWidth; // restarts the animation
+      void card.offsetWidth; // reinicia la animación
       card.classList.add('relayout');
       clearTimeout(card.relayoutTimer);
       card.relayoutTimer = setTimeout(() => card.classList.remove('relayout'), 600);
     },
-    /** `ai`: something an AI assistant did (who, what), instead of an error. */
+    /** `ai`: algo que hizo un asistente de IA (quién, qué), en vez de un error. */
     toast(text, ai = null) {
       toastEl.replaceChildren(...(ai ? [h('span.toast-ai', icon('sparkles', 13, 2.2), ai), h('span', text)] : [text]));
       toastEl.classList.toggle('ai', Boolean(ai));

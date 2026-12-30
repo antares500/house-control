@@ -3,9 +3,9 @@ import WebKit
 import OSLog
 import HouseCore
 
-/// A WKWebView showing the web UI, plus the JSON bridge in both directions: the 3D home and
-/// its panel ("panel", the same page the Mac shows in its menu bar popover) or the home
-/// editor ("editor", the Mac's editor window laid out for a phone).
+/// Una WKWebView que muestra la interfaz web, más el puente JSON en ambas direcciones: la casa 3D y
+/// su panel («panel», la misma página que el Mac muestra en su desplegable de la barra de menús) o el editor de la casa
+/// («editor», la ventana del editor del Mac adaptada a un teléfono).
 @MainActor
 final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     let mode: String
@@ -19,7 +19,7 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     private var retries = 0
     private var watchdog: DispatchWorkItem?
 
-    /// The built web UI inside the app bundle.
+    /// La interfaz web compilada dentro del paquete de la app.
     static var assetRoot: URL {
         (Bundle.main.resourceURL ?? URL(fileURLWithPath: ".")).appendingPathComponent("dist")
     }
@@ -29,16 +29,16 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(AssetSchemeHandler(root: Self.assetRoot), forURLScheme: AssetSchemeHandler.scheme)
         configuration.allowsInlineMediaPlayback = true
-        // A run against a throw-away data folder must not touch the saved panel state either.
+        // Una ejecución contra una carpeta de datos desechable tampoco debe tocar el estado guardado del panel.
         if !persistent { configuration.websiteDataStore = .nonPersistent() }
         super.init()
         configuration.userContentController.add(self, name: "house")
     }
 
-    /// The web view, made the first time SwiftUI puts it on screen. One made earlier, before the
-    /// app has its window (the model is created at launch), aborts the app on the first touch on
-    /// iOS 17: UIKit's gesture graph misses a node for WebKit's gestures
-    /// ("Invalid parameter not satisfying: targetNode").
+    /// La vista web, creada la primera vez que SwiftUI la pone en pantalla. Una creada antes, antes de que la
+    /// app tenga su ventana (el modelo se crea al arrancar), aborta la app en el primer toque en
+    /// iOS 17: al grafo de gestos de UIKit le falta un nodo para los gestos de WebKit
+    /// («Invalid parameter not satisfying: targetNode»).
     var webView: WKWebView {
         if let view { return view }
         let webView = FoldWebView(frame: .zero, configuration: configuration)
@@ -49,7 +49,7 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         webView.backgroundColor = UIColor(Theme.background)
         webView.scrollView.backgroundColor = UIColor(Theme.background)
         webView.scrollView.isScrollEnabled = false
-        // The page keeps text fields from zooming it in (`maximum-scale=1` in index.html).
+        // La página evita que los campos de texto la amplíen (`maximum-scale=1` en index.html).
         webView.scrollView.bounces = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.allowsLinkPreview = false
@@ -61,7 +61,7 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         return webView
     }
 
-    /// Loads the page now if the web view is on screen, else as soon as it is.
+    /// Carga la página ahora si la vista web está en pantalla, si no en cuanto lo esté.
     func load(boot: @escaping () -> [String: Any]) {
         self.boot = boot
         if view != nil { reload() }
@@ -74,17 +74,17 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         var payload = boot()
         payload["mode"] = mode
         payload["platform"] = "ios"
-        // The app's language (the user's choice, else the device's), for the page's own text.
+        // El idioma de la app (la elección del usuario, si no la del dispositivo), para el texto propio de la página.
         payload["lang"] = AppLanguage.code
-        // An iPad lays the controls out for its larger screen.
+        // Un iPad dispone los controles para su pantalla más grande.
         payload["device"] = UIDevice.current.userInterfaceIdiom == .pad ? "pad" : "phone"
         controller.addUserScript(WKUserScript(source: "window.__HOUSE_BOOT__ = \(WebJSON.literal(payload));",
                                               injectionTime: .atDocumentStart, forMainFrameOnly: true))
         controller.addUserScript(WKUserScript(source: Self.errorReporter, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         view.load(URLRequest(url: URL(string: "\(AssetSchemeHandler.indexURL)?mode=\(mode)")!))
 
-        // Right after a cold boot WebKit's processes can be slow enough to drop the first
-        // load; a page that has not reported in is loaded again, a couple of times at most.
+        // Justo después de un arranque en frío los procesos de WebKit pueden ser tan lentos que pierdan la primera
+        // carga; una página que no ha dado señales se carga otra vez, un par de veces como mucho.
         isReady = false
         watchdog?.cancel()
         let check = DispatchWorkItem { [weak self] in
@@ -96,7 +96,7 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: check)
     }
 
-    /// Script errors in the page end up in the device log (Console.app, `log stream`).
+    /// Los errores de script de la página acaban en el registro del dispositivo (Consola, `log stream`).
     private static let errorReporter = """
         (() => {
           const tell = (text) => window.webkit.messageHandlers.house.postMessage({ type: 'log', text: String(text) });
@@ -105,19 +105,19 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         })();
         """
 
-    /// Stops the page from talking back (the message handler holds on to this object).
+    /// Evita que la página responda (el manejador de mensajes retiene este objeto).
     func detach() {
         watchdog?.cancel()
         configuration.userContentController.removeScriptMessageHandler(forName: "house")
         view?.stopLoading()
     }
 
-    /// Calls `window.house.<function>(…args)` in the page.
+    /// Llama a `window.house.<función>(…args)` en la página.
     func call(_ function: String, _ args: Any...) {
         view?.evaluateJavaScript(WebJSON.call(function, args), completionHandler: nil)
     }
 
-    /// Where an iPhone Duo's screen folds, for the page to lay itself out around (FoldWebView).
+    /// Dónde se pliega la pantalla de un iPhone Duo, para que la página se disponga alrededor (FoldWebView).
     private func sendFold() {
         guard isReady, mode == "panel" else { return }
         if let fold = (view as? FoldWebView)?.fold {
@@ -127,8 +127,8 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         }
     }
 
-    /// The top corners something covers (iPhone Duo's status bar), as CSS variables the top
-    /// bars of the panel and the editor keep their buttons clear of (style.css, editor.css).
+    /// Las esquinas superiores que algo cubre (la barra de estado del iPhone Duo), como variables CSS de las que las barras
+    /// superiores del panel y del editor mantienen alejados sus botones (style.css, editor.css).
     private func sendCorners() {
         guard isReady, let corners = (view as? FoldWebView)?.corners else { return }
         let script = """
@@ -184,7 +184,7 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     nonisolated func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                              decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         MainActor.assumeIsolated {
-            // The UI never navigates away; anything external opens in Safari.
+            // La interfaz nunca navega fuera; todo lo externo se abre en Safari.
             if let url = action.request.url, let scheme = url.scheme, ["http", "https"].contains(scheme),
                action.navigationType == .linkActivated {
                 UIApplication.shared.open(url)
@@ -195,7 +195,7 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         }
     }
 
-    /// iOS may discard the page's process while the app is in the background.
+    /// iOS puede descartar el proceso de la página mientras la app está en segundo plano.
     nonisolated func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         MainActor.assumeIsolated { reload() }
     }

@@ -2,14 +2,14 @@ import XCTest
 import HouseCore
 @testable import HouseSmartLife
 
-/// The Smart Life session against a fake gateway that checks signatures the way Tuya's
-/// does: every request is signed with a key derived from the refresh token, so a client
-/// holding a token the gateway has rotated away gets "sign invalid" (-9999999).
+/// La sesión Smart Life contra una pasarela falsa que comprueba firmas como la de Tuya:
+/// cada petición se firma con una clave derivada del token de refresco, así que un cliente
+/// con un token que la pasarela ya rotó recibe "sign invalid" (-9999999).
 @MainActor
 final class SmartLifeSessionTests: XCTestCase {
     private typealias T = SmartLifeService.Transport
 
-    /// The gateway's side: the one refresh token it accepts, and what it was asked.
+    /// El lado de la pasarela: el único token de refresco que acepta, y lo que se le pidió.
     @MainActor
     private final class Gateway {
         var refreshToken: String
@@ -21,7 +21,7 @@ final class SmartLifeSessionTests: XCTestCase {
         init(refreshToken: String) { self.refreshToken = refreshToken }
 
         func answer(_ request: URLRequest) async throws -> [String: Any] {
-            // Let other requests in flight interleave, as real network calls do.
+            // Dejar que otras peticiones en curso se entrelacen, como hacen las llamadas de red reales.
             await Task.yield()
             let header = { (name: String) in request.value(forHTTPHeaderField: name) ?? "" }
             let rid = header("X-requestId")
@@ -70,8 +70,8 @@ final class SmartLifeSessionTests: XCTestCase {
 
     private let on: [[String: Any]] = [["code": "switch_1", "value": true]]
 
-    /// A widget refreshed the token after this process read it: the command is retried with
-    /// what the Keychain holds now and goes through.
+    /// Un widget refrescó el token después de que este proceso lo leyera: el comando se reintenta
+    /// con lo que guarda ahora el llavero y pasa.
     func testPicksUpATokenAnotherProcessRotated() async throws {
         let gateway = Gateway(refreshToken: "refresh-0")
         let store = vault(session(refresh: "refresh-0"))
@@ -87,7 +87,7 @@ final class SmartLifeSessionTests: XCTestCase {
         XCTAssertFalse(app.isExpired)
     }
 
-    /// The access token was refused but the refresh token still works: one refresh, then the command.
+    /// El token de acceso se rechazó pero el de refresco aún funciona: un refresco, después el comando.
     func testRefreshesWhenTheAccessTokenIsRefused() async throws {
         let gateway = Gateway(refreshToken: "refresh-0")
         gateway.accessToken = "access-new"
@@ -97,8 +97,8 @@ final class SmartLifeSessionTests: XCTestCase {
         XCTAssertEqual(gateway.commands, 1)
     }
 
-    /// The gateway no longer knows the refresh token at all: the error says to sign in again
-    /// (not "sign invalid"), the session is marked expired, and a working request clears it.
+    /// La pasarela ya no conoce el token de refresco en absoluto: el error dice iniciar sesión otra vez
+    /// (no "sign invalid"), la sesión se marca caducada, y una petición que funciona lo limpia.
     func testADeadSessionAsksForANewLogin() async throws {
         let gateway = Gateway(refreshToken: "refresh-elsewhere")
         let store = vault(session(refresh: "refresh-0"))
@@ -108,7 +108,7 @@ final class SmartLifeSessionTests: XCTestCase {
 
         do {
             try await app.send(on, to: "lamp")
-            XCTFail("a dead session must not succeed")
+            XCTFail("una sesión muerta no debe tener éxito")
         } catch {
             XCTAssertEqual(error.localizedDescription, SmartLifeService.expiredMessage)
             XCTAssertEqual(tuyaCode(of: error), "-9999999")
@@ -117,18 +117,18 @@ final class SmartLifeSessionTests: XCTestCase {
         XCTAssertEqual(app.publicInfo["expired"] as? Bool, true)
         XCTAssertEqual(changes, [true])
         XCTAssertEqual(gateway.commands, 0)
-        // Persisted: a widget or the next launch sees it too.
+        // Persistido: un widget o el siguiente arranque también lo ve.
         XCTAssertTrue(service(store, gateway).isExpired)
 
-        // Should the token come back to life (another process's login), the flag goes away.
+        // Si el token volviera a la vida (el inicio de otro proceso), la bandera desaparece.
         gateway.refreshToken = "refresh-0"
         try await app.send(on, to: "lamp")
         XCTAssertFalse(app.isExpired)
         XCTAssertEqual(changes, [true, false])
     }
 
-    /// Several commands at once with an expired access token: one refresh for all of them,
-    /// and none goes out signed with the token that refresh just rotated away.
+    /// Varios comandos a la vez con un token de acceso caducado: un refresco para todos, y
+    /// ninguno sale firmado con el token que ese refresco acaba de rotar.
     func testConcurrentRequestsShareOneRefresh() async throws {
         let gateway = Gateway(refreshToken: "refresh-0")
         let app = service(vault(session(refresh: "refresh-0", expiresIn: -10)), gateway)
@@ -141,8 +141,8 @@ final class SmartLifeSessionTests: XCTestCase {
         XCTAssertFalse(app.isExpired)
     }
 
-    /// The app and a widget (two clients on one stored session, guarded by one lock file)
-    /// both find the token expired: only one refreshes, the other takes the result.
+    /// La app y un widget (dos clientes sobre una sesión guardada, protegida por un archivo de
+    /// bloqueo) encuentran ambos el token caducado: solo uno refresca, el otro toma el resultado.
     func testTwoProcessesRefreshOnce() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

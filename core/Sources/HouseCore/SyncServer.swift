@@ -1,9 +1,9 @@
 import Foundation
 import Network
 
-/// The Mac's side of the sync: advertises itself on the local network and hands its
-/// floor plan to the iPhones that were paired with it. Nothing listens until the user
-/// pairs a phone for the first time.
+/// El lado del Mac en la sincronización: se anuncia en la red local y entrega su plano a
+/// los iPhones emparejados con él. Nada escucha hasta que el usuario empareja un móvil
+/// por primera vez.
 @MainActor
 public final class SyncServer {
     private let store: SecretStore
@@ -11,54 +11,54 @@ public final class SyncServer {
     private var peers: [ObjectIdentifier: Peer] = [:]
     private var advertise = true
     public private(set) var pairing: SyncPairing?
-    /// True once Bonjour confirmed that phones can find this Mac. It stays false when
-    /// macOS has not been allowed to let the app use the local network.
+    /// Verdadero cuando Bonjour confirmó que los móviles pueden encontrar este Mac. Sigue falso
+    /// cuando no se ha permitido a macOS dejar que la app use la red local.
     public private(set) var isAdvertised = false
 
     private final class Peer {
         let channel: SyncChannel
         var name = ""
-        /// The plan revision this iPhone is known to hold.
+        /// La revisión del plano que se sabe que tiene este iPhone.
         var revision = ""
         init(_ channel: SyncChannel) { self.channel = channel }
     }
 
-    /// What to send: read every time a phone connects or `broadcast()` is called.
+    /// Qué enviar: se lee cada vez que un móvil se conecta o se llama a `broadcast()`.
     public var snapshot: (() -> SyncState)?
-    /// Called when a phone connects or disconnects.
+    /// Se llama cuando un móvil se conecta o se desconecta.
     public var onPeersChanged: (() -> Void)?
-    /// A phone asks the Mac to display the QR code of its own Smart Life login
-    /// (`content`), or to take it down again (nil). The second argument is the phone's name.
-    /// A phone that disconnects does not take its code down: it is scanned from another
-    /// app on that phone, and iOS cuts the connection as soon as ours leaves the screen.
+    /// Un móvil pide al Mac que muestre el código QR de su propio inicio de sesión de Smart Life
+    /// (`content`), o que lo retire (nil). El segundo argumento es el nombre del móvil.
+    /// Un móvil que se desconecta no retira su código: se escanea desde otra app de ese móvil,
+    /// e iOS corta la conexión en cuanto la nuestra sale de pantalla.
     public var onShowQR: ((String?, String) -> Void)?
-    /// A phone sends the devices of its Apple Home (which only it can reach), for the editor.
+    /// Un móvil envía los dispositivos de su Apple Home (al que solo él puede llegar), para el editor.
     public var onCatalog: (([[String: Any]], String) -> Void)?
-    /// A phone sends the floor plan it edited (the file byte for byte, already checked to be
-    /// a plan) and its name. The Mac stores it and calls `broadcast()`.
+    /// Un móvil envía el plano que editó (el archivo byte a byte, ya comprobado que es un plano)
+    /// y su nombre. El Mac lo guarda y llama a `broadcast()`.
     public var onPlan: ((Data, String) -> Void)?
-    /// A phone sends its Home Assistant and Hue connections (see `DeviceHub.adoptConnections`)
-    /// and the Smart Life User Code it signed in with, if any.
+    /// Un móvil envía sus conexiones de Home Assistant y Hue (ver `DeviceHub.adoptConnections`) y
+    /// el User Code de Smart Life con el que inició sesión, si lo hay.
     public var onConnections: (([String: Any], String, String) -> Void)?
 
-    /// `store` keeps the pairing (by default `sync.json` next to the plan, readable by its user only).
+    /// `store` guarda el emparejamiento (por defecto `sync.json` junto al plano, legible solo por su usuario).
     public init(store: SecretStore) {
         self.store = store
         pairing = store.read().flatMap { try? JSONDecoder().decode(SyncPairing.self, from: $0) }
     }
 
     public var isEnabled: Bool { pairing != nil }
-    /// Names of the iPhones connected right now.
+    /// Nombres de los iPhones conectados ahora mismo.
     public var connectedDevices: [String] { peers.values.map(\.name).filter { !$0.isEmpty }.sorted() }
-    /// The port the listener got, once it is running.
+    /// El puerto que obtuvo el listener, cuando ya corre.
     public var port: UInt16? { listener?.port?.rawValue }
 
-    /// Makes sure this Mac can be paired with and returns what the phone has to scan.
+    /// Asegura que este Mac se puede emparejar y devuelve lo que el móvil tiene que escanear.
     @discardableResult
     public func enable(name: String) -> SyncPairing {
         guard var current = pairing else { return reset(name: name) }
         if current.name != name {
-            // The Mac was renamed: same key, new name on the network and in the code.
+            // El Mac cambió de nombre: misma clave, nombre nuevo en la red y en el código.
             current.name = name
             pairing = current
             store.write(try? JSONEncoder().encode(current))
@@ -69,7 +69,7 @@ public final class SyncServer {
         return current
     }
 
-    /// New key: every phone paired so far has to be paired again.
+    /// Clave nueva: cada móvil emparejado hasta ahora tiene que emparejarse otra vez.
     @discardableResult
     public func reset(name: String) -> SyncPairing {
         let fresh = SyncPairing.generate(name: name)
@@ -85,8 +85,8 @@ public final class SyncServer {
         stop()
     }
 
-    /// Starts listening if this Mac has been paired with before. `advertise: false` skips
-    /// Bonjour, for tests that connect to the port directly.
+    /// Empieza a escuchar si este Mac ya se emparejó antes. `advertise: false` salta Bonjour,
+    /// para pruebas que se conectan directamente al puerto.
     public func start(advertise: Bool = true) {
         self.advertise = advertise
         guard let pairing, listener == nil else { return }
@@ -108,7 +108,7 @@ public final class SyncServer {
         }
         listener.stateUpdateHandler = { [weak self] state in
             MainActor.assumeIsolated {
-                // A listener that failed (network change, port lost) is replaced.
+                // Un listener que falló (cambio de red, puerto perdido) se sustituye.
                 guard let self, case .failed = state else { return }
                 self.listener?.cancel()
                 self.listener = nil
@@ -134,8 +134,8 @@ public final class SyncServer {
         start(advertise: advertise)
     }
 
-    /// Sends the current state to every connected phone (after the plan was saved, or the
-    /// Smart Life account changed).
+    /// Envía el estado actual a cada móvil conectado (después de guardar el plano, o de que
+    /// cambiara la cuenta de Smart Life).
     public func broadcast() {
         guard let state = snapshot?() else { return }
         for peer in peers.values where !peer.name.isEmpty { send(state, to: peer) }
@@ -180,7 +180,7 @@ public final class SyncServer {
             guard !peer.name.isEmpty, let text = message["plan"] as? String else { return }
             let data = Data(text.utf8)
             guard (try? PlanStore.validate(data)) != nil else { return }
-            // The phone holds this revision now: the broadcast that follows need not echo it.
+            // El móvil ya tiene esta revisión: la difusión que sigue no necesita devolvérsela.
             peer.revision = PlanStore.revision(of: data)
             onPlan?(data, peer.name)
         case "connections":

@@ -1,24 +1,24 @@
 import Foundation
 
-/// Roborock robot vacuums, through Roborock's cloud: the same account and the same MQTT
-/// broker the Roborock app uses. Signing in takes a code Roborock emails to the owner; the
-/// session it hands out does not run out on its own, so it is kept and shared with the paired
-/// iPhones like the other platforms' connections.
+/// Aspiradoras robot Roborock, por la nube de Roborock: la misma cuenta y el mismo broker
+/// MQTT que usa la app de Roborock. Iniciar sesión lleva un código que Roborock envía por
+/// correo al dueño; la sesión que entrega no caduca por sí sola, así que se guarda y se
+/// comparte con los iPhones emparejados como las conexiones de las demás plataformas.
 ///
-/// The account API lists the home's robots and rooms (with each robot's own encryption key);
-/// everything else goes to the robot as an encrypted RPC over MQTT. The broker connection is
-/// opened when the panel first asks for a robot and dropped after two quiet minutes, so a
-/// hidden app holds no connection open. Only robots speaking protocol "1.0" (the S, Q and
-/// Qrevo lines) are supported; newer "A01"/"B01" ones are listed but cannot be controlled yet.
+/// La API de cuenta lista los robots y habitaciones de la casa (con la clave de cifrado
+/// propia de cada robot); todo lo demás va al robot como RPC cifrado sobre MQTT. La conexión
+/// al broker se abre cuando el panel pide un robot por primera vez y se suelta tras dos
+/// minutos de silencio, para que una app oculta no mantenga ninguna conexión abierta. Solo se
+/// admiten robots que hablan el protocolo "1.0" (las líneas S, Q y Qrevo); los nuevos "A01"/"B01" se listan pero aún no se pueden controlar.
 @MainActor
 public final class RoborockService: DeviceService {
     public let id = "roborock"
     public let title = "Roborock"
     public var onChange: (() -> Void)?
 
-    // MARK: - What is kept
+    // MARK: - Lo que se guarda
 
-    /// The `rriot` block of the sign-in: the IoT API and MQTT keys.
+    /// El bloque `rriot` del inicio de sesión: las claves de la API IoT y MQTT.
     struct RRiot: Codable, Equatable {
         var u: String
         var s: String
@@ -28,15 +28,15 @@ public final class RoborockService: DeviceService {
 
         struct Reference: Codable, Equatable {
             var r: String?
-            /// The IoT API ("https://api-eu.roborock.com").
+            /// La API IoT ("https://api-eu.roborock.com").
             var a: String
-            /// The MQTT broker ("ssl://mqtt-eu-3.roborock.com:8883").
+            /// El broker MQTT ("ssl://mqtt-eu-3.roborock.com:8883").
             var m: String
             var l: String?
         }
     }
 
-    /// The account's session, as the login answered it.
+    /// La sesión de la cuenta, tal como la respondió el login.
     struct UserData: Codable, Equatable {
         var uid: Int?
         var token: String
@@ -49,23 +49,23 @@ public final class RoborockService: DeviceService {
     }
 
     struct Config: Codable {
-        /// Made once per installation (see `RoborockProtocol.newDeviceIdentifier`).
+        /// Hecho una vez por instalación (ver `RoborockProtocol.newDeviceIdentifier`).
         var deviceIdentifier: String
         var email: String?
-        /// The account's regional API ("https://euiot.roborock.com").
+        /// La API regional de la cuenta ("https://euiot.roborock.com").
         var baseURL: String?
-        /// Nil until signed in, and again after a disconnect.
+        /// Nil hasta iniciar sesión, y otra vez tras una desconexión.
         var user: UserData?
     }
 
-    /// Where an email's account lives, found before asking for a code.
+    /// Dónde vive la cuenta de un correo, encontrado antes de pedir un código.
     struct Region {
         var url: String
         var country: String?
         var countryCode: String?
     }
 
-    /// One robot from the home data.
+    /// Un robot de los datos de casa.
     struct Robot: Equatable {
         var duid: String
         var name: String
@@ -82,19 +82,19 @@ public final class RoborockService: DeviceService {
 
     struct Home: Equatable {
         var robots: [String: Robot]
-        /// The account's room ids (as text) → their names.
+        /// Los ids de habitación de la cuenta (en texto) → sus nombres.
         var rooms: [String: String]
     }
 
     private let vault: SecretStore
     private var config: Config
     private let session: URLSession
-    /// Set when Roborock ended the session: only a new sign-in brings it back.
+    /// Se pone cuando Roborock terminó la sesión: solo un inicio nuevo la trae de vuelta.
     public private(set) var needsSignIn = false
-    /// The region found by `requestCode`, for the `connect` that follows.
+    /// La región encontrada por `requestCode`, para el `connect` que sigue.
     private var pending: (email: String, region: Region)?
 
-    // Home data: Roborock allows only a few reads an hour.
+    // Datos de casa: Roborock permite solo unas pocas lecturas por hora.
     private var home: Home?
     private var homeFetched = Date.distantPast
     private var homeLoading: Task<Home, Error>?
@@ -102,13 +102,13 @@ public final class RoborockService: DeviceService {
     private var homeError: Error?
     private var rrHomeId: Int?
 
-    // The robots' last answers.
+    // Las últimas respuestas de los robots.
     private var statuses: [String: [String: Any]] = [:]
     private var roomMaps: [String: (rooms: [[String: String]], fetched: Date)] = [:]
     private var watched: Set<String> = []
     private var changePending = false
 
-    // MQTT, while in use.
+    // MQTT, mientras se usa.
     private var mqtt: RoborockMQTT?
     private var opening: Task<RoborockMQTT, Error>?
     private var subscribed: Set<String> = []
@@ -148,8 +148,8 @@ public final class RoborockService: DeviceService {
         return out
     }
 
-    /// For the paired devices: the session, the email and this installation's identifier,
-    /// which the account API expects to go together.
+    /// Para los dispositivos emparejados: la sesión, el correo y el identificador de esta
+    /// instalación, que la API de cuenta espera que vayan juntos.
     public var shareable: [String: Any]? {
         guard config.user != nil, let data = try? JSONEncoder().encode(config) else { return nil }
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -195,9 +195,9 @@ public final class RoborockService: DeviceService {
         brokerError = nil
     }
 
-    // MARK: - Signing in
+    // MARK: - Inicio de sesión
 
-    /// Asks Roborock to email a sign-in code to `email`.
+    /// Pide a Roborock que envíe por correo un código de inicio de sesión a `email`.
     public func requestCode(email raw: String) async throws {
         let email = try Self.checkEmail(raw)
         let clientId = RoborockProtocol.clientId(email: email, deviceIdentifier: config.deviceIdentifier)
@@ -227,14 +227,14 @@ public final class RoborockService: DeviceService {
             pending = (email, region)
             return
         }
-        throw lastError ?? ServiceFailure("Roborock could not be reached. Check the internet connection and try again.")
+        throw lastError ?? ServiceFailure("No se pudo llegar a Roborock. Comprueba la conexión a internet e inténtalo otra vez.")
     }
 
-    /// Signs in with the emailed code and keeps the session.
+    /// Inicia sesión con el código enviado por correo y guarda la sesión.
     public func connect(email raw: String, code rawCode: String) async throws {
         let email = try Self.checkEmail(raw)
         let code = rawCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !code.isEmpty else { throw ServiceFailure("Enter the code Roborock emailed you.") }
+        guard !code.isEmpty else { throw ServiceFailure("Introduce el código que Roborock te envió por correo.") }
         let region: Region
         if let pending, pending.email == email {
             region = pending.region
@@ -266,7 +266,7 @@ public final class RoborockService: DeviceService {
         }
         guard answer.code == 200 else { throw Self.failure(answer) }
         guard let data = answer.data as? [String: Any], let user = Self.userData(data) else {
-            throw ServiceFailure("Roborock signed in, but its answer had no session in it.")
+            throw ServiceFailure("Roborock inició sesión, pero su respuesta no traía sesión.")
         }
         dropBroker()
         forgetCaches()
@@ -276,19 +276,19 @@ public final class RoborockService: DeviceService {
         needsSignIn = false
         pending = nil
         vault.write(try? JSONEncoder().encode(config))
-        // The robots are listed now, so the editor has them at once; a failure here is not the sign-in's.
+        // Los robots se listan ahora, para que el editor los tenga al momento; un fallo aquí no es del inicio de sesión.
         _ = try? await loadHome(force: true)
     }
 
     private static func checkEmail(_ raw: String) throws -> String {
         let email = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard email.contains("@"), email.count > 3 else {
-            throw ServiceFailure("Enter the email address of your Roborock account.")
+            throw ServiceFailure("Introduce el correo de tu cuenta Roborock.")
         }
         return email
     }
 
-    /// Asks one of Roborock's servers which regional server holds this email's account.
+    /// Pregunta a uno de los servidores de Roborock qué servidor regional guarda la cuenta de este correo.
     private func discover(email: String, base: String) async throws -> Region {
         let answer = try await api("POST", base + "/api/v1/getUrlByEmail", query: [("email", email), ("needtwostepauth", "false")])
         guard answer.code == 200, let data = answer.data as? [String: Any], let url = data["url"] as? String, !url.isEmpty else {
@@ -302,10 +302,10 @@ public final class RoborockService: DeviceService {
         for base in Self.bases {
             do { return try await discover(email: email, base: base) } catch { lastError = error }
         }
-        throw lastError ?? ServiceFailure("Roborock could not be reached.")
+        throw lastError ?? ServiceFailure("No se pudo llegar a Roborock.")
     }
 
-    /// The login's answer, kept with the names this app stores it under.
+    /// La respuesta del login, guardada con los nombres bajo los que la guarda esta app.
     static func userData(_ data: [String: Any]) -> UserData? {
         guard let token = text(data["token"]), let r = data["rriot"] as? [String: Any],
               let u = text(r["u"]), let s = text(r["s"]), let h = text(r["h"]), let k = text(r["k"]),
@@ -322,21 +322,21 @@ public final class RoborockService: DeviceService {
         return nil
     }
 
-    /// The account API's error codes, in words the owner can act on.
+    /// Los códigos de error de la API de cuenta, en palabras sobre las que el dueño puede actuar.
     static func failure(_ answer: Answer) -> ServiceFailure {
         switch answer.code {
-        case 2003: return ServiceFailure("Roborock says this is not a valid email address.")
-        case 2008: return ServiceFailure("There is no Roborock account with this email. Check it, or create the account in the Roborock app first.")
-        case 9002: return ServiceFailure("Roborock has sent too many codes to this email. Wait an hour and ask for a new one.")
-        case 2018: return ServiceFailure("That code is not right or has expired. Ask for a new one.")
-        case 3009: return ServiceFailure("Open the Roborock app and accept its latest user agreement, then sign in here again.")
-        case 3006: return ServiceFailure("Open the Roborock app and accept its user agreement again. (Accounts made in Mi Home cannot sign in here.)")
-        case 3039: return ServiceFailure("Roborock says this account belongs to another region. Sign in to the Roborock app once, then try again.")
-        case 3030: return ServiceFailure("Roborock could not find this account in its regions.")
-        case 2010: return ServiceFailure("Roborock ended the session. Sign in again under Connections → Roborock.")
+        case 2003: return ServiceFailure("Roborock dice que este correo no es válido.")
+        case 2008: return ServiceFailure("No hay cuenta Roborock con este correo. Compruébalo, o crea primero la cuenta en la app de Roborock.")
+        case 9002: return ServiceFailure("Roborock ha enviado demasiados códigos a este correo. Espera una hora y pide uno nuevo.")
+        case 2018: return ServiceFailure("Ese código no es correcto o ha caducado. Pide uno nuevo.")
+        case 3009: return ServiceFailure("Abre la app de Roborock y acepta su acuerdo de usuario más reciente, después inicia sesión aquí otra vez.")
+        case 3006: return ServiceFailure("Abre la app de Roborock y acepta su acuerdo de usuario otra vez. (Las cuentas hechas en Mi Home no pueden iniciar sesión aquí.)")
+        case 3039: return ServiceFailure("Roborock dice que esta cuenta pertenece a otra región. Inicia sesión una vez en la app de Roborock y después inténtalo otra vez.")
+        case 3030: return ServiceFailure("Roborock no encontró esta cuenta en sus regiones.")
+        case 2010: return ServiceFailure("Roborock terminó la sesión. Inicia sesión otra vez en Conexiones → Roborock.")
         default:
             let text = answer.message.isEmpty ? "" : " (\(answer.message))"
-            return ServiceFailure("Roborock answered \(answer.code)\(text).")
+            return ServiceFailure("Roborock respondió \(answer.code)\(text).")
         }
     }
 
@@ -348,7 +348,7 @@ public final class RoborockService: DeviceService {
         var data: Any?
     }
 
-    /// The characters a query or form value keeps as they are; "+" and "@" are escaped.
+    /// Los caracteres que un valor de query o formulario conserva tal cual; "+" y "@" se escapan.
     private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
     static func encode(_ pairs: [(String, String)]) -> String {
@@ -356,11 +356,11 @@ public final class RoborockService: DeviceService {
             .joined(separator: "&")
     }
 
-    /// The account API: `{"code": 200, "msg": "success", "data": …}`.
+    /// La API de cuenta: `{"code": 200, "msg": "success", "data": …}`.
     private func api(_ method: String, _ address: String, query: [(String, String)] = [], form: [(String, String)]? = nil,
                      headers: [String: String] = [:]) async throws -> Answer {
         let full = query.isEmpty ? address : address + "?" + Self.encode(query)
-        guard let url = URL(string: full) else { throw ServiceFailure("Roborock gave an address this app cannot use.") }
+        guard let url = URL(string: full) else { throw ServiceFailure("Roborock dio una dirección que esta app no puede usar.") }
         var request = URLRequest(url: url)
         request.httpMethod = method
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
@@ -372,19 +372,19 @@ public final class RoborockService: DeviceService {
         do {
             (data, _) = try await session.data(for: request)
         } catch {
-            throw ServiceFailure("Roborock did not answer: \(error.localizedDescription)")
+            throw ServiceFailure("Roborock no respondió: \(error.localizedDescription)")
         }
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw ServiceFailure("Roborock answered with something this app does not understand.")
+            throw ServiceFailure("Roborock respondió con algo que esta app no entiende.")
         }
         let code = (json["code"] as? NSNumber)?.intValue ?? Int(Self.text(json["code"]) ?? "") ?? 0
         let payload = json["data"].flatMap { $0 is NSNull ? nil : $0 }
         return Answer(code: code, message: Self.text(json["msg"]) ?? "", data: payload)
     }
 
-    /// The IoT API, signed with Hawk: `{"success": true, "result": …}`.
+    /// La API IoT, firmada con Hawk: `{"success": true, "result": …}`.
     private func iot(_ path: String, user: UserData) async throws -> Any? {
-        guard let url = URL(string: user.rriot.r.a + path) else { throw ServiceFailure("Roborock gave an address this app cannot use.") }
+        guard let url = URL(string: user.rriot.r.a + path) else { throw ServiceFailure("Roborock dio una dirección que esta app no puede usar.") }
         var request = URLRequest(url: url)
         request.setValue(RoborockProtocol.hawk(id: user.rriot.u, session: user.rriot.s, key: user.rriot.h, path: path,
                                                timestamp: Int(Date().timeIntervalSince1970), nonce: RoborockProtocol.hawkNonce()),
@@ -393,7 +393,7 @@ public final class RoborockService: DeviceService {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            throw ServiceFailure("Roborock did not answer: \(error.localizedDescription)")
+            throw ServiceFailure("Roborock no respondió: \(error.localizedDescription)")
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 || status == 403 {
@@ -401,22 +401,22 @@ public final class RoborockService: DeviceService {
             throw Self.failure(Answer(code: 2010, message: ""))
         }
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], json["success"] as? Bool == true else {
-            throw ServiceFailure("Roborock could not list your home (HTTP \(status)).")
+            throw ServiceFailure("Roborock no pudo listar tu casa (HTTP \(status)).")
         }
         return json["result"]
     }
 
-    // MARK: - Home data
+    // MARK: - Datos de casa
 
-    /// The home's robots and rooms, read at most every half hour (`force`: at most every minute).
+    /// Los robots y habitaciones de la casa, leídos como mucho cada media hora (`force`: como mucho cada minuto).
     private func loadHome(force: Bool = false) async throws -> Home {
         let age = Date().timeIntervalSince(homeFetched)
         if let home, age < (force ? 60 : Self.homeLifetime) { return home }
         if let homeLoading { return try await homeLoading.value }
-        // After a failure, wait a minute before asking again: the rate limits are tight.
+        // Tras un fallo, esperar un minuto antes de preguntar otra vez: los límites de ritmo son estrechos.
         if Date().timeIntervalSince(homeFailedAt) < 60 {
             if let home { return home }
-            throw homeError ?? ServiceFailure("Roborock could not list your home.")
+            throw homeError ?? ServiceFailure("Roborock no pudo listar tu casa.")
         }
         let task = Task { @MainActor () throws -> Home in try await self.fetchHome() }
         homeLoading = task
@@ -435,7 +435,7 @@ public final class RoborockService: DeviceService {
     }
 
     private func fetchHome() async throws -> Home {
-        guard let user = config.user, let base = config.baseURL else { throw ServiceFailure("Sign in to Roborock first.") }
+        guard let user = config.user, let base = config.baseURL else { throw ServiceFailure("Inicia sesión en Roborock primero.") }
         if needsSignIn { throw Self.failure(Answer(code: 2010, message: "")) }
         if rrHomeId == nil {
             let clientId = RoborockProtocol.clientId(email: config.email ?? "", deviceIdentifier: config.deviceIdentifier)
@@ -443,7 +443,7 @@ public final class RoborockService: DeviceService {
                                        headers: ["Authorization": user.token, "header_clientid": clientId])
             if answer.code == 2010 { needsSignIn = true }
             guard answer.code == 200, let id = ((answer.data as? [String: Any])?["rrHomeId"] as? NSNumber)?.intValue else {
-                throw answer.code == 200 ? ServiceFailure("This Roborock account has no home yet. Add the robot in the Roborock app first.")
+                throw answer.code == 200 ? ServiceFailure("Esta cuenta Roborock aún no tiene casa. Añade primero el robot en la app de Roborock.")
                                          : Self.failure(answer)
             }
             rrHomeId = id
@@ -474,11 +474,11 @@ public final class RoborockService: DeviceService {
         return Home(robots: robots, rooms: rooms)
     }
 
-    // MARK: - Devices
+    // MARK: - Dispositivos
 
-    /// The account's robot vacuums. Other Roborock appliances (wet-dry vacuums, washers) are
-    /// left out: the panel has nothing to show them as. Vacuums on the newer protocols are
-    /// listed, offline, so the owner sees why they cannot be linked.
+    /// Las aspiradoras robot de la cuenta. Otros electrodomésticos Roborock (aspiradoras en
+    /// seco y húmedo, lavadoras) se quedan fuera: el panel no tiene como qué mostrarlos. Las
+    /// aspiradoras de protocolos nuevos se listan, sin conexión, para que el dueño vea por qué no se pueden enlazar.
     public func devices() async throws -> [ServiceDevice] {
         let home = try await loadHome(force: true)
         // Las habitaciones de la cuenta viajan con cada aspiradora (`features.rooms`): son
@@ -493,7 +493,7 @@ public final class RoborockService: DeviceService {
             device.online = robot.supported && robot.online
             let product = robot.productName.isEmpty ? "Roborock" : robot.productName
             let what = [product, robot.model].filter { !$0.isEmpty }.joined(separator: " · ")
-            device.detail = robot.supported ? what : what + " · not supported yet"
+            device.detail = robot.supported ? what : what + " · aún no admitido"
             return device
         }
     }
@@ -510,7 +510,7 @@ public final class RoborockService: DeviceService {
         }
         guard !live.isEmpty else { return out }
         _ = try await broker()
-        // One request per robot, all at once over the one connection.
+        // Una petición por robot, todas a la vez sobre la única conexión.
         let asks = live.map { duid in Task { @MainActor in await self.refresh(duid) } }
         for (duid, ask) in zip(live, asks) {
             switch await ask.value {
@@ -530,7 +530,7 @@ public final class RoborockService: DeviceService {
 
     private enum Outcome { case answered, silent, failed }
 
-    /// Reads a robot's status, and its rooms when they are not known or are old.
+    /// Lee el estado de un robot, y sus habitaciones cuando no se conocen o son viejas.
     private func refresh(_ duid: String) async -> Outcome {
         do {
             let result = try await call(duid, "get_status")
@@ -545,18 +545,18 @@ public final class RoborockService: DeviceService {
             if let mapping = try? await call(duid, "get_room_mapping") {
                 roomMaps[duid] = (Self.rooms(mapping, names: home?.rooms ?? [:]), Date())
             } else {
-                roomMaps[duid] = (roomMaps[duid]?.rooms ?? [], Date().addingTimeInterval(60 - Self.homeLifetime)) // retry in a minute
+                roomMaps[duid] = (roomMaps[duid]?.rooms ?? [], Date().addingTimeInterval(60 - Self.homeLifetime)) // reintentar en un minuto
             }
         }
         return .answered
     }
 
-    /// `get_room_mapping`'s `[[segment, "iot room id", …], …]` with the rooms' names.
+    /// El `[[segmento, "iot room id", …], …]` de `get_room_mapping` con los nombres de las habitaciones.
     static func rooms(_ mapping: Any, names: [String: String]) -> [[String: String]] {
         (mapping as? [[Any]] ?? []).compactMap { entry in
             guard let segment = entry.first.flatMap({ text($0) }) else { return nil }
             let room = entry.count > 1 ? text(entry[1]) : nil
-            return ["id": segment, "name": room.flatMap { names[$0] } ?? "Room \(segment)"]
+            return ["id": segment, "name": room.flatMap { names[$0] } ?? "Habitación \(segment)"]
         }
     }
 
@@ -616,17 +616,17 @@ public final class RoborockService: DeviceService {
     public func send(kind: DeviceKind, id: String, patch: [String: Any], state: [String: Any]) async throws {
         guard kind == .vacuum else { return }
         let home = try await loadHome()
-        guard let robot = home.robots[id] else { throw ServiceFailure("This robot is no longer in the Roborock account.") }
-        guard robot.supported else { throw ServiceFailure("\(robot.name) uses a protocol this app does not support yet.") }
+        guard let robot = home.robots[id] else { throw ServiceFailure("Este robot ya no está en la cuenta Roborock.") }
+        guard robot.supported else { throw ServiceFailure("\(robot.name) usa un protocolo que esta app aún no admite.") }
         if let fan = patch["fan"] as? String {
             let percent = (statuses[id]?.double("fan_power")).map { RoborockStatus.isPercentFan(Int($0)) } ?? false
-            guard let value = RoborockStatus.fanValue(fan, percent: percent) else { throw ServiceFailure("Unknown suction power “\(fan)”.") }
-            try Self.check(try await call(id, "set_custom_mode", [value]), what: "suction power")
+            guard let value = RoborockStatus.fanValue(fan, percent: percent) else { throw ServiceFailure("Potencia de aspiración desconocida «\(fan)».") }
+            try Self.check(try await call(id, "set_custom_mode", [value]), what: "potencia de aspiración")
             statuses[id]?["fan_power"] = value
         }
         if let mop = patch["mop"] as? String {
-            guard let value = RoborockStatus.mopValue(mop) else { throw ServiceFailure("Unknown water level “\(mop)”.") }
-            try Self.check(try await call(id, "set_water_box_custom_mode", [value]), what: "water level")
+            guard let value = RoborockStatus.mopValue(mop) else { throw ServiceFailure("Nivel de agua desconocido «\(mop)».") }
+            try Self.check(try await call(id, "set_water_box_custom_mode", [value]), what: "nivel de agua")
             statuses[id]?["water_box_mode"] = value
         }
         if let action = patch["action"] as? String {
@@ -634,15 +634,15 @@ public final class RoborockService: DeviceService {
             let (method, params) = try Self.command(action, rooms: rooms, status: statuses[id])
             try Self.check(try await call(id, method, params), what: action)
         }
-        // The robot moves on from here: read it again shortly rather than at the next poll.
+        // El robot sigue desde aquí: leerlo otra vez en breve en vez de en el siguiente sondeo.
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             self?.onChange?()
         }
     }
 
-    /// The RPC for a panel action. "clean" carries on a paused room or zone clean, as the
-    /// Roborock app's start button does, instead of starting the whole home over.
+    /// El RPC para una acción del panel. "clean" continúa una limpieza de habitación o zona en
+    /// pausa, como hace el botón de inicio de la app de Roborock, en vez de empezar toda la casa de nuevo.
     static func command(_ action: String, rooms: [Int], status: [String: Any]?) throws -> (String, Any) {
         switch action {
         case "clean":
@@ -657,26 +657,26 @@ public final class RoborockService: DeviceService {
         case "stop": return ("app_stop", [] as [Any])
         case "dock": return ("app_charge", [] as [Any])
         case "locate": return ("find_me", [] as [Any])
-        default: throw ServiceFailure("Roborock vacuums cannot “\(action)”.")
+        default: throw ServiceFailure("Las aspiradoras Roborock no pueden «\(action)».")
         }
     }
 
-    /// "ok" or ["ok"] is done; "unknown_method" means this model has no such command.
+    /// "ok" o ["ok"] es hecho; "unknown_method" significa que este modelo no tiene ese comando.
     static func check(_ result: Any, what: String) throws {
         let value = (result as? [Any])?.first ?? result
-        if value as? String == "unknown_method" { throw ServiceFailure("This Roborock does not support changing the \(what).") }
+        if value as? String == "unknown_method" { throw ServiceFailure("Este Roborock no admite eso (\(what)).") }
     }
 
-    // MARK: - RPC over MQTT
+    // MARK: - RPC sobre MQTT
 
-    /// The robot did not answer in time: it is most likely offline.
+    /// El robot no respondió a tiempo: lo más probable es que esté sin conexión.
     struct NoReply: LocalizedError {
-        var errorDescription: String? { "The robot did not answer." }
+        var errorDescription: String? { "El robot no respondió." }
     }
 
-    /// Sends one RPC to a robot and waits for its answer's `result`.
+    /// Envía un RPC a un robot y espera el `result` de su respuesta.
     private func call(_ duid: String, _ method: String, _ params: Any = [] as [Any]) async throws -> Any {
-        guard let robot = home?.robots[duid], let user = config.user else { throw ServiceFailure("This robot is not in the Roborock account.") }
+        guard let robot = home?.robots[duid], let user = config.user else { throw ServiceFailure("Este robot no está en la cuenta Roborock.") }
         let client = try await broker()
         let topics = try topics(duid)
         if !subscribed.contains(duid) {
@@ -765,12 +765,12 @@ public final class RoborockService: DeviceService {
     }
 
     private func topics(_ duid: String) throws -> (requests: String, replies: String) {
-        guard let user = config.user else { throw ServiceFailure("Sign in to Roborock first.") }
+        guard let user = config.user else { throw ServiceFailure("Inicia sesión en Roborock primero.") }
         let name = RoborockProtocol.mqttCredentials(u: user.rriot.u, s: user.rriot.s, k: user.rriot.k).username
         return ("rr/m/i/\(user.rriot.u)/\(name)/\(duid)", "rr/m/o/\(user.rriot.u)/\(name)/\(duid)")
     }
 
-    /// A frame from a robot: an answer to a request, or a change it pushed on its own.
+    /// Una trama de un robot: una respuesta a una petición, o un cambio que empujó por su cuenta.
     private func received(topic: String, data: Data) {
         guard let duid = topic.split(separator: "/").last.map(String.init), let robot = home?.robots[duid],
               let frame = try? RoborockProtocol.decode(data, localKey: robot.localKey) else { return }
@@ -791,7 +791,7 @@ public final class RoborockService: DeviceService {
                 waiting.resume(returning: reply["result"] ?? NSNull())
             }
         }
-        // Pushed changes: state, battery, suction, water, error.
+        // Cambios empujados: estado, batería, aspiración, agua, error.
         let pushed = ["121": "state", "122": "battery", "123": "fan_power", "124": "water_box_mode", "120": "error_code"]
         var changed = false
         for (dp, key) in pushed {
@@ -829,20 +829,20 @@ public final class RoborockService: DeviceService {
     static func rpcFailure(_ error: Any) -> ServiceFailure {
         let info = error as? [String: Any] ?? [:]
         let code = (info["code"] as? NSNumber)?.intValue
-        if code == -10007 { return ServiceFailure("The vacuum cannot do that right now.") }
-        let message = text(info["message"]) ?? text(error) ?? "unknown error"
-        return ServiceFailure("The vacuum refused: \(message)")
+        if code == -10007 { return ServiceFailure("La aspiradora no puede hacer eso ahora mismo.") }
+        let message = text(info["message"]) ?? text(error) ?? "error desconocido"
+        return ServiceFailure("La aspiradora lo rechazó: \(message)")
     }
 
-    // MARK: - Broker connection
+    // MARK: - Conexión al broker
 
-    /// The MQTT connection, opened on first use and kept while the robots are being asked.
+    /// La conexión MQTT, abierta en el primer uso y conservada mientras se pregunta a los robots.
     private func broker() async throws -> RoborockMQTT {
         lastUsed = Date()
         if let mqtt, mqtt.isOpen { return mqtt }
         if let opening { return try await opening.value }
-        if Date() < retryAt { throw brokerError ?? ServiceFailure("Roborock's server is not reachable right now.") }
-        guard let user = config.user else { throw ServiceFailure("Sign in to Roborock first.") }
+        if Date() < retryAt { throw brokerError ?? ServiceFailure("El servidor de Roborock no es alcanzable ahora mismo.") }
+        guard let user = config.user else { throw ServiceFailure("Inicia sesión en Roborock primero.") }
         let task = Task { @MainActor () throws -> RoborockMQTT in try await self.open(user) }
         opening = task
         defer { opening = nil }
@@ -852,24 +852,24 @@ public final class RoborockService: DeviceService {
             brokerError = nil
             return client
         } catch let refused as RoborockMQTT.Refused {
-            // 135: not authorized, which Roborock also answers to a client that connects too
-            // often. Trying again soon only extends the ban.
+            // 135: no autorizado, que Roborock también responde a un cliente que se conecta demasiado
+            // a menudo. Reintentar pronto solo alarga la prohibición.
             retryAt = Date().addingTimeInterval(refused.reason == 135 ? 3 * 3600 : 3600)
             brokerError = ServiceFailure(refused.reason == 135
-                ? "Roborock's server turned the connection down (not authorized). The app will try again in a few hours; signing in again may help."
-                : "Roborock's server refused the connection (code \(refused.reason)). Sign in again under Connections → Roborock.")
+                ? "El servidor de Roborock rechazó la conexión (no autorizado). La app lo intentará otra vez en unas horas; volver a iniciar sesión puede ayudar."
+                : "El servidor de Roborock rechazó la conexión (código \(refused.reason)). Inicia sesión otra vez en Conexiones → Roborock.")
             throw brokerError!
         } catch {
             retryAt = Date().addingTimeInterval(retryDelay)
             retryDelay = min(retryDelay * 1.5, 600)
-            brokerError = ServiceFailure("Roborock's server could not be reached: \(error.localizedDescription)")
+            brokerError = ServiceFailure("No se pudo llegar al servidor de Roborock: \(error.localizedDescription)")
             throw brokerError!
         }
     }
 
     private func open(_ user: UserData) async throws -> RoborockMQTT {
         guard let parts = URLComponents(string: user.rriot.r.m), let host = parts.host else {
-            throw ServiceFailure("Roborock gave a server address this app cannot use.")
+            throw ServiceFailure("Roborock dio una dirección de servidor que esta app no puede usar.")
         }
         let tls = ["ssl", "tls", "mqtts"].contains(parts.scheme ?? "ssl")
         let credentials = RoborockProtocol.mqttCredentials(u: user.rriot.u, s: user.rriot.s, k: user.rriot.k)
@@ -882,7 +882,7 @@ public final class RoborockService: DeviceService {
             self.brokerLost()
         }
         try await client.connect()
-        // Signed out (or another session adopted) while connecting: this one is no longer wanted.
+        // Sesión cerrada (u otra sesión adoptada) mientras se conectaba: esta ya no se quiere.
         guard config.user == user, !Task.isCancelled else {
             client.close()
             throw RoborockMQTT.Closed()
@@ -893,8 +893,8 @@ public final class RoborockService: DeviceService {
         return client
     }
 
-    /// Drops the connection after two minutes without a request: the app polls every few
-    /// seconds while it is on screen, so a quiet connection means nobody is looking.
+    /// Suelta la conexión tras dos minutos sin una petición: la app sondea cada pocos segundos
+    /// mientras está en pantalla, así que una conexión en silencio significa que nadie mira.
     private func watchIdle() {
         idleWatch?.cancel()
         idleWatch = Task { @MainActor [weak self] in
@@ -914,7 +914,7 @@ public final class RoborockService: DeviceService {
         subscribed = []
         idleWatch?.cancel()
         failReplies(RoborockMQTT.Closed())
-        // Connecting again right away is what gets a client banned: wait a little.
+        // Reconectar enseguida es lo que hace que prohíban a un cliente: esperar un poco.
         retryAt = max(retryAt, Date().addingTimeInterval(retryDelay))
         retryDelay = min(retryDelay * 1.5, 600)
     }

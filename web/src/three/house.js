@@ -1,20 +1,20 @@
-// Turns the rooms + openings of a plan into floors, walls and windows.
+// Convierte las habitaciones + aberturas de un plano en suelos, paredes y ventanas.
 import * as THREE from 'three';
 import { box, mat, at, floorMesh } from './kit.js';
 import { SLAB } from '../config.js';
 
-const EXT_T = 0.2;   // exterior wall thickness
-const INT_T = 0.1;   // interior wall thickness
-const CURB = 0.14;   // height of the cut-away walls on the camera side
+const EXT_T = 0.2;   // grosor de la pared exterior
+const INT_T = 0.1;   // grosor de la pared interior
+const CURB = 0.14;   // altura de las paredes recortadas del lado de la cámara
 const EPS = 1e-4;
-const NEAR = 0.15;   // how squarely an outer wall must face the camera to be cut away
-const NEAR_BAND = 0.05; // ...and how far past that before it changes its mind
-const WALL_TIME = 0.28; // seconds for a wall to sink or rise
+const NEAR = 0.15;   // cuánto de frente debe mirar una pared exterior a la cámara para recortarse
+const NEAR_BAND = 0.05; // ...y cuánto más allá antes de cambiar de opinión
+const WALL_TIME = 0.28; // segundos para que una pared se hunda o suba
 
 const key = (v) => Math.round(v * 1000);
 
-// Splits every room edge into wall segments, classifying each as exterior / interior
-// and attaching the opening (door, window, ...) that covers it, if any.
+// Divide cada borde de habitación en segmentos de pared, clasificando cada uno como exterior / interior
+// y enganchando la abertura (puerta, ventana, ...) que lo cubre, si hay alguna.
 function wallSegments(config) {
   const lines = new Map();
   const line = (axis, c) => {
@@ -33,7 +33,7 @@ function wallSegments(config) {
     const alongX = o.from[1] === o.to[1];
     const k = alongX ? `x:${key(o.from[1])}` : `z:${key(o.from[0])}`;
     const l = lines.get(k);
-    if (!l) continue; // opening that is not on any wall: ignore
+    if (!l) continue; // abertura que no está en ninguna pared: ignórala
     const p = alongX ? [o.from[0], o.to[0]] : [o.from[1], o.to[1]];
     l.openings.push({ ...o, a: Math.min(...p), b: Math.max(...p) });
   }
@@ -58,7 +58,7 @@ function wallSegments(config) {
         && prev.inside === seg.inside && prev.opening === seg.opening) prev.b = seg.b;
       else run.push(seg);
     }
-    // Free ends get a small extension so corners close up.
+    // Los extremos libres reciben una pequeña extensión para que las esquinas se cierren.
     run.forEach((s, i) => {
       s.freeA = !(run[i - 1] && Math.abs(run[i - 1].b - s.a) < EPS);
       s.freeB = !(run[i + 1] && Math.abs(run[i + 1].a - s.b) < EPS);
@@ -68,10 +68,10 @@ function wallSegments(config) {
   return segments;
 }
 
-// One floor of the home, standing on y = 0: `level` is one of config.levels. The lowest
-// stands on a plinth; a floor above it rests on a slab under each of its rooms.
-// The outer walls facing the camera sink to a curb so the rooms stay in view: `view()` says
-// where the camera is, `update()` moves the walls and reports when they have stopped.
+// Una planta de la casa, apoyada en y = 0: `level` es uno de config.levels. La más baja
+// se apoya en un zócalo; una planta sobre ella descansa en una losa bajo cada una de sus habitaciones.
+// Las paredes exteriores que miran a la cámara se hunden hasta un bordillo para que las habitaciones sigan a la vista: `view()` dice
+// dónde está la cámara, `update()` mueve las paredes e informa de cuándo han parado.
 export function buildHouse(config, level = config.levels[0]) {
   const group = new THREE.Group();
   const floors = [];
@@ -82,7 +82,7 @@ export function buildHouse(config, level = config.levels[0]) {
   const { minX, minZ, maxX, maxZ } = level.bounds;
 
   if (level.elevation === 0) {
-    // Plinth the model stands on.
+    // Zócalo sobre el que se apoya el modelo.
     const plinth = box(maxX - minX + 0.7, 0.3, maxZ - minZ + 0.7, mat('#141927', { rough: 0.9 }), { r: 0.12 });
     at(plinth, (minX + maxX) / 2, -0.305, (minZ + maxZ) / 2);
     plinth.receiveShadow = true;
@@ -114,7 +114,7 @@ export function buildHouse(config, level = config.levels[0]) {
   });
   const frame = mat('#2c3142', { rough: 0.6 });
 
-  // A wall piece running from a..b along its axis, between heights y0..y1.
+  // Una pieza de pared que va de a..b a lo largo de su eje, entre las alturas y0..y1.
   const piece = (s, a, b, y0, y1, t, materials = wallMats, parent = group) => {
     const len = b - a;
     const geo = s.axis === 'x' ? new THREE.BoxGeometry(len, y1 - y0, t) : new THREE.BoxGeometry(t, y1 - y0, len);
@@ -126,7 +126,7 @@ export function buildHouse(config, level = config.levels[0]) {
     return m;
   };
 
-  // The four sides of the floor, each with its outer walls standing and cut away.
+  // Los cuatro lados de la planta, cada uno con sus paredes exteriores en pie y recortadas.
   const sides = new Map();
   const sideOf = (nx, nz) => {
     const k = `${nx},${nz}`;
@@ -148,20 +148,20 @@ export function buildHouse(config, level = config.levels[0]) {
 
     let side = null;
     if (exterior) {
-      // Outward normal of an exterior wall points away from its room.
+      // La normal hacia fuera de una pared exterior apunta lejos de su habitación.
       side = sideOf(s.axis === 'z' ? -s.inside : 0, s.axis === 'x' ? -s.inside : 0);
       if (type !== 'door') piece(s, a, b, 0, CURB, t, wallMats, side.curb);
       parent = side.tall;
     }
     if (type === 'door' || type === 'open') continue;
 
-    // Christmas mode hangs lights along the top of every outer wall and round its windows, on
-    // the inside, where the camera sees them (festive.js). Points along `u` at height `y`, `off`
-    // metres in from the wall's middle.
+    // El modo Navidad cuelga luces a lo largo de lo alto de cada pared exterior y alrededor de sus ventanas, por
+    // dentro, donde la cámara las ve (festive.js). Puntos a lo largo de `u` a altura `y`, a `off`
+    // metros hacia dentro desde el centro de la pared.
     if (side) {
       const put = (u, y, off = 0) => (s.axis === 'x' ? side.decor.push(u, y, s.c + off) : side.decor.push(s.c + off, y, u));
       for (let u = a + 0.08; u < b - 0.04; u += 0.16) put(u, H + 0.06);
-      // ...and lays snow along that top, which the lights sit on.
+      // ...y pone nieve a lo largo de ese alto, sobre la que se apoyan las luces.
       side.snow.push({ axis: s.axis, c: s.c, a, b, y: H });
       if (type === 'window') {
         const { sill, head } = s.opening;
@@ -185,11 +185,11 @@ export function buildHouse(config, level = config.levels[0]) {
       for (const [fa, fb, y0, y1] of bars) piece(s, fa, fb, y0, y1, 0.07, frame, parent);
       continue;
     }
-    if (type === 'window') continue; // a window in an interior wall is just a gap
+    if (type === 'window') continue; // una ventana en una pared interior es solo un hueco
 
     piece(s, a, b, 0, height, t, wallMats, parent);
-    // Interior walls are drawn cut low, but lamps should still be contained by the
-    // real, full-height wall: an invisible shadow caster fills in the missing part.
+    // Las paredes interiores se dibujan recortadas bajas, pero las lámparas deben seguir contenidas por la
+    // pared real de altura completa: un proyector de sombra invisible rellena la parte que falta.
     if (!exterior && Hi < H) piece(s, a, b, Hi, H, 0.04, blocker).receiveShadow = false;
   }
 
@@ -204,11 +204,11 @@ export function buildHouse(config, level = config.levels[0]) {
   return {
     group,
     floors,
-    // Where Christmas mode's lights go on each outer side: [x, y, z, …] in that side's wall group.
+    // Dónde van las luces del modo Navidad en cada lado exterior: [x, y, z, …] en el grupo de pared de ese lado.
     decor: [...sides.values()].map((side) => ({ parent: side.tall, points: side.decor, snow: side.snow })),
-    /** Whether the outer walls facing (nx, nz) are standing (not cut away for the camera). */
+    /** Si las paredes exteriores que miran a (nx, nz) están en pie (no recortadas para la cámara). */
     standing(nx, nz) { const side = sides.get(`${nx},${nz}`); return !side || side.up > 0.5; },
-    // The camera looks from (dx, dz), a horizontal unit vector. The first call sets the walls at once.
+    // La cámara mira desde (dx, dz), un vector unitario horizontal. La primera llamada pone las paredes al instante.
     view(dx, dz) {
       for (const side of sides.values()) {
         const facing = side.nx * dx + side.nz * dz;
@@ -221,8 +221,8 @@ export function buildHouse(config, level = config.levels[0]) {
         }
       }
     },
-    // Returns 'moving' while a wall is sinking or rising, 'stopped' on the frame the last one
-    // comes to rest (the shadows are out of date then), and null otherwise.
+    // Devuelve 'moving' mientras una pared se hunde o sube, 'stopped' en el fotograma en que la última
+    // llega a reposo (las sombras están desactualizadas entonces), y null en otro caso.
     update(dt) {
       let moving = false;
       let stopped = false;

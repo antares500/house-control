@@ -1,39 +1,39 @@
 import Foundation
 import HouseCore
 
-/// TVs (and set-top boxes, TV boxes, projectors, amplifiers) driven by a Smart Life IR blaster.
+/// Televisores (y decodificadores, TV boxes, proyectores, amplificadores) controlados por un emisor IR Smart Life.
 ///
-/// Two kinds of remote end up here:
-///  - a remote from Tuya's library (`infrared_tv` and friends): the blaster's cloud knows the
-///    brand's codes, and each key is a command whose code and value are the key's name
-///    (`Power`, `Volume+`, `Channel-`, `OK`…), plus `C` for a channel number;
-///  - a remote whose keys were learned (`infrared_diy`): its keys are no commands at all, so
-///    each one is a Tap-to-Run scene in Smart Life that the plan's link names
-///    (`tuya.keys: {"power": sceneId, …}` with `tuya.homeId`). Scenes also add keys to a
-///    library remote.
+/// Aquí acaban dos tipos de mando:
+/// - un mando de la biblioteca de Tuya (`infrared_tv` y amigos): la nube del emisor conoce
+/// los códigos de la marca, y cada tecla es un comando cuyo código y valor son el nombre de
+/// la tecla (`Power`, `Volume+`, `Channel-`, `OK`…), más `C` para un número de canal;
+/// - un mando cuyas teclas se aprendieron (`infrared_diy`): sus teclas no son comandos en
+/// absoluto, así que cada una es una escena Tap-to-Run en Smart Life que nombra el enlace del
+/// plano (`tuya.keys: {"power": sceneId, …}` con `tuya.homeId`). Las escenas también añaden
+/// teclas a un mando de biblioteca.
 ///
-/// Infrared goes one way: the TV never says whether it is on or how loud it is. The panel
-/// keeps its own idea of that, and this remembers what it last switched, so a toggling
-/// `Power` key is only pressed when the TV is thought to be in the other state.
+/// El infrarrojo va en un sentido: el televisor nunca dice si está encendido ni a qué volumen.
+/// El panel conserva su propia idea de eso, y esto recuerda lo último que conmutó, para que
+/// una tecla `Power` conmutadora solo se pulse cuando se cree que el televisor está en el otro estado.
 @MainActor
 final class InfraredTV {
-    /// Seconds between two key presses of the same remote (the blaster needs a breath).
+    /// Segundos entre dos pulsaciones del mismo mando (el emisor necesita un respiro).
     var spacing: TimeInterval = 0.35
-    /// How long digits wait for the next one before the channel number is sent.
+    /// Cuánto esperan los dígitos al siguiente antes de enviar el número de canal.
     var digitPause: TimeInterval = 1.4
     private var lastKey: [String: Date] = [:]
     private var believedOn: [String: Bool] = [:]
     private var digits: [String: (number: String, task: Task<Void, Never>)] = [:]
 
     struct Press {
-        /// A command for the remote itself, or a scene to run.
+        /// Un comando para el propio mando, o una escena que ejecutar.
         enum Action { case command([String: Any]), scene(homeId: String, sceneId: String) }
         let key: String
         let action: Action
     }
 
-    /// Carries out the panel's change (`on`, `muted`, or an action: `key`) on the remote.
-    /// `send` sends one command, `trigger` runs one scene.
+    /// Ejecuta el cambio del panel (`on`, `muted`, o una acción: `key`) en el mando.
+    /// `send` envía un comando, `trigger` ejecuta una escena.
     func apply(patch: [String: Any], state: [String: Any], link: [String: Any], codes: Set<String>, to deviceId: String,
                send: @escaping ([String: Any]) async throws -> Void,
                trigger: @escaping (String, String) async throws -> Void,
@@ -46,12 +46,12 @@ final class InfraredTV {
             } else if (believedOn[deviceId] ?? !on) != on, let toggle = plan.press("power") {
                 presses.append(toggle)
             } else if plan.press("power") == nil {
-                throw CommandRejection(message: "This remote has no power key", fields: ["on"])
+                throw CommandRejection(message: "Este mando no tiene tecla de encendido", fields: ["on"])
             }
             believedOn[deviceId] = on
         }
         if patch["muted"] != nil {
-            guard let mute = plan.press("mute") else { throw CommandRejection(message: "This remote has no mute key", fields: ["muted"]) }
+            guard let mute = plan.press("mute") else { throw CommandRejection(message: "Este mando no tiene tecla de silencio", fields: ["muted"]) }
             presses.append(mute)
         }
         if let key = patch["key"] as? String {
@@ -61,7 +61,7 @@ final class InfraredTV {
             }
             if key == "power" { believedOn[deviceId] = !(believedOn[deviceId] ?? (state["on"] as? Bool ?? false)) }
             guard let press = plan.press(key) else {
-                throw CommandRejection(message: "This remote has no “\(key)” key", fields: [])
+                throw CommandRejection(message: "Este mando no tiene tecla «\(key)»", fields: [])
             }
             presses.append(press)
         }
@@ -79,7 +79,7 @@ final class InfraredTV {
         case .command(let command):
             do { try await send(command) } catch {
                 if tuyaCode(of: error) == "2008" {
-                    throw CommandRejection(message: "this remote has no infrared code for “\(press.key)” (Tuya code 2008)", fields: [])
+                    throw CommandRejection(message: "este mando no tiene código infrarrojo para «\(press.key)» (código Tuya 2008)", fields: [])
                 }
                 throw error
             }
@@ -89,7 +89,7 @@ final class InfraredTV {
         }
     }
 
-    /// Digits of a channel number go out together, as `C`, once the typing pauses.
+    /// Los dígitos de un número de canal salen juntos, como `C`, cuando la escritura hace pausa.
     private func typeDigit(_ digit: String, deviceId: String, send: @escaping ([String: Any]) async throws -> Void,
                            note: @escaping (String) -> Void) {
         let number = String(((digits[deviceId]?.number ?? "") + digit).suffix(3))
@@ -100,20 +100,20 @@ final class InfraredTV {
             guard !Task.isCancelled, let self else { return }
             self.digits[deviceId] = nil
             guard let channel = Int(number), channel > 0 else { return }
-            do { try await send(["code": "C", "value": channel]) } catch { note("channel \(channel) → \(error.localizedDescription)") }
+            do { try await send(["code": "C", "value": channel]) } catch { note("canal \(channel) → \(error.localizedDescription)") }
         }
         digits[deviceId] = (number, task)
     }
 }
 
 extension TuyaMapper {
-    /// Smart Life categories of IR remotes that are shown as TVs.
+    /// Categorías Smart Life de mandos IR que se muestran como televisores.
     static let infraredTVCategories: Set<String> = [
         "infrared_tv", "infrared_stb", "infrared_box", "infrared_tv_box", "infrared_projector", "infrared_amplifier", "infrared_av",
     ]
 
-    /// The remote's key names (as Tuya's IR library spells them) for each key of the app's
-    /// vocabulary, most likely first. Compared without case, spaces, `_` or `/`.
+    /// Los nombres de tecla del mando (tal como los escribe la biblioteca IR de Tuya) para cada
+    /// tecla del vocabulario de la app, la más probable primero. Comparados sin mayúsculas, espacios, `_` ni `/`.
     static let infraredTVNames: [String: [String]] = [
         "power": ["Power", "PowerToggle", "OnOff"],
         "powerOn": ["PowerOn"], "powerOff": ["PowerOff"],
@@ -138,8 +138,8 @@ extension TuyaMapper {
         s.lowercased().filter { !" _/".contains($0) }
     }
 
-    /// What one IR TV remote can do: its library keys (`codes`; a key's command value is its
-    /// name) and the scenes its link adds.
+    /// Lo que puede hacer un mando de televisor IR: sus teclas de biblioteca (`codes`; el valor
+    /// de comando de una tecla es su nombre) y las escenas que añade su enlace.
     struct InfraredTVKeys {
         private var commands: [String: [String: Any]] = [:]
         private var scenes: [String: (String, String)] = [:]
@@ -163,14 +163,14 @@ extension TuyaMapper {
             }
         }
 
-        /// A learned key wins over the library's: someone linked it on purpose.
+        /// Una tecla aprendida gana a la de la biblioteca: alguien la enlazó a propósito.
         func press(_ key: String) -> InfraredTV.Press? {
             if let (home, scene) = scenes[key] { return .init(key: key, action: .scene(homeId: home, sceneId: scene)) }
             if let command = commands[key] { return .init(key: key, action: .command(command)) }
             return nil
         }
 
-        /// The panel's features for this remote (see `TVService`): keys only, never a level.
+        /// Las funciones del panel para este mando (ver `TVService`): solo teclas, nunca un nivel.
         var features: [String: Any] {
             var keys = TVVocabulary.keys.filter { press($0) != nil }
             if hasChannelNumber { keys += (0...9).map(String.init).filter { !keys.contains($0) } }
@@ -181,7 +181,7 @@ extension TuyaMapper {
                 "volume": press("volumeUp") != nil || press("volumeDown") != nil ? "steps" : "none",
                 "mute": press("mute") != nil,
                 "keys": keys, "apps": [], "sources": [], "text": false,
-                // Nothing comes back over infrared: what the panel shows is its own guess.
+                // Nada vuelve por infrarrojo: lo que muestra el panel es su propia suposición.
                 "estimated": true,
             ]
         }

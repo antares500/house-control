@@ -1,4 +1,4 @@
-// The 3D stage: renderer, camera rig, picking and the per-frame animation loop.
+// El escenario 3D: dibujante, equipo de cámara, selección y el bucle de animación por fotograma.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -18,12 +18,12 @@ export const STAGE_BG = '#0a0e1a';
 
 const rad = THREE.MathUtils.degToRad;
 const clamp = THREE.MathUtils.clamp;
-const EL_MIN = 6;          // almost level with the floor
-const EL_MAX = 89;         // straight down, short of where "up" stops meaning anything
-const ZOOM_MIN = 0.3;      // closest
+const EL_MIN = 6;          // casi a ras del suelo
+const EL_MAX = 89;         // directamente hacia abajo, antes de donde "arriba" deja de significar algo
+const ZOOM_MIN = 0.3;      // lo más cerca
 const ZOOM_MAX = 1.2;
-const PAN_MARGIN = 1;      // metres the view's centre may go past the edge of the floor
-const PAN_TILT_MIN = 0.35; // keeps a two-finger drag sane when looking almost along the floor
+const PAN_MARGIN = 1;      // metros que el centro de la vista puede pasar del borde del suelo
+const PAN_TILT_MIN = 0.35; // mantiene sensato un arrastre de dos dedos al mirar casi a lo largo del suelo
 
 export function createWorld(canvas, config, store, { onHover, onPick, onLevel = () => {}, onView = () => {}, level: firstLevel, background = STAGE_BG }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
@@ -32,7 +32,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.shadowMap.autoUpdate = false; // the model is static: shadow maps are rendered once
+  renderer.shadowMap.autoUpdate = false; // el modelo es estático: los mapas de sombras se dibujan una vez
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(background);
@@ -42,18 +42,18 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   const { minX, minZ, maxX, maxZ } = config.bounds;
   const center = new THREE.Vector3((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
   const span = Math.max(maxX - minX, maxZ - minZ);
-  // A home on several floors shows one at a time, with the floors under it: `level` is it.
+  // Una casa de varias plantas muestra una cada vez, con las plantas bajo ella: `level` es esa.
   const levelById = new Map(config.levels.map((l) => [l.id, l]));
   let level = levelById.get(firstLevel) || config.levels[0];
 
   const baseAz = config.camera.azimuth;
   const baseEl = config.camera.elevation;
 
-  /* ---------- content ---------- */
+  /* ---------- contenido ---------- */
 
-  let shadowFrames = 3; // shadow maps are rendered again for this many frames
-  let wallsMoved = false; // the lamps' shadow maps are out of date
-  const floors = new Map(); // level id -> { group, house }
+  let shadowFrames = 3; // los mapas de sombras se dibujan otra vez durante estos fotogramas
+  let wallsMoved = false; // los mapas de sombras de las lámparas están desactualizados
+  const floors = new Map(); // id de planta -> { group, house }
   for (const l of config.levels) {
     const group = new THREE.Group();
     group.position.y = l.elevation;
@@ -64,8 +64,8 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   }
 
   const lights = new Map();
-  // A lamp's shadows only change when the walls do, and they are the costly ones: six faces a
-  // lamp. They are drawn on request, the moon's whenever any shadow map is.
+  // Las sombras de una lámpara solo cambian cuando lo hacen las paredes, y son las costosas: seis caras por
+  // lámpara. Se dibujan bajo petición; las de la luna, cada vez que se dibuja cualquier mapa de sombras.
   const lampShadows = [];
   for (const cfg of config.lights) {
     const H = levelById.get(cfg.level).wallHeight;
@@ -77,20 +77,20 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     }
   }
 
-  // Every shadow-casting lamp costs the shader a texture sampler, and WebGL caps how many
-  // one program may use (16 on Apple GPUs — and the moonlight takes one of them too). Past
-  // the cap the program no longer links, three.js logs `useProgram: program not valid` on
-  // every draw and the whole stage renders black. The bundled demo plans have 11 lamps, so
-  // this only shows up on a real floor plan. Give the most important lamps the shadow slots
-  // and let the rest light the room without casting.
+  // Cada lámpara que proyecta sombra cuesta al shader un muestreador de textura, y WebGL limita cuántos
+  // puede usar un programa (16 en las GPU de Apple — y la luz de la luna ocupa uno también). Pasado
+  // el límite el programa ya no enlaza, three.js registra `useProgram: program not valid` en
+  // cada dibujo y todo el escenario se dibuja negro. Los planos de demostración incluidos tienen 11 lámparas, así que
+  // esto solo aparece en un plano real. Da las plazas de sombra a las lámparas más importantes
+  // y deja que el resto ilumine la habitación sin proyectar.
   const SHADOW_PRIORITY = { ceiling: 0, pendant: 1, floor: 2, spots: 3, table: 4, strip: 9 };
   const canShadow = (unit) => unit.lights.some((l) => l.userData.canShadow);
   const shadowCap = Math.max(1, Math.min(8, renderer.capabilities.maxTextures - 6));
-  // Only the floor on show lights its rooms, so the slots go to its lamps.
+  // Solo la planta en muestra ilumina sus habitaciones, así que las plazas van a sus lámparas.
   function assignShadows() {
     const ranked = [...lights.values()].filter((u) => u.cfg.level === level.id).sort((a, b) =>
       (SHADOW_PRIORITY[a.cfg.type] ?? 9) - (SHADOW_PRIORITY[b.cfg.type] ?? 9));
-    // One lamp per room first, so every room keeps some depth, then fill up to the cap.
+    // Primero una lámpara por habitación, para que cada habitación mantenga algo de profundidad, y luego rellena hasta el límite.
     const shadowOrder = [];
     const seenRooms = new Set();
     for (const unit of ranked) {
@@ -131,10 +131,10 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     tvs.set(cfg.id, unit);
     floors.get(cfg.level).group.add(unit.group);
   }
-  // What a vacuum unit is shown: its state, and whether it is a real one (whose clean never ends here).
+  // Lo que se muestra a un aspirador: su estado, y si es uno real (cuya limpieza nunca termina aquí).
   const vacuumState = (id) => ({ ...store.state.vacuums[id], real: !store.isDemoVacuum(id) });
   let hitTargets = [];
-  // Christmas mode round the home: made the first time it is switched on.
+  // Modo Navidad alrededor de la casa: se crea la primera vez que se enciende.
   let christmas = null;
   function setFestive(on) {
     if (on && !christmas) christmas = createChristmas(scene, config, [...floors.values()], { azimuth: () => rig.az });
@@ -144,7 +144,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     wake(4);
   }
 
-  // The floors above the one on show are lifted off; the ones under it stay, unlit, as its base.
+  // Las plantas sobre la que se muestra se retiran; las de bajo ella se quedan, sin iluminar, como su base.
   function showLevel() {
     for (const [id, { group }] of floors) group.visible = levelById.get(id).elevation <= level.elevation;
     for (const unit of [...lights.values(), ...acs.values(), ...cameras.values(), ...vacuums.values(), ...tvs.values()]) unit.group.visible = unit.cfg.level === level.id;
@@ -162,8 +162,8 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     shadowFrames = 3;
   }
 
-  // The moon goes round with the camera, steep and from the viewer's side, so the faces we
-  // look at stay readable. Its shadows catch up when the camera comes to rest.
+  // La luna gira con la cámara, inclinada y desde el lado de quien mira, para que las caras que
+  // miramos sigan legibles. Sus sombras se ponen al día cuando la cámara llega a reposo.
   function placeMoon(az) {
     const a = rad(baseAz);
     const x = Math.sin(a) * 3.2 + 1.5;
@@ -174,7 +174,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     moon.position.set(center.x + x * c + z * s, level.elevation + 10, center.z + z * c - x * s);
   }
 
-  // Night-time ambience: enough to read the model with every lamp off.
+  // Ambiente nocturno: suficiente para leer el modelo con todas las lámparas apagadas.
   scene.add(new THREE.HemisphereLight(0x8ea6ff, 0x0b0e17, 0.42));
   const moon = new THREE.DirectionalLight(0xa9c0ff, 0.6);
   moon.castShadow = true;
@@ -190,7 +190,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   moon.shadow.radius = 4;
   scene.add(moon, moon.target);
 
-  /* ---------- post-processing ---------- */
+  /* ---------- posprocesado ---------- */
 
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, target);
@@ -199,24 +199,24 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
-  /* ---------- camera rig ---------- */
+  /* ---------- equipo de cámara ---------- */
 
   const rig = {
     az: baseAz, el: baseEl, dist: 30, target: center.clone(),
     goal: { az: baseAz, el: baseEl, dist: 30, target: center.clone() },
     zoom: 1, focus: null,
-    pan: new THREE.Vector3(), // the view's centre, moved off what it is framing
-    framed: center.clone(),   // the centre of what it is framing
+    pan: new THREE.Vector3(), // el centro de la vista, movido de lo que encuadra
+    framed: center.clone(),   // el centro de lo que encuadra
   };
-  // Where the person has put the camera: a room is framed from this angle, and leaving a room
-  // or a device goes back to this whole view.
+  // Dónde ha puesto la persona la cámara: una habitación se encuadra desde este ángulo, y salir de una habitación
+  // o un dispositivo vuelve a esta vista entera.
   const home = { az: baseAz, el: baseEl, zoom: 1, pan: new THREE.Vector3() };
-  // The same direction as `az`, the fewest degrees from `from`, so a full turn is not unwound.
+  // La misma dirección que `az`, los menos grados desde `from`, para que una vuelta entera no se desenrolle.
   const nearestAz = (az, from) => from + ((((az - from) % 360) + 540) % 360) - 180;
   let width = 1;
   let height = 1;
-  let topInset = 0;    // pixels at the top covered by the header
-  let bottomInset = 0; // pixels at the bottom covered by the panel
+  let topInset = 0;    // píxeles arriba tapados por la cabecera
+  let bottomInset = 0; // píxeles abajo tapados por el panel
 
   const v = new THREE.Vector3();
   const right = new THREE.Vector3();
@@ -231,7 +231,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     up.crossVectors(right, fwd);
   }
 
-  // Smallest distance at which `box` fits the usable part of the viewport.
+  // Menor distancia a la que `box` cabe en la parte usable de la ventana gráfica.
   function fitDistance(box, az, el, fill) {
     basis(az, el);
     const c = box.getCenter(new THREE.Vector3());
@@ -258,7 +258,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       box = new THREE.Box3(new THREE.Vector3(r.x, y, r.z), new THREE.Vector3(r.x + r.w, y + H * 0.75, r.z + r.d));
       fill = 0.84;
     } else if (f?.kind === 'camera') {
-      // The camera and the part of its room it looks at.
+      // La cámara y la parte de su habitación que mira.
       const unit = cameras.get(f.id);
       const p = unit.group.getWorldPosition(new THREE.Vector3());
       const out = new THREE.Vector3(0, 0, 1).applyQuaternion(unit.group.quaternion);
@@ -266,7 +266,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
         new THREE.Vector3(p.x + out.x * 1.5, y + 1.1, p.z + out.z * 1.5), new THREE.Vector3(3.8, 2.6, 3.8));
       fill = 0.9;
     } else if (f?.kind === 'tv') {
-      // The screen and the sofa side of the room in front of it.
+      // La pantalla y el lado del sofá de la habitación frente a ella.
       const unit = tvs.get(f.id);
       const p = unit.focusPoint(new THREE.Vector3());
       const out = new THREE.Vector3(0, 0, 1).applyQuaternion(unit.group.quaternion);
@@ -275,14 +275,14 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
         new THREE.Vector3(p.x + out.x * 0.9, p.y - 0.2, p.z + out.z * 0.9), new THREE.Vector3(w + 1.6, w * 0.8 + 0.6, w + 1.6));
       fill = 0.9;
     } else if (f?.kind === 'vacuum') {
-      // The room the robot is in, or its dock's.
+      // La habitación en la que está el robot, o la de su base.
       const unit = vacuums.get(f.id);
       const id = unit.roomOf(unit.where) || unit.cfg.room;
       const r = config.rooms.find((x) => x.id === id);
       box = new THREE.Box3(new THREE.Vector3(r.x, y, r.z), new THREE.Vector3(r.x + r.w, y + H * 0.5, r.z + r.d));
       fill = 0.84;
     } else if (f?.kind === 'light') {
-      // A tree or a garland, and a little of the room round it.
+      // Un árbol o una guirnalda, y un poco de la habitación a su alrededor.
       const unit = lights.get(f.id);
       const p = unit.group.getWorldPosition(new THREE.Vector3());
       const tree = unit.cfg.festive?.kind === 'tree';
@@ -313,7 +313,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     rig.pan.subVectors(rig.goal.target, c);
   }
 
-  // Where on the floor a point `px, py` pixels off the view's centre lies, relative to that centre.
+  // Dónde en el suelo está un punto a `px, py` píxeles del centro de la vista, respecto a ese centro.
   function floorOffset(px, py, dist) {
     const a = rad(rig.goal.az);
     const scale = (2 * dist * Math.tan(rad(camera.fov / 2))) / height;
@@ -324,7 +324,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     };
   }
 
-  // Tells the page whether the camera is somewhere it can be sent back from.
+  // Dice a la página si la cámara está en algún sitio del que se la puede hacer volver.
   let viewMoved = false;
   function reportView() {
     const off = Math.abs(nearestAz(rig.goal.az, baseAz) - baseAz) > 1 || Math.abs(rig.goal.el - baseEl) > 1
@@ -332,7 +332,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     if (off !== viewMoved) { viewMoved = off; onView(off); }
   }
 
-  // The person moved the camera: remember it, so it is still there after a room or a device.
+  // La persona movió la cámara: recuérdalo, para que siga ahí tras una habitación o un dispositivo.
   function userMoved() {
     if (!['ac', 'camera', 'light', 'tv'].includes(rig.focus?.kind)) { home.az = rig.goal.az; home.el = rig.goal.el; }
     if (!rig.focus) { home.zoom = rig.zoom; home.pan.copy(rig.pan); }
@@ -340,7 +340,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   }
 
   function updateRig(dt, instant = false) {
-    // Two fingers move the model with them, so it stays under them; the rest glides.
+    // Dos dedos mueven el modelo con ellos, para que se quede bajo ellos; el resto se desliza.
     const held = pinch || magnify || performance.now() < wheelUntil;
     const k = instant ? 1 : 1 - Math.exp(-dt * (held ? 28 : 5.5));
     const g = rig.goal;
@@ -361,7 +361,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     return delta > 0.002;
   }
 
-  // The outer walls follow the camera. The shadows wait for it to stop, so turning never stutters.
+  // Las paredes exteriores siguen a la cámara. Las sombras esperan a que pare, para que girar nunca dé tirones.
   function updateWalls(dt) {
     let active = false;
     for (const { house } of floors.values()) {
@@ -373,8 +373,8 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     return active;
   }
 
-  // A garland on an outer wall goes with the wall when it is cut away for the camera, instead
-  // of hanging in the air where the wall was.
+  // Una guirnalda en una pared exterior va con la pared cuando se recorta para la cámara, en vez
+  // de colgar en el aire donde estaba la pared.
   const onOuterWalls = [...lights.values()].filter((u) => u.cfg.festive?.kind === 'garland' && u.cfg.mount && !u.cfg.mount.interior);
   function hangOnWalls() {
     for (const unit of onOuterWalls) {
@@ -385,7 +385,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     }
   }
 
-  /* ---------- state sync ---------- */
+  /* ---------- sincronización de estado ---------- */
 
   function syncAll(opts = {}) {
     let i = 0;
@@ -418,7 +418,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     wake();
   });
 
-  /* ---------- picking ---------- */
+  /* ---------- selección ---------- */
 
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
@@ -431,7 +431,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     raycaster.setFromCamera(ndc, camera);
     const hits = raycaster.intersectObjects(hitTargets, false);
     if (!hits.length) return null;
-    // Devices win over the floor they stand on.
+    // Los dispositivos ganan al suelo sobre el que están.
     const device = hits.find((h) => h.object.userData.kind !== 'room');
     return (device || hits[0]).object.userData;
   }
@@ -461,11 +461,11 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     wake();
   }
 
-  // Two fingers move the model and pinch to zoom, keeping what is under them under them.
-  // A mouse moves it the same way, with the right or middle button or Shift held.
+  // Dos dedos mueven el modelo y pellizcan para ampliar, manteniendo lo que hay bajo ellos bajo ellos.
+  // Un ratón lo mueve igual, con el botón derecho o central o Shift pulsado.
   const fingers = new Map();
   let pinch = null;
-  let magnify = null;  // a trackpad's pinch
+  let magnify = null;  // el pellizco de un trackpad
   let wheelMode = null;
   let wheelAt = 0;
   let wheelUntil = 0;
@@ -477,7 +477,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     const [a, b] = pair();
     return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
   };
-  // A point of the window, in pixels off the centre of the view.
+  // Un punto de la ventana, en píxeles desde el centro de la vista.
   const offCentre = (x, y) => {
     const r = canvas.getBoundingClientRect();
     return { x: x - r.left - width / 2, y: y - r.top - height / 2 - (topInset - bottomInset) / 2 };
@@ -486,7 +486,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     const [a, b] = pair();
     return offCentre((a.x + b.x) / 2, (a.y + b.y) / 2);
   };
-  // The spot on the floor at a point off the centre, and moving the view to put it back there.
+  // El punto del suelo en un punto desde el centro, y mover la vista para volver a ponerlo ahí.
   const spotAt = (m) => {
     const off = floorOffset(m.x, m.y, rig.goal.dist);
     return { x: rig.goal.target.x + off.x, z: rig.goal.target.z + off.z };
@@ -545,7 +545,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   });
   const release = (ev) => {
     fingers.delete(ev.pointerId);
-    if (pinch) { // lifting after a pinch picks nothing
+    if (pinch) { // levantar tras un pellizco no selecciona nada
       if (!fingers.size) { pinch = null; canvas.style.cursor = 'grab'; }
       else if (fingers.size >= 2) startPinch();
       return;
@@ -570,8 +570,8 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   });
   canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
   canvas.addEventListener('pointerleave', () => { if (!drag) setHover(null); });
-  // Two fingers on a trackpad move the model. A mouse wheel, which clicks by whole notches,
-  // zooms, and so does ⌘ / Ctrl with either. One burst of scrolling is all one or the other.
+  // Dos dedos en un trackpad mueven el modelo. Una rueda de ratón, que hace clic por muescas enteras,
+  // amplía, y también ⌘ / Ctrl con cualquiera de los dos. Una ráfaga de desplazamiento es todo una cosa o la otra.
   canvas.addEventListener('wheel', (ev) => {
     ev.preventDefault();
     const held = ev.ctrlKey || ev.metaKey;
@@ -592,7 +592,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     userMoved();
     wake();
   }, { passive: false });
-  // A pinch on a trackpad (Safari's and WKWebView's own events; a finger pinch never gets here).
+  // Un pellizco en un trackpad (los eventos propios de Safari y WKWebView; un pellizco de dedos nunca llega aquí).
   canvas.addEventListener('gesturestart', (ev) => {
     if (fingers.size) return;
     ev.preventDefault();
@@ -607,14 +607,14 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   canvas.addEventListener('gestureend', () => { magnify = null; });
   canvas.style.cursor = 'grab';
 
-  /* ---------- loop ---------- */
+  /* ---------- bucle ---------- */
 
   let raf = 0;
-  let gentle = 0;      // the timer of a frame drawn at the gentler pace (see frame)
+  let gentle = 0;      // el temporizador de un fotograma dibujado al ritmo más suave (ver frame)
   let last = 0;
-  let awake = 0;       // frames still owed after the last change
+  let awake = 0;       // fotogramas aún debidos tras el último cambio
   let running = false;
-  let shadowAz = baseAz; // where the moon was when its shadows were last drawn
+  let shadowAz = baseAz; // dónde estaba la luna cuando sus sombras se dibujaron por última vez
 
   function wake(frames = 2) {
     awake = Math.max(awake, frames);
@@ -632,10 +632,10 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     for (const unit of acs.values()) active = unit.update(dt) || active;
     for (const unit of cameras.values()) active = unit.update(dt) || active;
     for (const unit of vacuums.values()) if (unit.group.visible) active = unit.update(dt) || active;
-    // A TV that plays is ambient, like a twinkling tree; one fading in or out is a real change.
+    // Una tele que se reproduce es ambiente, como un árbol que destella; una que aparece o desaparece es un cambio real.
     for (const unit of tvs.values()) if (unit.group.visible) active = (unit.update(dt) && !unit.animating) || active;
-    // Trees that twinkle and snow that falls keep the stage drawing, but at a gentler pace than
-    // a real change: about 30 frames a second, which is plenty for lights and costs half.
+    // Los árboles que destellan y la nieve que cae mantienen el escenario dibujando, pero a un ritmo más suave que
+    // un cambio real: unos 30 fotogramas por segundo, que bastan para las luces y cuestan la mitad.
     let ambient = false;
     for (const unit of lights.values()) if (unit.animating && unit.group.visible) ambient = true;
     if (christmas?.animating) {
@@ -674,17 +674,17 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     composer.setPixelRatio(pr);
     composer.setSize(width, height);
     camera.aspect = width / height;
-    // Centre the model between header and panel by shifting the projection window.
+    // Centra el modelo entre la cabecera y el panel desplazando la ventana de proyección.
     camera.setViewOffset(width, height, 0, -(topInset - bottomInset) / 2, width, height);
     camera.updateProjectionMatrix();
     frameGoal();
     wake(3);
   }
 
-  /* ---------- what a demo camera sees ---------- */
+  /* ---------- lo que ve una cámara de demostración ---------- */
 
-  // A demo camera films the model itself: the scene is drawn from its lens into a small
-  // off-screen target, tone-mapped like the stage, and read back for the page to draw on.
+  // Una cámara de demostración filma el propio modelo: la escena se dibuja desde su lente en un pequeño
+  // destino fuera de pantalla, con mapeo de tonos como el escenario, y se lee de vuelta para que la página dibuje sobre él.
   const feedCam = new THREE.PerspectiveCamera(50, 16 / 9, 0.05, 40);
   const feedOutput = new OutputPass();
   const feed = { w: 0, h: 0, hdr: null, ldr: null, pixels: null };
@@ -700,8 +700,8 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     feed.pixels = new Uint8Array(w * h * 4);
   }
 
-  // Draws what camera `id` sees into `out` (RGBA, `w`×`h`, top row first). Its floor is shown
-  // for the moment, whichever one the stage shows. Returns false for an unknown camera.
+  // Dibuja lo que ve la cámara `id` en `out` (RGBA, `w`×`h`, la fila superior primero). Su planta se muestra
+  // por el momento, muestre la que muestre el escenario. Devuelve false para una cámara desconocida.
   function renderFeed(id, out, w, h) {
     const unit = cameras.get(id);
     if (!unit) return false;
@@ -727,7 +727,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     renderer.readRenderTargetPixels(feed.ldr, 0, 0, w, h, feed.pixels);
     renderer.setRenderTarget(before);
     for (const [obj, visible] of shown) obj.visible = visible;
-    // WebGL's rows run bottom up.
+    // Las filas de WebGL van de abajo arriba.
     const row = w * 4;
     for (let y = 0; y < h; y++) out.set(feed.pixels.subarray((h - 1 - y) * row, (h - y) * row), y * row);
     return true;
@@ -747,7 +747,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
 
     get level() { return level.id; },
 
-    // Shows another floor of the home (and the ones under it).
+    // Muestra otra planta de la casa (y las de bajo ella).
     setLevel(id) {
       const next = levelById.get(id);
       if (!next || next === level) return;
@@ -777,7 +777,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       wake();
     },
 
-    // Back to the plan's own view, of whatever is in focus.
+    // De vuelta a la vista propia del plano, de lo que esté en foco.
     resetView() {
       home.az = baseAz;
       home.el = baseEl;
@@ -793,7 +793,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       wake();
     },
 
-    // Camera sweep + staggered light-up, played whenever the panel appears.
+    // Barrido de cámara + encendido escalonado, reproducido cada vez que aparece el panel.
     intro() {
       syncAll({ instant: true });
       for (const unit of lights.values()) { unit.level = 0; unit.write(); }
@@ -833,10 +833,10 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       renderer.forceContextLoss();
     },
 
-    /** Sends Santa's sleigh over the home now, in Christmas mode (it also comes by itself now and then). */
+    /** Envía ahora el trineo de Papá Noel sobre la casa, en modo Navidad (también viene solo de vez en cuando). */
     santa() { christmas?.santa(); wake(); },
 
-    // Jump every running animation to its end state (used by tests and screenshots).
+    // Salta cada animación en marcha a su estado final (usado por pruebas y capturas).
     settle(seconds = 6) {
       for (let t = 0; t < seconds; t += 0.05) {
         updateRig(0.05);
@@ -854,18 +854,18 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     },
   };
 
-  // Looking at an AC slightly from the side shows its airflow better.
+  // Mirar un aire un poco de lado muestra mejor su flujo de aire.
   const acView = (cfg) => baseAz + (WALL_SIDE[cfg.wall] ?? 0);
-  // A garland is looked at face on, from the room; a tree from where the home is looked at.
+  // Una guirnalda se mira de frente, desde la habitación; un árbol desde donde se mira la casa.
   const festiveView = (unit) => {
     if (unit.cfg.festive?.kind !== 'garland') return home.az;
     return THREE.MathUtils.radToDeg(unit.group.rotation.y);
   };
 
-  // A TV is looked at from in front, a little to the side, the way one sits to watch it.
+  // Una tele se mira de frente, un poco de lado, como se sienta uno a verla.
   const tvView = (unit) => THREE.MathUtils.radToDeg(unit.group.rotation.y) + 18;
 
-  // The floor a room, a lamp or an AC is on.
+  // La planta en la que está una habitación, una lámpara o un aire.
   function levelOf(t) {
     if (t.kind === 'room') return config.rooms.find((r) => r.id === t.id)?.level;
     return (t.kind === 'ac' ? acs : t.kind === 'camera' ? cameras : t.kind === 'vacuum' ? vacuums : t.kind === 'tv' ? tvs : lights).get(t.id)?.cfg.level;

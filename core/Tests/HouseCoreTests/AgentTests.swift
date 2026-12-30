@@ -1,7 +1,7 @@
 import XCTest
 @testable import HouseCore
 
-/// Stands in for the panel page: answers like `web/src/agent/tools.js` does.
+/// Hace de página del panel: responde como hace `web/src/agent/tools.js`.
 @MainActor
 private final class FakeHome: AgentBackend {
     var requests: [[String: Any]] = []
@@ -107,7 +107,7 @@ final class AgentTests: XCTestCase {
                              session: session)
         let callResult = try XCTUnwrap((json(call) as? [String: Any])?["result"] as? [String: Any])
         XCTAssertEqual(callResult["isError"] as? Bool, false)
-        XCTAssertNil(callResult["summary"], "the feed's summary is not part of the MCP result")
+        XCTAssertNil(callResult["summary"], "el resumen del registro no forma parte del resultado MCP")
         XCTAssertEqual(((callResult["content"] as? [[String: Any]])?.first)?["text"] as? String, "Living · Lamp: on")
         XCTAssertEqual(activity.last?.client, "Claude")
         XCTAssertEqual(activity.last?.title, "On: Lamp")
@@ -174,7 +174,7 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(AgentGateway.friendlyName("Mozilla/5.0 AppleWebKit/537.36; compatible; ChatGPT-User/1.0; +https://openai.com/bot"), "ChatGPT")
         XCTAssertEqual(AgentGateway.friendlyName("Claude-User (claude-code/2.1)"), "Claude Code")
         XCTAssertEqual(AgentGateway.friendlyName("openai-mcp"), "ChatGPT")
-        XCTAssertEqual(AgentGateway.friendlyName("python-httpx/0.27"), "AI agent")
+        XCTAssertEqual(AgentGateway.friendlyName("python-httpx/0.27"), "Agente de IA")
     }
 
     // MARK: - HTTP
@@ -182,18 +182,18 @@ final class AgentTests: XCTestCase {
     func testParserHandlesChunkedAndPipelinedRequests() {
         var buffer = Data(("POST /t/mcp HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n4\r\n{\"a\"\r\n3\r\n:1}\r\n0\r\n\r\n"
             + "GET /t/ HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").utf8)
-        guard case .request(let first, let keepAlive) = HTTPParser.parse(&buffer, maxBody: 1000) else { return XCTFail("first") }
+        guard case .request(let first, let keepAlive) = HTTPParser.parse(&buffer, maxBody: 1000) else { return XCTFail("primera") }
         XCTAssertEqual(String(data: first.body, encoding: .utf8), "{\"a\":1}")
         XCTAssertTrue(keepAlive)
-        guard case .request(let second, let keep2) = HTTPParser.parse(&buffer, maxBody: 1000) else { return XCTFail("second") }
+        guard case .request(let second, let keep2) = HTTPParser.parse(&buffer, maxBody: 1000) else { return XCTFail("segunda") }
         XCTAssertEqual(second.path, "/t/")
         XCTAssertFalse(keep2)
         XCTAssertTrue(buffer.isEmpty)
 
         var partial = Data("POST / HTTP/1.1\r\nContent-Length: 10\r\n\r\n12345".utf8)
-        guard case .incomplete = HTTPParser.parse(&partial, maxBody: 1000) else { return XCTFail("partial") }
+        guard case .incomplete = HTTPParser.parse(&partial, maxBody: 1000) else { return XCTFail("parcial") }
         var huge = Data("POST / HTTP/1.1\r\nContent-Length: 99999\r\n\r\n".utf8)
-        guard case .invalid(413) = HTTPParser.parse(&huge, maxBody: 1000) else { return XCTFail("huge") }
+        guard case .invalid(413) = HTTPParser.parse(&huge, maxBody: 1000) else { return XCTFail("enorme") }
     }
 
     func testLoopbackServerEndToEnd() async throws {

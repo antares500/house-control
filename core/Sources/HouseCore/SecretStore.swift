@@ -1,16 +1,16 @@
 import Foundation
 import Security
 
-/// Where a secret (the Smart Life session, the sync key) is kept. The Mac app uses a
-/// file only its user can read, next to the plan; the iPhone app uses the Keychain.
+/// Dónde se guarda un secreto (la sesión de Smart Life, la clave de sincronización). La app
+/// del Mac usa un archivo que solo su usuario puede leer, junto al plano; la del iPhone, el llavero.
 public protocol SecretStore {
     func read() -> Data?
-    /// Stores `data`; nil removes the secret.
+    /// Guarda `data`; nil elimina el secreto.
     func write(_ data: Data?)
-    /// Changes whenever another process rewrites the secret. Nil when that cannot happen.
+    /// Cambia cuando otro proceso reescribe el secreto. Nil cuando eso no puede pasar.
     var stamp: Date? { get }
-    /// A file every process sharing the secret can lock around a read-modify-write of it
-    /// (a Smart Life token refresh). Nil when no other process shares it.
+    /// Un archivo que todo proceso que comparte el secreto puede bloquear durante una
+    /// lectura-modificación-escritura (un refresco de token de Smart Life). Nil cuando ningún otro proceso lo comparte.
     var lockURL: URL? { get }
 }
 
@@ -38,16 +38,16 @@ public struct FileSecretStore: SecretStore {
         (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
     }
 
-    /// `smartlife.json.lock` next to the file: the Mac app and `--diagnose` share it.
+    /// `smartlife.json.lock` junto al archivo: la app del Mac y `--diagnose` lo comparten.
     public var lockURL: URL? { URL(fileURLWithPath: url.path + ".lock") }
 }
 
-/// A generic-password Keychain item that never leaves this device (no iCloud Keychain,
-/// not part of a backup restored to another phone).
+/// Un elemento de contraseña genérica del llavero que nunca sale de este dispositivo (sin
+/// llavero de iCloud, no forma parte de una copia restaurada en otro móvil).
 public struct KeychainSecretStore: SecretStore {
     public let service: String
     public let account: String
-    /// Where the lock file goes: the App Group container the app shares with its widgets.
+    /// Dónde va el archivo de bloqueo: el contenedor del App Group que la app comparte con sus widgets.
     public let lockDirectory: URL?
 
     public init(service: String, account: String, lockDirectory: URL? = nil) {
@@ -82,9 +82,9 @@ public struct KeychainSecretStore: SecretStore {
         SecItemAdd(q as CFDictionary, nil)
     }
 
-    /// When the item was last written. The iPhone's widgets share these items with the app
-    /// (one Keychain access group), and a Smart Life refresh in one process rotates the token
-    /// the other one holds.
+    /// Cuándo se escribió el elemento por última vez. Los widgets del iPhone comparten estos
+    /// elementos con la app (un grupo de acceso al llavero), y un refresco de Smart Life en un
+    /// proceso rota el token que guarda el otro.
     public var stamp: Date? {
         var q = query
         q[kSecReturnAttributes as String] = true
@@ -96,15 +96,15 @@ public struct KeychainSecretStore: SecretStore {
     }
 }
 
-/// An exclusive `flock` on a file, held across `await`s: the app and its widgets run in
-/// separate processes and must not refresh one Smart Life session at the same time.
+/// Un `flock` exclusivo sobre un archivo, mantenido entre `await`s: la app y sus widgets
+/// corren en procesos separados y no deben refrescar una sesión de Smart Life a la vez.
 public final class FileLock {
     private var fd: Int32
 
     private init(fd: Int32) { self.fd = fd }
 
-    /// Waits up to `timeout` seconds for the lock without blocking the caller's thread;
-    /// nil when the file cannot be opened or the other holder never lets go.
+    /// Espera hasta `timeout` segundos por el bloqueo sin bloquear el hilo de quien llama; nil
+    /// cuando el archivo no se puede abrir o el otro titular nunca suelta.
     public static func acquire(_ url: URL, timeout: TimeInterval = 15) async -> FileLock? {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let fd = open(url.path, O_CREAT | O_RDWR, 0o600)
@@ -130,7 +130,7 @@ public final class FileLock {
     deinit { release() }
 }
 
-/// Keeps a secret in memory only (tests, throw-away runs).
+/// Guarda un secreto solo en memoria (pruebas, ejecuciones desechables).
 public final class MemorySecretStore: SecretStore {
     private var data: Data?
     public init(_ data: Data? = nil) { self.data = data }

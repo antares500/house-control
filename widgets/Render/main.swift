@@ -1,7 +1,7 @@
-// Renders every widget as a PNG (2x by default) from a home snapshot, the way WidgetKit lays them out:
-//   swift run render-widgets [snapshot.json] [output folder] [--tinted] [--size iphone|mac] [--scale 2]
-// Without a snapshot it uses Resources/sample-home.json. A snapshot from a running app is
-// in its App Group container, Widgets/home.json.
+// Renderiza cada widget como PNG (2x por defecto) desde una instantánea de casa, como los dispone WidgetKit:
+//   swift run render-widgets [snapshot.json] [carpeta de salida] [--tinted] [--size iphone|mac] [--scale 2]
+// Sin instantánea usa Resources/sample-home.json. Una instantánea de una app en marcha está
+// en su contenedor del grupo de app, Widgets/home.json.
 import SwiftUI
 import WidgetKit
 import AppIntents
@@ -20,7 +20,7 @@ let output = URL(fileURLWithPath: arguments.dropFirst().first ?? "widget-renders
 try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 let home = try JSONDecoder().decode(HomeSnapshot.self, from: Data(contentsOf: input))
 
-/// Widget sizes in points: an iPhone 17 Pro's home screen, or the Mac's desktop.
+/// Tamaños de widget en puntos: la pantalla de inicio de un iPhone 17 Pro, o el escritorio del Mac.
 let sizes: [WidgetFamily: CGSize] = mac
     ? [.systemSmall: .init(width: 170, height: 170), .systemMedium: .init(width: 364, height: 170),
        .systemLarge: .init(width: 364, height: 376), .systemExtraLarge: .init(width: 760, height: 376)]
@@ -33,7 +33,7 @@ struct Still<Content: View>: View {
 
     var body: some View {
         let size = sizes[family] ?? .init(width: 170, height: 170)
-        let accessory = false // Lock Screen widgets exist on the iPhone only; the simulator shows those
+        let accessory = false // los widgets de pantalla de bloqueo existen solo en el iPhone; el simulador muestra esos
         ZStack {
             if !accessory { WidgetBackdrop(warmth: tinted ? 0 : min(1, Double(home.lightsOn) / 4)) }
             if tinted && !accessory { Color.black.opacity(0.35) }

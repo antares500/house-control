@@ -1,5 +1,5 @@
-// A TV in the panel: its tile (what is on, the volume, a power button) and its sheet — a remote
-// with a touch pad, the volume, media keys, the apps and inputs, and typing.
+// Una tele en el panel: su tarjeta (lo que hay puesto, el volumen, un botón de encendido) y su hoja — un mando
+// con panel táctil, el volumen, teclas multimedia, las apps y entradas, y escribir.
 import { h, createSlider } from './dom.js';
 import { icon } from './icons.js';
 import { t, formatNumber } from '../i18n.js';
@@ -8,7 +8,7 @@ import { tvAccent } from '../three/tv.js';
 
 const VOLUME_GRADIENT = 'linear-gradient(90deg, #2a3550, #6f9cff)';
 
-/** "YouTube · 12%", "On", "Off" or "Offline". */
+/** "YouTube · 12%", "On", "Off" u "Offline". */
 export function tvStatus(v) {
   if (v.online === false) return t('Offline');
   if (!v.on) return t('Off');
@@ -47,7 +47,7 @@ export function tvTile({ store, cfg, open, roomLabel }) {
   };
 }
 
-/** The sheet of TV `id`. `head` builds the sheet's header (panel.js). */
+/** La hoja de la tele `id`. `head` construye la cabecera de la hoja (panel.js). */
 export function tvSheet({ store, id, head, toast }) {
   const cfg = store.tvCfg.get(id);
   const s = () => store.state.tvs[id];
@@ -58,14 +58,14 @@ export function tvSheet({ store, id, head, toast }) {
   const sub = h('div.sheet-sub');
   const powerBtn = h('button.round.power', { 'aria-label': t('Power'), onclick: () => { haptic('medium'); store.setTV(id, { on: !s().on }); } }, icon('power', 21, 2.2));
 
-  // What is on: the app's badge, its name and what plays.
+  // Lo que hay puesto: la insignia de la app, su nombre y lo que se reproduce.
   const badge = h('span.tv-badge');
   const nowApp = h('div.tv-now-app');
   const nowTitle = h('div.tv-now-title');
   const now = h('div.tv-now', badge, h('div.tv-now-text', nowApp, nowTitle));
 
-  // The touch pad: tap its edges for the arrows and its middle for OK, or swipe across it.
-  // Holding an arrow repeats it, as on a real remote.
+  // El panel táctil: pulsa sus bordes para las flechas y su centro para OK, o desliza por él.
+  // Mantener una flecha la repite, como en un mando de verdad.
   const arrow = (dir, glyph) => h(`span.tv-arrow.${dir}`, { 'aria-hidden': 'true' }, icon(glyph, 20, 2.4));
   const ok = h('span.tv-ok', t('OK'));
   const pad = h('div.tv-pad', { role: 'group', 'aria-label': t('Remote') },
@@ -101,7 +101,7 @@ export function tvSheet({ store, id, head, toast }) {
     if (!gesture) return;
     const dx = ev.clientX - gesture.x;
     const dy = ev.clientY - gesture.y;
-    // A swipe of a finger's width is a step; a long swipe gives several.
+    // Un deslizamiento del ancho de un dedo es un paso; uno largo da varios.
     const step = 34;
     if (Math.hypot(dx, dy) >= step) {
       stopRepeat();
@@ -134,7 +134,7 @@ export function tvSheet({ store, id, head, toast }) {
     roundKey('forward', 'forward', t('Fast forward')));
   const playKey = navRow.lastChild;
 
-  // Volume: a slider for a TV that takes a level, buttons for one that only steps.
+  // Volumen: un deslizador para una tele que acepta un nivel, botones para una que solo da pasos.
   const mute = h('button.tv-mute', { 'aria-label': t('Mute'), onclick: () => {
     haptic('light');
     if (f().mute && f().volume === 'level') store.setTV(id, { muted: !s().muted });
@@ -153,7 +153,7 @@ export function tvSheet({ store, id, head, toast }) {
     h('button.round', { 'aria-label': t('Quieter'), onclick: () => press('volumeDown', 'tick') }, icon('minus', 18)),
     h('button.round', { 'aria-label': t('Mute'), onclick: () => press('mute') }, icon('mute', 18)),
     h('button.round', { 'aria-label': t('Louder'), onclick: () => press('volumeUp', 'tick') }, icon('plus', 18)));
-  // A channel number: digits typed on a pad (an IR remote sends them as one number).
+  // Un número de canal: dígitos escritos en un teclado (un mando IR los envía como un número).
   const keypad = h('div.tv-keypad', { hidden: true },
     ...['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d) => h('button.tv-digit', { 'aria-label': d, onclick: () => press(d, 'tick') }, d)));
   const keypadBtn = h('button.round.tv-key', {
@@ -164,7 +164,7 @@ export function tvSheet({ store, id, head, toast }) {
     h('span.tv-channel-label', t('Channel')),
     h('button.round', { 'aria-label': t('Channel down'), onclick: () => press('channelDown') }, icon('down', 18, 2.2)),
     h('button.round', { 'aria-label': t('Channel up'), onclick: () => press('channelUp') }, icon('up', 18, 2.2)));
-  // Keys an infrared remote has that a network TV shows as its inputs and menus.
+  // Teclas que tiene un mando infrarrojo y que una tele en red muestra como sus entradas y menús.
   const extraRow = h('div.tv-row.tv-extra',
     roundKey('input', 'input', t('Input')),
     roundKey('info', 'info', t('Info')),
@@ -175,7 +175,7 @@ export function tvSheet({ store, id, head, toast }) {
   const muteStep = stepRow.children[1];
   const volumeLabel = h('div.field-label.tv-volume-label', h('span', t('Volume')), h('span.tv-volume-side', volumeValue, mute));
 
-  // Apps and inputs: a tap opens one.
+  // Apps y entradas: una pulsación abre una.
   const appsLabel = h('div.field-label', h('span', t('Apps')));
   const appsBox = h('div.tv-apps');
   const inputsLabel = h('div.field-label', h('span', t('Inputs')));
@@ -185,7 +185,7 @@ export function tvSheet({ store, id, head, toast }) {
   const appButton = (a, onclick) => h('button.tv-app', { 'data-id': a.id, onclick, vars: { '--a': tvAccent(a.name) } },
     h('span.tv-app-dot', a.name.slice(0, 1)), h('span.tv-app-name', a.name));
 
-  // Typing: what is typed goes into the search field on the TV.
+  // Escribir: lo escrito va al campo de búsqueda de la tele.
   const text = h('input.tv-text', { type: 'text', placeholder: t('Type to search on the TV'), enterkeyhint: 'send', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
   const send = () => {
     const value = text.value.trim();
@@ -231,7 +231,7 @@ export function tvSheet({ store, id, head, toast }) {
       for (const b of [...navRow.children, ...mediaRow.children]) b.hidden = !has(b.dataset.key);
       mediaRow.hidden = ![...mediaRow.children].some((b) => !b.hidden);
       pad.classList.toggle('dim', !v.on);
-      // Volume.
+      // Volumen.
       const level = feats.volume === 'level';
       levelRow.hidden = !level;
       stepRow.hidden = level || feats.volume === 'none' || (!has('volumeUp') && !has('volumeDown'));
@@ -241,7 +241,7 @@ export function tvSheet({ store, id, head, toast }) {
       mute.classList.toggle('on', Boolean(v.muted));
       volumeValue.textContent = v.muted ? t('Muted') : Number.isFinite(v.volume) && level ? t('{percent}%', { percent: formatNumber(v.volume) }) : '';
       volumeLabel.hidden = levelRow.hidden && stepRow.hidden;
-      // Digits and the extra keys only for an IR remote: a network TV has its inputs as chips.
+      // Los dígitos y las teclas extra solo para un mando IR: una tele en red tiene sus entradas como fichas.
       const ir = feats.estimated === true;
       const digits = ir && has('0');
       channelRow.hidden = !has('channelUp');
@@ -251,7 +251,7 @@ export function tvSheet({ store, id, head, toast }) {
       extraRow.hidden = ![...extraRow.children].some((b) => !b.hidden);
       muteStep.hidden = !has('mute');
       estimated.hidden = !ir;
-      // Apps and inputs.
+      // Apps y entradas.
       const apps = feats.apps;
       const ak = apps.map((a) => a.id).join();
       if (ak !== appsKey) {

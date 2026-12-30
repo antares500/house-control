@@ -5,12 +5,12 @@ import HouseCore
 struct HomeEntry: TimelineEntry {
     let date: Date
     let home: HomeSnapshot
-    /// True while the app has not written a home yet: the demo apartment stands in.
+    /// True mientras la app aún no ha escrito una casa: el piso de demostración hace de sustituto.
     let isSample: Bool
 }
 
-/// The app reloads the widgets whenever the home changes; the half-hourly refresh only
-/// catches a simulated room temperature creeping towards its set-point.
+/// La app recarga los widgets cada vez que cambia la casa; el refresco de media hora solo
+/// atrapa una temperatura de habitación simulada acercándose a su consigna.
 private let refresh: TimeInterval = 30 * 60
 
 struct HomeProvider: TimelineProvider {
@@ -39,7 +39,7 @@ struct ConfiguredEntry<Configuration: WidgetConfigurationIntent>: TimelineEntry 
     let configuration: Configuration
 }
 
-/// One provider for the widgets that are pointed at a lamp, a room or an AC.
+/// Un proveedor para los widgets apuntados a una lámpara, una habitación o un aire acondicionado.
 struct ConfiguredProvider<Configuration: WidgetConfigurationIntent>: AppIntentTimelineProvider {
     typealias Entry = ConfiguredEntry<Configuration>
 

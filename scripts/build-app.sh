@@ -1,40 +1,40 @@
 #!/bin/bash
-# Builds HouseControl.app: web UI (Vite) + native shell (SwiftPM), assembled into build/.
-#   UNIVERSAL=1          one binary for Apple silicon and Intel Macs (what scripts/release-mac.sh ships)
-#   CODESIGN_IDENTITY=…  sign with your certificate instead of ad hoc (see the end of this file)
-#   APP_PATH=…           where to put the app (default build/HouseControl.app)
-#   SKIP_WIDGETS=1       leave out the desktop and Control Center widgets (they need Xcode and xcodegen)
+# Compila HouseControl.app: interfaz web (Vite) + carcasa nativa (SwiftPM), montada en build/.
+#   UNIVERSAL=1          un binario para Mac con Apple silicon e Intel (lo que distribuye scripts/release-mac.sh)
+#   CODESIGN_IDENTITY=…  firma con tu certificado en vez de ad hoc (ver el final de este archivo)
+#   APP_PATH=…           dónde poner la app (por defecto build/HouseControl.app)
+#   SKIP_WIDGETS=1       deja fuera los widgets de escritorio y del Centro de control (necesitan Xcode y xcodegen)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="${APP_PATH:-$ROOT/build/HouseControl.app}"
-# One version for both apps: the iPhone app's MARKETING_VERSION / CURRENT_PROJECT_VERSION.
+# Una versión para ambas apps: MARKETING_VERSION / CURRENT_PROJECT_VERSION de la app de iPhone.
 VERSION="${VERSION:-$(sed -n 's/^MARKETING_VERSION *= *//p' "$ROOT/ios/Config/Base.xcconfig")}"
 BUILD="${BUILD:-$(sed -n 's/^CURRENT_PROJECT_VERSION *= *//p' "$ROOT/ios/Config/Base.xcconfig")}"
 
-echo "▸ Building web UI"
+echo "▸ Compilando la interfaz web"
 cd "$ROOT/web"
 [ -d node_modules ] || npm install
 npm run build --silent
 
-echo "▸ Building native shell"
+echo "▸ Compilando la carcasa nativa"
 cd "$ROOT/macos"
 ARCH_FLAGS=()
 [ -n "${UNIVERSAL:-}" ] && ARCH_FLAGS=(--arch arm64 --arch x86_64)
-# A failed build stops here: the binary of the last good one is still in .build.
+# Una compilación fallida se detiene aquí: el binario de la última buena sigue en .build.
 SWIFT_LOG="$(mktemp)"
 if ! swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} >"$SWIFT_LOG" 2>&1; then
-  grep -E "error" "$SWIFT_LOG" || tail -20 "$SWIFT_LOG"; rm -f "$SWIFT_LOG"; echo "Swift build failed"; exit 1
+  grep -E "error" "$SWIFT_LOG" || tail -20 "$SWIFT_LOG"; rm -f "$SWIFT_LOG"; echo "La compilación de Swift ha fallado"; exit 1
 fi
 grep -E "warning: unused|Build complete" "$SWIFT_LOG" || true
 rm -f "$SWIFT_LOG"
 BIN="$(swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)/HouseControl"
-[ -x "$BIN" ] || { echo "Swift build failed"; exit 1; }
+[ -x "$BIN" ] || { echo "La compilación de Swift ha fallado"; exit 1; }
 
-# The widgets share an App Group with the app. On the Mac its id carries the signing team,
-# taken from the certificate; an ad-hoc build has no team (see docs/widgets.md).
+# Los widgets comparten un App Group con la app. En el Mac su id lleva el equipo de firma,
+# sacado del certificado; una compilación ad hoc no tiene equipo (ver docs/widgets.md).
 TEAM=""
 if [ -n "${CODESIGN_IDENTITY:-}" ]; then
-  # CODESIGN_IDENTITY may be the certificate's name or its SHA-1.
+  # CODESIGN_IDENTITY puede ser el nombre del certificado o su SHA-1.
   NAME="$(security find-identity -v -p codesigning | grep -F "$CODESIGN_IDENTITY" | sed -n 's/.*"\(.*\)"/\1/p' | head -1)" || true
   TEAM="$(security find-certificate -c "${NAME:-$CODESIGN_IDENTITY}" -p 2>/dev/null | openssl x509 -noout -subject 2>/dev/null \
     | sed -n 's/.*OU *= *\([A-Z0-9]\{10\}\).*/\1/p')" || true
@@ -42,7 +42,7 @@ fi
 GROUP="${TEAM:+$TEAM.}io.github.0xprobabillity.HouseControl"
 
 if [ -z "${SKIP_WIDGETS:-}" ]; then
-  echo "▸ Building widgets"
+  echo "▸ Compilando los widgets"
   cd "$ROOT/widgets"
   xcodegen generate --quiet
   WIDGET_ARCHS=()
@@ -52,19 +52,19 @@ if [ -z "${SKIP_WIDGETS:-}" ]; then
     CODE_SIGN_IDENTITY="${CODESIGN_IDENTITY:--}" DEVELOPMENT_TEAM="$TEAM" ${WIDGET_ARCHS[@]+"${WIDGET_ARCHS[@]}"} \
     build 2>&1 | grep -E "error:|BUILD FAILED" || true
   APPEX="$ROOT/widgets/build/DerivedData/Build/Products/Release/HouseWidgets.appex"
-  [ -d "$APPEX" ] || { echo "Widget build failed"; exit 1; }
+  [ -d "$APPEX" ] || { echo "La compilación de los widgets ha fallado"; exit 1; }
 fi
 
-echo "▸ Assembling $APP"
+echo "▸ Montando $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/HouseControl"
-# The menus' and windows' text in the ten languages: SwiftPM compiles the String Catalogs
-# (macos/Sources/HouseControl/Resources/*.xcstrings) into a resource bundle beside the binary.
-# Its .lproj folders go into the app's own Resources, where Bundle.main (String(localized:),
-# SwiftUI's Text, the Info.plist texts) finds them and picks the language.
+# El texto de menús y ventanas en los diez idiomas: SwiftPM compila los String Catalogs
+# (macos/Sources/HouseControl/Resources/*.xcstrings) en un bundle de recursos junto al binario.
+# Sus carpetas .lproj van a los Resources de la propia app, donde Bundle.main (String(localized:),
+# el Text de SwiftUI, los textos del Info.plist) los encuentra y elige el idioma.
 BUNDLE="$(dirname "$BIN")/HouseControl_HouseControl.bundle"
-ls -d "$BUNDLE"/Contents/Resources/*.lproj >/dev/null 2>&1 || { echo "No translations in $BUNDLE"; exit 1; }
+ls -d "$BUNDLE"/Contents/Resources/*.lproj >/dev/null 2>&1 || { echo "Sin traducciones en $BUNDLE"; exit 1; }
 cp -R "$BUNDLE"/Contents/Resources/*.lproj "$APP/Contents/Resources/"
 cp -R "$ROOT/web/dist" "$APP/Contents/Resources/web"
 [ -f "$ROOT/macos/AppIcon.icns" ] && cp "$ROOT/macos/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
@@ -101,13 +101,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-# Ad-hoc by default. macOS ties permissions (the Local Network one that iPhone sync needs)
-# to the signature, and an ad-hoc one changes with every build, so it asks again each time.
-# CODESIGN_IDENTITY="Apple Development: …" (see `security find-identity -v -p codesigning`)
-# signs with your own certificate and the permission sticks.
-# A real identity also gets the hardened runtime and a secure timestamp, which notarization requires.
-# The widget extension inside was signed by xcodebuild with its own (sandbox) entitlements;
-# the app gets the App Group it shares with it.
+# Ad hoc por defecto. macOS ata los permisos (el de Red local que necesita la sincronización con iPhone)
+# a la firma, y una ad hoc cambia con cada compilación, así que lo pide cada vez.
+# CODESIGN_IDENTITY="Apple Development: …" (ver `security find-identity -v -p codesigning`)
+# firma con tu propio certificado y el permiso se mantiene.
+# Una identidad real también obtiene el hardened runtime y una marca de tiempo segura, que exige la notarización.
+# La extensión de widgets de dentro la firmó xcodebuild con sus propios entitlements (sandbox);
+# la app recibe el App Group que comparte con ella.
 ENTITLEMENTS="$(mktemp -d)/HouseControl.entitlements"
 cat > "$ENTITLEMENTS" <<ENT
 <?xml version="1.0" encoding="UTF-8"?>
@@ -118,9 +118,9 @@ cat > "$ENTITLEMENTS" <<ENT
 ENT
 if [ -n "${CODESIGN_IDENTITY:-}" ]; then
   codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$CODESIGN_IDENTITY" "$APP" \
-    || { echo "Signing failed"; exit 1; }
+    || { echo "La firma ha fallado"; exit 1; }
 else
-  codesign --force --entitlements "$ENTITLEMENTS" --sign - "$APP" >/dev/null 2>&1 || echo "  (signing skipped)"
+  codesign --force --entitlements "$ENTITLEMENTS" --sign - "$APP" >/dev/null 2>&1 || echo "  (firma omitida)"
 fi
 rm -rf "$(dirname "$ENTITLEMENTS")"
-echo "✓ Done: $APP"
+echo "✓ Listo: $APP"

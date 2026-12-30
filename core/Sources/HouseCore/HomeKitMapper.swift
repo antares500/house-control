@@ -1,10 +1,10 @@
 import Foundation
 
-/// Translates between HomeKit characteristics and the panel's vocabulary. Kept apart from
-/// HomeKit itself (which only exists on iOS) so it can be tested anywhere. Values are keyed
-/// by short names: "on", "brightness", "colorTemperature", "hue", "saturation", "active",
-/// "targetState", "coolingThreshold", "heatingThreshold", "rotationSpeed", "swing",
-/// "currentTemperature", "targetTemperature"; for a TV "activeIdentifier", "remoteKey",
+/// Traduce entre características HomeKit y el vocabulario del panel. Separado del propio
+/// HomeKit (que solo existe en iOS) para poder probarlo en cualquier sitio. Los valores se
+/// clavean por nombres cortos: "on", "brightness", "colorTemperature", "hue", "saturation",
+/// "active", "targetState", "coolingThreshold", "heatingThreshold", "rotationSpeed", "swing",
+/// "currentTemperature", "targetTemperature"; para un televisor "activeIdentifier", "remoteKey",
 /// "configuredName", "powerModeSelection", "mute", "volume", "volumeSelector",
 /// "volumeControlType", "identifier", "isConfigured", "currentVisibilityState".
 public enum HomeKitMapper {
@@ -21,18 +21,18 @@ public enum HomeKitMapper {
         }
     }
 
-    /// HomeKit's service and characteristic type UUIDs, as HMServiceType… / HMCharacteristicType… hold them.
+    /// Los UUID de tipo de servicio y característica de HomeKit, tal como los guardan HMServiceType… / HMCharacteristicType….
     public static let serviceKinds: [String: Kind] = [
         "00000043-0000-1000-8000-0026BB765291": .light,        // Lightbulb
         "00000047-0000-1000-8000-0026BB765291": .outlet,       // Outlet
         "00000049-0000-1000-8000-0026BB765291": .outlet,       // Switch
-        "000000BC-0000-1000-8000-0026BB765291": .heaterCooler, // Heater Cooler (most ACs)
+        "000000BC-0000-1000-8000-0026BB765291": .heaterCooler, // Heater Cooler (la mayoría de aires)
         "0000004A-0000-1000-8000-0026BB765291": .thermostat,   // Thermostat
         "0000008A-0000-1000-8000-0026BB765291": .sensor,       // Temperature Sensor
         "000000D8-0000-1000-8000-0026BB765291": .television,   // Television
     ]
 
-    /// The services a Television links to: its speaker and its inputs. Not devices of their own.
+    /// Los servicios que enlaza un Television: su altavoz y sus entradas. No son dispositivos propios.
     public static let televisionSpeaker = "00000113-0000-1000-8000-0026BB765291"
     public static let inputSource = "000000D9-0000-1000-8000-0026BB765291"
 
@@ -52,25 +52,25 @@ public enum HomeKitMapper {
         "00000011-0000-1000-8000-0026BB765291": "currentTemperature",
         "00000035-0000-1000-8000-0026BB765291": "targetTemperature",
         // Television
-        "000000E7-0000-1000-8000-0026BB765291": "activeIdentifier",   // the shown input's Identifier
-        "000000E1-0000-1000-8000-0026BB765291": "remoteKey",          // write-only
+        "000000E7-0000-1000-8000-0026BB765291": "activeIdentifier",   // el Identifier de la entrada mostrada
+        "000000E1-0000-1000-8000-0026BB765291": "remoteKey",          // solo escritura
         "000000E3-0000-1000-8000-0026BB765291": "configuredName",
-        "000000DF-0000-1000-8000-0026BB765291": "powerModeSelection", // 0 shows the TV's settings
+        "000000DF-0000-1000-8000-0026BB765291": "powerModeSelection", // 0 muestra los ajustes del televisor
         // Television Speaker
         "0000011A-0000-1000-8000-0026BB765291": "mute",
         "00000119-0000-1000-8000-0026BB765291": "volume",
-        "000000EA-0000-1000-8000-0026BB765291": "volumeSelector",     // 0 up, 1 down
-        "000000E9-0000-1000-8000-0026BB765291": "volumeControlType",  // 0 none, 1 relative, 2 relative with current, 3 absolute
+        "000000EA-0000-1000-8000-0026BB765291": "volumeSelector",     // 0 subir, 1 bajar
+        "000000E9-0000-1000-8000-0026BB765291": "volumeControlType",  // 0 ninguno, 1 relativo, 2 relativo con actual, 3 absoluto
         // Input Source
         "000000E6-0000-1000-8000-0026BB765291": "identifier",
         "00000200-0000-1000-8000-0026BB765291": "isConfigured",
-        "00000135-0000-1000-8000-0026BB765291": "currentVisibilityState", // 0 shown
+        "00000135-0000-1000-8000-0026BB765291": "currentVisibilityState", // 0 mostrada
     ]
 
     public static func kind(ofService type: String) -> Kind? { serviceKinds[type.uppercased()] }
     public static func name(ofCharacteristic type: String) -> String? { characteristicNames[type.uppercased()] }
 
-    // MARK: - Lights
+    // MARK: - Luces
 
     public static func capabilities(_ names: Set<String>) -> [String] {
         var caps: [String] = []
@@ -80,8 +80,8 @@ public enum HomeKitMapper {
         return caps
     }
 
-    /// `whiteMode`: the lamp was last set to a white temperature (HomeKit does not say which
-    /// of its colour and white settings is the one in effect).
+    /// `whiteMode`: la lámpara se puso por última vez en una temperatura de blanco (HomeKit no
+    /// dice cuál de sus ajustes de color y blanco es el vigente).
     public static func lightState(_ v: [String: Any], whiteMode: Bool? = nil) -> [String: Any] {
         var out: [String: Any] = [:]
         if let on = v["on"] as? Bool ?? (v.double("on").map { $0 != 0 }) { out["on"] = on }
@@ -98,8 +98,8 @@ public enum HomeKitMapper {
         return out
     }
 
-    /// The characteristic writes for a change to a lamp, in order. `limits` holds each
-    /// characteristic's (min, max) where HomeKit reported them.
+    /// Las escrituras de características para un cambio a una lámpara, en orden. `limits` guarda
+    /// el (min, max) de cada característica donde HomeKit los informó.
     public static func lightWrites(_ patch: [String: Any], kind: Kind, has: Set<String>,
                                    limits: [String: (Double, Double)] = [:]) -> [(String, Any)] {
         var out: [(String, Any)] = []
@@ -122,7 +122,7 @@ public enum HomeKitMapper {
         return out
     }
 
-    // MARK: - Air conditioners
+    // MARK: - Aires acondicionados
 
     static let heaterCoolerModes: [Int: String] = [0: "auto", 1: "heat", 2: "cool"]
     static let thermostatModes: [Int: String] = [1: "heat", 2: "cool", 3: "auto"]
@@ -152,7 +152,7 @@ public enum HomeKitMapper {
         return out
     }
 
-    /// `validModes`: the target-state values the accessory accepts, when it says.
+    /// `validModes`: los valores de estado objetivo que acepta el accesorio, cuando lo dice.
     public static func acFeatures(kind: Kind, has: Set<String>, validModes: [Int]? = nil) -> [String: Any] {
         let table = kind == .thermostat ? thermostatModes : heaterCoolerModes
         let accepted = validModes.map(Set.init) ?? Set(table.keys)
@@ -202,29 +202,29 @@ public enum HomeKitMapper {
         return out
     }
 
-    // MARK: - TVs
+    // MARK: - Televisores
 
-    /// RemoteKey values for the panel's keys. Home is Exit (most TV plugins send it as their
-    /// home button); there is no menu key.
+    /// Valores RemoteKey para las teclas del panel. Home es Exit (la mayoría de plugins de TV lo
+    /// envían como su botón home); no hay tecla de menú.
     public static let remoteKeys: [String: Int] = [
         "rewind": 0, "forward": 1, "next": 2, "previous": 3, "up": 4, "down": 5, "left": 6, "right": 7,
         "ok": 8, "back": 9, "home": 10, "playpause": 11, "info": 15,
     ]
 
-    /// The part of a TV accessory a value belongs to.
+    /// La parte de un accesorio televisor a la que pertenece un valor.
     public enum TVPart { case television, speaker }
 
-    /// An input as the panel lists it, from an Input Source service's values; nil for one the
-    /// user hid or that is not configured. `name`: the service's own name, when ConfiguredName is empty.
+    /// Una entrada tal como la lista el panel, desde los valores de un servicio Input Source; nil
+    /// para una que el usuario ocultó o no está configurada. `name`: el nombre propio del servicio, cuando ConfiguredName está vacío.
     public static func tvInput(_ v: [String: Any], name: String? = nil) -> [String: String]? {
         guard let id = v.double("identifier") else { return nil }
         if let configured = v.double("isConfigured"), configured != 1 { return nil }
         if let hidden = v.double("currentVisibilityState"), hidden != 0 { return nil }
-        let label = (v["configuredName"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? name ?? "Input \(Int(id))"
+        let label = (v["configuredName"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? name ?? "Entrada \(Int(id))"
         return ["id": String(Int(id)), "name": label]
     }
 
-    /// `tv`: the Television service's values; `speaker`: its Television Speaker's, if it has one.
+    /// `tv`: los valores del servicio Television; `speaker`: los de su Television Speaker, si tiene.
     public static func tvState(_ tv: [String: Any], speaker: [String: Any]?) -> [String: Any] {
         var out: [String: Any] = [:]
         if let active = tv.double("active") ?? (tv["active"] as? Bool).map({ $0 ? 1 : 0 }) { out["on"] = active == 1 }
@@ -236,12 +236,12 @@ public enum HomeKitMapper {
         return out
     }
 
-    /// `has`: the Television's characteristics; `speakerHas`: its speaker's (nil without one).
+    /// `has`: las características del Television; `speakerHas`: las de su altavoz (nil sin altavoz).
     public static func tvFeatures(has: Set<String>, speakerHas: Set<String>?, speaker: [String: Any] = [:],
                                   inputs: [[String: String]]) -> [String: Any] {
         let speakerHas = speakerHas ?? []
-        // A Volume characteristic can be set (plugins often leave VolumeControlType at relative
-        // while having one); without it, only the selector's up and down.
+        // Una característica Volume se puede poner (los plugins suelen dejar VolumeControlType en
+        // relativo teniéndola); sin ella, solo el subir y bajar del selector.
         let level = speakerHas.contains("volume") && speaker.double("volumeControlType") != 0
         let volume = level ? "level" : speakerHas.contains("volumeSelector") ? "steps" : "none"
         var keys: [String] = []
@@ -260,8 +260,8 @@ public enum HomeKitMapper {
         ]
     }
 
-    /// The characteristic writes for a change to a TV, in order, each with the part it goes to.
-    /// `inputs` as `tvInput` lists them (an app is picked by its input's name).
+    /// Las escrituras de características para un cambio a un televisor, en orden, cada una con la
+    /// parte a la que va. `inputs` tal como los lista `tvInput` (una app se elige por el nombre de su entrada).
     public static func tvWrites(_ patch: [String: Any], state: [String: Any], has: Set<String>, speakerHas: Set<String>?,
                                 inputs: [[String: String]] = []) -> [(TVPart, String, Any)] {
         let speakerHas = speakerHas ?? []

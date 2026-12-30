@@ -2,7 +2,7 @@ import Foundation
 import CoreImage
 import ImageIO
 
-/// QR codes for pairing an iPhone with the Mac (and the Smart Life login, where it is built in).
+/// Códigos QR para emparejar un iPhone con el Mac (y el inicio de sesión de Smart Life, donde viene integrado).
 public enum QRCode {
     public static func image(for text: String, scale: CGFloat = 10) -> CGImage? {
         guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }

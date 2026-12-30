@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-/// Every widget and control House Control offers, on the iPhone and the Mac.
+/// Cada widget y control que ofrece House Control, en el iPhone y el Mac.
 @main
 struct HouseWidgets: WidgetBundle {
     var body: some Widget {

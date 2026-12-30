@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Checks the String Catalogs' translations (the iPhone/iPad app, its widgets and the Mac app).
+"""Comprueba las traducciones de los String Catalogs (la app de iPhone/iPad, sus widgets y la app de Mac).
 
-    tools/l10n/check.py [lang …]
+    tools/l10n/check.py [idioma …]
 
-For every translated string: the same format specifiers as the English (%@, %lld, %f…,
-positional or not), nothing empty, and plural forms present; the English plural forms keep the
-key's specifiers too. Also lists keys a language has no translation for, translations that are
-much longer than the English for short keys (buttons and badges), to look at on screen, and
-permission texts both editions have (InfoPlist, one catalog per edition) that are translated
-differently in each. The web UI has its own check (tools/l10n/web-keys.mjs --check).
-Taken from GlassDash (tools/l10n/check.py).
+Para cada cadena traducida: los mismos especificadores de formato que el inglés (%@, %lld, %f…,
+posicionales o no), nada vacío, y formas plurales presentes; las formas plurales en inglés también conservan los
+especificadores de la clave. También lista las claves sin traducción en un idioma, las traducciones mucho
+más largas que el inglés en claves cortas (botones e insignias), para mirarlas en pantalla, y los
+textos de permiso que tienen ambas ediciones (InfoPlist, un catálogo por edición) traducidos
+de forma distinta en cada una. La interfaz web tiene su propia comprobación (tools/l10n/web-keys.mjs --check).
+Tomado de GlassDash (tools/l10n/check.py).
 """
 import json
 import os
@@ -21,14 +21,14 @@ CATALOGS = ["ios/Resources/Localizable.xcstrings", "widgets/Resources/Localizabl
             "ios/Resources/AppStore/InfoPlist.xcstrings", "ios/Resources/SmartLife/InfoPlist.xcstrings",
             "macos/Sources/HouseControl/Resources/Localizable.xcstrings",
             "macos/Sources/HouseControl/Resources/InfoPlist.xcstrings"]
-# The permission texts of the App Store and the Smart Life edition (see ios/project.yml).
+# Los textos de permiso de las ediciones App Store y Smart Life (ver ios/project.yml).
 EDITIONS = CATALOGS[2:4]
 LANGS = ["ja", "fr", "es", "de", "it", "el", "tr", "zh-Hant", "ru"]
 SPEC = re.compile(r"%(?:(\d+)\$)?(lld|ld|llu|lu|d|u|@|(?:\.\d+)?l?f)")
 
 
 def specs(s):
-    """The specifiers in order of their argument: positional ones by number."""
+    """Los especificadores en orden de su argumento: los posicionales, por número."""
     found = []
     for i, m in enumerate(SPEC.finditer(s.replace("%%", ""))):
         pos = int(m.group(1)) if m.group(1) else None
@@ -49,7 +49,7 @@ def values(loc):
 
 
 def source(key, entry):
-    """The English: the key, or what the catalog's English says for it (of a plural, "other")."""
+    """El inglés: la clave, o lo que diga el inglés del catálogo para ella (de un plural, "other")."""
     en = entry.get("localizations", {}).get("en", {})
     if "stringUnit" in en:
         return en["stringUnit"].get("value", key)
@@ -58,12 +58,12 @@ def source(key, entry):
 
 
 def one_drops_number(form, got, want):
-    # A plural's "one" form may say the number in words ("un", "eine") and drop it.
+    # La forma "one" de un plural puede decir el número con palabras ("un", "eine") y omitirlo.
     return bool(form) and form.endswith(".one") and len(got) == len(want) - 1
 
 
 def editions_agree(langs):
-    """Keys both editions' InfoPlist catalogs have with the same English: the same translations."""
+    """Claves que los catálogos InfoPlist de ambas ediciones tienen con el mismo inglés: las mismas traducciones."""
     problems = 0
     a, b = (json.load(open(os.path.join(ROOT, c), encoding="utf-8"))["strings"] for c in EDITIONS)
     for key in sorted(set(a) & set(b)):
@@ -72,7 +72,7 @@ def editions_agree(langs):
         for lang in langs:
             x, y = (s[key].get("localizations", {}).get(lang) for s in (a, b))
             if x and y and x != y:
-                print(f"DIFFERS  {lang} InfoPlist: {key!r} is translated differently in the two editions")
+                print(f"DIFFERS  {lang} InfoPlist: {key!r} está traducida de forma distinta en las dos ediciones")
                 problems += 1
     return problems
 
@@ -91,7 +91,7 @@ def main():
                 continue
             locs = entry.get("localizations", {})
             want = specs(key if cat.endswith("Localizable.xcstrings") else source(key, entry))
-            # Info.plist keys are names (NSCameraUsageDescription): the English is the text.
+            # Las claves de Info.plist son nombres (NSCameraUsageDescription): el inglés es el texto.
             for form, v in values(locs.get("en", {})):
                 got = specs(v)
                 if not v.strip():
@@ -117,7 +117,7 @@ def main():
                     if got != want and not one_drops_number(form, got, want):
                         print(f"SPECS    {tag}: {key!r} → {v!r}")
                         problems += 1
-                    # A Shortcuts summary's parameter (${screen}) stays as it is.
+                    # El parámetro de un resumen de Atajos (${screen}) se queda como está.
                     if sorted(re.findall(r"\$\{\w+\}", v)) != sorted(re.findall(r"\$\{\w+\}", key)):
                         print(f"PARAM    {tag}: {key!r} → {v!r}")
                         problems += 1
@@ -125,7 +125,7 @@ def main():
                     if len(en) <= 12 and len(v) > max(2.2 * len(en), len(en) + 10) and lang != "ja":
                         print(f"LONG     {tag}: {en!r} → {v!r}")
     problems += editions_agree(langs)
-    print(f"{problems} problems")
+    print(f"{problems} problemas")
     return 1 if problems else 0
 
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Who makes House Control and where to find it, for the About screens of both apps.
+/// Quién hace House Control y dónde encontrarlo, para las pantallas «Acerca de» de ambas apps.
 public enum About {
     public static let developer = "0xProbability"
     public static let website = URL(string: "https://house-control-3d.vercel.app")!

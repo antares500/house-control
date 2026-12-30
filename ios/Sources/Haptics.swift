@@ -1,6 +1,6 @@
 import UIKit
 
-/// The taps you feel while using the panel. The web UI names them; this plays them.
+/// Los toques que se sienten al usar el panel. La interfaz web los nombra; esto los reproduce.
 @MainActor
 final class Haptics {
     static let shared = Haptics()
@@ -15,7 +15,7 @@ final class Haptics {
     func play(_ kind: String) {
         switch kind {
         case "tick":
-            // A slider dragged quickly would otherwise buzz instead of tick.
+            // Un deslizador arrastrado deprisa zumbaría en vez de hacer tic.
             guard Date().timeIntervalSince(lastTick) > 0.045 else { return }
             lastTick = Date()
             selection.selectionChanged()

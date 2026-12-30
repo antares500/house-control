@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Puts screenshots side by side in one image, labelled, for comparing languages.
+"""Pone capturas una junto a otra en una imagen, etiquetadas, para comparar idiomas.
 
     tools/l10n/sheet.py out.png [--crop x,y,w,h] [--cols N] [--width W] img1.png img2.png …
 
---crop takes fractions of the image (0–1), to compare one area at a readable size.
+--crop toma fracciones de la imagen (0–1), para comparar una zona a un tamaño legible.
 """
 import os
 import sys

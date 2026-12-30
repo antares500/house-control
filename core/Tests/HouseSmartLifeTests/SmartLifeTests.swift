@@ -2,8 +2,8 @@ import XCTest
 import HouseCore
 @testable import HouseSmartLife
 
-/// The Smart Life / Tuya module: command building, the infrared remote, the transport and
-/// the hub routing plan links through it.
+/// El módulo Smart Life / Tuya: construcción de comandos, el mando infrarrojo, el transporte y
+/// el concentrador enrutando por él los enlaces del plano.
 @MainActor
 final class SmartLifeTests: XCTestCase {
     func testSceneSwitchUsesSeparatePowerActionsAndRejectsIncompleteLinks() throws {
@@ -42,10 +42,10 @@ final class SmartLifeTests: XCTestCase {
     func testInfraredRemoteReplaysStateAfterARefusedKey() async {
         let lines = await SelfTest.infraredTranscript()
         XCTAssertEqual(lines.count, 6)
-        XCTAssertTrue(lines[0].contains("kept for the next switch-on"), lines[0])
+        XCTAssertTrue(lines[0].contains("guardado para el próximo encendido"), lines[0])
         XCTAssertTrue(lines[1].hasSuffix("→ ok") && lines[1].contains("PowerOn=PowerOn") && lines[1].contains("F=3"), lines[1])
         XCTAssertTrue(lines[2].contains("T=25 ✗") && lines[2].contains("M=0") && lines[2].hasSuffix("→ ok"), lines[2])
-        XCTAssertTrue(lines[4].contains("rejected [\"target\"]"), lines[4])
+        XCTAssertTrue(lines[4].contains("rechazado [\"target\"]"), lines[4])
         XCTAssertTrue(lines[5].contains("PowerOff=PowerOff"), lines[5])
     }
 
@@ -71,7 +71,7 @@ final class SmartLifeTests: XCTestCase {
         XCTAssertFalse(hub.canPoll)
         var reply: [String: Any]?
         hub.command(["id": "a", "kind": "light", "patch": ["on": true]]) { reply = $0 }
-        XCTAssertEqual(reply?["ok"] as? Bool, true) // not signed in: nothing is sent anywhere
+        XCTAssertEqual(reply?["ok"] as? Bool, true) // sin sesión iniciada: nada se envía a ningún sitio
         hub.setLinks(from: nil)
         XCTAssertFalse(hub.hasLinks)
     }
@@ -103,7 +103,7 @@ final class SmartLifeTests: XCTestCase {
         XCTAssertEqual(commands[0]["value"] as? Bool, false)
         XCTAssertEqual(commands[1]["value"] as? String, "0")
         XCTAssertEqual(commands[2]["value"] as? String, "6")
-        // A camera without status light leaves that switch alone.
+        // Una cámara sin luz de estado deja ese interruptor en paz.
         XCTAssertTrue(TuyaMapper.cameraCommands(patch: ["led": false], codes: ["basic_private"]).isEmpty)
     }
 
@@ -129,7 +129,7 @@ final class SmartLifeTests: XCTestCase {
         XCTAssertEqual(fault["error"] as? String, "edge sweep, left wheel")
 
         let features = TuyaMapper.vacuumFeatures(codes: codes, enums: enums)
-        // "normal" and "max" both fit: strong and max are one panel power, the first one wins.
+        // «normal» y «max» encajan ambos: strong y max son una potencia del panel, gana la primera.
         XCTAssertEqual(features?["fans"] as? [String], ["quiet", "balanced", "max"])
         XCTAssertEqual(features?["mops"] as? [String], ["off", "low", "medium", "high"])
         XCTAssertEqual(features?["locate"] as? Bool, true)
@@ -146,7 +146,7 @@ final class SmartLifeTests: XCTestCase {
         XCTAssertEqual(json(TuyaMapper.vacuumCommands(patch: ["action": "dock"], codes: ["power_go", "mode"])), #"[{"code":"mode","value":"chargego"}]"#)
         XCTAssertEqual(json(TuyaMapper.vacuumCommands(patch: ["action": "locate"], codes: codes)), #"[{"code":"seek","value":true}]"#)
         XCTAssertEqual(json(TuyaMapper.vacuumCommands(patch: ["action": "clean"], codes: ["switch_go", "mode"])), #"[{"code":"switch_go","value":true}]"#)
-        // Before the device has reported anything: the standard set.
+        // Antes de que el dispositivo haya informado nada: el conjunto estándar.
         XCTAssertEqual(json(TuyaMapper.vacuumCommands(patch: ["action": "clean", "fan": "max"], codes: [])),
                        #"[{"code":"suction","value":"strong"},{"code":"power_go","value":true}]"#)
         XCTAssertTrue(TuyaMapper.vacuumCommands(patch: ["mop": "low"], codes: ["power_go"]).isEmpty)

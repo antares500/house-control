@@ -1,5 +1,5 @@
-// Procedural furniture library. Every builder returns a Group standing on y = 0,
-// centred on its footprint and facing +z; the plan's "rot" turns it from there.
+// Biblioteca procedural de muebles. Cada constructor devuelve un Group apoyado en y = 0,
+// centrado en su huella y mirando a +z; el "rot" del plano lo gira desde ahí.
 import * as THREE from 'three';
 import { box, cyl, mat, at, rng } from './kit.js';
 
@@ -74,7 +74,7 @@ const builders = {
 
   sofa({ width = 2.2, color = '#8b93a7' }) {
     const g = seating(width, 0.95, color, width > 2 ? 3 : 2);
-    // throw pillow
+    // cojín decorativo
     const pillow = at(box(0.36, 0.36, 0.12, mat('#d9b98a', { rough: 1 }), { r: 0.05 }), -width / 2 + 0.42, 0.46, -0.1);
     pillow.rotation.set(-0.25, 0.3, 0.1);
     g.add(pillow);
@@ -321,7 +321,7 @@ const builders = {
     return g;
   },
 
-  // A straight flight up to the floor above: you step on at the front (+z) and climb towards the back.
+  // Un tramo recto hasta la planta de arriba: subes por el frente (+z) y asciendes hacia atrás.
   stairs({ width = 1, depth = 2.8, height = 2.9 }) {
     const steps = Math.max(3, Math.round(height / 0.18));
     const rise = height / steps;
@@ -334,7 +334,7 @@ const builders = {
       g.add(at(box(width, rise * i + rise - 0.03, run, body, { r: 0 }), 0, 0, z));
       g.add(at(box(width + 0.02, 0.03, run + 0.02, tread, { r: 0.008 }), 0, rise * (i + 1) - 0.03, z));
     }
-    // A handrail along the open side.
+    // Una barandilla a lo largo del lado abierto.
     const rail = mat(BLACK, { rough: 0.5 });
     const slope = Math.atan2(height, depth);
     const length = Math.hypot(height, depth);
@@ -350,7 +350,7 @@ const builders = {
 
 export const FURNITURE_TYPES = Object.keys(builders);
 
-// Approximate [width, depth] of each piece, for the 2D plan editor.
+// [ancho, profundidad] aproximados de cada pieza, para el editor de planos 2D.
 export function footprint(item) {
   const w = item.width;
   switch (item.type) {
@@ -384,7 +384,7 @@ export function buildFurniture(items) {
   for (const item of items) {
     const make = builders[item.type];
     if (!make || !Array.isArray(item.pos)) {
-      console.warn(`[plan] skipping furniture of unknown type "${item.type}"`);
+      console.warn(`[plano] omitiendo mueble de tipo desconocido "${item.type}"`);
       continue;
     }
     const g = make(item);

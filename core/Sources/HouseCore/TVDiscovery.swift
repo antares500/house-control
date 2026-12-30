@@ -1,7 +1,7 @@
 import Foundation
 import Network
 
-/// A TV found on the local network, before it is paired.
+/// Un televisor encontrado en la red local, antes de emparejarlo.
 public struct FoundTV: Equatable {
     public var kind: String
     public var name: String
@@ -32,18 +32,18 @@ public struct FoundTV: Equatable {
     }
 }
 
-/// Finds TVs on the local network: Bonjour for Android TV, Google Cast and the TVs that speak
-/// AirPlay (Samsung, LG and Roku TVs announce themselves that way too), and SSDP for Samsung,
-/// LG and Roku, which is where they have always answered. A TV that both speaks Android TV and
-/// carries a Cast receiver is listed once, with its Cast address alongside.
+/// Encuentra televisores en la red local: Bonjour para Android TV, Google Cast y los
+/// televisores que hablan AirPlay (Samsung, LG y Roku también se anuncian así), y SSDP para
+/// Samsung, LG y Roku, que es donde siempre han respondido. Un televisor que habla Android TV
+/// y además lleva un receptor Cast se lista una vez, con su dirección Cast al lado.
 enum TVDiscovery {
-    /// How long each way of looking listens; they all run at the same time.
+    /// Cuánto escucha cada forma de buscar; todas corren a la vez.
     static let listen = 2.0
 
     static func scan() async -> [FoundTV] {
         async let androidTVs = bonjour("_androidtvremote2._tcp", seconds: listen)
         async let casts = bonjour("_googlecast._tcp", seconds: listen)
-        // Only the AirPlay receivers made by a TV maker we speak to are worth resolving.
+        // Solo merece la pena resolver los receptores AirPlay hechos por un fabricante de televisores con el que hablamos.
         async let airplays = bonjour("_airplay._tcp", seconds: listen) { airPlayKind($0["manufacturer"] ?? "") != nil }
         async let answers = SSDP.search(seconds: listen)
 
@@ -56,13 +56,13 @@ enum TVDiscovery {
             found.append(FoundTV(kind: "cast", name: name, host: cast.host, port: cast.port, model: cast.txt["md"]))
         }
         for tv in await airplays {
-            // Apple's own devices and everything that is not a TV we can speak to stay out.
+            // Los dispositivos propios de Apple y todo lo que no es un televisor con el que podamos hablar se quedan fuera.
             guard let kind = airPlayKind(tv.txt["manufacturer"] ?? "") else { continue }
             found.append(FoundTV(kind: kind, name: tv.name, host: tv.host, model: tv.txt["model"],
                                  maker: tv.txt["manufacturer"]))
         }
         let ssdp = await answers
-        // SSDP gives only an address: the TV is asked for its name, all at once and briefly.
+        // SSDP da solo una dirección: al televisor se le pide su nombre, todo a la vez y brevemente.
         await withTaskGroup(of: FoundTV.self) { group in
             for answer in ssdp {
                 group.addTask { await describe(answer) }
@@ -72,16 +72,16 @@ enum TVDiscovery {
         return merge(found)
     }
 
-    /// Everything advertising `type` within `seconds` (and passing `keep`, by its TXT record),
-    /// resolved all at once. Unlike `ServiceDiscovery.browse` it asks for an IPv4 address: a
-    /// TV announces an IPv6 link-local one too, which is useless in a saved record, does not
-    /// match what SSDP finds and cannot carry Wake-on-LAN's broadcast.
+    /// Todo lo que anuncia `type` en `seconds` segundos (y pasa `keep`, por su registro TXT),
+    /// resuelto todo a la vez. A diferencia de `ServiceDiscovery.browse` pide una dirección IPv4: un
+    /// televisor anuncia también una IPv6 link-local, inútil en un registro guardado, que no
+    /// coincide con lo que encuentra SSDP y no puede llevar la difusión de Wake-on-LAN.
     static func bonjour(_ type: String, seconds: Double,
                         keep: @escaping @Sendable ([String: String]) -> Bool = { _ in true }) async -> [ServiceDiscovery.Found] {
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: type, domain: nil), using: .tcp)
         let results: Set<NWBrowser.Result> = await withCheckedContinuation { continuation in
             let queue = DispatchQueue(label: "house.tv.bonjour")
-            let latest = TVBox<Set<NWBrowser.Result>>([]) // touched on `queue` only
+            let latest = TVBox<Set<NWBrowser.Result>>([]) // solo se toca en `queue`
             browser.browseResultsChangedHandler = { results, _ in latest.value = results }
             browser.start(queue: queue)
             queue.asyncAfter(deadline: .now() + seconds) {
@@ -112,7 +112,7 @@ enum TVDiscovery {
         }
     }
 
-    /// The address behind a Bonjour service, found by opening (and closing) a connection to it.
+    /// La dirección que hay tras un servicio Bonjour, encontrada abriendo (y cerrando) una conexión a él.
     private static func resolve(_ endpoint: NWEndpoint, ipv4: Bool) async -> (String, Int)? {
         let parameters = NWParameters.tcp
         if ipv4, let ip = parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options {
@@ -133,7 +133,7 @@ enum TVDiscovery {
                 case .ready:
                     if case .hostPort(let host, let port) = connection.currentPath?.remoteEndpoint {
                         var name = "\(host)"
-                        if let percent = name.firstIndex(of: "%") { name = String(name[..<percent]) } // drop "%en0"
+                        if let percent = name.firstIndex(of: "%") { name = String(name[..<percent]) } // quita "%en0"
                         if name.contains(":") { name = "[\(name)]" }
                         finish((name, Int(port.rawValue)))
                     } else {
@@ -148,7 +148,7 @@ enum TVDiscovery {
         }
     }
 
-    /// The kind of TV an AirPlay receiver is, by its `manufacturer`; nil for anything else.
+    /// El tipo de televisor que es un receptor AirPlay, por su `manufacturer`; nil para cualquier otra cosa.
     static func airPlayKind(_ manufacturer: String) -> String? {
         let m = manufacturer.lowercased()
         if m.contains("samsung") { return "samsung" }
@@ -157,7 +157,7 @@ enum TVDiscovery {
         return nil
     }
 
-    /// An SSDP answer as a TV, with the name it gives when asked (a second at most).
+    /// Una respuesta SSDP como televisor, con el nombre que da al preguntarle (un segundo como mucho).
     private static func describe(_ answer: SSDP.Answer) async -> FoundTV {
         switch answer.kind {
         case "samsung":
@@ -176,15 +176,15 @@ enum TVDiscovery {
             }
             return tv
         default:
-            // LG puts its name in the answer itself.
+            // LG pone su nombre en la propia respuesta.
             let name = answer.headers["dlnadevicename.lge.com"].flatMap { $0.removingPercentEncoding } ?? "LG TV"
             return FoundTV(kind: "lg", name: name, host: answer.host, maker: "LG")
         }
     }
 
-    /// One entry per TV: the same address and kind found twice becomes one, and a Cast receiver
-    /// that is the same TV as another entry (same address, or an Android TV of the same name)
-    /// becomes that TV's `castHost`.
+    /// Una entrada por televisor: la misma dirección y tipo encontrados dos veces se vuelven una,
+    /// y un receptor Cast que es el mismo televisor que otra entrada (misma dirección, o un
+    /// Android TV del mismo nombre) se vuelve el `castHost` de ese televisor.
     static func merge(_ found: [FoundTV]) -> [FoundTV] {
         var out: [FoundTV] = []
         for tv in found {
@@ -216,7 +216,7 @@ enum TVDiscovery {
         return out.sorted { ($0.name.lowercased(), $0.kind) < ($1.name.lowercased(), $1.kind) }
     }
 
-    /// The kind of TV at `host`, found by trying each protocol's port.
+    /// El tipo de televisor en `host`, encontrado probando el puerto de cada protocolo.
     static func probe(_ host: String) async throws -> String {
         let ports: [UInt16] = [6466, 8060, 8002, 8001, 3001, 3000, 8009]
         var open: Set<UInt16> = []
@@ -231,10 +231,10 @@ enum TVDiscovery {
         if !open.isDisjoint(with: [8001, 8002]), (try? await SamsungTVDriver.info(host, timeout: 2)) != nil { return "samsung" }
         if !open.isDisjoint(with: [3000, 3001]) { return "lg" }
         if open.contains(8009) { return "cast" }
-        throw ServiceFailure("No TV answered at \(host)")
+        throw ServiceFailure("Ningún televisor respondió en \(host)")
     }
 
-    /// A Google Cast receiver at the same address (the TV's own Chromecast), if any.
+    /// Un receptor Google Cast en la misma dirección (el Chromecast propio del televisor), si lo hay.
     static func castHost(near host: String) async -> String? {
         await TVNet.portOpen(host, 8009, timeout: 1.5) ? host : nil
     }
@@ -242,9 +242,9 @@ enum TVDiscovery {
 
 // MARK: - SSDP
 
-/// SSDP's M-SEARCH, for the TVs that answer it. It is plain UDP multicast; where the system
-/// does not allow multicast (an iPhone app without the multicast entitlement) the send fails
-/// and the search just finds nothing.
+/// El M-SEARCH de SSDP, para los televisores que lo responden. Es multicast UDP plano; donde
+/// el sistema no permite multicast (una app iPhone sin el entitlement de multicast) el envío
+/// falla y la búsqueda simplemente no encuentra nada.
 enum SSDP {
     static let targets: [(st: String, kind: String)] = [
         ("urn:samsung.com:device:RemoteControlReceiver:1", "samsung"),
@@ -256,7 +256,7 @@ enum SSDP {
         var kind: String
         var host: String
         var port: Int?
-        /// Every header, its name in lower case.
+        /// Cada cabecera, su nombre en minúsculas.
         var headers: [String: String]
     }
 
@@ -264,7 +264,7 @@ enum SSDP {
         "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: \(st)\r\n\r\n"
     }
 
-    /// Reads one answer: which of our targets it is for and the address in its LOCATION.
+    /// Lee una respuesta: para cuál de nuestros objetivos es y la dirección en su LOCATION.
     static func parse(_ text: String) -> Answer? {
         let lines = text.components(separatedBy: "\r\n").flatMap { $0.components(separatedBy: "\n") }
         guard let status = lines.first, status.uppercased().hasPrefix("HTTP/"), status.contains("200") else { return nil }
@@ -280,7 +280,7 @@ enum SSDP {
         return Answer(kind: kind, host: host, port: kind == "roku" ? url.port : nil, headers: headers)
     }
 
-    /// Asks for every target and collects answers for `seconds`, one per address and kind.
+    /// Pregunta por cada objetivo y recoge respuestas durante `seconds`, una por dirección y tipo.
     static func search(seconds: Double) async -> [Answer] {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -306,7 +306,7 @@ enum SSDP {
         address.sin_port = UInt16(1900).bigEndian
         inet_pton(AF_INET, "239.255.255.250", &address.sin_addr)
 
-        // Twice, as UDP may drop one; if not a single send goes out, multicast is not allowed here.
+        // Dos veces, porque UDP puede perder una; si no sale ni un envío, el multicast no está permitido aquí.
         var sent = 0
         for _ in 0..<2 {
             for target in targets {
@@ -339,15 +339,15 @@ enum SSDP {
     }
 }
 
-// MARK: - What the TV drivers share
+// MARK: - Lo que comparten los controladores de televisor
 
-/// A value that only ever changes on one serial queue.
+/// Un valor que solo cambia en una cola serie.
 final class TVBox<T>: @unchecked Sendable {
     var value: T
     init(_ value: T) { self.value = value }
 }
 
-/// Runs a block once, whichever of several callbacks gets there first.
+/// Ejecuta un bloque una vez, llegue el callback que llegue primero de varios.
 final class TVOnce: @unchecked Sendable {
     private var done = false
     private let lock = NSLock()
@@ -367,9 +367,9 @@ final class TVOnce: @unchecked Sendable {
     }
 }
 
-/// Accepts the TV's own certificate. TVs serve their local APIs with self-signed certificates
-/// no authority vouches for; the connection is still encrypted, and a TV on the owner's network
-/// is the only thing these sessions ever speak to.
+/// Acepta el certificado propio del televisor. Los televisores sirven sus API locales con
+/// certificados autofirmados por los que ninguna autoridad responde; la conexión sigue cifrada,
+/// y un televisor en la red del dueño es lo único con lo que estas sesiones hablan.
 final class TVTrustingDelegate: NSObject, URLSessionDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
@@ -387,7 +387,7 @@ final class TVTrustingDelegate: NSObject, URLSessionDelegate, @unchecked Sendabl
     }
 }
 
-/// Small network helpers: HTTP with a short timeout, a TCP port check, JSON in and out.
+/// Pequeñas ayudas de red: HTTP con timeout corto, una comprobación de puerto TCP, JSON de entrada y salida.
 enum TVNet {
     static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -397,16 +397,16 @@ enum TVNet {
         return URLSession(configuration: configuration, delegate: TVTrustingDelegate(), delegateQueue: nil)
     }()
 
-    /// "http://host:port", with an IPv6 address in brackets.
+    /// "http://host:port", con una dirección IPv6 entre corchetes.
     static func base(_ host: String, _ port: Int, scheme: String = "http") -> String {
         let h = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
         return "\(scheme)://\(h):\(port)"
     }
 
-    /// One HTTP request; the body and status code, whatever the status.
+    /// Una petición HTTP; el cuerpo y el código de estado, sea el estado que sea.
     static func fetch(_ url: String, method: String = "GET", body: Data? = nil, headers: [String: String] = [:],
                       timeout: TimeInterval = 4) async throws -> (Data, Int) {
-        guard let address = URL(string: url) else { throw ServiceFailure("Bad TV address: \(url)") }
+        guard let address = URL(string: url) else { throw ServiceFailure("Dirección de televisor no válida: \(url)") }
         var request = URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = method
         request.httpBody = body
@@ -415,7 +415,7 @@ enum TVNet {
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
-    /// The body of a GET that answered 200; nil for anything else.
+    /// El cuerpo de un GET que respondió 200; nil para cualquier otra cosa.
     static func get(_ url: String, timeout: TimeInterval = 4) async -> Data? {
         guard let (data, status) = try? await fetch(url, timeout: timeout), status == 200 else { return nil }
         return data
@@ -432,7 +432,7 @@ enum TVNet {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// A number however JSON or a panel patch carried it.
+    /// Un número, lo trajera como lo trajera JSON o un patch del panel.
     static func number(_ value: Any?) -> Double? {
         switch value {
         case let n as NSNumber: return n.doubleValue
@@ -441,7 +441,7 @@ enum TVNet {
         }
     }
 
-    /// Whether something accepts TCP connections at `host:port` within `timeout`.
+    /// Si algo acepta conexiones TCP en `host:port` dentro de `timeout`.
     static func portOpen(_ host: String, _ port: UInt16, timeout: TimeInterval) async -> Bool {
         guard let nwPort = NWEndpoint.Port(rawValue: port) else { return false }
         let bare = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
@@ -470,9 +470,9 @@ enum TVNet {
 
 // MARK: - WebSocket
 
-/// Hears when a WebSocket opens or ends, and accepts the TV's self-signed certificate.
+/// Escucha cuándo un WebSocket se abre o termina, y acepta el certificado autofirmado del televisor.
 private final class TVSocketDelegate: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
-    /// Set before the task starts, called once: nil when the socket opened, the error otherwise.
+    /// Se pone antes de que la tarea arranque, se llama una vez: nil cuando el socket se abrió, el error si no.
     var opened: ((Error?) -> Void)?
 
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) {
@@ -480,7 +480,7 @@ private final class TVSocketDelegate: NSObject, URLSessionWebSocketDelegate, @un
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        opened?(error ?? ServiceFailure("The TV closed the connection"))
+        opened?(error ?? ServiceFailure("El televisor cerró la conexión"))
     }
 
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
@@ -494,8 +494,8 @@ private final class TVSocketDelegate: NSObject, URLSessionWebSocketDelegate, @un
     }
 }
 
-/// A text WebSocket to a TV (Samsung's remote channel, LG's SSAP and pointer sockets), in its
-/// own session so it can accept that TV's certificate and be torn down with it.
+/// Un WebSocket de texto a un televisor (el canal de mando de Samsung, los sockets SSAP y de
+/// puntero de LG), en su propia sesión para poder aceptar el certificado de ese televisor y desmontarse con él.
 @MainActor
 final class TVWebSocket {
     private let session: URLSession
@@ -506,7 +506,7 @@ final class TVWebSocket {
         self.task = task
     }
 
-    /// Opens the socket; throws when the TV refuses or does not answer within `timeout`.
+    /// Abre el socket; lanza cuando el televisor rechaza o no responde dentro de `timeout`.
     static func open(_ url: URL, timeout: TimeInterval) async throws -> TVWebSocket {
         let delegate = TVSocketDelegate()
         let configuration = URLSessionConfiguration.ephemeral
@@ -514,11 +514,11 @@ final class TVWebSocket {
         configuration.timeoutIntervalForRequest = timeout
         let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
         let task = session.webSocketTask(with: url)
-        task.maximumMessageSize = 8 << 20 // LG's list of apps is long
+        task.maximumMessageSize = 8 << 20 // la lista de apps de LG es larga
         let socket = TVWebSocket(session: session, task: task)
         let once = TVOnce()
         do {
-            // Cancelling the task (a caller's timeout) ends the attempt: the delegate hears it.
+            // Cancelar la tarea (el timeout de quien llama) termina el intento: el delegado lo oye.
             try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                     delegate.opened = { error in
@@ -528,7 +528,7 @@ final class TVWebSocket {
                     }
                     task.resume()
                     DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                        once.run { continuation.resume(throwing: ServiceFailure("The TV did not answer at \(url.host ?? "")")) }
+                        once.run { continuation.resume(throwing: ServiceFailure("El televisor no respondió en \(url.host ?? "")")) }
                     }
                 }
             } onCancel: {
@@ -547,7 +547,7 @@ final class TVWebSocket {
         try await task.send(.string(text))
     }
 
-    /// The next message, as text; throws once the socket is closed.
+    /// El siguiente mensaje, en texto; lanza una vez cerrado el socket.
     func receive() async throws -> String {
         switch try await task.receive() {
         case .string(let text): return text

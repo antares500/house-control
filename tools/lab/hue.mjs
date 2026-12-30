@@ -1,13 +1,13 @@
-// A pretend Philips Hue Bridge for testing House Control's Hue support without hardware.
-// It speaks the bridge's local API (CLIP v2 over HTTPS with a self-signed certificate,
-// link-button pairing, the event stream) for a handful of lamps and a motion sensor with a
-// thermometer, and announces itself on the network as a Hue Bridge does.
+// Un Philips Hue Bridge de mentira para probar el soporte de Hue de House Control sin hardware.
+// Habla la API local del bridge (CLIP v2 sobre HTTPS con un certificado autofirmado,
+// emparejamiento con botón de enlace, el flujo de eventos) para unas cuantas lámparas y un sensor de movimiento con
+// termómetro, y se anuncia en la red como lo hace un Hue Bridge.
 //
-//   cd tools/lab && npm run hue          then: Edit Home… → Connections → Philips Hue
+//   cd tools/lab && npm run hue          luego: Editar casa… → Conexiones → Philips Hue
 //
-// Pairing needs the round button: press Enter here to "press" it (or start with --auto,
-// which presses it for every pairing attempt). Changes made by an app are printed.
-// Needs openssl (macOS has it) to make the certificate, kept in tools/lab/.hue.
+// El emparejamiento necesita el botón redondo: pulsa Intro aquí para «pulsarlo» (o arranca con --auto,
+// que lo pulsa en cada intento de emparejamiento). Los cambios que hace una app se imprimen.
+// Necesita openssl (macOS lo trae) para hacer el certificado, guardado en tools/lab/.hue.
 import https from 'node:https';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -22,18 +22,18 @@ const PORT = Number(process.env.PORT || 8443);
 const AUTO = process.argv.includes('--auto');
 const BRIDGE_ID = 'ECB5FAFFFE0LAB01';
 
-// Like a real bridge: a self-signed certificate whose common name is the bridge id.
+// Como un bridge real: un certificado autofirmado cuyo nombre común es el id del bridge.
 const keyFile = path.join(dir, 'key.pem'), certFile = path.join(dir, 'cert.pem');
 if (!existsSync(certFile)) {
   execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes',
     '-keyout', keyFile, '-out', certFile, '-days', '3650', '-subj', `/C=NL/O=Philips Hue/CN=${BRIDGE_ID.toLowerCase()}`], { stdio: 'ignore' });
 }
 
-// Paired apps survive a restart.
+// Las apps emparejadas sobreviven a un reinicio.
 const keysFile = path.join(dir, 'keys.json');
 const keys = new Set(existsSync(keysFile) ? JSON.parse(readFileSync(keysFile, 'utf8')) : []);
 let buttonUntil = 0;
-const press = () => { buttonUntil = Date.now() + 30_000; console.log('● Link button pressed: pairing is open for 30 s'); };
+const press = () => { buttonUntil = Date.now() + 30_000; console.log('● Botón de enlace pulsado: el emparejamiento está abierto 30 s'); };
 
 const id = () => randomUUID();
 const resources = [];
@@ -77,7 +77,7 @@ const thermometer = add({ id: id(), type: 'temperature', owner: { rid: sensorDev
 sensorDevice.services.push({ rid: thermometer.id, rtype: 'temperature' });
 living.children.push({ rid: sensorDevice.id, rtype: 'device' });
 
-// The event stream.
+// El flujo de eventos.
 const listeners = new Set();
 function emit(type, data) {
   const event = `id: ${Date.now()}:0\ndata: ${JSON.stringify([{ creationtime: new Date().toISOString(), id: id(), type, data }])}\n\n`;
@@ -109,7 +109,7 @@ const server = https.createServer({ key: readFileSync(keyFile), cert: readFileSy
       const username = randomBytes(20).toString('hex');
       keys.add(username);
       writeFileSync(keysFile, JSON.stringify([...keys]));
-      console.log(`✓ Paired ${JSON.parse(body || '{}').devicetype || 'an app'}`);
+      console.log(`✓ Emparejada ${JSON.parse(body || '{}').devicetype || 'una app'}`);
       return json(res, 200, [{ success: { username, clientkey: randomBytes(16).toString('hex').toUpperCase() } }]);
     }
     if (!keys.has(req.headers['hue-application-key'])) return json(res, 403, { errors: [{ description: 'unauthorized user' }], data: [] });
@@ -143,11 +143,11 @@ const server = https.createServer({ key: readFileSync(keyFile), cert: readFileSy
 });
 
 server.listen(PORT, () => {
-  // Announce it the way a bridge does (dns-sd ships with macOS).
+  // Anúncialo como lo hace un bridge (dns-sd viene con macOS).
   const announcer = spawn('dns-sd', ['-R', 'Hue Bridge Lab', '_hue._tcp', 'local', String(PORT), `bridgeid=${BRIDGE_ID.toLowerCase()}`, 'modelid=BSB002'], { stdio: 'ignore' });
   process.on('exit', () => announcer.kill());
   process.on('SIGINT', () => process.exit(0));
-  console.log(`Hue Bridge Lab is on https://localhost:${PORT} and announced as “Hue Bridge Lab”.`);
-  console.log(AUTO ? 'The link button presses itself for every pairing attempt.' : 'Press Enter to press the link button.');
+  console.log(`Hue Bridge Lab está en https://localhost:${PORT} y se anuncia como «Hue Bridge Lab».`);
+  console.log(AUTO ? 'El botón de enlace se pulsa solo en cada intento de emparejamiento.' : 'Pulsa Intro para pulsar el botón de enlace.');
 });
 process.stdin.on('data', press);

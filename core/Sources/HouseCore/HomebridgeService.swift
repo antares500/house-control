@@ -1,16 +1,16 @@
 import Foundation
 
-/// A Homebridge server on the local network, through the REST API of its web UI
-/// (homebridge-config-ui-x, port 8581 by default). Homebridge brings hundreds of brands into
-/// HomeKit through its plugins; its accessories are HomeKit services, so lamps, plugs,
-/// switches, heater-coolers, thermostats, thermometers and TVs (a Television service with its
-/// speaker and inputs, as the LG, Samsung, Sony and Android TV plugins make) map exactly as
-/// Apple Home's do.
+/// Un servidor Homebridge en la red local, por la API REST de su interfaz web
+/// (homebridge-config-ui-x, puerto 8581 por defecto). Homebridge trae cientos de marcas a
+/// HomeKit por sus plugins; sus accesorios son servicios HomeKit, así que lámparas, enchufes,
+/// interruptores, heater-coolers, termostatos, termómetros y televisores (un servicio
+/// Television con su altavoz y entradas, como hacen los plugins de LG, Samsung, Sony y Android TV)
+/// mapean exactamente como los de Apple Home.
 ///
-/// The UI hands out a session token for a user name and password, valid for eight hours by
-/// default, so the credentials are kept to sign in again when it runs out. Controlling
-/// accessories needs Homebridge's "accessory control" (insecure mode, `-I`), which hb-service
-/// turns on by default. The UI's socket.io channel tells the hub at once when something changes.
+/// La interfaz entrega un token de sesión por un usuario y contraseña, válido ocho horas por
+/// defecto, así que las credenciales se guardan para volver a entrar cuando caduca. Controlar
+/// accesorios necesita el «accessory control» de Homebridge (modo inseguro, `-I`), que
+/// hb-service enciende por defecto. El canal socket.io de la interfaz avisa al concentrador al momento cuando algo cambia.
 @MainActor
 public final class HomebridgeService: DeviceService {
     public let id = "homebridge"
@@ -18,29 +18,29 @@ public final class HomebridgeService: DeviceService {
     public var onChange: (() -> Void)?
 
     struct Config: Codable {
-        /// "http://homebridge.local:8581": the UI's address.
+        /// "http://homebridge.local:8581": la dirección de la interfaz.
         var url: String
-        /// Nil when the UI has no sign-in (auth: none).
+        /// Nil cuando la interfaz no tiene inicio de sesión (auth: none).
         var username: String?
         var password: String?
         var token: String?
         var name: String?
         var version: String?
-        /// SHA-256 of the UI's certificate when it is served over HTTPS (self-signed as a rule):
-        /// trusted on first use and checked ever after.
+        /// SHA-256 del certificado de la interfaz cuando se sirve por HTTPS (autofirmado por regla):
+        /// se confía en el primer uso y se comprueba desde entonces.
         var certificate: String?
-        /// The account has two-factor sign-in: an expired session needs the owner again.
+        /// La cuenta tiene inicio en dos pasos: una sesión caducada necesita al dueño otra vez.
         var twoFactor: Bool?
     }
 
-    /// The UI asked for the code from an authenticator app.
+    /// La interfaz pidió el código de una app autenticadora.
     public struct CodeRequired: LocalizedError {
-        public var errorDescription: String? { "Enter the six-digit code from your authenticator app." }
+        public var errorDescription: String? { "Introduce el código de seis dígitos de tu app autenticadora." }
     }
 
-    /// The UI turned the kept user name and password down.
+    /// La interfaz rechazó el usuario y la contraseña guardados.
     public struct WrongCredentials: LocalizedError {
-        public var errorDescription: String? { "Homebridge did not accept this user name and password (or the code)." }
+        public var errorDescription: String? { "Homebridge no aceptó este usuario y contraseña (o el código)." }
     }
 
     private let vault: SecretStore
@@ -51,13 +51,13 @@ public final class HomebridgeService: DeviceService {
     private var socketRetry: Task<Void, Never>?
     private var watched: Set<String> = []
     private var changePending = false
-    /// The services from the last list, by uniqueId: what each can do and its last values.
+    /// Los servicios de la última lista, por uniqueId: lo que cada uno puede hacer y sus últimos valores.
     private var catalog: [String: Entry] = [:]
-    /// Lamps last set to a white temperature (true) or a colour (false) from this app.
+    /// Lámparas puestas por última vez en una temperatura de blanco (true) o en un color (false) desde esta app.
     private var whiteMode: [String: Bool] = [:]
-    /// The sign-in in flight, shared by every request that found the session expired.
+    /// El inicio de sesión en curso, compartido por cada petición que encontró la sesión caducada.
     private var signingIn: Task<String, Error>?
-    /// Set when the session ran out and could not be renewed without the owner.
+    /// Se pone cuando la sesión caducó y no se pudo renovar sin el dueño.
     public private(set) var needsSignIn = false
 
     public init(vault: SecretStore) {
@@ -82,7 +82,7 @@ public final class HomebridgeService: DeviceService {
         return out
     }
 
-    /// For the paired devices: the Mac and its iPhones share the connection over their encrypted link.
+    /// Para los dispositivos emparejados: el Mac y sus iPhones comparten la conexión por su enlace cifrado.
     public var shareable: [String: Any]? {
         guard let config, let data = try? JSONEncoder().encode(config) else { return nil }
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -116,11 +116,11 @@ public final class HomebridgeService: DeviceService {
 
     public func watch(_ ids: Set<String>) { watched = ids }
 
-    // MARK: - Connecting
+    // MARK: - Conectar
 
-    /// Checks the address, signs in (or takes the open session of a UI without sign-in),
-    /// checks that accessories can be controlled, and keeps it all.
-    /// Throws `CodeRequired` when the account has two-factor sign-in and `code` is empty.
+    /// Comprueba la dirección, inicia sesión (o toma la sesión abierta de una interfaz sin
+    /// inicio), comprueba que los accesorios se pueden controlar y lo guarda todo.
+    /// Lanza `CodeRequired` cuando la cuenta tiene inicio en dos pasos y `code` está vacío.
     public func connect(url raw: String, username: String, password: String, code: String? = nil) async throws {
         let url = try Self.normalize(raw)
         var candidate = Config(url: url)
@@ -128,12 +128,12 @@ public final class HomebridgeService: DeviceService {
         let settings: [String: Any]
         do {
             settings = try await call("GET", "/api/auth/settings", config: candidate, signIn: false) as? [String: Any] ?? [:]
-        } catch let failure as ServiceFailure where failure.message.contains("answered 404") {
-            throw ServiceFailure("\(url) is not the Homebridge UI. Use the address you open Homebridge’s web page with (port 8581 by default).")
+        } catch let failure as ServiceFailure where failure.message.contains("respondió 404") {
+            throw ServiceFailure("\(url) no es la interfaz de Homebridge. Usa la dirección con la que abres la página web de Homebridge (puerto 8581 por defecto).")
         }
         let env = settings["env"] as? [String: Any] ?? [:]
         guard env["homebridgeVersion"] != nil || env["packageName"] as? String == "homebridge-config-ui-x" else {
-            throw ServiceFailure("\(url) answered, but not like the Homebridge UI.")
+            throw ServiceFailure("\(url) respondió, pero no como la interfaz de Homebridge.")
         }
         candidate.name = (env["homebridgeInstanceName"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         candidate.version = env["homebridgeVersion"] as? String
@@ -142,7 +142,7 @@ public final class HomebridgeService: DeviceService {
         let formAuth = settings["formAuth"] as? Bool ?? true
         if formAuth {
             let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !user.isEmpty, !password.isEmpty else { throw ServiceFailure("Enter the user name and password you sign in to Homebridge with.") }
+            guard !user.isEmpty, !password.isEmpty else { throw ServiceFailure("Introduce el usuario y la contraseña con los que entras en Homebridge.") }
             candidate.username = user
             candidate.password = password
             let otp = code?.filter(\.isNumber)
@@ -152,7 +152,7 @@ public final class HomebridgeService: DeviceService {
             candidate.token = try await signIn(candidate, code: nil)
         }
 
-        // Without accessory control the list is refused: say how to turn it on.
+        // Sin control de accesorios la lista se rechaza: decir cómo encenderlo.
         let list = try await call("GET", "/api/accessories", config: candidate, signIn: false) as? [[String: Any]] ?? []
         config = candidate
         needsSignIn = false
@@ -164,13 +164,13 @@ public final class HomebridgeService: DeviceService {
     /// "homebridge.local" → "http://homebridge.local:8581".
     static func normalize(_ raw: String) throws -> String {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !s.isEmpty else { throw ServiceFailure("Enter the address of your Homebridge, for example homebridge.local:8581") }
+        guard !s.isEmpty else { throw ServiceFailure("Introduce la dirección de tu Homebridge, por ejemplo homebridge.local:8581") }
         if !s.contains("://") { s = "http://" + s }
         while s.hasSuffix("/") { s.removeLast() }
         guard let url = URL(string: s), url.host != nil, ["http", "https"].contains(url.scheme ?? "") else {
-            throw ServiceFailure("“\(raw)” is not a web address")
+            throw ServiceFailure("«\(raw)» no es una dirección web")
         }
-        if url.port == nil, url.scheme == "http" { s += ":8581" } // the UI's default port, which people leave out
+        if url.port == nil, url.scheme == "http" { s += ":8581" } // el puerto por defecto de la interfaz, que la gente omite
         return s
     }
 
@@ -179,7 +179,7 @@ public final class HomebridgeService: DeviceService {
         trust.pin(host: host, fingerprint: config.certificate)
     }
 
-    /// A new session token: the user's sign-in, or the open session of a UI without one.
+    /// Un token de sesión nuevo: el inicio del usuario, o la sesión abierta de una interfaz sin él.
     private func signIn(_ config: Config, code: String?) async throws -> String {
         let answer: [String: Any]
         if let username = config.username {
@@ -190,16 +190,16 @@ public final class HomebridgeService: DeviceService {
             answer = try await call("POST", "/api/auth/noauth", config: config, signIn: false) as? [String: Any] ?? [:]
         }
         guard let token = answer["access_token"] as? String, !token.isEmpty else {
-            throw ServiceFailure("Homebridge did not hand out a session.")
+            throw ServiceFailure("Homebridge no entregó una sesión.")
         }
         return token
     }
 
-    /// The session ran out: sign in again with the kept credentials, once for every request
-    /// that noticed. Two-factor accounts cannot be renewed without the owner.
+    /// La sesión caducó: volver a entrar con las credenciales guardadas, una vez para cada
+    /// petición que lo notó. Las cuentas con dos pasos no se pueden renovar sin el dueño.
     private func renewSession() async throws -> String {
         if let signingIn { return try await signingIn.value }
-        guard let config else { throw ServiceFailure("Connect Homebridge first") }
+        guard let config else { throw ServiceFailure("Conecta Homebridge primero") }
         let task = Task { @MainActor () throws -> String in
             if config.twoFactor == true { throw CodeRequired() }
             return try await signIn(config, code: nil)
@@ -213,16 +213,16 @@ public final class HomebridgeService: DeviceService {
             needsSignIn = false
             return token
         } catch {
-            // Only a refusal needs the owner; an unreachable Homebridge just retries later.
+            // Solo un rechazo necesita al dueño; un Homebridge inalcanzable simplemente reintenta después.
             if error is CodeRequired || error is WrongCredentials { needsSignIn = true }
             if error is CodeRequired {
-                throw ServiceFailure("Homebridge asks for a two-factor code to sign in again. Connect it again under Connections → Homebridge.")
+                throw ServiceFailure("Homebridge pide un código de dos pasos para volver a entrar. Conéctalo otra vez en Conexiones → Homebridge.")
             }
             throw error
         }
     }
 
-    // MARK: - Devices
+    // MARK: - Dispositivos
 
     public func devices() async throws -> [ServiceDevice] {
         let list = try await call("GET", "/api/accessories") as? [[String: Any]] ?? []
@@ -244,7 +244,7 @@ public final class HomebridgeService: DeviceService {
 
     public func send(kind: DeviceKind, id: String, patch: [String: Any], state: [String: Any]) async throws {
         if catalog[id] == nil { remember(try await call("GET", "/api/accessories") as? [[String: Any]] ?? []) }
-        guard let entry = catalog[id] else { throw ServiceFailure("This device is no longer in Homebridge") }
+        guard let entry = catalog[id] else { throw ServiceFailure("Este dispositivo ya no está en Homebridge") }
         if entry.kind == .television { return try await sendTV(id: id, entry: entry, patch: patch, state: state) }
         let has = Set(entry.types.keys)
         let writes = kind == .light
@@ -260,7 +260,7 @@ public final class HomebridgeService: DeviceService {
         }
     }
 
-    /// A TV's writes go to its Television service or to its speaker, each its own service in the UI's API.
+    /// Las escrituras de un televisor van a su servicio Television o a su altavoz, cada uno su propio servicio en la API de la interfaz.
     private func sendTV(id: String, entry: Entry, patch: [String: Any], state: [String: Any]) async throws {
         let writes = HomeKitMapper.tvWrites(patch, state: state, has: Set(entry.types.keys),
                                             speakerHas: entry.speaker.map { Set($0.types.keys) }, inputs: Self.inputs(of: entry))
@@ -280,23 +280,23 @@ public final class HomebridgeService: DeviceService {
         }
     }
 
-    // MARK: - Mapping
+    // MARK: - Mapeo
 
-    /// One HomeKit service as Homebridge's UI lists it, in the terms of `HomeKitMapper`.
+    /// Un servicio HomeKit tal como lo lista la interfaz de Homebridge, en los términos de `HomeKitMapper`.
     struct Entry {
         var kind: HomeKitMapper.Kind
-        /// Short name ("on", "brightness"…) → the characteristic's HomeKit type name ("On").
+        /// Nombre corto ("on", "brightness"…) → el nombre de tipo HomeKit de la característica ("On").
         var types: [String: String]
         var values: [String: Any]
         var limits: [String: (Double, Double)]
-        /// The target-state values an AC accepts, when it says.
+        /// Los valores de estado objetivo que acepta un aire, cuando lo dice.
         var validModes: [Int]?
-        /// A TV's Television Speaker and Input Sources: services of their own, found by `entries`.
+        /// El Television Speaker y los Input Sources de un televisor: servicios propios, encontrados por `entries`.
         var speaker: Linked?
         var inputs: [Linked] = []
     }
 
-    /// A service that belongs to a TV (its speaker, an input): its uniqueId and characteristics.
+    /// Un servicio que pertenece a un televisor (su altavoz, una entrada): su uniqueId y características.
     struct Linked {
         var id: String
         var types: [String: String]
@@ -332,9 +332,9 @@ public final class HomebridgeService: DeviceService {
         return part
     }
 
-    /// Every service the panel can use, by uniqueId, with each Television's speaker and inputs
-    /// attached: the services of the same accessory it links to, or (plugins often leave the
-    /// speaker unlinked) the accessory's only ones.
+    /// Cada servicio que el panel puede usar, por uniqueId, con el altavoz y entradas de cada
+    /// Television adjuntos: los servicios del mismo accesorio que enlaza, o (los plugins suelen
+    /// dejar el altavoz sin enlazar) los únicos del accesorio.
     static func entries(from list: [[String: Any]]) -> [String: Entry] {
         func accessory(_ s: [String: Any]) -> String {
             let instance = s["instance"] as? [String: Any]
@@ -361,7 +361,7 @@ public final class HomebridgeService: DeviceService {
         return out
     }
 
-    /// A TV's inputs as the panel lists them: the configured ones the user did not hide.
+    /// Las entradas de un televisor tal como las lista el panel: las configuradas que el usuario no ocultó.
     static func inputs(of entry: Entry) -> [[String: String]] {
         entry.inputs.compactMap { HomeKitMapper.tvInput($0.values, name: $0.name) }
     }
@@ -370,8 +370,8 @@ public final class HomebridgeService: DeviceService {
         guard let id = service["uniqueId"] as? String, let entry = entry(from: service) else { return nil }
         let information = service["accessoryInformation"] as? [String: Any] ?? [:]
         let name = (service["serviceName"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            ?? information["Name"] as? String ?? "Homebridge device"
-        // A TV's name in the Home app is its ConfiguredName.
+            ?? information["Name"] as? String ?? "Dispositivo Homebridge"
+        // El nombre de un televisor en la app Casa es su ConfiguredName.
         let configured = entry.kind == .television ? (entry.values["configuredName"] as? String).flatMap { $0.isEmpty ? nil : $0 } : nil
         var device = ServiceDevice(id: id, name: configured ?? name, kind: entry.kind.device)
         if entry.kind == .light { device.capabilities = HomeKitMapper.capabilities(Set(entry.types.keys)) }
@@ -407,8 +407,8 @@ public final class HomebridgeService: DeviceService {
         if !fresh.isEmpty || list.isEmpty { catalog = fresh }
     }
 
-    /// The watched services, with the speaker and inputs of each watched TV: a change of volume
-    /// or input arrives as a change of those.
+    /// Los servicios vigilados, con el altavoz y entradas de cada televisor vigilado: un cambio
+    /// de volumen o entrada llega como un cambio de esos.
     private var watchedServices: Set<String> {
         var out = watched
         for id in watched {
@@ -421,11 +421,11 @@ public final class HomebridgeService: DeviceService {
 
     // MARK: - HTTP
 
-    /// `signIn`: on an expired session, sign in again and repeat the request once.
+    /// `signIn`: con una sesión caducada, volver a entrar y repetir la petición una vez.
     private func call(_ method: String, _ path: String, body: [String: Any]? = nil,
                       config given: Config? = nil, signIn: Bool = true) async throws -> Any? {
         guard let config = given ?? self.config, let url = URL(string: config.url + path) else {
-            throw ServiceFailure("Connect Homebridge first")
+            throw ServiceFailure("Conecta Homebridge primero")
         }
         var request = URLRequest(url: url)
         request.httpMethod = method
@@ -438,7 +438,7 @@ public final class HomebridgeService: DeviceService {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            throw ServiceFailure("Homebridge at \(config.url) did not answer: \(error.localizedDescription)")
+            throw ServiceFailure("Homebridge en \(config.url) no respondió: \(error.localizedDescription)")
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let json = data.isEmpty ? nil : try? JSONSerialization.jsonObject(with: data)
@@ -450,30 +450,30 @@ public final class HomebridgeService: DeviceService {
             _ = try await renewSession()
             return try await call(method, path, body: body, signIn: false)
         case 401:
-            throw ServiceFailure("Homebridge ended the session. Connect it again under Connections → Homebridge.")
+            throw ServiceFailure("Homebridge terminó la sesión. Conéctalo otra vez en Conexiones → Homebridge.")
         case 412 where path == "/api/auth/login":
             throw CodeRequired()
         case 403 where path == "/api/auth/login":
             throw WrongCredentials()
         case 403 where path == "/api/auth/noauth":
-            throw ServiceFailure("This Homebridge asks for a sign-in. Enter your user name and password.")
+            throw ServiceFailure("Este Homebridge pide iniciar sesión. Introduce tu usuario y contraseña.")
         case 429:
-            throw ServiceFailure("Homebridge refuses sign-ins for a while after several wrong attempts. Wait a few minutes and try again.")
+            throw ServiceFailure("Homebridge rechaza inicios de sesión un rato tras varios intentos fallidos. Espera unos minutos e inténtalo otra vez.")
         case 400 where message.localizedCaseInsensitiveContains("insecure"):
-            throw ServiceFailure("Homebridge does not allow controlling accessories yet. In its web page open Settings → Startup & Environment, turn on “Enable UI Accessory Control (-I)” and restart Homebridge.")
+            throw ServiceFailure("Homebridge aún no permite controlar accesorios. En su página web abre Settings → Startup & Environment, activa «Enable UI Accessory Control (-I)» y reinicia Homebridge.")
         case 404:
-            throw ServiceFailure("Homebridge does not know \(path). Update the Homebridge UI plugin.")
+            throw ServiceFailure("Homebridge no conoce \(path). Actualiza el plugin de la interfaz de Homebridge.")
         default:
             let text = message.isEmpty ? String(data: data, encoding: .utf8)?.prefix(200).description ?? "" : message
-            throw ServiceFailure("Homebridge answered \(status) \(text)")
+            throw ServiceFailure("Homebridge respondió \(status) \(text)")
         }
     }
 
-    // MARK: - Live updates
+    // MARK: - Actualizaciones en directo
 
-    /// The UI's socket.io channel (Engine.IO 4 over a WebSocket): `get-accessories` starts its
-    /// characteristic monitor, then every change arrives as `accessories-data` with the services
-    /// it touched. Only changes to the watched services reach `onChange`.
+    /// El canal socket.io de la interfaz (Engine.IO 4 sobre un WebSocket): `get-accessories`
+    /// arranca su monitor de características, después cada cambio llega como `accessories-data`
+    /// con los servicios que tocó. Solo los cambios a los servicios vigilados llegan a `onChange`.
     private func listen() {
         socketRetry?.cancel()
         socket?.cancel(with: .goingAway, reason: nil)
@@ -483,14 +483,14 @@ public final class HomebridgeService: DeviceService {
         parts.queryItems = [.init(name: "EIO", value: "4"), .init(name: "transport", value: "websocket"), .init(name: "token", value: token)]
         guard let url = parts.url else { return }
         let task = session.webSocketTask(with: url)
-        task.maximumMessageSize = 32 << 20 // the first message lists every accessory
+        task.maximumMessageSize = 32 << 20 // el primer mensaje lista cada accesorio
         socket = task
         task.resume()
         Task { @MainActor [weak self] in await self?.run(task) }
     }
 
     private func run(_ task: URLSessionWebSocketTask) async {
-        var quietUntil = Date.distantFuture // the full lists sent right after joining are not changes
+        var quietUntil = Date.distantFuture // las listas completas enviadas justo después de unirse no son cambios
         var refused = false
         do {
             while task === socket {
@@ -505,7 +505,7 @@ public final class HomebridgeService: DeviceService {
                 if frame.hasPrefix("44/accessories") || frame.hasPrefix("41/accessories") { refused = true; break }
                 guard frame.hasPrefix("42/accessories,[\"accessories-data\""), Date() > quietUntil,
                       !changePending, watchedServices.contains(where: { frame.contains($0) }) else { continue }
-                // A burst of changes (a scene) becomes one read.
+                // Una ráfaga de cambios (una escena) se vuelve una lectura.
                 changePending = true
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(nanoseconds: 400_000_000)
@@ -517,7 +517,7 @@ public final class HomebridgeService: DeviceService {
         guard task === socket, config != nil else { return }
         socket = nil
         socketRetry = Task { @MainActor [weak self] in
-            // Refused: most likely the session ran out. Otherwise Homebridge restarted or the Wi-Fi dropped.
+            // Rechazado: lo más probable es que la sesión caducara. Si no, Homebridge se reinició o se cayó el Wi-Fi.
             if refused { _ = try? await self?.renewSession() }
             try? await Task.sleep(nanoseconds: refused ? 2_000_000_000 : 10_000_000_000)
             guard !Task.isCancelled, self?.needsSignIn == false else { return }

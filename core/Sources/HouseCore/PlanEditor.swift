@@ -1,26 +1,26 @@
 import Foundation
 
-/// Small edits to a floor plan that the iPhone makes without the drawing editor: linking a
-/// lamp or an AC to a real device, adding real devices to a room, starting a new home.
-/// Works on the plan exactly as stored (`[String: Any]`), the same form the web editor
-/// edits, and follows its rules (`web/src/editor/connections.js`, `web/src/config.js`).
+/// Pequeñas ediciones de un plano que el iPhone hace sin el editor de dibujo: enlazar una
+/// lámpara o un aire a un dispositivo real, añadir dispositivos reales a una habitación, empezar una casa nueva.
+/// Trabaja sobre el plano tal como está guardado (`[String: Any]`), la misma forma que edita
+/// el editor web, y sigue sus reglas (`web/src/editor/connections.js`, `web/src/config.js`).
 public struct PlanEditor {
     public private(set) var plan: [String: Any]
 
     public init(plan: [String: Any]) { self.plan = plan }
 
-    /// A lamp or an AC of the plan, for lists.
+    /// Una lámpara o un aire del plano, para listas.
     public struct Item: Identifiable, Equatable {
         public let id: String
         public let kind: DeviceKind
         public let name: String
         public let room: String
         public let roomName: String
-        /// `service` is "smartlife" for a Smart Life link.
+        /// `service` es "smartlife" para un enlace Smart Life.
         public let link: DeviceRef?
-        /// An AC's thermometer.
+        /// El termómetro de un aire.
         public let sensor: DeviceRef?
-        /// A lamp shown as an outlet (a smart plug on the wall).
+        /// Una lámpara mostrada como enchufe (un enchufe inteligente en la pared).
         public var outlet = false
     }
 
@@ -36,14 +36,14 @@ public struct PlanEditor {
     public struct Room: Identifiable, Equatable {
         public let id: String
         public let name: String
-        /// The name of its floor, on a home with several.
+        /// El nombre de su planta, en una casa con varias.
         public var floor: String? = nil
 
-        /// "Bedroom", or "Bedroom · First floor" where two floors could have one.
+        /// "Dormitorio", o "Dormitorio · Primera planta" donde dos plantas podrían tener uno.
         public var title: String { floor.map { "\(name) · \($0)" } ?? name }
     }
 
-    /// The floors of a home on several, lowest first (id, name); empty for a home on one.
+    /// Las plantas de una casa con varias, la más baja primero (id, nombre); vacío para una casa con una.
     public var levels: [(id: String, name: String)] {
         let list = (plan["levels"] as? [[String: Any]] ?? []).compactMap { level -> (id: String, name: String)? in
             guard let id = level["id"] as? String, !id.isEmpty else { return nil }
@@ -52,7 +52,7 @@ public struct PlanEditor {
         return list.count > 1 ? list : []
     }
 
-    // MARK: - Reading
+    // MARK: - Lectura
 
     public var name: String { plan["name"] as? String ?? "Home" }
 
@@ -104,17 +104,17 @@ public struct PlanEditor {
         return nil
     }
 
-    /// Real devices already used by the plan, with the name of what uses them.
+    /// Dispositivos reales ya usados por el plano, con el nombre de lo que los usa.
     public var usedDevices: [DeviceRef: String] {
         var out: [DeviceRef: String] = [:]
         for item in items {
             if let link = item.link { out[link] = item.name }
-            if let sensor = item.sensor { out[sensor] = "\(item.name) · room" }
+            if let sensor = item.sensor { out[sensor] = "\(item.name) · habitación" }
         }
         return out
     }
 
-    // MARK: - Linking
+    // MARK: - Enlace
 
     private func index(of id: String) -> (key: String, index: Int)? {
         for key in ["lights", "acs"] {
@@ -129,8 +129,8 @@ public struct PlanEditor {
         plan[key] = list
     }
 
-    /// Links the lamp or AC `id` to `device` (a device as `DeviceHub.allDevices` lists it),
-    /// or unlinks it (nil). A lamp takes over what the device can do, an AC its range.
+    /// Enlaza la lámpara o aire `id` a `device` (un dispositivo tal como lo lista
+    /// `DeviceHub.allDevices`), o lo desenlaza (nil). Una lámpara hereda lo que el dispositivo puede hacer, un aire su rango.
     public mutating func link(_ id: String, to device: [String: Any]?) {
         update(id) { item in
             item["link"] = nil
@@ -145,7 +145,7 @@ public struct PlanEditor {
                 item["tuya"] = tuya
             } else {
                 item["link"] = ["service": service, "id": target]
-                // A Smart Life thermometer only works beside a Smart Life AC.
+                // Un termómetro Smart Life solo funciona junto a un aire Smart Life.
                 item["tuya"] = nil
             }
             let isAC = item["wall"] != nil
@@ -158,7 +158,7 @@ public struct PlanEditor {
         }
     }
 
-    /// Sets the thermometer of the AC `id` (a device with `kind` "sensor"), or removes it.
+    /// Pone el termómetro del aire `id` (un dispositivo con `kind` "sensor"), o lo quita.
     public mutating func setSensor(_ id: String, to device: [String: Any]?) {
         update(id) { item in
             item["sensor"] = nil
@@ -177,7 +177,7 @@ public struct PlanEditor {
         }
     }
 
-    // MARK: - Adding devices
+    // MARK: - Añadir dispositivos
 
     private var allIds: Set<String> {
         var ids = Set<String>()
@@ -202,15 +202,15 @@ public struct PlanEditor {
 
     private static func fix(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }
 
-    /// True when a device's name says it is a socket rather than a lamp ("Kettle plug",
-    /// "Розетка у кровати"). A plug named after the lamp it powers stays a lamp.
+    /// Verdadero cuando el nombre de un dispositivo dice que es una toma y no una lámpara
+    /// ("Enchufe de la tetera", "Розетка у кровати"). Un enchufe con el nombre de la lámpara que alimenta sigue siendo lámpara.
     static func isOutlet(_ name: String) -> Bool {
         let n = name.lowercased()
         return ["plug", "outlet", "socket", "розетк", "steckdose", "prise", "enchufe", "presa", "コンセント", "プラグ", "插座", "priz", "πρίζα"]
             .contains(where: n.contains)
     }
 
-    /// The fixture a lamp probably is, from its name.
+    /// La luminaria que probablemente es una lámpara, por su nombre.
     static func fixture(for name: String) -> String {
         let n = name.lowercased()
         if n.contains("strip") || n.contains("лент") { return "strip" }
@@ -221,9 +221,9 @@ public struct PlanEditor {
         return "ceiling"
     }
 
-    /// Adds real devices (as `DeviceHub.allDevices` lists them) to `room` as linked lamps
-    /// and ACs, spread over the room so none stands on another. Sensors are skipped.
-    /// Returns the ids of the new items.
+    /// Añade dispositivos reales (tal como los lista `DeviceHub.allDevices`) a `room` como
+    /// lámparas y aires enlazados, repartidos por la habitación para que ninguno pise a otro. Los sensores se saltan.
+    /// Devuelve los ids de los elementos nuevos.
     @discardableResult
     public mutating func add(_ devices: [[String: Any]], to room: String) -> [String] {
         guard let r = rect(of: room) else { return [] }
@@ -235,7 +235,7 @@ public struct PlanEditor {
         let newACs = devices.filter { ($0["kind"] as? String) == "ac" }
         var added: [String] = []
 
-        // Lamps on a grid inside the room, away from the lamps already there.
+        // Lámparas en rejilla dentro de la habitación, lejos de las que ya están.
         let existing = lights.filter { $0["room"] as? String == room }.count
         let total = existing + newLights.count
         let columns = max(1, Int(Double(total).squareRoot().rounded(.up)))
@@ -253,13 +253,13 @@ public struct PlanEditor {
             if light["type"] as? String == "strip" { light["length"] = 1.0 }
             if (device["capabilities"] as? [String] ?? []).isEmpty, Self.isOutlet(name) {
                 light["outlet"] = true
-                light["type"] = "table" // what an older app shows instead
+                light["type"] = "table" // lo que muestra en su lugar una app antigua
             }
             lights.append(light)
             added.append(id)
         }
 
-        // ACs along the north wall, then the others, spaced out.
+        // Aires junto a la pared norte, después los demás, espaciados.
         let walls = ["north", "south", "west", "east"]
         let existingACs = acs.filter { $0["room"] as? String == room }.count
         for (n, device) in newACs.enumerated() {
@@ -286,12 +286,12 @@ public struct PlanEditor {
         }
         plan["lights"] = lights
         plan["acs"] = acs
-        // Link each new item to its device.
+        // Enlazar cada elemento nuevo a su dispositivo.
         for (id, device) in zip(added, newLights + newACs) { link(id, to: device) }
         return added
     }
 
-    /// Removes a lamp or an AC, and its mentions in the scenes.
+    /// Quita una lámpara o un aire, y sus menciones en las escenas.
     public mutating func remove(_ id: String) {
         guard let (key, i) = index(of: id), var list = plan[key] as? [[String: Any]] else { return }
         list.remove(at: i)
@@ -308,7 +308,7 @@ public struct PlanEditor {
         plan["scenes"] = scenes
     }
 
-    /// Adds a room east of the others (on the first floor of a home with several); returns its id.
+    /// Añade una habitación al este de las demás (en la primera planta de una casa con varias); devuelve su id.
     @discardableResult
     public mutating func addRoom(named name: String, width: Double = 4, depth: Double = 3.5) -> String {
         let ground = levels.first?.id
@@ -358,15 +358,15 @@ public struct PlanEditor {
     }
 
     static func slug(_ text: String) -> String {
-        let s = text.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) && $0.isASCII ? String($0) : "-" }.joined()
+        let s = text.folding(options: .diacriticInsensitive, locale: nil).lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) && $0.isASCII ? String($0) : "-" }.joined()
         let trimmed = s.split(separator: "-").joined(separator: "-")
-        return trimmed.isEmpty ? "room" : trimmed
+        return trimmed.isEmpty ? "habitacion" : trimmed
     }
 
-    // MARK: - New home
+    // MARK: - Casa nueva
 
-    /// A new home with one room, ready to be drawn further: the starting point of a home set
-    /// up on the phone.
+    /// Una casa nueva con una habitación, lista para seguir dibujándola: el punto de partida de
+    /// una casa configurada en el móvil.
     public static func blank(name: String) -> [String: Any] {
         [
             "version": 1,
@@ -374,14 +374,14 @@ public struct PlanEditor {
             "wallHeight": 2.6,
             "interiorWallHeight": 1.25,
             "camera": ["azimuth": 34, "elevation": 47],
-            "rooms": [["id": "living", "name": "Living room", "rect": [0.0, 0.0, 5.0, 4.0], "floor": "oak"]],
+            "rooms": [["id": "living", "name": "Salón", "rect": [0.0, 0.0, 5.0, 4.0], "floor": "oak"]],
             "openings": [[String: Any]](),
             "furniture": [[String: Any]](),
             "lights": [[String: Any]](),
             "acs": [[String: Any]](),
             "scenes": [
-                ["id": "bright", "name": "Bright", "icon": "sun", "lights": ["*": ["on": true, "brightness": 1]]],
-                ["id": "off", "name": "All off", "icon": "moon", "lights": ["*": ["on": false]], "acs": ["*": ["on": false]]],
+                ["id": "bright", "name": "Brillante", "icon": "sun", "lights": ["*": ["on": true, "brightness": 1]]],
+                ["id": "off", "name": "Todo apagado", "icon": "moon", "lights": ["*": ["on": false]], "acs": ["*": ["on": false]]],
             ],
         ]
     }

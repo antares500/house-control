@@ -2,7 +2,7 @@
   "sourceLanguage" : "en",
   "strings" : {
     "%@ is connected" : {
-      "comment" : "Menu: a paired phone that is connected now",
+      "comment" : "Menú: un teléfono enlazado que está conectado ahora",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -183,7 +183,7 @@
       }
     },
     "%@, from %@" : {
-      "comment" : "Apple Home in Settings: how many devices, and the paired iPhone that listed them",
+      "comment" : "Apple Home en Ajustes: cuántos dispositivos, y el iPhone enlazado que los listó",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -244,7 +244,7 @@
       }
     },
     "%lld devices" : {
-      "comment" : "How many devices (lamps and ACs)",
+      "comment" : "Cuántos dispositivos (lámparas y aires acondicionados)",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -431,7 +431,7 @@
       }
     },
     "%lld paired" : {
-      "comment" : "Settings → Connections → TVs: how many TVs are paired",
+      "comment" : "Ajustes → Conexiones → Televisores: cuántos televisores están enlazados",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -528,7 +528,7 @@
       }
     },
     "%lld rooms" : {
-      "comment" : "Earlier Homes menu: how many rooms a kept home has",
+      "comment" : "Menú Casas anteriores: cuántas habitaciones tiene una casa guardada",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -1015,7 +1015,7 @@
       }
     },
     "About" : {
-      "comment" : "Settings pane: version and links",
+      "comment" : "Panel de ajustes: versión y enlaces",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -1496,7 +1496,7 @@
       }
     },
     "Close" : {
-      "comment" : "Window menu: closes the window",
+      "comment" : "Menú Ventana: cierra la ventana",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -1857,7 +1857,7 @@
       }
     },
     "Connected: %@" : {
-      "comment" : "Pairing window: the phones connected now",
+      "comment" : "Ventana de enlace: los teléfonos conectados ahora",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -1918,7 +1918,7 @@
       }
     },
     "Connections" : {
-      "comment" : "Settings pane",
+      "comment" : "Panel de ajustes",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -2819,7 +2819,7 @@
       }
     },
     "Discard" : {
-      "comment" : "Button: throw away the unsaved changes",
+      "comment" : "Botón: tirar los cambios sin guardar",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -3000,7 +3000,7 @@
       }
     },
     "Edit" : {
-      "comment" : "The Edit menu",
+      "comment" : "El menú Edición",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -3241,7 +3241,7 @@
       }
     },
     "General" : {
-      "comment" : "Settings pane",
+      "comment" : "Panel de ajustes",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -3362,7 +3362,7 @@
       }
     },
     "GitHub answered %lld." : {
-      "comment" : "Downloading cloudflared failed: the HTTP status",
+      "comment" : "Falló la descarga de cloudflared: el estado HTTP",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -3423,7 +3423,7 @@
       }
     },
     "Home" : {
-      "comment" : "Settings pane: the floor plan",
+      "comment" : "Panel de ajustes: el plano",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -3544,7 +3544,7 @@
       }
     },
     "House Control — Edit Home" : {
-      "comment" : "Editor window title",
+      "comment" : "Título de la ventana del editor",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -4385,7 +4385,7 @@
       }
     },
     "Off" : {
-      "comment" : "AI Access is off",
+      "comment" : "Acceso IA está apagado",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -4746,7 +4746,7 @@
       }
     },
     "Pair Phone" : {
-      "comment" : "Window title",
+      "comment" : "Título de ventana",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -4987,7 +4987,7 @@
       }
     },
     "Phone" : {
-      "comment" : "Settings pane: pairing a phone",
+      "comment" : "Panel de ajustes: enlazar un teléfono",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -5288,7 +5288,7 @@
       }
     },
     "Reload" : {
-      "comment" : "Menu: loads the panel, the island and the editor again",
+      "comment" : "Menú: carga el panel, la isla y el editor otra vez",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -5409,7 +5409,7 @@
       }
     },
     "Reset" : {
-      "comment" : "Button: reset the pairing",
+      "comment" : "Botón: restablecer el enlace",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -6130,7 +6130,7 @@
       }
     },
     "Settings…" : {
-      "comment" : "Menu item: opens the Settings window",
+      "comment" : "Elemento de menú: abre la ventana de Ajustes",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -6191,7 +6191,7 @@
       }
     },
     "Show Island" : {
-      "comment" : "Menu: the Island in the middle of the menu bar, on or off",
+      "comment" : "Menú: la Isla en el centro de la barra de menús, encendida o apagada",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -6312,7 +6312,7 @@
       }
     },
     "Show the Island" : {
-      "comment" : "Settings: the Island in the middle of the menu bar, on or off",
+      "comment" : "Ajustes: la Isla en el centro de la barra de menús, encendida o apagada",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -7873,7 +7873,7 @@
       }
     },
     "Window" : {
-      "comment" : "The Window menu",
+      "comment" : "El menú Ventana",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -8114,7 +8114,7 @@
       }
     },
     "your iPhone" : {
-      "comment" : "Apple Home in Settings: the iPhone the devices came from, when it has no name",
+      "comment" : "Apple Home en Ajustes: el iPhone del que vinieron los dispositivos, cuando no tiene nombre",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
@@ -8274,6 +8274,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se deshizo el último cambio del plano"
+          }
+        }
+      }
+    },
+    "Stopped" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detenido"
+          }
+        }
+      }
+    },
+    "Stopped automatically" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detenido automáticamente"
+          }
+        }
+      }
+    },
+    "House Control quit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "House Control se cerró"
+          }
+        }
+      }
+    },
+    "Demo home" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Casa de demostración"
           }
         }
       }

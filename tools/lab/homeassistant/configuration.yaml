@@ -1,6 +1,6 @@
-# A Home Assistant with pretend devices, for testing House Control without hardware.
-# Started by ../homeassistant.sh. The "demo" integration adds lights (dimmable, white,
-# colour), thermostats / heat pumps and temperature sensors that answer like real ones.
+# Un Home Assistant con dispositivos de mentira, para probar House Control sin hardware.
+# Lo arranca ../homeassistant.sh. La integración «demo» añade luces (regulables, blancas,
+# de color), termostatos / bombas de calor y sensores de temperatura que responden como los de verdad.
 homeassistant:
   name: House Control Lab
   unit_system: metric

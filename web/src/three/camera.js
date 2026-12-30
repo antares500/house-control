@@ -1,6 +1,6 @@
-// A security camera on the wall: a bracket, a head that turns and looks down into the room, a
-// status light, and — while its sheet is open — the cone of what it sees. A camera in privacy
-// mode tucks its lens down, as many indoor cameras do.
+// Una cámara de seguridad en la pared: un soporte, una cabeza que gira y mira hacia abajo a la habitación, una
+// luz de estado, y —mientras su hoja está abierta— el cono de lo que ve. Una cámara en modo
+// privado esconde su lente hacia abajo, como hacen muchas cámaras de interior.
 import * as THREE from 'three';
 import { box, cyl, mat, at } from './kit.js';
 
@@ -20,16 +20,16 @@ export class CameraUnit {
 
     const white = mat('#eef0f3', { rough: 0.32 });
     const dark = mat('#14161b', { rough: 0.5 });
-    // The bracket: a plate on the wall and an arm out to the head.
+    // El soporte: una placa en la pared y un brazo hasta la cabeza.
     const bracket = new THREE.Group();
-    bracket.position.z = 0.1; // the wall's inner face
+    bracket.position.z = 0.1; // la cara interior de la pared
     bracket.add(
       at(box(0.09, 0.12, 0.016, white, { r: 0.006 }), 0, -0.06, 0.008),
       at(box(0.03, 0.03, 0.1, white, { r: 0.008 }), 0, -0.015, 0.06),
     );
     this.group.add(bracket);
 
-    // The head turns (yaw) on the arm and tilts (pitch) inside it.
+    // La cabeza gira (guiñada) en el brazo y se inclina (cabeceo) dentro de él.
     this.yaw = new THREE.Group();
     this.yaw.position.set(0, 0, 0.1 + 0.11);
     this.pitch = new THREE.Group();
@@ -53,7 +53,7 @@ export class CameraUnit {
     this.group.add(this.yaw);
     this.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 
-    // The cone of what it sees, shown while it is the camera looked at.
+    // El cono de lo que ve, mostrado mientras es la cámara mirada.
     this.cone = buildCone(cfg.fov, 16 / 9);
     this.cone.visible = false;
     this.pitch.add(this.cone);
@@ -82,7 +82,7 @@ export class CameraUnit {
 
   apply(state, { instant = false } = {}) {
     const cfg = this.cfg;
-    // Privacy: the lens turns down and away, out of the room's sight.
+    // Privacidad: la lente gira hacia abajo y lejos, fuera de la vista de la habitación.
     this.goal.yaw = state.on ? rad(cfg.aim + (state.pan || 0)) : 0;
     this.goal.pitch = state.on ? rad(cfg.tilt + (state.tiltBy || 0)) : rad(82);
     this.recording = state.on && state.record;
@@ -90,7 +90,7 @@ export class CameraUnit {
     if (instant) { this.aim.yaw = this.goal.yaw; this.aim.pitch = this.goal.pitch; this.ledColor.copy(this.ledGoal); }
   }
 
-  /** Shows (or hides) the cone of what it sees. */
+  /** Muestra (u oculta) el cono de lo que ve. */
   showCone(on) { this.coneGoal = on ? 1 : 0; }
 
   update(dt) {
@@ -101,7 +101,7 @@ export class CameraUnit {
     this.pitch.rotation.x = this.aim.pitch;
     this.ledColor.lerp(this.ledGoal, 1 - Math.exp(-dt * 8));
     this.blink += dt;
-    // A recording camera's light breathes; a live one stays lit.
+    // La luz de una cámara que graba respira; una en directo se queda encendida.
     const pulse = this.recording ? 0.55 + 0.45 * Math.sin(this.blink * 3.2) : 1;
     this.led.emissive.copy(this.ledColor);
     this.led.emissiveIntensity = 3 * pulse;
@@ -115,11 +115,11 @@ export class CameraUnit {
     }
     const moving = Math.abs(this.goal.yaw - this.aim.yaw) + Math.abs(this.goal.pitch - this.aim.pitch) > 0.001
       || Math.abs(this.hoverGoal - this.hover) > 0.004 || Math.abs(this.coneGoal - this.coneLevel) > 0.004;
-    // The breathing light keeps a recording camera animating, but only while it is looked at.
+    // La luz que respira mantiene animándose una cámara que graba, pero solo mientras se la mira.
     return moving || (this.recording && this.coneLevel > 0.5);
   }
 
-  /** Puts `out` where the lens is and looking where it looks. */
+  /** Pone `out` donde está la lente y mirando donde ella mira. */
   lens(out) {
     this.group.updateWorldMatrix(true, true);
     out.position.set(0, 0, 0.09).applyMatrix4(this.pitch.matrixWorld);
@@ -130,9 +130,9 @@ export class CameraUnit {
   }
 }
 
-// A pyramid out of the lens, its far end a rectangle of the camera's aspect.
+// Una pirámide desde la lente, su extremo lejano un rectángulo con la proporción de la cámara.
 function buildCone(fov, aspect) {
-  // `fov` is the horizontal angle of view.
+  // `fov` es el ángulo horizontal de visión.
   const w = Math.tan(rad(fov / 2)) * CONE_REACH;
   const h = w / aspect;
   const tip = [0, 0, 0.08];
@@ -154,5 +154,5 @@ function buildCone(fov, aspect) {
   return group;
 }
 
-/** The vertical angle of view three.js wants, for a horizontal one and an aspect. */
+/** El ángulo vertical de visión que quiere three.js, para uno horizontal y una proporción. */
 export const verticalFov = (fov, aspect) => THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(rad(fov / 2)) / aspect));

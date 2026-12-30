@@ -1,9 +1,9 @@
 import Foundation
 
-/// A LiDAR scan of a home as the iPhone's RoomPlan saw it, in plain numbers: walls, doors,
-/// windows and furniture in the AR session's world space (metres, y up), plus the lamps and
-/// ACs the user pointed at while scanning. `ScanLayout` turns it into a floor plan.
-/// Kept free of RoomPlan so it can be saved, tested and rebuilt anywhere.
+/// Un escaneo LiDAR de una casa tal como lo vio RoomPlan del iPhone, en números planos:
+/// paredes, puertas, ventanas y muebles en el espacio mundo de la sesión AR (metros, y hacia
+/// arriba), más las lámparas y aires que el usuario señaló mientras escaneaba. `ScanLayout` lo convierte en plano. Libre de RoomPlan para poder guardarlo, probarlo y reconstruirlo en cualquier sitio.
+/// Una pared, puerta, ventana o abertura: un rectángulo plano en vertical.
 public struct RoomScan: Codable, Equatable, Sendable {
     public struct Point: Codable, Equatable, Sendable {
         public var x: Double
@@ -20,11 +20,11 @@ public struct RoomScan: Codable, Equatable, Sendable {
         case wall, door, window, opening
     }
 
-    /// A wall, door, window or opening: a flat rectangle standing upright.
+    /// La dirección horizontal a lo largo de la que corre su ancho (x y z del eje x propio de la superficie).
     public struct Surface: Codable, Equatable, Sendable {
         public var kind: SurfaceKind
         public var center: Point
-        /// The horizontal direction its width runs along (x and z of the surface's own x axis).
+        /// Un mueble o un electrodoméstico: una caja.
         public var axisX: Double
         public var axisZ: Double
         public var width: Double
@@ -39,14 +39,14 @@ public struct RoomScan: Codable, Equatable, Sendable {
         }
     }
 
-    /// A piece of furniture or an appliance: a box.
+    /// La categoría de RoomPlan: "bed", "sofa", "table", "storage", "stove"…
     public struct Object: Codable, Equatable, Sendable {
-        /// RoomPlan's category: "bed", "sofa", "table", "storage", "stove"…
+        /// Su atributo, donde RoomPlan dice uno: una mesa "dining" o "coffee", un "shelf"…
         public var category: String
-        /// Its attribute, where RoomPlan tells one: a "dining" or "coffee" table, a "shelf"…
+        /// La dirección horizontal de su ancho (su eje x propio).
         public var kind: String?
         public var center: Point
-        /// The horizontal direction of its width (its own x axis).
+        /// Dónde cree RoomPlan que hay una cocina, un dormitorio…
         public var axisX: Double
         public var axisZ: Double
         public var width: Double
@@ -65,9 +65,9 @@ public struct RoomScan: Codable, Equatable, Sendable {
         }
     }
 
-    /// Where RoomPlan thinks a kitchen, a bedroom… is.
+    /// "livingRoom", "bedroom", "bathroom", "kitchen", "diningRoom" o "unidentified".
     public struct Section: Codable, Equatable, Sendable {
-        /// "livingRoom", "bedroom", "bathroom", "kitchen", "diningRoom" or "unidentified".
+        /// Una habitación, escaneada de una vez.
         public var label: String
         public var center: Point
         public init(label: String, center: Point) {
@@ -76,14 +76,14 @@ public struct RoomScan: Codable, Equatable, Sendable {
         }
     }
 
-    /// One room, scanned in one go.
+    /// Puertas, ventanas y aberturas.
     public struct Room: Codable, Equatable, Sendable {
         public var walls: [Surface]
-        /// Doors, windows and openings.
+        /// Las esquinas de su suelo, donde RoomPlan las encontró: el contorno cuando hay muy pocas paredes.
         public var openings: [Surface]
         public var objects: [Object]
         public var sections: [Section]
-        /// The corners of its floor, where RoomPlan found them: the outline when there are too few walls.
+        /// Un dispositivo real de una plataforma conectada, tal como lo lista `DeviceHub.allDevices`.
         public var floor: [Point]
         public init(walls: [Surface] = [], openings: [Surface] = [], objects: [Object] = [],
                     sections: [Section] = [], floor: [Point] = []) {
@@ -95,7 +95,7 @@ public struct RoomScan: Codable, Equatable, Sendable {
         }
     }
 
-    /// A real device of a connected platform, as `DeviceHub.allDevices` lists it.
+    /// Un dispositivo de `DeviceHub.allDevices`.
     public struct Device: Codable, Equatable, Sendable {
         public var service: String
         public var id: String
@@ -112,7 +112,7 @@ public struct RoomScan: Codable, Equatable, Sendable {
             self.max = max
         }
 
-        /// A device from `DeviceHub.allDevices`.
+        /// La forma que acepta `PlanEditor.link`.
         public init?(_ raw: [String: Any]) {
             guard let service = raw["service"] as? String, let id = raw["id"] as? String else { return nil }
             self.init(service: service, id: id, name: raw["name"] as? String ?? id,
@@ -120,7 +120,7 @@ public struct RoomScan: Codable, Equatable, Sendable {
                       min: (raw["min"] as? NSNumber)?.doubleValue, max: (raw["max"] as? NSNumber)?.doubleValue)
         }
 
-        /// The form `PlanEditor.link` takes.
+        /// Una lámpara o un aire que el usuario señaló mientras escaneaba.
         var dictionary: [String: Any] {
             var out: [String: Any] = ["service": service, "id": id, "name": name, "capabilities": capabilities]
             if let min, let max { out["min"] = min; out["max"] = max }
@@ -128,14 +128,14 @@ public struct RoomScan: Codable, Equatable, Sendable {
         }
     }
 
-    /// A lamp or an AC the user pointed at while scanning.
+    /// "light" o "ac".
     public struct Tag: Codable, Equatable, Sendable, Identifiable {
         public var id: String
-        /// "light" or "ac".
+        /// El dispositivo real que es, o nil para uno que enlazar después (simulado hasta entonces).
         public var kind: String
         public var name: String
         public var position: Point
-        /// The real device it is, or nil for one to link later (simulated until then).
+        /// Convierte un `RoomScan` en un plano del tipo de House Control: las habitaciones son
         public var device: Device?
         public init(id: String = UUID().uuidString, kind: String, name: String, position: Point, device: Device? = nil) {
             self.id = id
@@ -155,24 +155,24 @@ public struct RoomScan: Codable, Equatable, Sendable {
     }
 }
 
-/// Turns a `RoomScan` into a floor plan of House Control's kind: rooms are rectangles on a
-/// square grid, openings sit on their edges (see `web/src/config.js`). The scan is turned so
-/// its walls run along x and z, every room's outline is cut into rectangles along its walls,
-/// the gaps a wall's thickness leaves between two rooms are closed, and furniture and the
-/// tagged devices are placed in the room they stand in.
+/// rectángulos en una rejilla cuadrada, las aberturas se sientan en sus bordes (ver
+/// `web/src/config.js`). El escaneo se gira para que sus paredes corran a lo largo de x y z, el
+/// contorno de cada habitación se corta en rectángulos a lo largo de sus paredes, los huecos
+/// que el grosor de una pared deja entre dos habitaciones se cierran, y los muebles y los
+/// dispositivos etiquetados se colocan en la habitación en la que están.
 public enum ScanLayout {
-    /// The new home, or nil when the scan holds no room big enough to draw.
+    /// La casa nueva, o nil cuando el escaneo no guarda ninguna habitación bastante grande para dibujar.
     public static func plan(from scan: RoomScan, name: String) -> [String: Any]? {
         var builder = Builder(scan: scan)
         return builder.build(name: name)
     }
 
-    /// Puts the rooms, furniture and devices of `scanned` (a plan made by `plan(from:)`) on a new
-    /// floor of `home`, called `floorName`, above the others. Ids already used get a number.
+    /// Pone las habitaciones, muebles y dispositivos de `scanned` (un plano hecho por
+    /// `plan(from:)`) en una planta nueva de `home`, llamada `floorName`, sobre las demás. Los ids ya usados reciben un número.
     public static func adding(_ scanned: [String: Any], asFloor floorName: String, to home: [String: Any]) -> [String: Any] {
         var plan = home
         var levels = home["levels"] as? [[String: Any]] ?? []
-        if levels.isEmpty { levels = [["id": "main", "name": "Ground floor"]] }
+        if levels.isEmpty { levels = [["id": "main", "name": "Planta baja"]] }
         var taken = Set<String>()
         for key in ["rooms", "lights", "acs", "cameras", "vacuums", "tvs", "scenes"] {
             for entry in home[key] as? [[String: Any]] ?? [] { if let id = entry["id"] as? String { taken.insert(id) } }
@@ -217,7 +217,7 @@ public enum ScanLayout {
         return plan
     }
 
-    /// `base`, or `base` with the next free number ("light", "light2", "light3"…).
+    /// `base`, o `base` con el siguiente número libre ("light", "light2", "light3"…).
     static func unique(_ base: String, in taken: Set<String>) -> String {
         if !taken.contains(base) { return base }
         var stem = Substring(base)
@@ -229,7 +229,7 @@ public enum ScanLayout {
     }
 }
 
-// MARK: - Building
+// MARK: - Construcción
 
 private struct V2 {
     var x: Double
@@ -240,11 +240,11 @@ private struct V2 {
     func dot(_ b: V2) -> Double { x * b.x + z * b.z }
     var length: Double { (x * x + z * z).squareRoot() }
     var unit: V2 { length > 1e-9 ? self * (1 / length) : V2(x: 1, z: 0) }
-    /// Turned a quarter to the left.
+    /// Girado un cuarto a la izquierda.
     var perp: V2 { V2(x: -z, z: x) }
 }
 
-/// A wall seen from above, once the scan is square: along x at z = c (horizontal) or along z at x = c.
+/// Una pared vista desde arriba, una vez cuadrado el escaneo: a lo largo de x en z = c (horizontal) o a lo largo de z en x = c.
 private struct Segment {
     var horizontal: Bool
     var c: Double
@@ -257,7 +257,7 @@ private struct Rect {
     var z0: Double
     var x1: Double
     var z1: Double
-    /// The scanned room it was cut from.
+    /// La habitación escaneada de la que se cortó.
     var group: Int
     var name = ""
     var id = ""
@@ -273,7 +273,7 @@ private struct Rect {
         let dz = max(z0 - p.z, 0, p.z - z1)
         return (dx * dx + dz * dz).squareRoot()
     }
-    /// How far from `p` (inside) a ray in direction `dir` leaves the rectangle.
+    /// A qué distancia de `p` (dentro) un rayo en dirección `dir` sale del rectángulo.
     func exit(from p: V2, along dir: V2) -> Double {
         var t = Double.infinity
         if dir.x > 1e-6 { t = min(t, (x1 - p.x) / dir.x) }
@@ -284,7 +284,7 @@ private struct Rect {
     }
 }
 
-/// Sums over a grid of 0/1 values, for checking a rectangle of cells at once.
+/// Sumas sobre una rejilla de valores 0/1, para comprobar un rectángulo de celdas de una vez.
 private struct Prefix {
     private var sums: [[Int]]
     init(_ grid: [[Bool]], columns: Int, rows: Int) {
@@ -297,7 +297,7 @@ private struct Prefix {
             }
         }
     }
-    /// Cells i0...i1 × j0...j1; an empty range sums to 0.
+    /// Celdas i0...i1 × j0...j1; un rango vacío suma 0.
     func sum(_ i0: Int, _ i1: Int, _ j0: Int, _ j1: Int) -> Int {
         guard i0 <= i1, j0 <= j1 else { return 0 }
         return sums[i1 + 1][j1 + 1] - sums[i0][j1 + 1] - sums[i1 + 1][j0] + sums[i0][j0]
@@ -306,18 +306,18 @@ private struct Prefix {
 
 private struct Builder {
     let scan: RoomScan
-    /// The scan is turned by -angle so its walls run along x and z.
+    /// El escaneo se gira -angle para que sus paredes corran a lo largo de x y z.
     private var angle = 0.0
     private var offset = V2(x: 0, z: 0)
     private var floorY = 0.0
     private var height = 2.6
     private var rects: [Rect] = []
-    /// Each scanned room's walls, square and moved like the rooms.
+    /// Las paredes de cada habitación escaneada, cuadradas y movidas como las habitaciones.
     private var walls: [[Segment]] = []
 
     init(scan: RoomScan) { self.scan = scan }
 
-    // Smallest room worth drawing.
+    // La habitación más pequeña que merece dibujarse.
     static let minSide = 0.5
     static let minArea = 0.8
 
@@ -338,7 +338,7 @@ private struct Builder {
         rects = rects.filter { $0.w >= Self.minSide - 0.1 && $0.d >= Self.minSide - 0.1 }
         guard !rects.isEmpty else { return nil }
 
-        // The home starts at (0, 0), in whole centimetres.
+        // La casa empieza en (0, 0), en centímetros enteros.
         offset = V2(x: rects.map(\.x0).min() ?? 0, z: rects.map(\.z0).min() ?? 0)
         for i in rects.indices {
             rects[i].x0 = cm(rects[i].x0 - offset.x)
@@ -374,9 +374,9 @@ private struct Builder {
         return plan
     }
 
-    // MARK: Squaring up
+    // MARK: Cuadrar
 
-    /// The direction most walls run in, folded into a quarter turn and weighted by length.
+    /// La dirección en la que corren la mayoría de paredes, plegada a un cuarto de vuelta y ponderada por longitud.
     static func dominantAngle(_ walls: [RoomScan.Surface]) -> Double {
         var c = 0.0, s = 0.0
         for wall in walls {
@@ -387,12 +387,12 @@ private struct Builder {
         return abs(c) < 1e-9 && abs(s) < 1e-9 ? 0 : atan2(s, c) / 4
     }
 
-    /// A point of the scan, turned square (not yet moved to the origin).
+    /// Un punto del escaneo, girado a escuadra (aún no movido al origen).
     func turn(_ x: Double, _ z: Double) -> V2 {
         V2(x: x * cos(angle) + z * sin(angle), z: -x * sin(angle) + z * cos(angle))
     }
 
-    /// A point of the scan where it ends up in the plan.
+    /// Un punto del escaneo donde acaba en el plano.
     func place(_ p: RoomScan.Point) -> V2 { turn(p.x, p.z) - offset }
 
     func direction(_ x: Double, _ z: Double) -> V2 { turn(x, z).unit }
@@ -407,11 +407,11 @@ private struct Builder {
         return Segment(horizontal: false, c: (p1.x + p2.x) / 2, a: min(p1.z, p2.z), b: max(p1.z, p2.z))
     }
 
-    // MARK: Room outlines
+    // MARK: Contornos de habitación
 
-    /// The rectangles a scanned room is made of: its walls make a grid, the cells walled in on
-    /// all four sides are inside, and those are joined into as few rectangles as the walls
-    /// between them allow.
+    /// Los rectángulos de los que está hecha una habitación escaneada: sus paredes hacen una
+    /// rejilla, las celdas amuralladas por los cuatro lados están dentro, y esas se unen en tan
+    /// pocos rectángulos como permiten las paredes entre ellas.
     func outline(of room: RoomScan.Room, segments: [Segment], group: Int) -> [Rect] {
         let vertical = segments.filter { !$0.horizontal }
         let horizontal = segments.filter(\.horizontal)
@@ -423,7 +423,7 @@ private struct Builder {
                 if !found.isEmpty { return found }
             }
         }
-        // Too few walls: the floor's outline, or what the walls span.
+        // Muy pocas paredes: el contorno del suelo, o lo que abarcan las paredes.
         var points = room.floor.map { turn($0.x, $0.z) }
         if points.count < 3 {
             points = segments.flatMap { s in
@@ -438,7 +438,7 @@ private struct Builder {
 
     private func grid(xs: [Double], zs: [Double], vertical: [Segment], horizontal: [Segment], group: Int) -> [Rect] {
         let n = xs.count - 1, m = zs.count - 1
-        let reach = 0.3 // walls rarely meet exactly in the corners
+        let reach = 0.3 // las paredes rara vez se encuentran exactamente en las esquinas
         func covers(_ s: Segment, _ t: Double) -> Bool { s.a - reach <= t && t <= s.b + reach }
         var inside = Array(repeating: Array(repeating: false, count: m), count: n)
         for i in 0..<n {
@@ -450,12 +450,12 @@ private struct Builder {
                     && horizontal.contains { $0.c < cz && covers($0, cx) }
             }
         }
-        // A wall on a grid line between two cells keeps them in separate rectangles.
+        // Una pared en una línea de rejilla entre dos celdas las mantiene en rectángulos separados.
         func index(_ v: Double, _ lines: [Double]) -> Int {
             lines.indices.min { abs(lines[$0] - v) < abs(lines[$1] - v) } ?? 0
         }
-        var wallX = Array(repeating: Array(repeating: false, count: m), count: n) // line xs[i] (1..<n) beside row j
-        var wallZ = Array(repeating: Array(repeating: false, count: m), count: n) // line zs[j] (1..<m) beside column i
+        var wallX = Array(repeating: Array(repeating: false, count: m), count: n) // línea xs[i] (1..<n) junto a la fila j
+        var wallZ = Array(repeating: Array(repeating: false, count: m), count: n) // línea zs[j] (1..<m) junto a la columna i
         for s in vertical {
             let i = index(s.c, xs)
             guard i > 0, i < n else { continue }
@@ -480,7 +480,7 @@ private struct Builder {
                         for j1 in j0..<m {
                             let cells = (i1 - i0 + 1) * (j1 - j0 + 1)
                             guard filled.sum(i0, i1, j0, j1) == cells else { break }
-                            // Walls inside: on lines i0+1...i1 (rows j0...j1), j0+1...j1 (columns i0...i1).
+                            // Paredes dentro: en líneas i0+1...i1 (filas j0...j1), j0+1...j1 (columnas i0...i1).
                             if blockedX.sum(i0 + 1, i1, j0, j1) > 0 || blockedZ.sum(i0, i1, j0 + 1, j1) > 0 { break }
                             let area = (xs[i1 + 1] - xs[i0]) * (zs[j1 + 1] - zs[j0])
                             if area > best?.area ?? 0 { best = (area, i0, i1, j0, j1) }
@@ -496,7 +496,7 @@ private struct Builder {
         return out
     }
 
-    /// Values closer than `within` to the previous one join it; each group becomes its mean.
+    /// Los valores a menos de `within` del anterior se unen a él; cada grupo se vuelve su media.
     static func cluster(_ values: [Double], within: Double, span: Double = .infinity) -> [Double] {
         var groups: [[Double]] = []
         for v in values.sorted() {
@@ -509,8 +509,8 @@ private struct Builder {
         return groups.map { $0.reduce(0, +) / Double($0.count) }
     }
 
-    /// Two rooms scanned one after the other stand a wall's thickness apart, and a little off
-    /// one another: edges that close together become one, so the rooms share a wall.
+    /// Dos habitaciones escaneadas una tras otra están a un grosor de pared de distancia, y un
+    /// poco desalineadas: los bordes tan cercanos se vuelven uno, para que compartan pared.
     mutating func closeGaps() {
         let xs = Self.cluster(rects.flatMap { [$0.x0, $0.x1] }, within: 0.32, span: 0.45)
         let zs = Self.cluster(rects.flatMap { [$0.z0, $0.z1] }, within: 0.32, span: 0.45)
@@ -525,27 +525,27 @@ private struct Builder {
         }
     }
 
-    // MARK: Names
+    // MARK: Nombres
 
-    static let labels = ["livingRoom": "Living room", "bedroom": "Bedroom", "bathroom": "Bathroom",
-                         "kitchen": "Kitchen", "diningRoom": "Dining room"]
+    static let labels = ["livingRoom": "Salón", "bedroom": "Dormitorio", "bathroom": "Baño",
+                         "kitchen": "Cocina", "diningRoom": "Comedor"]
 
     mutating func nameRooms() {
         var names: [String] = []
         for (index, rect) in rects.enumerated() {
             let room = scan.rooms[rect.group]
             let sections = room.sections.filter { Self.labels[$0.label] != nil }
-            // A label RoomPlan put inside it, what stands in it, or the nearest label of its room.
+            // Una etiqueta que RoomPlan puso dentro, lo que hay en ella, o la etiqueta más cercana de su habitación.
             var name = sections.first { rect.contains(place($0.center), margin: 0.2) }.flatMap { Self.labels[$0.label] }
             if name == nil { name = guessName(rect, objects: room.objects) }
             if name == nil {
                 name = sections.min { rect.distance(to: place($0.center)) < rect.distance(to: place($1.center)) }
                     .flatMap { Self.labels[$0.label] }
             }
-            names.append(name ?? "Room")
+            names.append(name ?? "Habitación")
             rects[index].name = names.last!
         }
-        // "Bedroom", "Bedroom 2"…
+        // "Dormitorio", "Dormitorio 2"…
         var seen: [String: Int] = [:]
         var ids = Set<String>()
         for i in rects.indices {
@@ -561,19 +561,19 @@ private struct Builder {
 
     func guessName(_ rect: Rect, objects: [RoomScan.Object]) -> String? {
         let here = Set(objects.filter { rect.contains(place($0.center), margin: 0.1) }.map(\.category))
-        if !here.isDisjoint(with: ["toilet", "bathtub"]) { return "Bathroom" }
-        if !here.isDisjoint(with: ["stove", "oven", "refrigerator", "dishwasher"]) { return "Kitchen" }
-        if here.contains("bed") { return "Bedroom" }
-        if !here.isDisjoint(with: ["sofa", "television"]) { return "Living room" }
-        if here.contains("table") { return "Dining room" }
-        if min(rect.w, rect.d) <= 1.6, max(rect.w, rect.d) >= 2 * min(rect.w, rect.d) { return "Hallway" }
+        if !here.isDisjoint(with: ["toilet", "bathtub"]) { return "Baño" }
+        if !here.isDisjoint(with: ["stove", "oven", "refrigerator", "dishwasher"]) { return "Cocina" }
+        if here.contains("bed") { return "Dormitorio" }
+        if !here.isDisjoint(with: ["sofa", "television"]) { return "Salón" }
+        if here.contains("table") { return "Comedor" }
+        if min(rect.w, rect.d) <= 1.6, max(rect.w, rect.d) >= 2 * min(rect.w, rect.d) { return "Pasillo" }
         return nil
     }
 
     static func floorKind(_ name: String) -> String {
-        if name.hasPrefix("Bathroom") { return "tile" }
-        if name.hasPrefix("Kitchen") { return "stone" }
-        if name.hasPrefix("Bedroom") { return "walnut" }
+        if name.hasPrefix("Baño") { return "tile" }
+        if name.hasPrefix("Cocina") { return "stone" }
+        if name.hasPrefix("Dormitorio") { return "walnut" }
         return "oak"
     }
 
@@ -585,7 +585,7 @@ private struct Builder {
         return s.count % 2 == 1 ? s[s.count / 2] : (s[s.count / 2 - 1] + s[s.count / 2]) / 2
     }
 
-    // MARK: Openings
+    // MARK: Aberturas
 
     private struct Edge {
         var horizontal: Bool
@@ -601,8 +601,8 @@ private struct Builder {
         ] }
     }
 
-    /// Doors, windows and openings on the room edges they were found on, and open passages
-    /// between the rectangles of one room where no wall stands.
+    /// Puertas, ventanas y aberturas en los bordes de habitación donde se encontraron, y pasos
+    /// abiertos entre los rectángulos de una habitación donde no hay pared.
     func openings() -> [[String: Any]] {
         struct Found {
             var type: String
@@ -633,7 +633,7 @@ private struct Builder {
                     item.sill = cm(min(max(bottom, 0), height - 0.3))
                     item.head = cm(min(max(bottom + surface.height, item.sill + 0.2), height))
                 }
-                // The same door seen from both rooms.
+                // La misma puerta vista desde ambas habitaciones.
                 if let i = found.firstIndex(where: { $0.type == item.type && $0.horizontal == horizontal && $0.c == item.c
                     && min($0.b, item.b) - max($0.a, item.a) > 0.5 * min($0.b - $0.a, item.b - item.a) }) {
                     found[i].a = min(found[i].a, item.a)
@@ -643,7 +643,7 @@ private struct Builder {
                 }
             }
         }
-        // Rectangles cut from one room meet without a wall between them.
+        // Los rectángulos cortados de una habitación se encuentran sin pared entre ellos.
         for (i, r) in rects.enumerated() {
             for s in rects[(i + 1)...] where s.group == r.group {
                 var shared: [Edge] = []
@@ -669,18 +669,18 @@ private struct Builder {
         }
     }
 
-    /// True when one of the room's walls runs along the middle of `edge`.
+    /// Verdadero cuando una de las paredes de la habitación corre por el medio de `edge`.
     private func walled(_ edge: Edge, group: Int) -> Bool {
         let mid = (edge.a + edge.b) / 2
         return walls[group].contains { $0.horizontal == edge.horizontal && abs($0.c - edge.c) < 0.25 && $0.a <= mid && mid <= $0.b }
     }
 
-    // MARK: Furniture
+    // MARK: Muebles
 
     private struct Piece {
         var type: String
         var center: V2
-        /// Degrees, as the plan's "rot": 0 faces +z with its back to -z.
+        /// Grados, como el "rot" del plano: 0 mira a +z con la espalda a -z.
         var rot: Double
         var width: Double
         var extra: [String: Any] = [:]
@@ -692,9 +692,9 @@ private struct Builder {
         return rects.indices.min { rects[$0].distance(to: p) < rects[$1].distance(to: p) }
     }
 
-    /// The scan's furniture as House Control's: a bed is a bed, a stove and a sink in a row are
-    /// a kitchen, chairs round a dining table are its chairs. Each stands with its back to the
-    /// wall nearest behind it.
+    /// Los muebles del escaneo como los de House Control: una cama es una cama, una cocina y un
+    /// fregadero en fila son una cocina, las sillas alrededor de una mesa de comedor son sus
+    /// sillas. Cada uno se pone de espaldas a la pared más cercana tras él.
     func furniture() -> [[String: Any]] {
         let objects = scan.rooms.flatMap(\.objects)
         var pieces: [Piece] = []
@@ -706,11 +706,11 @@ private struct Builder {
             let center = place(object.center)
             guard let roomIndex = room(at: center) else { continue }
             let rect = rects[roomIndex]
-            let inKitchen = kitchenRooms.contains(roomIndex) || rect.name.hasPrefix("Kitchen")
+            let inKitchen = kitchenRooms.contains(roomIndex) || rect.name.hasPrefix("Cocina")
             var axis = direction(object.axisX, object.axisZ)
             var w = object.width, d = object.depth
             let h = object.height
-            // Which of its sides is the width: the long one for a sofa, the short one for a bed.
+            // Cuál de sus lados es el ancho: el largo para un sofá, el corto para una cama.
             func long() { if d > w * 1.15 { axis = axis.perp; swap(&w, &d) } }
             func short() { if w > d * 1.15 { axis = axis.perp; swap(&w, &d) } }
             var type: String
@@ -771,15 +771,15 @@ private struct Builder {
                 guard object.kind == nil || object.kind == "unidentified", w >= 0.6, !usedChairs.contains(index) else { continue }
                 type = "armchair"
             default:
-                continue // washer, fireplace: nothing like them in the library
+                continue // lavadora, chimenea: nada parecido en la biblioteca
             }
             if object.category == "chair" {
-                // Chairs left over once the tables took theirs.
+                // Sillas que sobran una vez que las mesas tomaron las suyas.
                 if objects.indices.contains(where: { objects[$0].category == "table" && (place(objects[$0].center) - center).length < 1.2 }) { continue }
             }
             var rot: Double
             if againstWall {
-                // Back to the nearest wall: try both sides across its width (all four if it is square).
+                // De espaldas a la pared más cercana: probar ambos lados a lo ancho (los cuatro si es cuadrado).
                 var backs = [axis.perp, axis.perp * -1]
                 if abs(w - d) < 0.15 { backs += [axis, axis * -1] }
                 let back = backs.min { rect.exit(from: center, along: $0) < rect.exit(from: center, along: $1) }!
@@ -800,7 +800,7 @@ private struct Builder {
         }
     }
 
-    /// A rotation in degrees, put square when it is nearly so, in -180...180.
+    /// Una rotación en grados, puesta a escuadra cuando casi lo está, en -180...180.
     static func snap(_ degrees: Double) -> Double {
         var r = degrees.truncatingRemainder(dividingBy: 360)
         if r > 180 { r -= 360 }
@@ -812,7 +812,7 @@ private struct Builder {
 
     func clamp(_ v: Double, _ lo: Double, _ hi: Double) -> Double { min(hi, max(lo, v)) }
 
-    /// Kitchen units side by side along one wall become one run of kitchen.
+    /// Los módulos de cocina lado a lado junto a una pared se vuelven una tirada de cocina.
     private func mergeKitchens(_ pieces: [Piece]) -> [Piece] {
         var out = pieces.filter { $0.type != "kitchen" }
         var kitchens = pieces.filter { $0.type == "kitchen" }
@@ -844,9 +844,9 @@ private struct Builder {
         return out
     }
 
-    // MARK: Devices
+    // MARK: Dispositivos
 
-    /// The lamps and ACs pointed at while scanning, in their rooms and linked to their devices.
+    /// Las lámparas y aires señalados mientras se escaneaba, en sus habitaciones y enlazados a sus dispositivos.
     func placeTags(in plan: inout [String: Any]) {
         var lights: [[String: Any]] = []
         var acs: [[String: Any]] = []
@@ -858,7 +858,7 @@ private struct Builder {
             let rect = rects[index]
             let above = tag.position.y - floorY
             if tag.kind == "ac" {
-                // On the nearest wall of its room.
+                // En la pared más cercana de su habitación.
                 let sides: [(String, Double)] = [("north", p.z - rect.z0), ("south", rect.z1 - p.z), ("west", p.x - rect.x0), ("east", rect.x1 - p.x)]
                 let wall = sides.min { abs($0.1) < abs($1.1) }!.0
                 let along = { (v: Double, a: Double, b: Double) in b - a > 0.8 ? clamp(v, a + 0.4, b - 0.4) : (a + b) / 2 }
@@ -879,7 +879,7 @@ private struct Builder {
                 p = V2(x: clamp(p.x, rect.x0 + 0.15, rect.x1 - 0.15), z: clamp(p.z, rect.z0 + 0.15, rect.z1 - 0.15))
                 var type = PlanEditor.fixture(for: tag.name)
                 if type == "ceiling" {
-                    // What it is from how high it hangs.
+                    // Qué es por lo alto que cuelga.
                     if above >= height - 0.45 { type = "ceiling" }
                     else if above >= max(1.8, height - 1.2) { type = "pendant" }
                     else if above >= 1.05 { type = "floor" }

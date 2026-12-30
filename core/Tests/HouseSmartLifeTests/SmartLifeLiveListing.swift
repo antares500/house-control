@@ -2,13 +2,13 @@ import XCTest
 import HouseCore
 @testable import HouseSmartLife
 
-/// Read-only: lists the real account's devices and dumps the infrared ones' specifications.
-/// Runs only with HOUSE_TEST_SL_DIR (the app's data folder) and HOUSE_TEST_SL_OUT set.
+/// Solo lectura: lista los dispositivos de la cuenta real y vuelca las especificaciones de los infrarrojos.
+/// Corre solo con HOUSE_TEST_SL_DIR (la carpeta de datos de la app) y HOUSE_TEST_SL_OUT puestos.
 final class SmartLifeLiveListing: XCTestCase {
     @MainActor
     func testListInfrared() async throws {
         let env = ProcessInfo.processInfo.environment
-        guard let dir = env["HOUSE_TEST_SL_DIR"], let out = env["HOUSE_TEST_SL_OUT"] else { throw XCTSkip("live only") }
+        guard let dir = env["HOUSE_TEST_SL_DIR"], let out = env["HOUSE_TEST_SL_OUT"] else { throw XCTSkip("solo en vivo") }
         let directory = URL(fileURLWithPath: dir)
         let cloud = SmartLifePlatform(directory: directory) { FileSecretStore(url: directory.appendingPathComponent("\($0).json")) }
         let devices = try await cloud.listDevices()

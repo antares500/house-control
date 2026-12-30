@@ -1,11 +1,11 @@
 import Foundation
 
-/// Samsung's Tizen TVs (2016 on), through the remote-control channel their own phone app uses:
-/// a WebSocket on port 8002 (TLS, the TV's self-signed certificate) or 8001 on older sets. The
-/// first time, the TV asks the owner to allow "House Control" and hands back a token that lets
-/// it in without asking again. Keys go through that socket; whether the TV is on and what it is
-/// comes from its REST device info on 8001; the volume level, when the TV offers it, from UPnP's
-/// RenderingControl on 9197. Tizen does not say which app is in front.
+/// Televisores Tizen de Samsung (2016 en adelante), por el canal de mando que usa su propia
+/// app de móvil: un WebSocket en el puerto 8002 (TLS, el certificado autofirmado del
+/// televisor) u 8001 en aparatos viejos. La primera vez, el televisor pide al dueño que
+/// permita «House Control» y devuelve un token que lo deja entrar sin preguntar otra vez. Las
+/// teclas van por ese socket; si el televisor está encendido y qué es viene de su info REST
+/// de dispositivo en 8001; el nivel de volumen, cuando el televisor lo ofrece, del RenderingControl UPnP en 9197. Tizen no dice qué app está al frente.
 @MainActor
 final class SamsungTVDriver: TVDriver {
     var onChange: (() -> Void)?
@@ -13,9 +13,9 @@ final class SamsungTVDriver: TVDriver {
     private let save: (TVRecord) -> Void
     private var socket: TVWebSocket?
     private var reader: Task<Void, Never>?
-    /// Whether UPnP answered the last time it was asked: a level can be set, not just steps.
+    /// Si UPnP respondió la última vez que se le preguntó: se puede poner un nivel, no solo pasos.
     private var upnpWorks = false
-    /// Tizen has separate play and pause keys; this is which one "playpause" sends next.
+    /// Tizen tiene teclas de reproducir y pausar separadas; esto es cuál envía «playpause» la próxima vez.
     private var paused = false
 
     init(record: TVRecord, save: @escaping (TVRecord) -> Void) {
@@ -23,10 +23,10 @@ final class SamsungTVDriver: TVDriver {
         self.save = save
     }
 
-    /// The name the TV shows when asking to allow House Control.
+    /// El nombre que muestra el televisor al pedir permitir House Control.
     static let clientName = "House Control"
 
-    /// Samsung's key codes for every key of the panel.
+    /// Los códigos de tecla de Samsung para cada tecla del panel.
     static let keyCodes: [String: String] = [
         "up": "KEY_UP", "down": "KEY_DOWN", "left": "KEY_LEFT", "right": "KEY_RIGHT", "ok": "KEY_ENTER",
         "back": "KEY_RETURN", "home": "KEY_HOME", "menu": "KEY_MENU", "info": "KEY_INFO", "guide": "KEY_GUIDE",
@@ -38,18 +38,18 @@ final class SamsungTVDriver: TVDriver {
         "5": "KEY_5", "6": "KEY_6", "7": "KEY_7", "8": "KEY_8", "9": "KEY_9",
     ]
 
-    /// Common Tizen apps: Tizen cannot list what is installed to a remote.
+    /// Apps Tizen comunes: Tizen no puede listar a un mando lo que está instalado.
     static let apps: [[String: String]] = [
         ("YouTube", "111299001912"), ("Netflix", "3201907018807"), ("Prime Video", "3201910019365"),
         ("Disney+", "3201901017640"), ("Apple TV", "3201807016597"), ("Spotify", "3201606009684"),
         ("Plex", "3201512006963"),
     ].map { ["id": $0.1, "name": $0.0] }
 
-    // MARK: - Messages
+    // MARK: - Mensajes
 
-    /// The socket addresses to try, newest first: TLS with the token, then the old plain port.
+    /// Las direcciones de socket que probar, la más nueva primero: TLS con el token, después el puerto plano viejo.
     static func socketURLs(host: String, token: String?) -> [URL] {
-        // Written out by hand: Samsung's own apps send the base64 name as it is, "==" and all.
+        // Escrito a mano: las apps propias de Samsung envían el nombre base64 tal cual, «==» y todo.
         let name = "name=" + Data(clientName.utf8).base64EncodedString()
         let path = "/api/v2/channels/samsung.remote.control?"
         var secure = TVNet.base(host, 8002, scheme: "wss") + path + name
@@ -75,11 +75,11 @@ final class SamsungTVDriver: TVDriver {
     }
 
     enum Event: Equatable {
-        /// The TV let us in, with a token when it uses them.
+        /// El televisor nos dejó entrar, con un token cuando los usa.
         case connected(token: String?)
-        /// The owner turned House Control down on the TV.
+        /// El dueño rechazó House Control en el televisor.
         case refused
-        /// Nobody answered the TV's question.
+        /// Nadie respondió la pregunta del televisor.
         case timedOut
         case other
     }
@@ -96,12 +96,12 @@ final class SamsungTVDriver: TVDriver {
         }
     }
 
-    /// What the TV's REST device info says.
+    /// Lo que dice la info REST de dispositivo del televisor.
     struct Info: Equatable {
         var name: String?
         var model: String?
         var mac: String?
-        /// "on", "standby"…; nil on TVs too old to say (they only answer while on).
+        /// "on", "standby"…; nil en televisores demasiado viejos para decirlo (solo responden encendidos).
         var power: String?
     }
 
@@ -116,14 +116,14 @@ final class SamsungTVDriver: TVDriver {
                     power: (device["PowerState"] as? String)?.lowercased())
     }
 
-    /// The device info, from the plain port or, on sets that only serve it there, the TLS one.
+    /// La info de dispositivo, del puerto plano o, en aparatos que solo la sirven ahí, del TLS.
     nonisolated static func info(_ host: String, timeout: TimeInterval) async throws -> Info {
         for base in [TVNet.base(host, 8001), TVNet.base(host, 8002, scheme: "https")] {
             if let data = await TVNet.get(base + "/api/v2/", timeout: timeout), let info = info(data) {
                 return info
             }
         }
-        throw ServiceFailure("No Samsung TV answered at \(host)")
+        throw ServiceFailure("Ningún televisor Samsung respondió en \(host)")
     }
 
     static func soap(_ action: String, _ arguments: String) -> Data {
@@ -133,12 +133,12 @@ final class SamsungTVDriver: TVDriver {
             + "<InstanceID>0</InstanceID>\(arguments)</u:\(action)></s:Body></s:Envelope>").utf8)
     }
 
-    // MARK: - The remote channel
+    // MARK: - El canal de mando
 
-    /// Opens the remote channel and waits up to `wait` seconds for the TV to let us in (which,
-    /// without a token, takes the owner pressing Allow on the TV).
+    /// Abre el canal de mando y espera hasta `wait` segundos a que el televisor nos deje entrar
+    /// (lo que, sin token, lleva que el dueño pulse Permitir en el televisor).
     private static func connect(_ host: String, token: String?, wait: TimeInterval) async throws -> (TVWebSocket, String?) {
-        var failure: Error = ServiceFailure("The Samsung TV did not answer")
+        var failure: Error = ServiceFailure("El televisor Samsung no respondió")
         for url in socketURLs(host: host, token: token) {
             let socket: TVWebSocket
             do {
@@ -148,7 +148,7 @@ final class SamsungTVDriver: TVDriver {
                 continue
             }
             let started = Date()
-            // Closing the socket is what ends a receive that waits too long.
+            // Cerrar el socket es lo que termina una recepción que espera demasiado.
             let timer = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
                 if !Task.isCancelled { socket.close() }
@@ -162,10 +162,10 @@ final class SamsungTVDriver: TVDriver {
                         return (socket, token)
                     case .refused:
                         socket.close()
-                        throw ServiceFailure("The TV did not allow House Control. Allow it under Settings › General › External Device Manager › Device Connection Manager, then pair again.")
+                        throw ServiceFailure("El televisor no permitió House Control. Permítelo en Settings › General › External Device Manager › Device Connection Manager y después empareja otra vez.")
                     case .timedOut:
                         socket.close()
-                        throw ServiceFailure("Nobody allowed House Control on the TV in time")
+                        throw ServiceFailure("Nadie permitió House Control en el televisor a tiempo")
                     case .other:
                         continue
                     }
@@ -175,7 +175,7 @@ final class SamsungTVDriver: TVDriver {
             } catch {
                 socket.close()
                 if Date().timeIntervalSince(started) >= wait - 0.5 {
-                    throw ServiceFailure("Nobody allowed House Control on the TV in time")
+                    throw ServiceFailure("Nadie permitió House Control en el televisor a tiempo")
                 }
                 failure = error
             }
@@ -193,7 +193,7 @@ final class SamsungTVDriver: TVDriver {
         }
         socket = fresh
         reader?.cancel()
-        // The TV's events are not needed, but reading them is how a dropped socket is noticed.
+        // Los eventos del televisor no hacen falta, pero leerlos es como se nota un socket caído.
         reader = Task { @MainActor [weak self] in
             do {
                 while true { _ = try await fresh.receive() }
@@ -204,7 +204,7 @@ final class SamsungTVDriver: TVDriver {
         return fresh
     }
 
-    /// Sends one message, once more on a fresh socket if the kept one went stale.
+    /// Envía un mensaje, una vez más en un socket nuevo si el conservado se quedó viejo.
     private func post(_ text: String) async throws {
         let reused = socket?.isOpen == true
         do {
@@ -221,7 +221,7 @@ final class SamsungTVDriver: TVDriver {
         try await post(Self.keyMessage(code))
     }
 
-    // MARK: - UPnP volume
+    // MARK: - Volumen UPnP
 
     private func upnp(_ action: String, _ arguments: String) async throws -> [String: String] {
         let (data, status) = try await TVNet.fetch(
@@ -229,11 +229,11 @@ final class SamsungTVDriver: TVDriver {
             headers: ["Content-Type": "text/xml; charset=\"utf-8\"",
                       "SOAPACTION": "\"urn:schemas-upnp-org:service:RenderingControl:1#\(action)\""],
             timeout: 2)
-        guard status == 200 else { throw ServiceFailure("The TV's UPnP turned \(action) down (\(status))") }
+        guard status == 200 else { throw ServiceFailure("El UPnP del televisor rechazó \(action) (\(status))") }
         return TVXML.values(data)
     }
 
-    // MARK: - Pairing
+    // MARK: - Emparejamiento
 
     static func pair(_ record: TVRecord) async throws -> TVRecord {
         var out = record
@@ -277,7 +277,7 @@ final class SamsungTVDriver: TVDriver {
 
     func send(_ patch: [String: Any]) async throws {
         if let on = patch["on"] as? Bool {
-            // Wake-on-LAN went out already; a TV asleep with its network up wakes with its power key.
+            // Wake-on-LAN ya salió; un televisor dormido con la red en pie despierta con su tecla de encendido.
             let info = try? await Self.info(record.host, timeout: 2)
             if on {
                 if info?.power == "standby" { try await press("KEY_POWER") }
@@ -290,7 +290,7 @@ final class SamsungTVDriver: TVDriver {
             do {
                 _ = try await upnp("SetVolume", "<Channel>Master</Channel><DesiredVolume>\(volume)</DesiredVolume>")
             } catch {
-                throw ServiceFailure("This TV takes volume up and down only")
+                throw ServiceFailure("Este televisor solo acepta subir y bajar el volumen")
             }
         }
         if let muted = patch["muted"] as? Bool {
@@ -299,7 +299,7 @@ final class SamsungTVDriver: TVDriver {
             }
         }
         if let key = patch["key"] as? String {
-            guard var code = Self.keyCodes[key] else { throw ServiceFailure("A Samsung TV has no \(key) key") }
+            guard var code = Self.keyCodes[key] else { throw ServiceFailure("Un televisor Samsung no tiene tecla \(key)") }
             if key == "playpause" { code = paused ? "KEY_PLAY" : "KEY_PAUSE" }
             try await press(code)
             if code == "KEY_PLAY" { paused = false }

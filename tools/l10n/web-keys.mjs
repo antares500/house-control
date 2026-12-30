@@ -1,17 +1,17 @@
 #!/usr/bin/env node
-// The web UI's translation keys (web/src/i18n.js): every t('…'), tc('context', '…') and
-// tn(n, '…one', '…other') in web/src, plus the names in the bundled demo plans (shown through
-// tc('demo', name)), written to web/src/locales/en.keys.json for translators.
+// Las claves de traducción de la interfaz web (web/src/i18n.js): cada t('…'), tc('contexto', '…') y
+// tn(n, '…one', '…other') en web/src, más los nombres de los planos de demostración incluidos (mostrados con
+// tc('demo', name)), escritos en web/src/locales/en.keys.json para los traductores.
 //
-//   node tools/l10n/web-keys.mjs          extract and write en.keys.json
-//   node tools/l10n/web-keys.mjs --check  also report, per language, the keys its dictionary is
-//                                          missing, the ones no longer used and placeholders that
-//                                          do not match ({name} in the key but not in the text)
+//   node tools/l10n/web-keys.mjs          extrae y escribe en.keys.json
+//   node tools/l10n/web-keys.mjs --check  además avisa, por idioma, de las claves que le faltan a su
+//                                          diccionario, las que ya no se usan y los marcadores que
+//                                          no coinciden ({name} en la clave pero no en el texto)
 //
-// Exits with 1 when a call is not a plain literal (a variable, `${}` in a template literal, a
-// string glued with +) or, with --check, when a dictionary is not complete and clean. A call
-// that is meant to take a computed key (the demo names) carries an `l10n-dynamic` comment.
-// agent/tools.js and agent/plan-edit.js talk to AI assistants and stay English: not scanned.
+// Sale con 1 cuando una llamada no es un literal simple (una variable, `${}` en un template literal, una
+// cadena pegada con +) o, con --check, cuando un diccionario no está completo y limpio. Una llamada
+// pensada para tomar una clave calculada (los nombres de demostración) lleva un comentario `l10n-dynamic`.
+// agent/tools.js y agent/plan-edit.js hablan con asistentes de IA y se quedan en inglés: no se escanean.
 
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, dirname } from 'node:path';
@@ -25,51 +25,51 @@ const OUT = join(LOCALES, 'en.keys.json');
 const LANGUAGES = ['ja', 'fr', 'es', 'de', 'it', 'el', 'tr', 'zh-Hant', 'ru'];
 const SKIP = new Set(['agent/tools.js', 'agent/plan-edit.js']);
 
-// What a translator cannot tell from the English alone.
+// Lo que un traductor no puede saber solo por el inglés.
 const NOTES = {
-  'Off': 'State of a lamp or an AC (switched off). The airflow position is "airflow|Off".',
-  'On': 'State of a lamp or an AC (switched on); also a scene rule ("turn it on").',
-  'airflow|Off': 'AC louvre position: fixed, not swinging. Not the power state.',
-  'airflow|Swing': 'AC louvre position: sweeping up and down.',
-  'ac mode|Fan': 'AC mode: fan only, no cooling or heating.',
-  'ac mode|Auto': 'AC mode: picks cooling or heating by itself.',
-  'ac mode|Dry': 'AC mode: dehumidifying.',
-  'fan speed|Auto': 'AC fan speed chosen by the unit.',
-  'fan speed|Fan': 'Short label (iPhone) of the AC fan-speed control; "Fan speed" on wider screens.',
-  'Floor': 'A storey of the building (ground floor, first floor), not the flooring.',
-  'Floors': 'Storeys of the building.',
-  'All': 'Room filter: every room of the home.',
-  'Home': 'The person\'s home (also the default name of a new plan).',
-  'Idle': 'An AC that is on but not running right now (its thermostat is satisfied).',
-  'AC': 'Short for air conditioner.',
-  '{n} of {total} on': 'Lamps switched on, out of all lamps in the room or home.',
-  '**{n} of {total}** lights on': 'Keep the ** markers around the part drawn in bold.',
+  'Off': 'Estado de una lámpara o un aire acondicionado (apagado). La posición del flujo de aire es "airflow|Off".',
+  'On': 'Estado de una lámpara o un aire acondicionado (encendido); también una regla de escena ("turn it on").',
+  'airflow|Off': 'Posición de la lama del aire acondicionado: fija, sin oscilar. No es el estado de encendido.',
+  'airflow|Swing': 'Posición de la lama del aire acondicionado: barriendo arriba y abajo.',
+  'ac mode|Fan': 'Modo del aire acondicionado: solo ventilador, sin enfriar ni calentar.',
+  'ac mode|Auto': 'Modo del aire acondicionado: elige enfriar o calentar por sí solo.',
+  'ac mode|Dry': 'Modo del aire acondicionado: deshumidificando.',
+  'fan speed|Auto': 'Velocidad del ventilador del aire acondicionado elegida por la unidad.',
+  'fan speed|Fan': 'Etiqueta corta (iPhone) del control de velocidad del ventilador; "Fan speed" en pantallas más anchas.',
+  'Floor': 'Una planta del edificio (planta baja, primera planta), no el suelo.',
+  'Floors': 'Plantas del edificio.',
+  'All': 'Filtro de habitaciones: todas las habitaciones de la casa.',
+  'Home': 'La casa de la persona (también el nombre por defecto de un plano nuevo).',
+  'Idle': 'Un aire acondicionado encendido pero sin funcionar ahora mismo (su termostato está satisfecho).',
+  'AC': 'Abreviatura de aire acondicionado.',
+  '{n} of {total} on': 'Lámparas encendidas, de todas las de la habitación o la casa.',
+  '**{n} of {total}** lights on': 'Mantén los marcadores ** alrededor de la parte dibujada en negrita.',
   '**No** lights on': 'Keep the ** markers around the part drawn in bold.',
-  'Room {temp}°': 'The temperature measured in the room.',
-  'Room **{temp}°C**': 'The temperature measured in the room. Keep the ** markers.',
-  '{mode} {temp}°': 'AC mode and set temperature, e.g. "Cool 23°".',
-  '{name}: {message}': 'A device name and the error it reported.',
-  'Spots': 'Ceiling spotlights (a type of light fixture).',
-  'Sleep': 'AC sleep mode.',
-  'Eco Mode': 'AC energy-saving mode.',
-  'Live': 'The AI Access link is running.',
-  'now': 'Time of an activity entry: just now.',
-  'X': 'Coordinate axis.',
-  'Head, m': 'Window head: the height of the top of the window, in metres.',
-  'Sill, m': 'Window sill height, in metres.',
-  'Use': 'Button: use this server address.',
-  'Pair': 'Button: pair with this Hue Bridge.',
-  '{name} copy': 'Name of a duplicated scene.',
-  '{room} AC': 'Default name of a new air conditioner in a room.',
-  '3D': 'Button that shows the 3D view.',
-  'Plan': 'Button that shows the 2D floor plan.',
+  'Room {temp}°': 'La temperatura medida en la habitación.',
+  'Room **{temp}°C**': 'La temperatura medida en la habitación. Mantén los marcadores **.',
+  '{mode} {temp}°': 'Modo del aire acondicionado y temperatura de consigna, p. ej. "Cool 23°".',
+  '{name}: {message}': 'El nombre de un dispositivo y el error que reportó.',
+  'Spots': 'Focos de techo (un tipo de luminaria).',
+  'Sleep': 'Modo sueño del aire acondicionado.',
+  'Eco Mode': 'Modo de ahorro de energía del aire acondicionado.',
+  'Live': 'El enlace de AI Access está en marcha.',
+  'now': 'Hora de una entrada de actividad: ahora mismo.',
+  'X': 'Eje de coordenadas.',
+  'Head, m': 'Dintel de ventana: la altura de la parte superior de la ventana, en metros.',
+  'Sill, m': 'Altura del alféizar de la ventana, en metros.',
+  'Use': 'Botón: usar esta dirección de servidor.',
+  'Pair': 'Botón: emparejar con este Hue Bridge.',
+  '{name} copy': 'Nombre de una escena duplicada.',
+  '{room} AC': 'Nombre por defecto de un aire acondicionado nuevo en una habitación.',
+  '3D': 'Botón que muestra la vista 3D.',
+  'Plan': 'Botón que muestra el plano 2D.',
 };
 const NOTE_PREFIX = [
-  ['demo|', 'Name in a bundled demo home (room, lamp, AC, scene, floor or the home itself).'],
-  ['icon|', 'Name of an icon a scene can have.'],
+  ['demo|', 'Nombre en una casa de demostración incluida (habitación, lámpara, aire acondicionado, escena, planta o la propia casa).'],
+  ['icon|', 'Nombre de un icono que puede tener una escena.'],
 ];
 
-/* ---------- a small JavaScript tokenizer: strings, templates, regexes and comments ---------- */
+/* ---------- un pequeño tokenizador de JavaScript: cadenas, templates, regex y comentarios ---------- */
 
 function tokenize(src) {
   const tokens = [];
@@ -107,9 +107,9 @@ function tokenize(src) {
     i++;
     return out;
   };
-  // Template literals: the text up to the closing ` or the next `${`. What is inside `${…}` is
-  // tokenized like any other code (a t() call in there is a key too); `templates` holds the
-  // template tokens whose `${` is open, with the depth of the braces inside it.
+  // Template literals: el texto hasta el ` de cierre o el siguiente `${`. Lo que hay dentro de `${…}` se
+  // tokeniza como cualquier otro código (una llamada t() ahí también es una clave); `templates` guarda los
+  // tokens de template cuyo `${` está abierto, con la profundidad de las llaves de dentro.
   const templates = [];
   const readTemplatePart = (tok) => {
     while (i < src.length && src[i] !== '`') {
@@ -124,7 +124,7 @@ function tokenize(src) {
       if (src[i] === '\n') line++;
       tok.value += src[i++];
     }
-    i++; // the closing `
+    i++; // el ` de cierre
   };
 
   while (i < src.length) {
@@ -185,7 +185,7 @@ function tokenize(src) {
       push('number', src.slice(start, i), start, startLine);
       continue;
     }
-    // Multi-character operators matter only for "?." and "=>"; one character each is enough.
+    // Los operadores de varios caracteres solo importan para "?." y "=>"; un carácter cada uno basta.
     if (c === '?' && src[i + 1] === '.') { push('punct', '?.', start, startLine); i += 2; continue; }
     push('punct', c, start, startLine);
     i++;
@@ -193,9 +193,9 @@ function tokenize(src) {
   return tokens;
 }
 
-/* ---------- the calls ---------- */
+/* ---------- las llamadas ---------- */
 
-const keys = new Map(); // key -> entry
+const keys = new Map(); // clave -> entrada
 const problems = [];
 const lineHas = (src, line, text) => (src.split('\n')[line - 1] || '').includes(text);
 
@@ -203,10 +203,10 @@ function addKey(key, entry) {
   const had = keys.get(key);
   if (!had) { keys.set(key, entry); return; }
   if (entry.plural && had.plural && had.one !== entry.one) {
-    problems.push(`${entry.at}: "${key}" has the singular "${entry.one}" here but "${had.one}" at ${had.at}`);
+    problems.push(`${entry.at}: "${key}" tiene el singular "${entry.one}" aquí pero "${had.one}" en ${had.at}`);
   }
   if (Boolean(entry.plural) !== Boolean(had.plural)) {
-    problems.push(`${entry.at}: "${key}" is used both with tn() and without (first at ${had.at}); give one of them other words`);
+    problems.push(`${entry.at}: "${key}" se usa con tn() y sin él (primero en ${had.at}); dale a uno de ellos otras palabras`);
   }
 }
 
@@ -215,27 +215,27 @@ function scanFile(file) {
   const where = (tok) => `web/src/${rel}:${tok.line}`;
   const src = readFileSync(file, 'utf8');
   const tokens = tokenize(src).filter((tok) => tok.type !== 'comment');
-  // A literal argument: a string, or a template without ${}. Anything else is reported.
+  // Un argumento literal: una cadena, o un template sin ${}. Cualquier otra cosa se avisa.
   const literal = (k, fn) => {
     const tok = tokens[k];
     const next = tokens[k + 1];
     if (!tok) return null;
     const dynamic = lineHas(src, tok.line, 'l10n-dynamic');
     if (tok.type === 'template' && tok.interpolated) {
-      if (!dynamic) problems.push(`${where(tok)}: ${fn}() with \${} in a template literal — use a {placeholder} instead`);
+      if (!dynamic) problems.push(`${where(tok)}: ${fn}() con \${} en un template literal — usa un {placeholder} en su lugar`);
       return null;
     }
     if (tok.type !== 'string' && tok.type !== 'template') {
-      if (!dynamic) problems.push(`${where(tok)}: ${fn}() called with a non-literal (${tok.value}…) — keys must be literal strings`);
+      if (!dynamic) problems.push(`${where(tok)}: ${fn}() llamado con algo no literal (${tok.value}…) — las claves deben ser cadenas literales`);
       return null;
     }
     if (next?.type === 'punct' && next.value === '+') {
-      problems.push(`${where(tok)}: ${fn}() with a string glued together with + — use one literal with {placeholders}`);
+      problems.push(`${where(tok)}: ${fn}() con una cadena pegada con + — usa un solo literal con {placeholders}`);
       return null;
     }
     return tok.value;
   };
-  // Index of the token after the next top-level comma from k on (the first argument of tn).
+  // Índice del token tras la siguiente coma de nivel superior desde k (el primer argumento de tn).
   const afterArg = (k) => {
     let depth = 0;
     for (; k < tokens.length; k++) {
@@ -262,15 +262,15 @@ function scanFile(file) {
     } else if (fn === 'tc') {
       const context = literal(k + 2, fn);
       if (context == null) continue;
-      if (!comma(k + 3)) { problems.push(`${at}: tc() needs (context, text)`); continue; }
+      if (!comma(k + 3)) { problems.push(`${at}: tc() necesita (context, text)`); continue; }
       const text = literal(k + 4, fn);
       if (text != null) addKey(`${context}|${text}`, { key: `${context}|${text}`, at, context, text });
     } else {
       const j = afterArg(k + 2);
-      if (j < 0) { problems.push(`${at}: tn() needs (n, one, other)`); continue; }
+      if (j < 0) { problems.push(`${at}: tn() necesita (n, one, other)`); continue; }
       const one = literal(j, fn);
       if (one == null) continue;
-      if (!comma(j + 1)) { problems.push(`${at}: tn() needs (n, one, other)`); continue; }
+      if (!comma(j + 1)) { problems.push(`${at}: tn() necesita (n, one, other)`); continue; }
       const other = literal(j + 2, fn);
       if (other != null) addKey(other, { key: other, at, plural: true, one });
     }
@@ -287,7 +287,7 @@ function walk(dir) {
   }
 }
 
-// The bundled demo homes: their names go through tc('demo', name) (config.js translateDemo).
+// Las casas de demostración incluidas: sus nombres pasan por tc('demo', name) (translateDemo en config.js).
 function scanPlans() {
   for (const name of readdirSync(PLANS).filter((n) => n.endsWith('.json')).sort()) {
     const plan = JSON.parse(readFileSync(join(PLANS, name), 'utf8'));
@@ -315,7 +315,7 @@ writeFileSync(OUT, `${JSON.stringify(entries, null, 2)}\n`);
 
 const plural = entries.filter((e) => e.plural).length;
 const contexts = [...new Set(entries.filter((e) => e.context).map((e) => e.context))];
-console.log(`${entries.length} keys (${plural} plural, ${entries.filter((e) => e.context).length} with a context: ${contexts.join(', ')}) → ${relative(ROOT, OUT)}`);
+console.log(`${entries.length} claves (${plural} en plural, ${entries.filter((e) => e.context).length} con contexto: ${contexts.join(', ')}) → ${relative(ROOT, OUT)}`);
 for (const p of problems) console.error(`  ✗ ${p}`);
 
 let failed = problems.length > 0;
@@ -325,7 +325,7 @@ if (process.argv.includes('--check')) {
   for (const lang of LANGUAGES) {
     let dict;
     try { dict = JSON.parse(readFileSync(join(LOCALES, `${lang}.json`), 'utf8')); } catch (e) {
-      console.error(`${lang}: cannot read ${lang}.json (${e.message})`);
+      console.error(`${lang}: no se puede leer ${lang}.json (${e.message})`);
       failed = true;
       continue;
     }
@@ -337,24 +337,24 @@ if (process.argv.includes('--check')) {
       if (value == null || value === '' || (typeof value === 'object' && !value.other)) { missing.push(e.key); continue; }
       const want = (e.placeholders || []).filter((v) => !(e.plural && v === 'n')).join();
       for (const form of forms) {
-        if (typeof form !== 'string') { bad.push(`${e.key}: not text`); continue; }
+        if (typeof form !== 'string') { bad.push(`${e.key}: no es texto`); continue; }
         const got = placeholders(form).filter((v, i, a) => a.indexOf(v) === i && !(e.plural && v === 'n')).join();
-        if (got !== want) bad.push(`"${e.key}": placeholders {${got}} instead of {${want}} in "${form}"`);
-        if (/\*\*/.test(e.key) !== /\*\*/.test(form)) bad.push(`"${e.key}": the ** bold markers are missing in "${form}"`);
+        if (got !== want) bad.push(`"${e.key}": marcadores {${got}} en vez de {${want}} en "${form}"`);
+        if (/\*\*/.test(e.key) !== /\*\*/.test(form)) bad.push(`"${e.key}": faltan los marcadores ** de negrita en "${form}"`);
       }
     }
     const stale = Object.keys(dict).filter((k) => !known.has(k));
     const done = entries.length - missing.length;
-    console.log(`${lang.padEnd(8)} ${done}/${entries.length} translated${missing.length ? `, ${missing.length} missing` : ''}${stale.length ? `, ${stale.length} stale` : ''}${bad.length ? `, ${bad.length} wrong` : ''}`);
+    console.log(`${lang.padEnd(8)} ${done}/${entries.length} traducidas${missing.length ? `, ${missing.length} ausentes` : ''}${stale.length ? `, ${stale.length} obsoletas` : ''}${bad.length ? `, ${bad.length} incorrectas` : ''}`);
     const show = (label, list) => {
       if (!list.length) return;
       console.log(`  ${label}:`);
       for (const k of list.slice(0, 40)) console.log(`    ${k}`);
-      if (list.length > 40) console.log(`    … and ${list.length - 40} more`);
+      if (list.length > 40) console.log(`    … y ${list.length - 40} más`);
     };
-    if (process.argv.includes('--verbose') || missing.length <= 40) show('missing', missing);
-    show('stale (no longer used)', stale);
-    show('wrong', bad);
+    if (process.argv.includes('--verbose') || missing.length <= 40) show('ausentes', missing);
+    show('obsoletas (ya no se usan)', stale);
+    show('incorrectas', bad);
     if (missing.length || stale.length || bad.length) failed = true;
   }
 }

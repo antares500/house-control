@@ -1,4 +1,4 @@
-// Wall-mounted AC unit with an animated airflow made of additive streaks.
+// Aparato de aire acondicionado de pared con un flujo de aire animado hecho de estelas aditivas.
 import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -19,7 +19,7 @@ const WALL_ROT = { north: 0, south: Math.PI, west: Math.PI / 2, east: -Math.PI /
 
 const STREAKS = 72;
 const REACH = 2.5;
-const FLOOR_CLEARANCE = 0.02; // streaks skim just above the floor, never under it
+const FLOOR_CLEARANCE = 0.02; // las estelas rozan justo sobre el suelo, nunca bajo él
 
 export class ACUnit {
   constructor(cfg) {
@@ -31,7 +31,7 @@ export class ACUnit {
     this.group.rotation.y = WALL_ROT[cfg.wall];
 
     const body = new THREE.Group();
-    body.position.z = 0.1 + 0.105; // sit on the inner face of the wall
+    body.position.z = 0.1 + 0.105; // apoyado en la cara interior de la pared
     const shell = mat('#f3f4f6', { rough: 0.35 });
     this.led = new THREE.MeshStandardMaterial({ color: '#30343c', emissive: '#000000', roughness: 0.4 });
     this.flap = box(0.8, 0.012, 0.075, mat('#e3e5e9', { rough: 0.35 }), { r: 0.004 });
@@ -50,12 +50,12 @@ export class ACUnit {
     this.group.add(body);
     this.body = body;
 
-    // Soft coloured wash so the mode reads on the wall and floor.
+    // Baño de color suave para que el modo se lea en la pared y el suelo.
     this.wash = new THREE.PointLight(0xffffff, 0, 3.4, 2);
     this.wash.position.set(0, -0.5, 0.75);
     this.group.add(this.wash);
 
-    // Fat lines (screen-space width) so the streaks stay readable over lit walls.
+    // Líneas gruesas (ancho en espacio de pantalla) para que las estelas sigan legibles sobre paredes iluminadas.
     const geo = new LineSegmentsGeometry();
     geo.setPositions(new Float32Array(STREAKS * 6));
     geo.setColors(new Float32Array(STREAKS * 6));
@@ -69,8 +69,8 @@ export class ACUnit {
     this.flow.frustumCulled = false;
     this.flow.position.z = 0.1 + 0.15;
     this.flow.position.y = -0.17;
-    // The floor in the flow's own frame: a unit mounted low (a heater at knee height) would
-    // otherwise blow its air straight through it.
+    // El suelo en el propio marco del flujo: un aparato montado bajo (un calefactor a la altura de la rodilla) si no
+    // soplaría su aire directamente a través de él.
     this.floorY = FLOOR_CLEARANCE - (cfg.y + this.flow.position.y);
     this.flow.visible = false;
     this.group.add(this.flow);
@@ -151,7 +151,7 @@ export class ACUnit {
       const spread = 0.36 + 0.5 * t;
       const sway = Math.sin(this.clock * 1.6 + seed.wobble + t * 5) * 0.035 * t;
       const y = -sin * d - 0.35 * t * t;
-      // Air that reaches the floor spreads out along it instead of going on down.
+      // El aire que llega al suelo se extiende a lo largo de él en vez de seguir bajando.
       const under = Math.max(0, this.floorY - y);
       out[o] = seed.u * (spread + under * 0.5) + sway;
       out[o + 1] = y + under;

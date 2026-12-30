@@ -105,6 +105,6 @@ final class PropuestaHabitacionesTests: XCTestCase {
 
     func testCrearPlanoSinHabitacionesEsLaCasaVacia() {
         let plano = PropuestaHabitaciones.crearPlano(nombre: "Mi casa", habitaciones: [])
-        XCTAssertEqual(PlanEditor(plan: plano).rooms.map(\.name), ["Living room"])
+        XCTAssertEqual(PlanEditor(plan: plano).rooms.map(\.name), ["Salón"])
     }
 }

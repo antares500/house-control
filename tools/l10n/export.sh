@@ -1,20 +1,20 @@
 #!/bin/zsh
-# Refreshes the String Catalogs of the iPhone/iPad app and its widgets from the code.
+# Actualiza los String Catalogs de la app de iPhone/iPad y sus widgets desde el código.
 #
 #   tools/l10n/export.sh
 #
-# Xcode fills the catalogs from what it compiles, and the two editions compile different code
-# (Smart Life and the LiDAR scan only in project-smartlife.yml), so both are exported, one after
-# the other, and normalize.py puts their keys together in the repository's layout. Each edition
-# writes its own InfoPlist catalog (Resources/AppStore, Resources/SmartLife). Builds into
-# ios/build/DerivedData-l10n; ends with the Smart Life edition generated, as scripts/build-ios.sh
-# leaves it. Needs web/dist (npm --prefix web run build).
+# Xcode rellena los catálogos con lo que compila, y las dos ediciones compilan código distinto
+# (Smart Life y el escaneo LiDAR solo en project-smartlife.yml), así que se exportan ambas, una tras
+# otra, y normalize.py junta sus claves en el formato del repositorio. Cada edición
+# escribe su propio catálogo InfoPlist (Resources/AppStore, Resources/SmartLife). Compila en
+# ios/build/DerivedData-l10n; termina con la edición Smart Life generada, como la deja scripts/build-ios.sh.
+# Necesita web/dist (npm --prefix web run build).
 set -e
 ROOT=${0:A:h:h:h}
 TMP=$(mktemp -d)
 cd "$ROOT/ios"
 for spec in project.yml project-smartlife.yml; do
-  echo "▸ Exporting the strings of $spec"
+  echo "▸ Exportando las cadenas de $spec"
   xcodegen generate --spec $spec -q
   xcodebuild -exportLocalizations -project HouseControl.xcodeproj -scheme HouseControl \
     -localizationPath "$TMP/loc-$spec" -exportLanguage en -sdk iphonesimulator \

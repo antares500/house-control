@@ -1,11 +1,11 @@
 #!/usr/bin/swift
-// Draws the app icon (a lit house on a night-sky tile) and writes macos/AppIcon.icns,
-// docs/icon.png and the iPhone app's icon. Usage: ./scripts/make-icon.swift
+// Dibuja el icono de la app (una casa encendida sobre una baldosa de cielo nocturno) y escribe macos/AppIcon.icns,
+// docs/icon.png y el icono de la app de iPhone. Uso: ./scripts/make-icon.swift
 import AppKit
 
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 
-/// `fullBleed` is the iOS form: the artwork fills the square and the system rounds the corners.
+/// `fullBleed` es la forma de iOS: el dibujo llena el cuadrado y el sistema redondea las esquinas.
 func render(_ pixels: Int, fullBleed: Bool = false) -> Data {
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
                                samplesPerPixel: fullBleed ? 3 : 4, hasAlpha: !fullBleed, isPlanar: false, colorSpaceName: .deviceRGB,
@@ -17,12 +17,12 @@ func render(_ pixels: Int, fullBleed: Bool = false) -> Data {
     ctx.scaleBy(x: s, y: s)
 
     if fullBleed {
-        // The tile is drawn for the macOS grid; scale it up until it covers the canvas.
+        // La baldosa está dibujada para la rejilla de macOS; se escala hasta cubrir el lienzo.
         ctx.translateBy(x: 512, y: 512)
         ctx.scaleBy(x: 1024 / 824, y: 1024 / 824)
         ctx.translateBy(x: -512, y: -512)
     }
-    // macOS icon grid: an 824 pt tile centred on a 1024 pt canvas.
+    // Rejilla de iconos de macOS: una baldosa de 824 pt centrada en un lienzo de 1024 pt.
     let tile = CGRect(x: 100, y: 100, width: 824, height: 824)
     let shape = fullBleed ? CGPath(rect: tile, transform: nil)
         : CGPath(roundedRect: tile, cornerWidth: 185, cornerHeight: 185, transform: nil)
@@ -44,7 +44,7 @@ func render(_ pixels: Int, fullBleed: Bool = false) -> Data {
         NSColor(srgbRed: 0.36, green: 0.24, blue: 0.52, alpha: 1).cgColor,
     ] as CFArray, locations: [0, 0.55, 1])!
     ctx.drawLinearGradient(sky, start: CGPoint(x: 512, y: 100), end: CGPoint(x: 512, y: 924), options: [])
-    // Warm light spilling out of the house.
+    // Luz cálida saliendo de la casa.
     let glow = CGGradient(colorsSpace: space, colors: [
         NSColor(srgbRed: 1, green: 0.72, blue: 0.36, alpha: 0.75).cgColor,
         NSColor(srgbRed: 1, green: 0.62, blue: 0.3, alpha: 0).cgColor,
@@ -53,7 +53,7 @@ func render(_ pixels: Int, fullBleed: Bool = false) -> Data {
                            endCenter: CGPoint(x: 512, y: 430), endRadius: 430, options: [])
     ctx.restoreGState()
 
-    // The house: SF Symbol, tinted warm white.
+    // La casa: SF Symbol, teñido de blanco cálido.
     let config = NSImage.SymbolConfiguration(pointSize: fullBleed ? 380 : 430, weight: .semibold)
     if let symbol = NSImage(systemSymbolName: "house.fill", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
         let size = symbol.size
@@ -86,4 +86,4 @@ iconutil.waitUntilExit()
 try render(256).write(to: root.appendingPathComponent("docs/icon.png"))
 try render(1024, fullBleed: true)
     .write(to: root.appendingPathComponent("ios/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png"))
-print(iconutil.terminationStatus == 0 ? "✓ macos/AppIcon.icns, docs/icon.png, iOS AppIcon" : "✗ iconutil failed")
+print(iconutil.terminationStatus == 0 ? "✓ macos/AppIcon.icns, docs/icon.png, iOS AppIcon" : "✗ iconutil ha fallado")

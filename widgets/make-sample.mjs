@@ -1,5 +1,5 @@
-// Writes Resources/sample-home.json: the demo apartment in its "Cozy" scene, which the
-// widgets show until the app has written the real home (the widget gallery, a fresh install).
+// Escribe Resources/sample-home.json: el piso de demostración en su ambiente «Cozy», que los
+// widgets muestran hasta que la app ha escrito la casa real (la galería de widgets, una instalación nueva).
 //   node widgets/make-sample.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -20,4 +20,4 @@ store.setAC(config.acs[0].id, { on: true, target: 23 });
 for (const ac of Object.values(store.state.acs)) ac.roomTemp = 25.4;
 const snapshot = { ...widgetSnapshot(config, store, 'home'), updated: 0 };
 writeFileSync(new URL('Resources/sample-home.json', import.meta.url), `${JSON.stringify(snapshot)}\n`);
-process.exit(0); // the store's simulation timer would keep node running
+process.exit(0); // el temporizador de simulación del almacén mantendría node en marcha

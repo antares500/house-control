@@ -1,4 +1,5 @@
 import { post, call, isNative } from './bridge.js';
+import { t } from './i18n.js';
 
 const STORAGE_KEY = 'house-control:state:v1';
 
@@ -8,7 +9,7 @@ export const AC_SWINGS = ['swing', 'l1', 'l2', 'l3', 'l4', 'l5', 'off'];
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-// The bulbs of a tree or a garland: each palette is the colours its bulbs take in turn.
+// Las bombillas de un árbol o una guirnalda: cada paleta son los colores que toman sus bombillas por turnos.
 export const PALETTE_COLORS = {
   multi: ['#ff3045', '#ffb21f', '#2fd85c', '#2f7bff', '#ff4fd2'],
   warm: ['#ffb056', '#ffc078', '#ffa645'],
@@ -19,8 +20,8 @@ export const PALETTE_COLORS = {
   green: ['#22df5e', '#3ce872'],
   purple: ['#9d4dff', '#b56bff'],
 };
-// What a smart string of lights that takes one colour (or a white) is sent for each palette.
-// A multicoloured one is left as it is: one colour cannot say "every colour".
+// Lo que se envía para cada paleta a una guirnalda inteligente que acepta un color (o un blanco).
+// Una multicolor se deja como está: un solo color no puede decir "todos los colores".
 const PALETTE_DEVICE = {
   warm: { temp: 2700, color: '#ffb056' }, cool: { temp: 5600, color: '#eef3ff' }, blue: { color: '#2f6dff' },
   icy: { color: '#9fd0ff' }, red: { color: '#ff2b3a' }, green: { color: '#22df5e' }, purple: { color: '#9d4dff' },
@@ -33,15 +34,15 @@ function defaultLight(cfg) {
   return s;
 }
 
-// A robot vacuum: where it is in its day (`status`, VacuumVocabulary in DeviceService.swift),
-// its battery, suction (`fan`) and water (`mop`), and the clean under way or the last one:
-// `area` m² and `time` minutes. `job` is the clean this panel started or watches: which rooms
-// (plan room ids), how many seconds of it are done and since when it has been running, so
-// every view of the home (and a demo vacuum's own clock) puts the robot in the same place.
+// Un robot aspirador: dónde está en su día (`status`, VacuumVocabulary en DeviceService.swift),
+// su batería, aspiración (`fan`) y agua (`mop`), y la limpieza en curso o la última:
+// `area` m² y `time` minutos. `job` es la limpieza que este panel empezó o vigila: qué habitaciones
+// (ids de habitación del plano), cuántos segundos lleva y desde cuándo funciona, para que
+// cada vista de la casa (y el reloj propio de un aspirador de demostración) ponga el robot en el mismo sitio.
 export const VACUUM_FANS = ['quiet', 'balanced', 'turbo', 'max'];
-// How long a demo vacuum takes over `rooms` (plan room ids), in seconds: a few seconds a m², a
-// brisk version of a real robot's pace, so a demo clean is over in a few minutes. The 3D robot
-// drives its lanes at whatever speed finishes them in this time.
+// Cuánto tarda un aspirador de demostración en `rooms` (ids de habitación del plano), en segundos: unos segundos por m², una
+// versión ágil del ritmo de un robot real, para que una limpieza de demostración acabe en unos minutos. El robot 3D
+// recorre sus carriles a la velocidad que los termina en ese tiempo.
 export function vacuumJobLength(config, rooms) {
   const area = rooms.map((id) => config.rooms.find((r) => r.id === id)).filter(Boolean).reduce((a, r) => a + r.w * r.d, 0);
   return Math.max(20, area * 4.2);
@@ -51,9 +52,9 @@ function defaultVacuum() {
   return { status: 'docked', battery: 100, fan: 'balanced', mop: 'off', area: 0, time: 0, error: null, online: true, job: null };
 }
 
-// A TV: `on`, `volume` 0…100 and `muted`, what is on screen (`app` its name, `appId` the
-// platform's id for it), the input in use (`source`, an id from its features), `playing`
-// ("playing", "paused", "idle" or null when unknown) and `title`. A demo TV plays by itself.
+// Una tele: `on`, `volume` 0…100 y `muted`, lo que hay en pantalla (`app` su nombre, `appId` el
+// id de la plataforma para ella), la entrada en uso (`source`, un id de sus funciones), `playing`
+// ("playing", "paused", "idle" o null cuando no se sabe) y `title`. Una tele de demostración se reproduce sola.
 export const TV_KEYS = [
   'up', 'down', 'left', 'right', 'ok', 'back', 'home', 'menu', 'info', 'guide', 'settings', 'input',
   'playpause', 'play', 'pause', 'stop', 'next', 'previous', 'rewind', 'forward',
@@ -62,19 +63,19 @@ export const TV_KEYS = [
 ];
 const TV_BASIC_KEYS = ['up', 'down', 'left', 'right', 'ok', 'back', 'home', 'menu', 'playpause', 'volumeUp', 'volumeDown', 'mute'];
 const TV_PLAYING = ['playing', 'paused', 'idle'];
-// What a demo TV has on it, and what it plays in each app.
+// Lo que tiene una tele de demostración, y lo que reproduce en cada app.
 export const DEMO_TV_APPS = [
   { id: 'youtube', name: 'YouTube' }, { id: 'netflix', name: 'Netflix' }, { id: 'prime', name: 'Prime Video' },
-  { id: 'disney', name: 'Disney+' }, { id: 'spotify', name: 'Spotify' }, { id: 'live', name: 'Live TV' },
+  { id: 'disney', name: 'Disney+' }, { id: 'spotify', name: 'Spotify' }, { id: 'live', name: t('Live TV') },
 ];
-const DEMO_TV_SOURCES = [{ id: 'hdmi1', name: 'HDMI 1' }, { id: 'hdmi2', name: 'HDMI 2' }, { id: 'antenna', name: 'Antenna' }];
+const DEMO_TV_SOURCES = [{ id: 'hdmi1', name: 'HDMI 1' }, { id: 'hdmi2', name: 'HDMI 2' }, { id: 'antenna', name: t('Antenna') }];
 const DEMO_TV_TITLES = {
-  youtube: ['Northern lights over Lofoten — 4K', 'How a snowflake forms', 'Lo-fi beats to relax to'],
+  youtube: [t('Northern lights over Lofoten — 4K'), t('How a snowflake forms'), t('Lo-fi beats to relax to')],
   netflix: ['The Crown', 'Our Planet', 'Stranger Things'],
   prime: ['The Grand Tour', 'Reacher'],
   disney: ['The Mandalorian', 'Frozen'],
-  spotify: ['Winter playlist', 'Jazz for a quiet evening'],
-  live: ['News at nine', 'Evening football', 'Weather'],
+  spotify: [t('Winter playlist'), t('Jazz for a quiet evening')],
+  live: [t('News at nine'), t('Evening football'), t('Weather')],
 };
 function defaultTV() {
   return { on: false, volume: 18, muted: false, app: null, appId: null, source: null, playing: null, title: null, online: true };
@@ -84,37 +85,37 @@ function defaultAC(cfg, outdoor) {
   return {
     on: false, target: 24, mode: 'cool', fan: 'auto', swing: 'swing',
     sleep: false, eco: false, roomTemp: Math.min(outdoor - 2, 27),
-    // On but not running right now (a real thermostat says so); never sent to a device.
+    // Encendido pero sin funcionar ahora mismo (un termostato real lo dice); nunca se envía a un dispositivo.
     idle: false,
-    // When the auto-off timer switches it off (ms since 1970), or null. Kept here, never sent
-    // to a device: the panel's own clock runs it (see `timers` below).
+    // Cuándo lo apaga el temporizador de apagado automático (ms desde 1970), o null. Se guarda aquí, nunca se envía
+    // a un dispositivo: lo ejecuta el reloj propio del panel (ver `timers` abajo).
     timerEnd: null,
   };
 }
 
-// A camera: `on` false is privacy mode (the lens is covered / the camera is off); `night` is
-// its night vision (auto, on or off); `motion`, `record`, `flip` and `led` are its switches.
-// `pan` and `tiltBy` are where a demo camera has been turned to (a real one turns itself and
-// does not report it). None of these are sent for a demo camera: it is drawn from the model.
+// Una cámara: `on` en false es modo privado (la lente está tapada / la cámara está apagada); `night` es
+// su visión nocturna (auto, on u off); `motion`, `record`, `flip` y `led` son sus interruptores.
+// `pan` y `tiltBy` son hacia dónde se ha girado una cámara de demostración (una real se gira sola y
+// no lo informa). Nada de esto se envía para una cámara de demostración: se dibuja desde el modelo.
 export const CAMERA_NIGHT = ['auto', 'on', 'off'];
 export const CAMERA_PTZ = ['up', 'down', 'left', 'right'];
 const CAMERA_FIELDS = ['on', 'night', 'motion', 'record', 'flip', 'led'];
 function defaultCamera() {
   return { on: true, night: 'auto', motion: true, record: true, flip: false, led: true, online: true, pan: 0, tiltBy: 0 };
 }
-// What a demo camera can do: everything. A real one reports its own (applyRemote).
+// Lo que puede hacer una cámara de demostración: todo. Una real informa de lo suyo (applyRemote).
 const DEMO_CAMERA = { privacy: true, night: true, motion: true, record: true, flip: true, led: true, ptz: true, snapshot: true };
 const NO_CAMERA_FEATURES = { privacy: false, night: false, motion: false, record: false, flip: false, led: false, ptz: false, snapshot: false };
 const MAX_EVENTS = 30;
 
-// The auto-off timer's choices in minutes, and how late a timer may still fire after the app
-// was away (asleep, or closed): an AC switched on again by hand since is better left alone.
+// Las opciones del temporizador de apagado automático en minutos, y cuánto puede tardar un temporizador en dispararse tras estar la app
+// fuera (dormida o cerrada): un aire encendido otra vez a mano desde entonces es mejor dejarlo en paz.
 export const AC_TIMER_STEPS = [30, 60, 120, 180, 240, 360, 480];
 export const AC_TIMER_MAX = 12 * 60;
 const TIMER_GRACE = 6 * 3600 * 1000;
 
-// `timers`: this view runs the AC auto-off timers. Only one view of a home may (the panel; the
-// Mac's island shares its state and would switch the AC off a second time).
+// `timers`: esta vista ejecuta los temporizadores de apagado automático de los aires. Solo una vista de una casa puede (el panel; la
+// isla del Mac comparte su estado y apagaría el aire por segunda vez).
 export function createStore(config, { timers = true } = {}) {
   const listeners = new Set();
   const lightCfg = new Map(config.lights.map((l) => [l.id, l]));
@@ -123,22 +124,22 @@ export function createStore(config, { timers = true } = {}) {
   const vacuumCfg = new Map((config.vacuums || []).map((v) => [v.id, v]));
   const tvCfg = new Map((config.tvs || []).map((v) => [v.id, v]));
 
-  // `festive`: Christmas mode — snow round the home, its walls lit, the trees and garlands on.
+  // `festive`: modo Navidad — nieve alrededor de la casa, sus paredes iluminadas, los árboles y guirnaldas encendidos.
   const state = { lights: {}, acs: {}, cameras: {}, vacuums: {}, tvs: {}, scene: null, festive: false };
   for (const l of config.lights) state.lights[l.id] = defaultLight(l);
   for (const a of config.acs) state.acs[a.id] = defaultAC(a, config.outdoorTemp);
   for (const c of cameraCfg.values()) state.cameras[c.id] = defaultCamera();
   for (const v of vacuumCfg.values()) state.vacuums[v.id] = defaultVacuum();
   for (const v of tvCfg.values()) state.tvs[v.id] = defaultTV();
-  // What each real TV can do: its keys, apps and inputs.
+  // Lo que puede hacer cada tele real: sus teclas, apps y entradas.
   const tvFeatures = {};
-  // What each real vacuum can do and which rooms it knows (its own ids and names).
+  // Lo que puede hacer cada aspirador real y qué habitaciones conoce (sus propios ids y nombres).
   const vacuumFeatures = {};
-  // What each real AC can do, as reported by the native side. A simulated AC can do everything.
+  // Lo que puede hacer cada aire real, según informa el lado nativo. Un aire simulado puede hacerlo todo.
   const features = {};
-  // The same for cameras; a camera linked by its own stream address has none of the switches.
+  // Lo mismo para las cámaras; una cámara vinculada por su propia dirección de emisión no tiene ninguno de los interruptores.
   const cameraFeatures = {};
-  // What each camera saw lately (motion), newest first: { at, text }.
+  // Lo que cada cámara vio hace poco (movimiento), lo más nuevo primero: { at, text }.
   const events = {};
   for (const c of cameraCfg.values()) events[c.id] = [];
 
@@ -160,7 +161,7 @@ export function createStore(config, { timers = true } = {}) {
       state.scene = saved.scene || null;
       restored = true;
     }
-  } catch { /* storage unavailable: start from defaults */ }
+  } catch { /* almacenamiento no disponible: empieza desde los valores por defecto */ }
 
   let saveTimer = 0;
   function persist() {
@@ -168,7 +169,7 @@ export function createStore(config, { timers = true } = {}) {
     saveTimer = setTimeout(() => {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ home: config.name, ...state, features, cameraFeatures, vacuumFeatures, tvFeatures, events }));
-      } catch { /* ignore */ }
+      } catch { /* ignóralo */ }
     }, 200);
   }
 
@@ -177,10 +178,10 @@ export function createStore(config, { timers = true } = {}) {
     if (change.type !== 'tick') {
       persist();
       post('summary', summary());
-      // The native shell passes this on to its other views of the same home (the panel
-      // and the island each run their own store), which adopt it without re-sending.
+      // La carcasa nativa pasa esto a sus demás vistas de la misma casa (el panel
+      // y la isla ejecutan cada uno su propio store), que lo adoptan sin reenviarlo.
       if (!change.adopted) post('state', { ...shared(), source: change.source ?? store.source ?? null });
-      // The iPhone app schedules a reminder for each running timer: it cannot run while away.
+      // La app del iPhone programa un recordatorio para cada temporizador en marcha: no puede funcionar estando fuera.
       if (timers) {
         const list = store.timers();
         const key = list.map((x) => `${x.id}@${x.end}`).join();
@@ -190,11 +191,11 @@ export function createStore(config, { timers = true } = {}) {
   }
   let postedTimers = '';
 
-  // One command per device is in flight at a time. Whatever changes meanwhile is merged
-  // into a single follow-up, so dragging a slider costs a couple of requests (or infrared
-  // key presses) instead of dozens. A change the device refuses is rolled back.
+  // Un comando por dispositivo está en curso cada vez. Lo que cambie mientras tanto se fusiona
+  // en un único seguimiento, para que arrastrar un deslizador cueste un par de peticiones (o pulsaciones de teclas
+  // infrarrojas) en vez de docenas. Un cambio que el dispositivo rechaza se deshace.
   const COOL_DOWN = { light: 300, ac: 900, camera: 600, vacuum: 800, tv: 400 };
-  // What the other views of this home are told (and adopt).
+  // Lo que se dice a las demás vistas de esta casa (y adoptan).
   const shared = () => ({ lights: state.lights, acs: state.acs, cameras: state.cameras, vacuums: state.vacuums, tvs: state.tvs, scene: state.scene, festive: state.festive });
   const outbox = new Map();
 
@@ -204,7 +205,7 @@ export function createStore(config, { timers = true } = {}) {
     if (!isNative) return Promise.resolve();
     const current = slotOf(kind, id);
     const sent = call('command', { kind, id, patch, state: { ...current } });
-    // Never let a lost reply block the device for good.
+    // Nunca dejes que una respuesta perdida bloquee el dispositivo para siempre.
     return Promise.race([sent, new Promise((resolve) => setTimeout(resolve, 20000))]);
   }
 
@@ -212,7 +213,7 @@ export function createStore(config, { timers = true } = {}) {
     const slot = outbox.get(id);
     if (slot) {
       slot.pending = { ...slot.pending, ...patch };
-      slot.before = { ...before, ...slot.before }; // the oldest value is the one to return to
+      slot.before = { ...before, ...slot.before }; // el valor más antiguo es al que hay que volver
       return;
     }
     const entry = { pending: null, before: null };
@@ -237,9 +238,9 @@ export function createStore(config, { timers = true } = {}) {
     let any = false;
     for (const key of error.detail?.failed || Object.keys(patch)) {
       if (!(key in patch)) continue;
-      // Changed again in the meantime: that follow-up now falls back to the last good value.
+      // Cambiado otra vez mientras tanto: ese seguimiento vuelve ahora al último valor bueno.
       if (entry.pending && key in entry.pending) { entry.before[key] = before[key]; continue; }
-      if (current[key] !== patch[key]) continue; // a real device reported something newer
+      if (current[key] !== patch[key]) continue; // un dispositivo real informó de algo más nuevo
       current[key] = before[key];
       any = true;
     }
@@ -258,7 +259,7 @@ export function createStore(config, { timers = true } = {}) {
     if (cfg.festive) {
       if (PALETTE_COLORS[patch.palette]) out.palette = patch.palette;
       if (['steady', 'twinkle', 'chase', 'fade'].includes(patch.effect)) out.effect = patch.effect;
-      // A smart string of lights shows the palette chosen here for real, where it can.
+    // Una guirnalda inteligente muestra de verdad la paleta elegida aquí, donde puede.
       const real = !remote && 'palette' in out && !('color' in patch) && PALETTE_DEVICE[out.palette];
       if (real && caps.includes('color')) out.color = real.color;
       else if (real && caps.includes('temp') && real.temp) { out.temp = real.temp; out.color = null; }
@@ -270,15 +271,15 @@ export function createStore(config, { timers = true } = {}) {
     const cur = state.lights[id];
     if (!cur) return false;
     const clean = sanitizeLight(id, patch, remote);
-    // Only what actually changed is worth sending to the device.
+    // Solo merece la pena enviar al dispositivo lo que realmente cambió.
     const diff = Object.fromEntries(Object.entries(clean).filter(([k, v]) => cur[k] !== v));
-    // Learned IR power is an estimate. Explicit room/scene commands must reach
-    // the blaster even if a handheld remote changed the actual lamp meanwhile.
+    // El encendido IR aprendido es una estimación. Los comandos explícitos de habitación/escena deben llegar
+    // al emisor aunque un mando de mano haya cambiado la lámpara real mientras tanto.
     if (!remote && lightCfg.get(id).tuya?.sceneSwitch && 'on' in clean) diff.on = clean.on;
     if (!Object.keys(diff).length) return false;
     const before = Object.fromEntries(Object.keys(diff).map((k) => [k, cur[k]]));
     Object.assign(cur, clean);
-    // A palette and an effect are this panel's to show; the device only hears the colour they set.
+    // Una paleta y un efecto son para que los muestre este panel; el dispositivo solo oye el color que fijan.
     const sendable = Object.fromEntries(Object.entries(diff).filter(([k]) => !FESTIVE_FIELDS.includes(k)));
     if (!remote && Object.keys(sendable).length) dispatch('light', id, sendable, before);
     return true;
@@ -290,9 +291,9 @@ export function createStore(config, { timers = true } = {}) {
     if (!cur) return false;
     const clean = { ...patch };
     if ('target' in clean) clean.target = clamp(Math.round(clean.target), cfg.min, cfg.max);
-    // Switched on here: running until the thermostat says otherwise at the next poll.
+    // Encendido aquí: funcionando hasta que el termostato diga otra cosa en la siguiente consulta.
     if (!remote && clean.on === true && !cur.on) clean.idle = false;
-    // Off, however it happened, ends the timer.
+    // Apagado, haya pasado como haya pasado, termina el temporizador.
     if (clean.on === false || (!('on' in clean) && !cur.on && clean.timerEnd)) clean.timerEnd = null;
     if (clean.timerEnd != null) clean.timerEnd = Number(clean.timerEnd) || null;
     const diff = Object.fromEntries(Object.entries(clean).filter(([k, v]) => cur[k] !== v));
@@ -304,7 +305,7 @@ export function createStore(config, { timers = true } = {}) {
     return true;
   }
 
-  // Only a camera linked to a platform (Home Assistant, Smart Life) is told about a change.
+  // Solo se avisa de un cambio a una cámara vinculada a una plataforma (Home Assistant, Smart Life).
   const cameraCommands = (id) => Boolean(cameraCfg.get(id)?.link?.id || cameraCfg.get(id)?.tuya?.deviceId);
 
   function writeCamera(id, patch, { remote = false } = {}) {
@@ -324,7 +325,7 @@ export function createStore(config, { timers = true } = {}) {
     return true;
   }
 
-  // Only a vacuum linked to a platform is told what to do; a demo one runs on the panel's clock.
+  // Solo se dice qué hacer a un aspirador vinculado a una plataforma; uno de demostración funciona con el reloj del panel.
   const vacuumCommands = (id) => Boolean(vacuumCfg.get(id)?.link?.id || vacuumCfg.get(id)?.tuya?.deviceId);
   const VACUUM_STATUSES = ['docked', 'charging', 'cleaning', 'returning', 'paused', 'idle', 'error'];
 
@@ -333,7 +334,7 @@ export function createStore(config, { timers = true } = {}) {
     if (!cur) return false;
     const clean = {};
     if (VACUUM_STATUSES.includes(patch.status)) clean.status = patch.status;
-    // Kept to a tenth, so a demo vacuum's battery can run down a little every second; shown whole.
+    // Guardado con una décima, para que la batería de un aspirador de demostración baje un poco cada segundo; se muestra entera.
     if (Number.isFinite(patch.battery)) clean.battery = clamp(Math.round(patch.battery * 10) / 10, 0, 100);
     if (VACUUM_FANS.includes(patch.fan)) clean.fan = patch.fan;
     if (VACUUM_MOPS.includes(patch.mop)) clean.mop = patch.mop;
@@ -344,13 +345,13 @@ export function createStore(config, { timers = true } = {}) {
     if ('job' in patch) clean.job = patch.job ? { ...patch.job } : null;
     const diff = Object.fromEntries(Object.entries(clean).filter(([k, v]) => JSON.stringify(cur[k]) !== JSON.stringify(v)));
     if (!Object.keys(diff).length) return false;
-    // A real vacuum that starts or stops cleaning by itself: its robot sets off, or stays put.
+    // Un aspirador real que empieza o deja de limpiar solo: su robot se pone en marcha, o se queda quieto.
     if (remote && 'status' in diff && !('job' in diff)) Object.assign(diff, followJob(id, cur, diff.status));
     Object.assign(cur, diff);
     return true;
   }
 
-  // Only a TV linked to a platform is told; a demo TV plays on the panel's own clock.
+  // Solo se avisa a una tele vinculada a una plataforma; una tele de demostración funciona con el reloj propio del panel.
   const tvCommands = (id) => Boolean(tvCfg.get(id)?.link?.id || tvCfg.get(id)?.tuya?.deviceId);
   const TV_SENT = ['on', 'volume', 'muted'];
 
@@ -371,7 +372,7 @@ export function createStore(config, { timers = true } = {}) {
     return true;
   }
 
-  // A demo TV: what it shows after a key, an app or an input, worked out here.
+  // Una tele de demostración: lo que muestra tras una tecla, una app o una entrada, calculado aquí.
   function demoTV(id, { key = null, app = null, source = null }) {
     const v = state.tvs[id];
     const pickTitle = (appId) => { const list = DEMO_TV_TITLES[appId] || []; return list[Math.floor(Math.random() * list.length)] || null; };
@@ -397,7 +398,7 @@ export function createStore(config, { timers = true } = {}) {
     }
   }
 
-  // The rooms of a vacuum's floor, nearest to its dock first: what "clean everywhere" means.
+  // Las habitaciones de la planta de un aspirador, la más cercana a su base primero: lo que significa "limpiar todo".
   function vacuumRooms(id) {
     const cfg = vacuumCfg.get(id);
     const home = config.rooms.find((r) => r.id === cfg.room);
@@ -408,7 +409,7 @@ export function createStore(config, { timers = true } = {}) {
       .map((r) => r.id);
   }
 
-  // How a job's robot is moving now: running (`since` set) or holding where it stopped.
+  // Cómo se mueve ahora el robot de un trabajo: funcionando (`since` puesto) o quieto donde se paró.
   function followJob(id, cur, status) {
     const now = Date.now();
     const job = cur.job || { rooms: vacuumRooms(id), done: 0, since: null };
@@ -416,11 +417,11 @@ export function createStore(config, { timers = true } = {}) {
     if (status === 'cleaning') return { job: { ...job, done, since: now, phase: 'clean' } };
     if (status === 'returning') return { job: { ...job, done, since: now, phase: 'return', from: done } };
     if (status === 'paused' || status === 'idle' || status === 'error') return { job: { ...job, done, since: null } };
-    return { job: null }; // docked or charging: home again
+    return { job: null }; // en la base o cargando: en casa otra vez
   }
 
-  // A demo vacuum's day: it cleans for as long as its rooms take (vacuumJobLength), goes home
-  // and charges.
+  // El día de un aspirador de demostración: limpia lo que tardan sus habitaciones (vacuumJobLength), vuelve a casa
+  // y se carga.
   const jobLength = (rooms) => vacuumJobLength(config, rooms);
   function tickVacuums() {
     const now = Date.now();
@@ -432,7 +433,7 @@ export function createStore(config, { timers = true } = {}) {
         const length = jobLength(job.rooms);
         const fanCost = { quiet: 0.7, balanced: 1, turbo: 1.4, max: 1.8 }[v.fan] || 1;
         const patch = {
-          battery: v.battery - 0.15 * fanCost, // about a % every 7 s at balanced
+          battery: v.battery - 0.15 * fanCost, // más o menos un % cada 7 s en balanced
           time: Math.round(done / 60 * 10) / 10,
           area: Math.min(1, done / length) * job.rooms.reduce((a, rid) => { const r = config.rooms.find((x) => x.id === rid); return a + (r ? r.w * r.d : 0); }, 0),
         };
@@ -446,14 +447,14 @@ export function createStore(config, { timers = true } = {}) {
       emit({ type: 'vacuum', id, tick: true });
     }
   }
-  // The 3D view knows how far the robot has to drive home; until it says, a guess.
+  // La vista 3D sabe cuánto tiene que conducir el robot hasta casa; hasta que lo diga, una estimación.
   const returnTimes = {};
   const returnTime = (id) => returnTimes[id] ?? 12;
 
-  // A demo camera "sees" what changes in its room: a lamp or an AC switched there is motion.
+  // Una cámara de demostración "ve" lo que cambia en su habitación: una lámpara o un aire encendido ahí es movimiento.
   function noticeMotion(kind, id) {
     const cfg = kind === 'light' ? lightCfg.get(id) : acCfg.get(id);
-    // Only once the panel is up (main.js): not the first launch's own scene, not the island.
+    // Solo una vez que el panel está en marcha (main.js): no la escena propia del primer arranque, no la isla.
     if (!cfg || !store.watching) return;
     for (const cam of cameraCfg.values()) {
       const s = state.cameras[cam.id];
@@ -462,7 +463,7 @@ export function createStore(config, { timers = true } = {}) {
     }
   }
 
-  // The devices a scene switches on: named ones, or every one when "*" turns them on.
+  // Los dispositivos que enciende una escena: los nombrados, o todos cuando "*" los enciende.
   function sceneTargets(scene, kind = 'lights') {
     const rules = scene[kind] || {};
     const all = Object.keys(kind === 'lights' ? state.lights : state.acs);
@@ -491,29 +492,29 @@ export function createStore(config, { timers = true } = {}) {
     cameraCfg,
     vacuumCfg,
     summary,
-    /** Set by the UI: called with (device id, message) when a real device refuses a change. */
+    /** Lo pone la interfaz: se llama con (id del dispositivo, mensaje) cuando un dispositivo real rechaza un cambio. */
     onDeviceError: null,
-    /** Who is changing things right now when it is not the person at this screen ("ChatGPT"…). */
+    /** Quién está cambiando cosas ahora mismo cuando no es la persona en esta pantalla ("ChatGPT"…). */
     source: null,
-    /** Set once the panel has started: from then on a demo camera notices what changes in its room. */
+    /** Se pone una vez que el panel ha arrancado: desde entonces una cámara de demostración nota lo que cambia en su habitación. */
     watching: false,
 
-    /** What the panel may offer for this AC: modes, fan speeds, and the optional extras. */
+    /** Lo que el panel puede ofrecer para este aire: modos, velocidades del ventilador y los extras opcionales. */
     acFeatures(id) {
       return features[id] || { modes: AC_MODES, fans: AC_FANS, sleep: true, eco: true, swing: true };
     },
 
-    /** What the panel may offer for this camera. A demo camera can do everything. */
+    /** Lo que el panel puede ofrecer para esta cámara. Una cámara de demostración puede hacerlo todo. */
     cameraFeatures(id) {
       const cfg = cameraCfg.get(id);
       if (!cfg) return NO_CAMERA_FEATURES;
-      // Until the platform has said what it can do, a linked camera is asked for stills.
+      // Hasta que la plataforma haya dicho lo que puede hacer, a una cámara vinculada se le piden imágenes fijas.
       if (cameraCommands(id)) return { ...NO_CAMERA_FEATURES, snapshot: true, ...(cameraFeatures[id] || {}) };
       if (cfg.stream?.url) return { ...NO_CAMERA_FEATURES, snapshot: true };
       return DEMO_CAMERA;
     },
 
-    /** True for a camera that is not linked to anything: it films the 3D model. */
+    /** True para una cámara que no está vinculada a nada: filma el modelo 3D. */
     isDemoCamera(id) {
       const cfg = cameraCfg.get(id);
       return Boolean(cfg) && !cameraCommands(id) && !cfg.stream?.url;
@@ -523,7 +524,7 @@ export function createStore(config, { timers = true } = {}) {
       if (writeCamera(id, patch)) emit({ type: 'camera', id });
     },
 
-    /** Turns a camera that can pan and tilt a step in `direction` (CAMERA_PTZ). */
+    /** Gira una cámara que puede girar e inclinarse un paso en `direction` (CAMERA_PTZ). */
     ptz(id, direction) {
       if (!CAMERA_PTZ.includes(direction) || !state.cameras[id]) return;
       if (cameraCommands(id)) {
@@ -536,7 +537,7 @@ export function createStore(config, { timers = true } = {}) {
       store.setCamera(id, { pan: s.pan + step[0], tiltBy: s.tiltBy + step[1] });
     },
 
-    /** Motion and other things a camera noticed, newest first. */
+    /** Movimiento y otras cosas que notó una cámara, lo más nuevo primero. */
     events(id) { return events[id] || []; },
     addEvent(id, event) {
       if (!events[id]) return;
@@ -552,12 +553,12 @@ export function createStore(config, { timers = true } = {}) {
 
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
-    /* ---------- Christmas ---------- */
+    /* ---------- Navidad ---------- */
 
-    /** The trees and garlands of the home. */
+    /** Los árboles y guirnaldas de la casa. */
     festiveLights() { return config.lights.filter((l) => l.festive).map((l) => l.id); },
 
-    /** Christmas mode: `on` dresses the home and, with `devices`, switches its trees and garlands too. */
+    /** Modo Navidad: `on` viste la casa y, con `devices`, enciende también sus árboles y guirnaldas. */
     setFestive(on, { devices = true } = {}) {
       let any = false;
       if (state.festive !== Boolean(on)) { state.festive = Boolean(on); any = true; }
@@ -565,11 +566,11 @@ export function createStore(config, { timers = true } = {}) {
       if (any) { state.scene = null; emit({ type: 'bulk', festive: true }); }
     },
 
-    /* ---------- TVs ---------- */
+    /* ---------- Teles ---------- */
 
     tvCfg,
 
-    /** What the panel may offer for this TV. A demo TV can do everything. */
+    /** Lo que el panel puede ofrecer para esta tele. Una tele de demostración puede hacerlo todo. */
     tvFeatures(id) {
       if (!tvCfg.has(id)) return { power: false, volume: 'none', mute: false, keys: [], apps: [], sources: [], text: false };
       if (!tvCommands(id)) return { power: true, volume: 'level', mute: true, keys: TV_KEYS, apps: DEMO_TV_APPS, sources: DEMO_TV_SOURCES, text: false };
@@ -582,27 +583,27 @@ export function createStore(config, { timers = true } = {}) {
         apps: Array.isArray(f.apps) ? f.apps.filter((a) => a && a.id).map((a) => ({ id: String(a.id), name: a.name || String(a.id) })) : [],
         sources: Array.isArray(f.sources) ? f.sources.filter((a) => a && a.id != null).map((a) => ({ id: String(a.id), name: a.name || String(a.id) })) : [],
         text: f.text === true,
-        // An infrared remote: nothing comes back, the state shown is a guess.
+        // Un mando infrarrojo: no vuelve nada, el estado mostrado es una estimación.
         estimated: f.estimated === true,
       };
     },
 
     isDemoTV(id) { return tvCfg.has(id) && !tvCommands(id); },
 
-    /** Power, volume and mute: settings, merged while one is on its way like a lamp's. */
+    /** Encendido, volumen y silencio: ajustes, fusionados mientras uno va de camino como los de una lámpara. */
     setTV(id, patch) {
       const v = state.tvs[id];
       if (!v) return;
       const p = { ...patch };
-      // A demo TV switched on comes back to what it was showing, or to YouTube.
+      // Una tele de demostración encendida vuelve a lo que estaba mostrando, o a YouTube.
       if (!tvCommands(id) && p.on === true && !v.on && !v.app) Object.assign(p, demoTV(id, { app: 'youtube' }));
       if ('volume' in p && p.volume > 0 && v.muted) p.muted = false;
       if (writeTV(id, p)) { state.scene = null; emit({ type: 'tv', id }); }
     },
 
     /**
-     * Sends a TV a `key` (TV_KEYS), opens an `app` (an id from tvFeatures().apps), switches to an
-     * input (`source`) or types `text`. These are actions: each goes out as it is.
+     * Envía a una tele una `key` (TV_KEYS), abre una `app` (un id de tvFeatures().apps), cambia a una
+     * entrada (`source`) o escribe `text`. Son acciones: cada una sale tal cual.
      */
     tv(id, { key = null, app = null, source = null, text = null } = {}) {
       const v = state.tvs[id];
@@ -620,7 +621,7 @@ export function createStore(config, { timers = true } = {}) {
       if (source != null) send.source = String(source);
       if (text) send.text = String(text);
       if (!Object.keys(send).length) return;
-      // What the TV will report anyway, shown at once.
+      // Lo que la tele informará de todos modos, mostrado al instante.
       const guess = {};
       if (key === 'power') guess.on = !v.on;
       if (key === 'mute') guess.muted = !v.muted;
@@ -638,17 +639,17 @@ export function createStore(config, { timers = true } = {}) {
       }
     },
 
-    /* ---------- robot vacuums ---------- */
+    /* ---------- robots aspiradores ---------- */
 
-    /** What the panel may offer for this vacuum. A demo one can do everything, in the plan's rooms. */
+    /** Lo que el panel puede ofrecer para este aspirador. Uno de demostración puede hacerlo todo, en las habitaciones del plano. */
     vacuumFeatures(id) {
       const cfg = vacuumCfg.get(id);
       if (!cfg) return { fans: [], mops: [], locate: false, stop: false, rooms: [] };
       const planRooms = vacuumRooms(id).map((rid) => ({ id: rid, name: config.rooms.find((r) => r.id === rid)?.name || rid, plan: rid }));
       if (!vacuumCommands(id)) return { fans: VACUUM_FANS, mops: VACUUM_MOPS, locate: true, stop: true, rooms: planRooms };
       const f = vacuumFeatures[id] || {};
-      // A real vacuum's own rooms, matched to the plan's by name where they agree, so the robot
-      // in the 3D view drives to the right one.
+      // Las habitaciones propias de un aspirador real, emparejadas con las del plano por nombre donde coinciden, para que el robot
+      // en la vista 3D conduzca a la correcta.
       const byName = new Map(config.rooms.filter((r) => r.level === cfg.level).map((r) => [r.name.trim().toLowerCase(), r.id]));
       return {
         fans: f.fans ?? VACUUM_FANS,
@@ -661,12 +662,12 @@ export function createStore(config, { timers = true } = {}) {
 
     isDemoVacuum(id) { return vacuumCfg.has(id) && !vacuumCommands(id); },
 
-    /** The 3D view measured how long the robot drives home from where it is. */
+    /** La vista 3D midió cuánto tarda el robot en conducir a casa desde donde está. */
     setReturnTime(id, seconds) { if (Number.isFinite(seconds)) returnTimes[id] = Math.max(2, seconds); },
 
     /**
-     * Tells a vacuum to `clean` (all its rooms, or `rooms`: ids from vacuumFeatures().rooms),
-     * `pause`, `stop`, go home (`dock`) or beep (`locate`); `fan` / `mop` alone change its power.
+     * Dice a un aspirador que limpie (`clean`: todas sus habitaciones, o `rooms`: ids de vacuumFeatures().rooms),
+     * pause (`pause`), pare (`stop`), vuelva a casa (`dock`) o pite (`locate`); `fan` / `mop` solos cambian su potencia.
      */
     vacuum(id, { action = null, rooms = null, fan = null, mop = null } = {}) {
       const v = state.vacuums[id];
@@ -682,7 +683,7 @@ export function createStore(config, { timers = true } = {}) {
         const picked = rooms?.length ? feature.rooms.filter((r) => rooms.includes(r.id)) : null;
         if (picked) send.rooms = picked.map((r) => r.id);
         const planRooms = picked ? picked.map((r) => r.plan).filter(Boolean) : vacuumRooms(id);
-        // Paused in the middle of a clean: carry on with it.
+        // Pausado en mitad de una limpieza: sigue con ella.
         const resume = v.status === 'paused' && v.job && !rooms?.length;
         const job = resume ? { ...v.job, since: now, phase: 'clean' }
           : { rooms: planRooms.length ? planRooms : vacuumRooms(id), done: 0, since: now, phase: 'clean' };
@@ -702,7 +703,7 @@ export function createStore(config, { timers = true } = {}) {
       const before = Object.fromEntries(Object.keys(patch).map((k) => [k, v[k]]));
       if (writeVacuum(id, patch)) emit({ type: 'vacuum', id });
       if (vacuumCommands(id) && Object.keys(send).length) {
-        // Vacuum commands are actions, not settings: each one goes out as it is.
+        // Los comandos del aspirador son acciones, no ajustes: cada uno sale tal cual.
         if (isNative) {
           call('command', { kind: 'vacuum', id, patch: send, state: { ...v } }).catch((error) => {
             if (writeVacuum(id, before, { remote: true })) emit({ type: 'vacuum', id, reverted: true });
@@ -728,28 +729,28 @@ export function createStore(config, { timers = true } = {}) {
       if (writeAC(id, patch)) { emit({ type: 'ac', id }); if (state.acs[id].on !== wasOn) noticeMotion('ac', id); }
     },
 
-    /** Minutes until this AC's timer switches it off (rounded up), or 0 without one. */
+    /** Minutos hasta que el temporizador de este aire lo apague (redondeado hacia arriba), o 0 sin ninguno. */
     timerLeft(id, now = Date.now()) {
       const a = state.acs[id];
       if (!a?.on || !a.timerEnd || a.timerEnd <= now) return 0;
       return Math.ceil((a.timerEnd - now) / 60000);
     },
 
-    /** Switches this AC off in `minutes` (it is switched on if it was off); 0 cancels the timer. */
+    /** Apaga este aire en `minutes` (se enciende si estaba apagado); 0 cancela el temporizador. */
     setTimer(id, minutes) {
       const m = clamp(Math.round(Number(minutes) || 0), 0, AC_TIMER_MAX);
       if (!m) { store.setAC(id, { timerEnd: null }); return; }
       store.setAC(id, { on: true, timerEnd: Date.now() + m * 60000 });
     },
 
-    /** Every running timer, for the native side (an iPhone tells the person when one runs out). */
+    /** Cada temporizador en marcha, para el lado nativo (un iPhone avisa a la persona cuando uno se agota). */
     timers() {
       return Object.entries(state.acs)
         .filter(([, a]) => a.on && a.timerEnd)
         .map(([id, a]) => ({ id, name: acCfg.get(id)?.name || id, end: a.timerEnd, state: { ...a, on: false } }));
     },
 
-    /** True while a scene is in force: an on/off scene while any lamp it turns on is lit. */
+    /** True mientras una escena está en vigor: una escena de encendido/apagado mientras alguna lámpara que enciende esté encendida. */
     sceneActive(sceneId) {
       const scene = config.scenes.find((s) => s.id === sceneId);
       if (!scene?.toggle) return state.scene === sceneId;
@@ -759,7 +760,7 @@ export function createStore(config, { timers = true } = {}) {
     applyScene(sceneId) {
       const scene = config.scenes.find((s) => s.id === sceneId);
       if (!scene) return;
-      // An on/off scene ("Living room") a second time turns its lamps (and ACs) off again.
+      // Una escena de encendido/apagado ("Living room") por segunda vez apaga otra vez sus lámparas (y aires).
       if (scene.toggle && store.sceneActive(sceneId)) {
         for (const id of sceneTargets(scene)) writeLight(id, { on: false });
         for (const id of sceneTargets(scene, 'acs')) writeAC(id, { on: false });
@@ -769,7 +770,7 @@ export function createStore(config, { timers = true } = {}) {
       }
       for (const id of Object.keys(state.lights)) {
         const patch = { ...(scene.lights['*'] || {}), ...(scene.lights[id] || {}) };
-        // A scene that sets a white temperature should not be overridden by a stale colour.
+        // Una escena que fija una temperatura de blanco no debe ser anulada por un color viejo.
         if (!('color' in patch) && 'temp' in patch) patch.color = null;
         writeLight(id, patch);
       }
@@ -777,7 +778,7 @@ export function createStore(config, { timers = true } = {}) {
         const patch = { ...(scene.acs['*'] || {}), ...(scene.acs[id] || {}) };
         if (Object.keys(patch).length) writeAC(id, patch);
       }
-      // A scene may switch TVs on or off and set their volume; one that names an app opens it.
+      // Una escena puede encender o apagar teles y fijar su volumen; una que nombra una app la abre.
       for (const id of Object.keys(state.tvs)) {
         const { app, ...patch } = { ...(scene.tvs?.['*'] || {}), ...(scene.tvs?.[id] || {}) };
         if (!tvCommands(id) && patch.on === true && !state.tvs[id].on && !app) Object.assign(patch, demoTV(id, { app: 'youtube' }));
@@ -788,18 +789,18 @@ export function createStore(config, { timers = true } = {}) {
       emit({ type: 'bulk', scene: sceneId });
     },
 
-    /** Reports the state again, for a view that has only just started. */
+    /** Informa del estado otra vez, para una vista que acaba de arrancar. */
     share() { post('state', shared()); },
 
-    // The state of another view of this home (see emit). Nothing goes to the devices:
-    // the view where the change was made has already sent it.
+    // El estado de otra vista de esta casa (ver emit). Nada va a los dispositivos:
+    // la vista donde se hizo el cambio ya lo ha enviado.
     adopt(other) {
       let any = false;
       for (const [id, s] of Object.entries(other.lights || {})) any = writeLight(id, s, { remote: true }) || any;
       for (const [id, s] of Object.entries(other.acs || {})) any = writeAC(id, s, { remote: true }) || any;
       for (const [id, s] of Object.entries(other.cameras || {})) any = writeCamera(id, s, { remote: true }) || any;
       for (const [id, s] of Object.entries(other.tvs || {})) any = writeTV(id, s, { remote: true }) || any;
-      // Another view's vacuums are copied as they are, job and all (writeVacuum would restart a job).
+      // Los aspiradores de otra vista se copian tal cual, trabajo incluido (writeVacuum reiniciaría un trabajo).
       for (const [id, s] of Object.entries(other.vacuums || {})) {
         if (state.vacuums[id] && JSON.stringify(state.vacuums[id]) !== JSON.stringify(s)) { Object.assign(state.vacuums[id], s); any = true; }
       }
@@ -809,7 +810,7 @@ export function createStore(config, { timers = true } = {}) {
       if (any) emit({ type: 'bulk', remote: true, adopted: true, source: other.source || null });
     },
 
-    // State reported by real devices (native provider). Never echoed back as a command.
+    // Estado informado por dispositivos reales (proveedor nativo). Nunca se devuelve como comando.
     applyRemote(update) {
       let any = false;
       for (const [id, patch] of Object.entries(update.lights || {})) any = writeLight(id, patch, { remote: true }) || any;
@@ -817,7 +818,7 @@ export function createStore(config, { timers = true } = {}) {
       for (const [id, patch] of Object.entries(update.cameras || {})) any = writeCamera(id, patch, { remote: true }) || any;
       for (const [id, patch] of Object.entries(update.vacuums || {})) any = writeVacuum(id, patch, { remote: true }) || any;
       for (const [id, patch] of Object.entries(update.tvs || {})) {
-        // A TV that is off or out of reach shows nothing: what it last played is history.
+        // Una tele apagada o fuera de alcance no muestra nada: lo último que reprodujo es historia.
         const p = patch.on === false || patch.online === false ? { app: null, appId: null, title: null, playing: null, ...patch } : patch;
         any = writeTV(id, p, { remote: true }) || any;
       }
@@ -845,9 +846,9 @@ export function createStore(config, { timers = true } = {}) {
     },
   };
 
-  // The auto-off timers, checked every second. A timer that ran out while the app was away
-  // fires as soon as it is back (up to TIMER_GRACE late). The panel shows minutes, so it is
-  // only told when a minute ticks over.
+  // Los temporizadores de apagado automático, comprobados cada segundo. Un temporizador que se agotó mientras la app estaba fuera
+  // se dispara en cuanto vuelve (hasta TIMER_GRACE tarde). El panel muestra minutos, así que solo
+  // se le avisa cuando pasa un minuto.
   let shownMinutes = '';
   if (timers) setInterval(() => {
     const now = Date.now();
@@ -869,17 +870,17 @@ export function createStore(config, { timers = true } = {}) {
     }
   }, 1000);
 
-  // A demo vacuum's battery, clock and way home, once a second (only the view that runs timers:
-  // the island adopts what the panel decides).
+  // La batería, el reloj y el camino a casa de un aspirador de demostración, una vez por segundo (solo la vista que ejecuta temporizadores:
+  // la isla adopta lo que decide el panel).
   if (timers && vacuumCfg.size) setInterval(tickVacuums, 1000);
 
-  // Without real sensors the room temperature is simulated: it drifts towards the
-  // set-point while an AC runs and back towards the outdoor-ish ambient when it is off.
+  // Sin sensores reales la temperatura de la habitación se simula: deriva hacia el
+  // punto de consigna mientras un aire funciona y de vuelta hacia el ambiente exterior cuando está apagado.
   setInterval(() => {
     let any = false;
     for (const [id, a] of Object.entries(state.acs)) {
       const cfg = acCfg.get(id);
-      if (cfg.tuya?.sensorId || cfg.sensor?.id || cfg.link?.id) continue; // a real sensor or unit reports this room
+      if (cfg.tuya?.sensorId || cfg.sensor?.id || cfg.link?.id) continue; // un sensor o aparato real informa de esta habitación
       const ambient = Math.min(config.outdoorTemp - 2, 27);
       const goal = a.on && a.mode !== 'fan' ? a.target : ambient;
       const step = a.on ? 0.2 : 0.1;

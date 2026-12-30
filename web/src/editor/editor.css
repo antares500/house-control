@@ -1,5 +1,5 @@
 html.mode-editor body { background: var(--bg); overflow: hidden; }
-/* place-items from the panel's #app would shrink the editor where block layout honours it (Chrome, Android). */
+/* place-items del #app del panel encogería el editor donde el diseño de bloque lo respeta (Chrome, Android). */
 html.mode-editor #app { padding: 0; display: block; place-items: normal; }
 html.mode-editor, html.mode-editor body { user-select: none; }
 
@@ -50,7 +50,7 @@ html.mode-editor, html.mode-editor body { user-select: none; }
 .btn:disabled { opacity: 0.4; pointer-events: none; }
 .btn.wide { width: 100%; height: 36px; margin-top: 4px; }
 
-/* ---------- sidebar ---------- */
+/* ---------- barra lateral ---------- */
 
 .side { grid-area: side; overflow-y: auto; padding: 10px 10px 16px; border-right: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.14) transparent; }
 .group {
@@ -86,7 +86,7 @@ html.mode-editor, html.mode-editor body { user-select: none; }
 .pill { flex: none; display: inline-flex; align-items: center; height: 19px; padding: 0 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: var(--muted); background: rgba(255, 255, 255, 0.08); white-space: nowrap; }
 .pill.on { color: #0b2a17; background: #6ee7a0; }
 
-/* ---------- plan ---------- */
+/* ---------- plano ---------- */
 
 .canvas { grid-area: canvas; position: relative; min-width: 0; min-height: 0; }
 .plan { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
@@ -139,7 +139,7 @@ html.mode-editor, html.mode-editor body { user-select: none; }
 .hit.grab { fill: transparent; stroke: none; }
 .p-guide { stroke: #ff6ad5; stroke-width: 1px; vector-effect: non-scaling-stroke; stroke-dasharray: 5 4; pointer-events: none; }
 
-/* the floor under the one being edited */
+/* la planta bajo la que se está editando */
 .p-ghost { pointer-events: none; }
 .p-ghost rect { fill: rgba(255, 255, 255, 0.025); stroke: rgba(160, 190, 255, 0.4); stroke-width: 1px; vector-effect: non-scaling-stroke; stroke-dasharray: 6 5; }
 .p-ghost-label { text-anchor: middle; font: 600 0.22px -apple-system, system-ui, sans-serif; fill: rgba(160, 190, 255, 0.38); }
@@ -154,7 +154,7 @@ html.mode-editor, html.mode-editor body { user-select: none; }
 .plan.can-pan, .plan.can-pan * { cursor: grab !important; }
 .plan.panning, .plan.panning * { cursor: grabbing !important; }
 
-/* ---------- floors, zoom and the add bar, over the plan ---------- */
+/* ---------- plantas, zoom y la barra de añadir, sobre el plano ---------- */
 
 .levels {
   position: absolute; left: 12px; top: 12px; z-index: 3; max-width: calc(100% - 24px);
@@ -221,7 +221,7 @@ dl.keys dd { margin: 0; color: var(--muted); }
 .btn.danger { color: #ff9a90; }
 .btn.danger[data-armed] { color: #fff; background: rgba(220, 60, 50, 0.7); border-color: rgba(255, 120, 110, 0.6); }
 
-/* ---------- right column ---------- */
+/* ---------- columna derecha ---------- */
 
 .right { grid-area: right; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
 .preview-wrap { position: relative; flex: none; height: 250px; border-bottom: 1px solid var(--line); background: #0a0e1a; }
@@ -270,7 +270,7 @@ dl.keys dd { margin: 0; color: var(--muted); }
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.22); }
 .dot.on { background: #4ade80; box-shadow: 0 0 8px #4ade80; }
 
-/* ---------- footer ---------- */
+/* ---------- pie ---------- */
 
 .foot { grid-area: foot; display: flex; align-items: center; padding: 0 16px; border-top: 1px solid var(--line); }
 .status { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -298,7 +298,7 @@ dl.keys dd { margin: 0; color: var(--muted); }
 .advanced summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
 .advanced summary:hover { color: var(--text); }
 
-/* ---------- connections ---------- */
+/* ---------- conexiones ---------- */
 
 .svc-tile {
   flex: none; width: var(--size, 34px); height: var(--size, 34px); border-radius: calc(var(--size, 34px) * 0.3);
@@ -341,7 +341,7 @@ dl.keys dd { margin: 0; color: var(--muted); }
 .note.busy .icon { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* "Press the button on the bridge" */
+/* "Pulsa el botón del Bridge" */
 .press { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line); margin-bottom: 10px; }
 .press b { display: block; font-size: 13px; }
 .press div > span { display: block; margin-top: 2px; font-size: 11.5px; color: var(--faint); }
@@ -380,8 +380,8 @@ html.ios.mode-editor body { background: var(--bg); }
 .p-bar {
   position: absolute; left: 0; right: 0; top: 0; z-index: 5; height: var(--bar-h);
   display: flex; align-items: center; gap: 4px; padding: var(--safe-top) 10px 0;
-  /* A top corner something stands over (iPhone Duo's status bar, reported by the app as
-     --corner-left/right): the buttons there move in past it. */
+  /* Una esquina superior sobre la que hay algo (la barra de estado del iPhone Duo, informada por la app como
+     --corner-left/right): los botones de ahí se mueven más allá. */
   padding-left: max(10px, calc(var(--corner-left, 0px) + 4px));
   padding-right: max(10px, calc(var(--corner-right, 0px) + 4px));
   background: linear-gradient(180deg, rgba(10, 14, 26, 0.96), rgba(10, 14, 26, 0.82));
@@ -423,8 +423,8 @@ html.ios.mode-editor body { background: var(--bg); }
 }
 .p-float:active { color: var(--text); transform: scale(0.94); }
 .editor.phone .levels { right: auto; max-width: calc(100% - 76px); padding: 3px; border-radius: 14px; }
-/* The "whole floor" button sits in the plan's top trailing corner: below whatever covers that
-   corner of the screen (iPhone Duo's status bar) when it reaches down past the top bar. */
+/* El botón de "planta entera" está en la esquina superior final del plano: bajo lo que tape esa
+   esquina de la pantalla (la barra de estado del iPhone Duo) cuando baja más allá de la barra superior. */
 .editor.phone .p-float { top: max(12px, calc(var(--corner-top, 0px) - var(--bar-h) + 8px)); }
 .editor.phone .level-tab, .editor.phone .level-add { height: 34px; font-size: 13.5px; border-radius: 11px; }
 .editor.phone .empty-card { font-size: 14px; }
@@ -451,7 +451,7 @@ html.ios.mode-editor body { background: var(--bg); }
 .p-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--muted); border-radius: 14px; }
 .p-tool:active { color: var(--text); background: var(--glass); }
 
-/* the details sheet */
+/* la hoja de detalles */
 .p-sheet {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; height: var(--peek-h);
   display: flex; flex-direction: column;
@@ -500,7 +500,7 @@ html.ios.mode-editor body { background: var(--bg); }
 .editor.phone .device div span { font-size: 12.5px; }
 .editor.phone .tuya-row { height: 48px; padding: 0 12px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line); font-size: 15px; }
 
-/* list, add and confirm sheets */
+/* hojas de lista, añadir y confirmar */
 .p-scrim { position: absolute; inset: 0; z-index: 7; background: rgba(0, 0, 0, 0.45); opacity: 0; pointer-events: none; transition: opacity 240ms; }
 .p-scrim.open { opacity: 1; pointer-events: auto; }
 .p-modal {
@@ -534,8 +534,8 @@ html.ios.mode-editor body { background: var(--bg); }
 .editor.phone .toast { bottom: calc(var(--tools-h) + 14px); font-size: 14px; max-width: calc(100% - 40px); text-align: center; z-index: 9; }
 .editor.phone[data-sheet='peek'] .toast { bottom: calc(var(--peek-h) + var(--tools-h)); }
 
-/* iPhone Duo open, or any wide window: the details dock on the trailing half, beside the
-   plan instead of over it, and the item lists open as cards in the middle. */
+/* iPhone Duo abierto, o cualquier ventana ancha: los detalles se acoplan en la mitad final, junto al
+   plano en vez de sobre él, y las listas de elementos se abren como tarjetas en el centro. */
 @media (min-width: 720px) and (min-aspect-ratio: 23/20) {
   .editor.phone {
     --side-w: min(480px, max(360px, calc(50% - 20px)));
@@ -555,8 +555,8 @@ html.ios.mode-editor body { background: var(--bg); }
   .p-sheet[data-state='closed'] { transform: translateX(105%); }
   .p-sheet .inspector { padding-top: 14px; padding-right: max(18px, var(--safe-right)); }
   .p-grip { display: none; }
-  /* The status bar sits in the top trailing corner of iPhone Duo's open screen, a little
-     wider than its safe area: the header's buttons keep clear of it. */
+  /* La barra de estado está en la esquina superior final de la pantalla abierta del iPhone Duo, un poco
+     más ancha que su área segura: los botones de la cabecera se mantienen lejos de ella. */
   .editor.phone .insp-head { padding-top: 4px; padding-right: 30px; touch-action: auto; }
   .p-tools { padding-left: max(8px, var(--safe-left)); padding-right: max(8px, var(--safe-right)); }
   .p-tools .p-tool { max-width: 160px; justify-self: center; width: 100%; }
@@ -575,14 +575,14 @@ html.ios.mode-editor body { background: var(--bg); }
   .p-sheet, .p-modal, .editor.phone .canvas, .p-scrim { transition-duration: 1ms; }
 }
 
-/* A problem with a connection that needs the person (an expired Smart Life sign-in). */
+/* Un problema con una conexión que necesita a la persona (un inicio de sesión de Smart Life caducado). */
 .notice { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 16px; padding: 14px 16px; border-radius: 14px;
   background: rgba(255, 92, 72, 0.1); border: 1px solid rgba(255, 110, 90, 0.32); font-size: 12.5px; line-height: 1.45; }
 .notice .icon { color: #ff7a66; margin-top: 1px; }
 .notice b { display: block; margin-bottom: 3px; font-size: 13.5px; color: var(--text, #f3f5fa); }
 .notice span { color: rgba(222, 230, 247, 0.72); }
 
-/* Christmas: a tree from above, and a garland along its wall. */
+/* Navidad: un árbol desde arriba, y una guirnalda a lo largo de su pared. */
 .p-light.tree .crown { fill: rgba(47, 140, 82, 0.55); stroke: #0a0e1a; stroke-width: 0.03; }
 .p-light.tree .branches { stroke: rgba(160, 230, 180, 0.6); stroke-width: 0.03; fill: none; }
 .p-light.tree .star { fill: #ffd25e; stroke: none; }
@@ -593,7 +593,7 @@ html.ios.mode-editor body { background: var(--bg); }
 .p-light.garland.sel .wire { stroke: #fff; stroke-width: 0.05; }
 .p-light.garland.linked .wire { stroke: #6ee7a0; stroke-width: 0.04; }
 
-/* A robot vacuum at its dock. */
+/* Un robot aspirador en su base. */
 .p-vac { cursor: move; }
 .p-vac .body { fill: #e9edf3; stroke: #0a0e1a; stroke-width: 0.04; }
 .p-vac .turret { fill: #8b95a8; stroke: none; }

@@ -2,30 +2,30 @@ import SwiftUI
 import UIKit
 import HouseCore
 
-/// One entry of the menu that opens when the app's icon is pressed and held.
+/// Una entrada del menú que se abre al mantener pulsado el icono de la app.
 struct QuickAction: Identifiable, Hashable {
     enum Group: String, CaseIterable {
         case scenes, home, lights, climate
 
-        /// The header over the group in Settings › Quick Actions.
+        /// La cabecera sobre el grupo en Ajustes › Acciones rápidas.
         var title: String {
             switch self {
-            case .scenes: String(localized: "Scenes", comment: "Quick Actions: header over the scenes")
-            case .home: String(localized: "Whole home", comment: "Quick Actions: header over All Lights On/Off")
-            case .lights: String(localized: "Lights", comment: "Quick Actions: header over the lamps")
-            case .climate: String(localized: "Air conditioners", comment: "Quick Actions: header over the air conditioners")
+            case .scenes: String(localized: "Scenes", comment: "Acciones rápidas: cabecera sobre los ambientes")
+            case .home: String(localized: "Whole home", comment: "Acciones rápidas: cabecera sobre Encender/apagar todas las luces")
+            case .lights: String(localized: "Lights", comment: "Acciones rápidas: cabecera sobre las lámparas")
+            case .climate: String(localized: "Air conditioners", comment: "Acciones rápidas: cabecera sobre los aires acondicionados")
             }
         }
     }
 
-    /// "scene:cozy", "lights:off", "lights:on", "light:<id>", "ac:<id>": stored, and carried by the icon's menu item.
+    /// «scene:cozy», «lights:off», «lights:on», «light:<id>», «ac:<id>»: guardado, y llevado por el elemento del menú del icono.
     let id: String
     let title: String
     let subtitle: String?
     let symbol: String
     let group: Group
 
-    /// What it does; toggles stay toggles, decided by the panel when the action runs.
+    /// Qué hace; los interruptores siguen siendo interruptores, lo decide el panel cuando la acción se ejecuta.
     static func action(for id: String) -> HomeAction? {
         let parts = id.split(separator: ":", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { return nil }
@@ -38,14 +38,14 @@ struct QuickAction: Identifiable, Hashable {
         }
     }
 
-    /// Everything the home offers, in the order the editor lists it.
+    /// Todo lo que ofrece la casa, en el orden en que lo lista el editor.
     static func catalog(for home: HomeSnapshot) -> [QuickAction] {
         var out = home.scenes.map {
-            QuickAction(id: "scene:\($0.id)", title: $0.name, subtitle: String(localized: "Scene", comment: "Quick action on the app icon: under a scene's name"),
+            QuickAction(id: "scene:\($0.id)", title: $0.name, subtitle: String(localized: "Scene", comment: "Acción rápida en el icono de la app: bajo el nombre de un ambiente"),
                         symbol: $0.symbol, group: .scenes)
         }
-        out.append(QuickAction(id: "lights:off", title: String(localized: "All Lights Off", comment: "Quick action on the app icon"), subtitle: home.name, symbol: "lightbulb.slash", group: .home))
-        out.append(QuickAction(id: "lights:on", title: String(localized: "All Lights On", comment: "Quick action on the app icon"), subtitle: home.name, symbol: "lightbulb.2.fill", group: .home))
+        out.append(QuickAction(id: "lights:off", title: String(localized: "All Lights Off", comment: "Acción rápida en el icono de la app"), subtitle: home.name, symbol: "lightbulb.slash", group: .home))
+        out.append(QuickAction(id: "lights:on", title: String(localized: "All Lights On", comment: "Acción rápida en el icono de la app"), subtitle: home.name, symbol: "lightbulb.2.fill", group: .home))
         for light in home.lights {
             out.append(QuickAction(id: "light:\(light.id)", title: light.name, subtitle: home.room(light.room)?.name,
                                    symbol: light.symbol, group: .lights))
@@ -58,16 +58,16 @@ struct QuickAction: Identifiable, Hashable {
     }
 }
 
-/// The quick actions of the app icon: which ones, in which order, for each home.
+/// Las acciones rápidas del icono de la app: cuáles, en qué orden, para cada casa.
 @MainActor
 @Observable
 final class QuickActions {
-    /// iOS shows four of an app's own items.
+    /// iOS muestra cuatro elementos propios de una app.
     static let limit = 4
     static let itemType = "io.github.0xprobabillity.HouseControl.quick"
 
     private(set) var available: [QuickAction] = []
-    /// The ids on the icon, in order.
+    /// Los ids en el icono, en orden.
     var chosen: [String] = [] {
         didSet {
             guard chosen != oldValue, let identity else { return }
@@ -79,13 +79,13 @@ final class QuickActions {
 
     func lookup(_ id: String) -> QuickAction? { available.first { $0.id == id } }
 
-    /// Follows the home the panel shows: another plan has its own set.
+    /// Sigue a la casa que muestra el panel: otro plano tiene su propio conjunto.
     func update(home: HomeSnapshot) {
         let catalog = QuickAction.catalog(for: home)
         let changed = catalog != available
         available = catalog
         if identity != home.identity {
-            identity = nil // no saving while switching
+            identity = nil // sin guardar mientras se cambia
             let saved = UserDefaults.standard.stringArray(forKey: "quickActions.\(home.identity)")
             chosen = (saved ?? Self.defaults(for: home)).filter { id in catalog.contains { $0.id == id } }
             identity = home.identity
@@ -95,7 +95,7 @@ final class QuickActions {
         }
     }
 
-    /// Three scenes and "All Lights Off" until the person picks their own.
+    /// Tres ambientes y «Apagar todas las luces» hasta que la persona elige los suyos.
     private static func defaults(for home: HomeSnapshot) -> [String] {
         let preferred = ["cozy", "movie", "night", "bright"]
         var scenes = preferred.filter { id in home.scenes.contains { $0.id == id } }
@@ -119,7 +119,7 @@ final class QuickActions {
     }
 }
 
-/// Where an item picked from the icon's menu arrives: at launch, or while the app runs.
+/// Dónde llega un elemento elegido del menú del icono: al arrancar, o mientras la app se ejecuta.
 @MainActor
 enum QuickActionCenter {
     static var handler: ((_ id: String, _ title: String) -> Void)? {
@@ -141,16 +141,16 @@ enum QuickActionCenter {
     }
 }
 
-/// Hands SwiftUI's scenes a delegate that hears about the icon's menu.
+/// Da a las escenas de SwiftUI un delegado que escucha el menú del icono.
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        // Before launching ends, or the answer to a timer's notification would be lost.
+        // Antes de que termine el arranque, o se perdería la respuesta a la notificación de un temporizador.
         MainActor.assumeIsolated { ACTimerReminders.shared.install() }
         return true
     }
 
-    /// While true the app stays upright (the LiDAR scan projects its pins for a portrait screen).
+    /// Mientras es true la app se queda vertical (el escaneo LiDAR proyecta sus chinchetas para una pantalla vertical).
     @MainActor static var portraitOnly = false {
         didSet {
             guard portraitOnly != oldValue else { return }
@@ -184,7 +184,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
 
 // MARK: - Editor
 
-/// Settings → Quick Actions: what the icon's menu offers, in which order.
+/// Ajustes → Acciones rápidas: qué ofrece el menú del icono, en qué orden.
 struct QuickActionsView: View {
     @Environment(AppModel.self) private var model
 
@@ -210,7 +210,7 @@ struct QuickActionsView: View {
                 .onMove { quick.chosen.move(fromOffsets: $0, toOffset: $1) }
                 .onDelete { quick.chosen.remove(atOffsets: $0) }
             } header: {
-                header(String(localized: "On the icon · \(quick.chosen.count) of \(QuickActions.limit)", comment: "Quick Actions: header over the chosen ones, e.g. “On the icon · 3 of 4”"))
+                header(String(localized: "On the icon · \(quick.chosen.count) of \(QuickActions.limit)", comment: "Acciones rápidas: cabecera sobre las elegidas, p. ej. «En el icono · 3 de 4»"))
             } footer: {
                 Text("Press and hold House Control on the Home Screen. Drag to reorder, swipe to remove.")
                     .font(.system(size: 13)).foregroundStyle(Theme.faint)
@@ -267,7 +267,7 @@ struct QuickActionsView: View {
     }
 }
 
-/// The icon's menu as it will look, above the list.
+/// El menú del icono como se verá, encima de la lista.
 private struct IconPreview: View {
     let items: [QuickAction]
 

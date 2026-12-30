@@ -6,13 +6,13 @@ private final class IslandPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// The island: a transparent window pinned to the top of the screen, around the MacBook's
-/// notch. The web content draws a black tab there that shows what is on, springs open
-/// under the pointer and peeks out when something changes. A display without a notch
-/// gets a drawn one in the middle of its menu bar.
+/// La isla: una ventana transparente fijada a lo alto de la pantalla, alrededor de la muesca del MacBook.
+/// El contenido web dibuja ahí una pestaña negra que muestra qué está encendido, se abre con muelle
+/// bajo el puntero y asoma cuando algo cambia. Una pantalla sin muesca
+/// recibe una dibujada en el centro de su barra de menús.
 @MainActor
 final class IslandController: NSObject {
-    // Must match island.css: the open island below the notch, and room for its shadow.
+    // Debe coincidir con island.css: la isla abierta bajo la muesca, y sitio para su sombra.
     private static let open = NSSize(width: 664, height: 292)
     private static let canvas = NSSize(width: 820, height: 470)
     private static let ear: CGFloat = 64
@@ -21,12 +21,12 @@ final class IslandController: NSObject {
     private let window: IslandPanel
     private var monitors: [Any] = []
     private var pending: DispatchWorkItem?
-    /// The notch in screen coordinates (the drawn one on a display that has none).
+    /// La muesca en coordenadas de pantalla (la dibujada en una pantalla que no tiene ninguna).
     private var notch = NSRect.zero
     private var hasNotch = false
     private(set) var isExpanded = false
     private(set) var isShown = false
-    /// HOUSE_ISLAND_EXPANDED=1 keeps it open (screenshots).
+    /// HOUSE_ISLAND_EXPANDED=1 la mantiene abierta (capturas).
     private let pinned = ProcessInfo.processInfo.environment["HOUSE_ISLAND_EXPANDED"] != nil
     var onExpandedChange: ((Bool) -> Void)?
 
@@ -38,7 +38,7 @@ final class IslandController: NSObject {
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
-        window.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 2) // over the menu bar
+        window.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 2) // sobre la barra de menús
         window.isMovable = false
         window.hidesOnDeactivate = false
         window.animationBehavior = .none
@@ -48,7 +48,7 @@ final class IslandController: NSObject {
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
-    /// What the web side needs to draw itself around the notch.
+    /// Qué necesita el lado web para dibujarse alrededor de la muesca.
     var bootInfo: [String: Any] {
         ["notchWidth": Double(notch.width), "notchHeight": Double(notch.height), "hasNotch": hasNotch, "expanded": pinned]
     }
@@ -59,7 +59,7 @@ final class IslandController: NSObject {
         place()
         host.load()
         window.orderFrontRegardless()
-        // Watching the pointer needs no permission; nothing is read but its position.
+        // Vigilar el puntero no necesita permiso; no se lee nada salvo su posición.
         let moved: (NSEvent) -> Void = { [weak self] _ in MainActor.assumeIsolated { self?.pointerMoved() } }
         if let global = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: moved) {
             monitors.append(global)
@@ -87,7 +87,7 @@ final class IslandController: NSObject {
         if before != (notch.size, hasNotch) { host.load() }
     }
 
-    /// Picks the display (the one with a notch if there is one) and pins the window to its top.
+    /// Elige la pantalla (la que tiene muesca si hay una) y fija la ventana a su parte superior.
     private func place() {
         let screen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.screens.first ?? NSScreen.main
         guard let screen else { return }
@@ -102,7 +102,7 @@ final class IslandController: NSObject {
             let height = bar > 10 ? bar : 28
             notch = NSRect(x: frame.midX - 95, y: frame.maxY - height, width: 190, height: height)
         }
-        // A real notch is black in full-screen spaces anyway; a drawn one would cover a film.
+        // Una muesca real es negra en espacios a pantalla completa de todos modos; una dibujada taparía una película.
         window.collectionBehavior = hasNotch ? [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
                                              : [.canJoinAllSpaces, .stationary, .ignoresCycle]
         window.setFrame(NSRect(x: (notch.midX - Self.canvas.width / 2).rounded(), y: frame.maxY - Self.canvas.height,
@@ -122,7 +122,7 @@ final class IslandController: NSObject {
         }
     }
 
-    /// Opens or closes after a short dwell, so brushing past the notch does nothing; nil cancels.
+    /// Se abre o cierra tras una breve espera, para que rozar la muesca no haga nada; nil cancela.
     private func schedule(_ expand: Bool?, after delay: TimeInterval) {
         guard let expand else {
             pending?.cancel()

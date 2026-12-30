@@ -5,16 +5,16 @@ import HouseCore
 import HouseSmartLife
 #endif
 
-/// Carries out what a widget or a control asked for.
+/// Lleva a cabo lo que pidió un widget o un control.
 ///
-/// The change is applied to the shared snapshot first (so every widget can redraw with it
-/// at once) and queued for the app. On the Mac the app is running in the menu bar: it takes
-/// the queue straight away and sends the change through the panel, like a click there.
-/// On the iPhone the app is usually not running, so the widget reaches Home Assistant, Hue, Homebridge
-/// and Smart Life (where it is built in) itself, with the connections the app keeps in the
-/// shared Keychain group; what it cannot reach from here (Apple Home) waits for the app to open.
+/// El cambio se aplica primero a la instantánea compartida (para que cada widget pueda redibujarse con él
+/// al momento) y se encola para la app. En el Mac la app se ejecuta en la barra de menús: toma
+/// la cola al momento y envía el cambio a través del panel, como un clic allí.
+/// En el iPhone la app normalmente no se está ejecutando, así que el widget llega a Home Assistant, Hue, Homebridge
+/// y Smart Life (donde está integrado) él mismo, con las conexiones que la app guarda en el
+/// grupo compartido del llavero; lo que no puede alcanzar desde aquí (Apple Home) espera a que la app se abra.
 enum WidgetActions {
-    /// Returns false when the action could not be applied (no home yet, or nothing changed).
+    /// Devuelve false cuando la acción no se pudo aplicar (aún sin casa, o nada cambió).
     @discardableResult
     static func run(_ action: HomeAction) async -> Bool {
         guard let shared = SharedHome(), let done = shared.perform(action) else { return false }
@@ -24,8 +24,8 @@ enum WidgetActions {
             shared.markDelivered([done.entry.id])
         }
         #else
-        // The app takes the action within a few milliseconds when it runs; its panel then
-        // posts the new state. Waiting for that lets the widget redraw with the real result.
+        // La app toma la acción en unos milisegundos cuando se ejecuta; su panel entonces
+        // publica el estado nuevo. Esperar a eso deja que el widget se redibuje con el resultado real.
         for _ in 0..<25 where !shared.isTaken(done.entry.id) {
             try? await Task.sleep(nanoseconds: 80_000_000)
         }
@@ -41,14 +41,14 @@ enum WidgetActions {
     }
 
     #if os(iOS)
-    /// The platforms a widget can reach without the app.
+    /// Las plataformas que un widget puede alcanzar sin la app.
     #if SMART_LIFE
     private static let reachable: Set<String> = ["smartlife", "homeassistant", "hue", "homebridge"]
     #else
     private static let reachable: Set<String> = ["homeassistant", "hue", "homebridge"]
     #endif
 
-    /// True when every change reached its device (simulated devices always do).
+    /// True cuando cada cambio llegó a su dispositivo (los simulados siempre llegan).
     @MainActor
     private static func deliver(_ changes: [DeviceChange], home: HomeSnapshot, shared: SharedHome) async -> Bool {
         let services = Dictionary(uniqueKeysWithValues: home.lights.map { ($0.id, $0.service) } + home.acs.map { ($0.id, $0.service) })
@@ -75,7 +75,7 @@ enum WidgetActions {
         return ok
     }
 
-    /// The app's bundle id ("….HouseControl"): its Keychain items are filed under it.
+    /// El id de paquete de la app («….HouseControl»): sus elementos del llavero se archivan bajo él.
     private static var appBundleIdentifier: String {
         let own = Bundle.main.bundleIdentifier ?? ""
         return own.components(separatedBy: ".").dropLast().joined(separator: ".")

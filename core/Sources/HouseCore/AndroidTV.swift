@@ -2,14 +2,14 @@ import Foundation
 import Network
 import CryptoKit
 
-// Android TV Remote, version 2: what the Google TV app on a phone speaks to Android TV and Google
-// TV (TCL, Xiaomi, Sony, Philips, Hisense, Chromecast with Google TV…). The phone pairs once on
-// port 6467: the TV shows a six-character code, and the code, mixed with both sides' certificates,
-// proves the person can see the screen. From then on the TV trusts our certificate on port 6466,
-// where keys go in and the TV reports whether it is on, its volume and the app on screen.
-// Messages are protobuf, each preceded by its length as a varint.
+// Android TV Remote, versión 2: lo que la app Google TV de un móvil habla con Android TV y
+// Google TV (TCL, Xiaomi, Sony, Philips, Hisense, Chromecast con Google TV…). El móvil se
+// empareja una vez en el puerto 6467: el televisor muestra un código de seis caracteres, y
+// el código, mezclado con los certificados de ambos lados, prueba que la persona ve la
+// pantalla. Desde entonces el televisor confía en nuestro certificado en el puerto 6466, donde entran las teclas y el televisor informa de si está encendido, su volumen y la app en pantalla.
+// Los mensajes son protobuf, cada uno precedido de su longitud como varint.
 
-/// The certificate House Control shows an Android TV, kept as the TV record's secrets.
+/// El certificado que House Control muestra a un Android TV, guardado como secretos del registro del televisor.
 struct AndroidTVIdentity {
     let tls: TLSIdentity
 
@@ -32,8 +32,8 @@ struct AndroidTVIdentity {
 
 // MARK: - Protobuf
 
-/// Just enough protobuf for these messages: varints, and length-delimited fields that are
-/// strings, bytes or nested messages.
+/// El protobuf justo para estos mensajes: varints y campos delimitados por longitud que son
+/// cadenas, bytes o mensajes anidados.
 final class Proto {
     private(set) var data = Data()
 
@@ -73,10 +73,10 @@ final class Proto {
         return bytes(field, inner.data)
     }
 
-    /// A message with its varint length in front, as both ports want them.
+    /// Un mensaje con su longitud varint delante, como los quieren ambos puertos.
     var framed: Data { Self.varint(UInt64(data.count)) + data }
 
-    /// The fields of a message: varints as numbers, length-delimited ones as bytes.
+    /// Los campos de un mensaje: los varint como números, los delimitados por longitud como bytes.
     struct Fields {
         var ints: [Int: Int] = [:]
         var blobs: [Int: Data] = [:]
@@ -123,7 +123,7 @@ final class Proto {
         return out
     }
 
-    /// Takes every complete framed message off the front of `buffer`.
+    /// Saca del frente de `buffer` cada mensaje completo enmarcado.
     static func unframe(_ buffer: inout Data) -> [Data] {
         var out: [Data] = []
         while !buffer.isEmpty {
@@ -138,10 +138,10 @@ final class Proto {
     }
 }
 
-// MARK: - TLS socket
+// MARK: - Socket TLS
 
-/// A TLS connection with our client certificate that hands over each framed message and keeps
-/// the server's public key (pairing mixes it into the secret).
+/// Una conexión TLS con nuestro certificado de cliente que entrega cada mensaje enmarcado y
+/// conserva la clave pública del servidor (el emparejamiento la mezcla en el secreto).
 @MainActor
 final class ProtoSocket {
     private let connection: NWConnection
@@ -160,7 +160,7 @@ final class ProtoSocket {
         if let local = sec_identity_create(identity) { sec_protocol_options_set_local_identity(options, local) }
         sec_protocol_options_set_min_tls_protocol_version(options, .TLSv12)
         let box = serverKeyBox
-        // The TV's certificate is its own, self-signed: trust it, and remember its key.
+        // El certificado del televisor es suyo, autofirmado: confiar en él y recordar su clave.
         sec_protocol_options_set_verify_block(options, { _, trust, complete in
             let secTrust = sec_trust_copy_ref(trust).takeRetainedValue()
             if let chain = SecTrustCopyCertificateChain(secTrust) as? [SecCertificate], let first = chain.first {
@@ -183,14 +183,14 @@ final class ProtoSocket {
                 switch state {
                 case .ready: once.run { continuation.resume() }
                 case .failed(let error), .waiting(let error):
-                    once.run { continuation.resume(throwing: ServiceFailure("The TV did not let House Control in (\(error.localizedDescription))")) }
-                case .cancelled: once.run { continuation.resume(throwing: ServiceFailure("The connection to the TV closed")) }
+                    once.run { continuation.resume(throwing: ServiceFailure("El televisor no dejó entrar a House Control (\(error.localizedDescription))")) }
+                case .cancelled: once.run { continuation.resume(throwing: ServiceFailure("La conexión con el televisor se cerró")) }
                 default: break
                 }
             }
             connection.start(queue: queue)
             queue.asyncAfter(deadline: .now() + timeout) {
-                once.run { continuation.resume(throwing: ServiceFailure("The TV did not answer")) }
+                once.run { continuation.resume(throwing: ServiceFailure("El televisor no respondió")) }
             }
         }
         isOpen = true
@@ -238,7 +238,7 @@ final class ProtoSocket {
     }
 }
 
-/// A value shared with a callback on another queue.
+/// Un valor compartido con un callback en otra cola.
 final class LockedBox<T>: @unchecked Sendable {
     private var stored: T
     private let lock = NSLock()
@@ -249,7 +249,7 @@ final class LockedBox<T>: @unchecked Sendable {
     }
 }
 
-/// Runs a block once, whichever callback gets there first.
+/// Ejecuta un bloque una vez, llegue el callback que llegue primero.
 final class OnceFlag: @unchecked Sendable {
     private var done = false
     private let lock = NSLock()
@@ -262,7 +262,7 @@ final class OnceFlag: @unchecked Sendable {
     }
 }
 
-/// Waits for the next message that matches, or fails after a while or when the socket closes.
+/// Espera el siguiente mensaje que coincida, o falla al cabo de un rato o al cerrarse el socket.
 @MainActor
 private final class Inbox {
     private var queued: [Proto.Fields] = []
@@ -287,17 +287,17 @@ private final class Inbox {
         let timer = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
             guard !Task.isCancelled else { return }
-            self?.fail(ServiceFailure("The TV did not answer"))
+            self?.fail(ServiceFailure("El televisor no respondió"))
         }
         defer { timer.cancel() }
         return try await withCheckedThrowingContinuation { waiter = (match, $0) }
     }
 }
 
-// MARK: - Pairing
+// MARK: - Emparejamiento
 
-/// Pairs with an Android TV: `start` makes the TV show a code, `finish` sends the secret made
-/// from it. The TV then trusts the identity's certificate on its remote port.
+/// Se empareja con un Android TV: `start` hace que el televisor muestre un código, `finish`
+/// envía el secreto hecho a partir de él. El televisor confía entonces en el certificado de la identidad en su puerto de mando.
 @MainActor
 final class AndroidTVPairing {
     private let host: String
@@ -306,8 +306,8 @@ final class AndroidTVPairing {
     private var socket: ProtoSocket?
     private let inbox = Inbox()
 
-    /// Outer message fields: protocol_version 1, status 2, pairing_request 10, its ack 11,
-    /// options 20, configuration 30, its ack 31, secret 40, its ack 41.
+    /// Campos del mensaje exterior: protocol_version 1, status 2, pairing_request 10, su ack 11,
+    /// options 20, configuration 30, su ack 31, secret 40, su ack 41.
     private static let ok = 200
 
     init(host: String, port: Int, identity: AndroidTVIdentity) {
@@ -326,7 +326,7 @@ final class AndroidTVPairing {
     private func answer(_ field: Int) async throws -> Proto.Fields {
         let message = try await inbox.next(timeout: 10) { $0.has(field) || ($0.ints[2] ?? Self.ok) != Self.ok }
         if let status = message.ints[2], status != Self.ok {
-            throw ServiceFailure(status == 402 ? "That is not the code on the TV" : "The TV refused to pair (status \(status))")
+            throw ServiceFailure(status == 402 ? "Ese no es el código del televisor" : "El televisor rechazó el emparejamiento (estado \(status))")
         }
         return message
     }
@@ -335,11 +335,11 @@ final class AndroidTVPairing {
         let socket = ProtoSocket(host: host, port: port, identity: try identity.tls.secIdentity())
         self.socket = socket
         socket.onMessage = { [weak self] data in if let fields = Proto.parse(data) { self?.inbox.put(fields) } }
-        socket.onClose = { [weak self] in self?.inbox.fail(ServiceFailure("The TV closed the pairing")) }
+        socket.onClose = { [weak self] in self?.inbox.fail(ServiceFailure("El televisor cerró el emparejamiento")) }
         try await socket.open()
         socket.send(outer { $0.message(10) { $0.string(1, "atvremote").string(2, clientName) } })
         _ = try await answer(11)
-        // We type the code (input role), six hexadecimal symbols.
+        // Tecleamos el código (rol de entrada), seis símbolos hexadecimales.
         socket.send(outer { $0.message(20) { $0.message(1) { $0.int(1, 3).int(2, 6) }.int(3, 1) } })
         _ = try await answer(20)
         socket.send(outer { $0.message(30) { $0.message(1) { $0.int(1, 3).int(2, 6) }.int(2, 1) } })
@@ -347,13 +347,13 @@ final class AndroidTVPairing {
     }
 
     func finish(code: String) async throws {
-        guard let socket, socket.isOpen else { throw ServiceFailure("Start pairing again: the TV closed the pairing") }
+        guard let socket, socket.isOpen else { throw ServiceFailure("Empieza el emparejamiento otra vez: el televisor lo cerró") }
         let code = code.filter { !$0.isWhitespace }.uppercased()
         guard code.count == 6, let tail = Data(hex: String(code.dropFirst(2))), let check = UInt8(code.prefix(2), radix: 16) else {
-            throw ServiceFailure("The code on the TV has six letters and digits")
+            throw ServiceFailure("El código del televisor tiene seis letras y dígitos")
         }
         guard let mine = identity.tls.publicNumbers, let key = socket.serverKey, let theirs = TLSIdentity.rsaNumbers(key) else {
-            throw ServiceFailure("Could not read the TV's certificate")
+            throw ServiceFailure("No se pudo leer el certificado del televisor")
         }
         var hash = SHA256()
         hash.update(data: mine.modulus)
@@ -362,8 +362,8 @@ final class AndroidTVPairing {
         hash.update(data: theirs.exponent)
         hash.update(data: tail)
         let secret = Data(hash.finalize())
-        // The code's first byte is the hash's: a typo is caught here, before the TV gives up.
-        guard secret.first == check else { throw ServiceFailure("That is not the code on the TV") }
+        // El primer byte del código es el del hash: una errata se caza aquí, antes de que el televisor se rinda.
+        guard secret.first == check else { throw ServiceFailure("Ese no es el código del televisor") }
         socket.send(outer { $0.message(40) { $0.bytes(1, secret) } })
         _ = try await answer(41)
         socket.close()
@@ -390,14 +390,14 @@ extension Data {
     }
 }
 
-// MARK: - Remote
+// MARK: - Mando
 
-/// The remote session on port 6466: kept open, it answers the TV's pings and hears what the TV
-/// reports by itself (power, volume, the app on screen).
+/// La sesión de mando en el puerto 6466: mantenida abierta, responde a los pings del
+/// televisor y escucha lo que este informa por sí mismo (encendido, volumen, la app en pantalla).
 @MainActor
 final class AndroidTVSession {
-    /// Features both sides agree on: ping 1, keys 2, the keyboard 4 (it also reports the app on
-    /// screen), power 32, volume 64, app links 512.
+    /// Funciones en las que ambos lados coinciden: ping 1, teclas 2, el teclado 4 (también
+    /// informa de la app en pantalla), encendido 32, volumen 64, enlaces de app 512.
     static let features = 1 | 2 | 4 | 32 | 64 | 512
 
     private let socket: ProtoSocket
@@ -425,17 +425,17 @@ final class AndroidTVSession {
             guard let self else { return }
             let waiting = self.startWaiters
             self.startWaiters = []
-            for w in waiting { w.resume(throwing: ServiceFailure("The TV closed the connection. If it keeps doing so, pair it again.")) }
+            for w in waiting { w.resume(throwing: ServiceFailure("El televisor cerró la conexión. Si sigue haciéndolo, emparéjalo otra vez.")) }
             self.onClose?()
         }
         try await socket.open()
-        // The TV speaks first (its features), then tells whether it is on.
+        // El televisor habla primero (sus funciones) y después dice si está encendido.
         let timer = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 6_000_000_000)
             guard !Task.isCancelled, let self, !self.started else { return }
             let waiting = self.startWaiters
             self.startWaiters = []
-            for w in waiting { w.resume(throwing: ServiceFailure("The TV did not answer")) }
+            for w in waiting { w.resume(throwing: ServiceFailure("El televisor no respondió")) }
         }
         defer { timer.cancel() }
         if !started { try await withCheckedThrowingContinuation { startWaiters.append($0) } }
@@ -490,25 +490,25 @@ final class AndroidTVSession {
         if changed { onUpdate?() }
     }
 
-    /// A key press (`code` is Android's KeyEvent code).
+    /// Una pulsación de tecla (`code` es el código KeyEvent de Android).
     func key(_ code: Int, direction: Int = 3) {
         send { $0.message(10) { $0.int(1, code).int(2, direction) } }
     }
 
-    /// Opens a link on the TV: a web address an app claims ("https://www.youtube.com") or
-    /// "market://launch?id=<package>" for an app by its package.
+    /// Abre un enlace en el televisor: una dirección web que una app reclama («https://www.youtube.com») o
+    /// «market://launch?id=<package>» para una app por su paquete.
     func link(_ url: String) {
         send { $0.message(90) { $0.string(1, url) } }
     }
 
-    /// Types `text` into the field on screen.
+    /// Teclea `text` en el campo en pantalla.
     func text(_ text: String) {
         let n = text.utf16.count
         send { $0.message(21) { $0.int(1, imeCounter).int(2, fieldCounter).message(3) { $0.int(1, 1).message(2) { $0.int(1, n).int(2, n).string(3, text) } } } }
     }
 }
 
-// MARK: - Driver
+// MARK: - Controlador
 
 @MainActor
 final class AndroidTVDriver: TVDriver {
@@ -518,7 +518,7 @@ final class AndroidTVDriver: TVDriver {
     private var opening: Task<AndroidTVSession, Error>?
     private var watching = false
 
-    /// The panel's keys as Android key codes.
+    /// Las teclas del panel como códigos de tecla Android.
     static let keyCodes: [String: Int] = [
         "up": 19, "down": 20, "left": 21, "right": 22, "ok": 23, "back": 4, "home": 3, "menu": 82,
         "info": 165, "guide": 172, "settings": 176, "input": 178,
@@ -534,7 +534,7 @@ final class AndroidTVDriver: TVDriver {
     var model: String? { session?.model }
     var vendor: String? { session?.vendor }
 
-    /// The open session, or a new one.
+    /// La sesión abierta, o una nueva.
     func connected() async throws -> AndroidTVSession {
         if let session, session.isAlive { return session }
         session?.close()
@@ -542,11 +542,11 @@ final class AndroidTVDriver: TVDriver {
         if let opening { return try await opening.value }
         let task = Task { @MainActor [record] () throws -> AndroidTVSession in
             guard let identity = AndroidTVIdentity(secrets: record.secrets) else {
-                throw ServiceFailure("Pair this TV again: House Control lost its certificate")
+                throw ServiceFailure("Empareja este televisor otra vez: House Control perdió su certificado")
             }
             let made = AndroidTVSession(host: record.host, port: record.port ?? 6466, identity: try identity.tls.secIdentity())
             try await made.open()
-            // Volume and the app on screen follow "started" by a moment: wait for them a little.
+            // El volumen y la app en pantalla siguen a «started» por un momento: esperarlos un poco.
             for _ in 0..<10 where made.volume == nil {
                 try? await Task.sleep(nanoseconds: 80_000_000)
             }
@@ -559,7 +559,7 @@ final class AndroidTVDriver: TVDriver {
         made.onClose = { [weak self, weak made] in
             guard let self, self.session === made else { return }
             self.session = nil
-            // A TV that dropped us while watched is asked again after a pause.
+            // A un televisor que nos soltó mientras lo mirábamos se le pregunta otra vez tras una pausa.
             if self.watching {
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -594,10 +594,10 @@ final class AndroidTVDriver: TVDriver {
     func send(_ patch: [String: Any]) async throws {
         let s = try await connected()
         if let on = patch["on"] as? Bool {
-            if let isOn = s.isOn { if isOn != on { s.key(26) } } else { s.key(on ? 224 : 223) } // power, or wake / sleep
+            if let isOn = s.isOn { if isOn != on { s.key(26) } } else { s.key(on ? 224 : 223) } // encendido, o despertar / dormir
         }
         if let target = (patch["volume"] as? NSNumber)?.doubleValue, let v = s.volume {
-            // There is no "set the volume": press up or down as many times as it takes.
+            // No hay «pon el volumen»: pulsar subir o bajar las veces que haga falta.
             let want = Int((max(0, min(100, target)) / 100 * Double(v.max)).rounded())
             let steps = want - v.level
             for _ in 0..<min(abs(steps), 60) {
@@ -607,7 +607,7 @@ final class AndroidTVDriver: TVDriver {
         }
         if let muted = patch["muted"] as? Bool, muted != (s.volume?.muted ?? !muted) { s.key(164) }
         if let key = patch["key"] as? String {
-            guard let code = Self.keyCodes[key] else { throw ServiceFailure("This TV has no \(key) key") }
+            guard let code = Self.keyCodes[key] else { throw ServiceFailure("Este televisor no tiene tecla \(key)") }
             s.key(code)
         }
         if let app = patch["app"] as? String, !app.isEmpty {

@@ -3,14 +3,14 @@ import WidgetKit
 import AppIntents
 import HouseCore
 
-/// Plan coordinates (metres) to a point in the widget: the plan turned by the azimuth
-/// and seen from above at the elevation, scaled to fit, the way the panel's camera
-/// looks at the home.
+/// Coordenadas del plano (metros) a un punto en el widget: el plano girado por el acimut
+/// y visto desde arriba en la elevación, escalado para caber, como la cámara del panel
+/// mira la casa.
 struct IsoProjection {
     static let backWall = 1.0
     static let frontWall = 0.16
     static let innerWall = 0.46
-    /// Furniture is drawn lower than it is, like the walls, so it never hides the floor.
+    /// Los muebles se dibujan más bajos de lo que son, como las paredes, para que nunca tapen el suelo.
     static let furniture = 0.5
 
     private let cosA: Double, sinA: Double, sinE: Double, cosE: Double
@@ -46,19 +46,19 @@ struct IsoProjection {
         return CGPoint(x: origin.x + p.x * scale, y: origin.y + p.y * scale)
     }
 
-    /// How near a plan point is to the viewer: larger is nearer.
+    /// Cómo de cerca está un punto del plano del espectador: mayor es más cerca.
     func depth(_ x: Double, _ z: Double) -> Double { x * sinA + z * cosA }
 
-    /// True when a wall whose outside points along (nx, nz) shows its outside to the viewer.
+    /// True cuando una pared cuyo exterior apunta a lo largo de (nx, nz) muestra su exterior al espectador.
     func facesViewer(_ nx: Double, _ nz: Double) -> Bool { nx * sinA + nz * cosA > 0.01 }
 
-    /// Light falling on a wall with this normal, 0…1 (the key light comes from the upper left).
+    /// Luz que cae sobre una pared con esta normal, 0…1 (la luz principal viene de arriba a la izquierda).
     func shade(_ nx: Double, _ nz: Double) -> Double { 0.5 + 0.5 * (nx * cosA - nz * sinA) }
 
     var squash: Double { sinE }
 }
 
-/// A closed polygon through the given points.
+/// Un polígono cerrado por los puntos dados.
 struct Polygon: Shape {
     var points: [CGPoint]
 
@@ -82,14 +82,14 @@ private struct Wall: Identifiable {
     var outside: Bool
 }
 
-/// The home as a small 3D model: floors, walls, every lamp glowing in its colour on the
-/// floor of its room, the ACs on their walls. With `interactive`, each lamp is a button.
+/// La casa como un modelito 3D: suelos, paredes, cada lámpara brillando en su color en el
+/// suelo de su habitación, los aires acondicionados en sus paredes. Con `interactive`, cada lámpara es un botón.
 struct HouseModel: View {
-    /// The floor drawn: on a home with several, the one with the most lamps on.
+    /// La planta dibujada: en una casa con varias, la que tiene más lámparas encendidas.
     let home: HomeSnapshot
     var padding: CGFloat = 8
     var interactive = false
-    /// Larger dots and glows for a small widget, where the model is tiny.
+    /// Puntos y brillos más grandes para un widget pequeño, donde el modelo es diminuto.
     var boost: Double = 1
     private let look = WidgetLook()
     private let summary: String
@@ -99,7 +99,7 @@ struct HouseModel: View {
         self.padding = padding
         self.interactive = interactive
         self.boost = boost
-        summary = "\(home.name): \(home.lightsLine)" // VoiceOver: the home's name and its lamps
+        summary = "\(home.name): \(home.lightsLine)" // VoiceOver: el nombre de la casa y sus lámparas
     }
 
     var body: some View {
@@ -134,7 +134,7 @@ struct HouseModel: View {
     }
 
     @ViewBuilder private func floors(_ iso: IsoProjection, full: Bool) -> some View {
-        // A soft shadow under the whole home lifts it off the background.
+        // Una sombra suave bajo toda la casa la levanta del fondo.
         if full {
             ForEach(home.rooms) { r in
                 Polygon(points: roomCorners(r, iso, inset: -0.15)).fill(Color.black.opacity(0.35))
@@ -195,7 +195,7 @@ struct HouseModel: View {
                 let outside = !inside(mid.0 + n.0 * 0.08, mid.1 + n.1 * 0.08, except: r.id)
                 let height = outside ? (iso.facesViewer(n.0, n.1) ? IsoProjection.frontWall : IsoProjection.backWall)
                                      : IsoProjection.innerWall
-                // An inner wall belongs to two rooms: draw it once.
+                // Una pared interior pertenece a dos habitaciones: dibujarla una vez.
                 let key = [a, b].map { "\(($0.0 * 20).rounded()),\(($0.1 * 20).rounded())" }.sorted().joined(separator: "|")
                 if !outside, walls[key] != nil { continue }
                 walls[key] = Wall(id: key, from: a, to: b, normal: n, height: height,
@@ -225,7 +225,7 @@ struct HouseModel: View {
         }
     }
 
-    /// Walls and furniture, farthest first, so nearer ones are drawn over them.
+    /// Paredes y muebles, los más lejanos primero, para que los cercanos se dibujen sobre ellos.
     private func solids(_ iso: IsoProjection) -> [Solid] {
         var list = wallList(iso).map(Solid.wall)
         for (i, f) in (home.furniture ?? []).enumerated() where f.type != "rug" {
@@ -277,7 +277,7 @@ struct HouseModel: View {
         }
     }
 
-    /// The four corners of a piece's footprint on the plan, turned the way three.js turns it.
+    /// Las cuatro esquinas de la huella de una pieza en el plano, girada como la gira three.js.
     private static func footprint(_ f: HomeSnapshot.Furniture, grow: Double = 0) -> [(Double, Double)] {
         let a = f.rot * .pi / 180, c = cos(a), s = sin(a)
         let hw = f.w / 2 + grow, hd = f.d / 2 + grow
@@ -300,7 +300,7 @@ struct HouseModel: View {
         let dim = lit == nil ? 0.5 : 0.18
         ForEach(0..<4, id: \.self) { i in
             let a = corners[i], b = corners[(i + 1) % 4]
-            // The outward normal of this side; only sides that face the viewer are seen.
+            // La normal hacia fuera de este lado; solo se ven los lados que miran al espectador.
             let n = (b.1 - a.1, -(b.0 - a.0))
             if iso.facesViewer(n.0, n.1) {
                 Polygon(points: [iso.point(a.0, a.1), iso.point(b.0, b.1), iso.point(b.0, b.1, h), iso.point(a.0, a.1, h)])

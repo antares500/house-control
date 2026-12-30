@@ -1,11 +1,11 @@
 import Foundation
 import Network
 
-/// The few MQTT 5 packets Roborock's broker needs, as bytes: connect, subscribe, publish at
-/// QoS 0, ping and disconnect. Building and parsing are kept apart from the socket so they
-/// can be checked byte by byte.
+/// Los pocos paquetes MQTT 5 que necesita el broker de Roborock, en bytes: conectar,
+/// suscribirse, publicar en QoS 0, ping y desconectar. Construir y analizar se mantienen
+/// apartados del socket para poder comprobarlos byte a byte.
 enum MQTTPacket {
-    /// MQTT's "remaining length": seven bits a byte, the high bit saying another byte follows.
+    /// El «remaining length» de MQTT: siete bits por byte, el bit alto diciendo que sigue otro byte.
     static func varint(_ value: Int) -> Data {
         var out = Data(), n = value
         repeat {
@@ -33,13 +33,13 @@ enum MQTTPacket {
         return out
     }
 
-    /// CONNECT, MQTT 5, clean start, user name and password, no properties and no will.
+    /// CONNECT, MQTT 5, arranque limpio, usuario y contraseña, sin propiedades y sin will.
     static func connect(clientId: String, username: String, password: String, keepAlive: UInt16) -> Data {
         var body = string("MQTT")
-        body.append(5)            // protocol level
-        body.append(0xC2)         // user name, password, clean start
+        body.append(5)            // nivel de protocolo
+        body.append(0xC2)         // usuario, contraseña, arranque limpio
         body.appendBE(keepAlive)
-        body.append(0)            // properties
+        body.append(0)            // propiedades
         body.append(string(clientId))
         body.append(string(username))
         body.append(binary(Data(password.utf8)))
@@ -49,7 +49,7 @@ enum MQTTPacket {
     static func subscribe(packetId: UInt16, topic: String) -> Data {
         var body = Data()
         body.appendBE(packetId)
-        body.append(0)            // properties
+        body.append(0)            // propiedades
         body.append(string(topic))
         body.append(0)            // QoS 0
         return packet(0x82, body)
@@ -57,7 +57,7 @@ enum MQTTPacket {
 
     static func publish(topic: String, payload: Data) -> Data {
         var body = string(topic)
-        body.append(0)            // properties
+        body.append(0)            // propiedades
         body.append(payload)
         return packet(0x30, body)
     }
@@ -71,9 +71,9 @@ enum MQTTPacket {
     static let pingRequest = Data([0xC0, 0x00])
     static let disconnect = Data([0xE0, 0x00])
 
-    /// One packet that came in, with what the client acts on.
+    /// Un paquete que llegó, con lo que el cliente usa para actuar.
     enum Incoming: Equatable {
-        /// CONNACK's reason code: 0 accepted, 134 bad user name or password, 135 not authorized.
+        /// El código de razón de CONNACK: 0 aceptado, 134 usuario o contraseña malos, 135 no autorizado.
         case connack(reason: UInt8)
         case suback(packetId: UInt16, reasons: [UInt8])
         case publish(topic: String, payload: Data, qos: UInt8, packetId: UInt16?)
@@ -84,7 +84,7 @@ enum MQTTPacket {
 
     enum ParseError: Error { case malformed }
 
-    /// Takes one whole packet off the front of `buffer`; nil while it has not all arrived.
+    /// Saca un paquete entero del frente de `buffer`; nil mientras no ha llegado todo.
     static func parse(_ buffer: inout Data) throws -> Incoming? {
         let bytes = [UInt8](buffer)
         guard bytes.count >= 2 else { return nil }
@@ -151,17 +151,17 @@ enum MQTTPacket {
     }
 }
 
-/// A minimal MQTT 5 client over TLS, enough for Roborock's broker: one connection, QoS 0
-/// both ways, a ping while it is quiet. Whoever owns it decides when to connect and drop it.
+/// Un cliente MQTT 5 mínimo sobre TLS, suficiente para el broker de Roborock: una conexión,
+/// QoS 0 en ambos sentidos, un ping mientras hay silencio. Quien lo posee decide cuándo conectar y soltarlo.
 @MainActor
 final class RoborockMQTT {
-    /// The broker turned the connection down (CONNACK with a failure reason).
+    /// El broker rechazó la conexión (CONNACK con una razón de fallo).
     struct Refused: Error {
         let reason: UInt8
     }
 
     struct Closed: LocalizedError {
-        var errorDescription: String? { "The connection to Roborock closed." }
+        var errorDescription: String? { "La conexión con Roborock se cerró." }
     }
 
     let host: String
@@ -172,9 +172,9 @@ final class RoborockMQTT {
     let password: String
     let keepAlive: UInt16
 
-    /// Every message published to a topic this client subscribed to.
+    /// Cada mensaje publicado en un topic al que este cliente se suscribió.
     var onMessage: ((String, Data) -> Void)?
-    /// After the connection ended, for any reason but `close()`.
+    /// Después de que la conexión terminó, por cualquier razón salvo `close()`.
     var onClose: (() -> Void)?
 
     private var connection: NWConnection?
@@ -182,7 +182,7 @@ final class RoborockMQTT {
     private var buffer = Data()
     private var connack: CheckedContinuation<UInt8, Error>?
     private var subacks: [UInt16: CheckedContinuation<[UInt8], Error>] = [:]
-    /// Answers that arrived before anyone waited for them (the write's completion came later).
+    /// Respuestas que llegaron antes de que nadie las esperara (la finalización de la escritura llegó después).
     private var connackReason: UInt8?
     private var subackReasons: [UInt16: [UInt8]] = [:]
     private var nextPacketId: UInt16 = 1
@@ -201,7 +201,7 @@ final class RoborockMQTT {
         self.keepAlive = keepAlive
     }
 
-    /// Opens the socket and signs in; throws `Refused` when the broker says no.
+    /// Abre el socket e inicia sesión; lanza `Refused` cuando el broker dice no.
     func connect(timeout: TimeInterval = 10) async throws {
         guard let port = NWEndpoint.Port(rawValue: port) else { throw Closed() }
         let tcp = NWProtocolTCP.Options()
@@ -246,7 +246,7 @@ final class RoborockMQTT {
         try await write(MQTTPacket.publish(topic: topic, payload: payload))
     }
 
-    /// Ends the connection, politely when it is still up. `onClose` is not called.
+    /// Termina la conexión, educadamente cuando aún está en pie. No se llama a `onClose`.
     func close(sendDisconnect: Bool = true) {
         guard let connection else { return }
         self.connection = nil
@@ -276,7 +276,7 @@ final class RoborockMQTT {
             }
             connection.start(queue: queue)
             queue.asyncAfter(deadline: .now() + timeout) {
-                once.run { continuation.resume(throwing: ServiceFailure("Roborock's server did not answer.")) }
+                once.run { continuation.resume(throwing: ServiceFailure("El servidor de Roborock no respondió.")) }
             }
         }
         connection.stateUpdateHandler = { [weak self, weak connection] state in
@@ -334,7 +334,7 @@ final class RoborockMQTT {
         }
     }
 
-    /// Pings when nothing was heard for a keep-alive interval; gives up after one and a half.
+    /// Hace ping cuando no se oyó nada durante un intervalo de keep-alive; se rinde tras uno y medio.
     private func pingLoop() async {
         let interval = TimeInterval(keepAlive)
         while isOpen, !Task.isCancelled {
@@ -360,8 +360,8 @@ final class RoborockMQTT {
         for (_, c) in waiting { c.resume(throwing: error) }
     }
 
-    // Each waiter sits in its slot until whoever gets there first (the answer, the timer, a
-    // closed socket) takes it out and resumes it, so it is resumed exactly once.
+    // Cada esperante se sienta en su hueco hasta que quien llegue primero (la respuesta, el
+    // temporizador, un socket cerrado) lo saca y lo reanuda, para reanudarlo exactamente una vez.
 
     private func connackAnswer(timeout: TimeInterval) async throws -> UInt8 {
         if let reason = connackReason { connackReason = nil; return reason }
@@ -369,7 +369,7 @@ final class RoborockMQTT {
             try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
             guard !Task.isCancelled, let self, let waiting = self.connack else { return }
             self.connack = nil
-            waiting.resume(throwing: ServiceFailure("Roborock's server did not answer."))
+            waiting.resume(throwing: ServiceFailure("El servidor de Roborock no respondió."))
         }
         defer { timer.cancel() }
         return try await withCheckedThrowingContinuation { connack = $0 }
@@ -381,14 +381,14 @@ final class RoborockMQTT {
         let timer = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
             guard !Task.isCancelled, let waiting = self?.subacks.removeValue(forKey: id) else { return }
-            waiting.resume(throwing: ServiceFailure("Roborock's server did not answer."))
+            waiting.resume(throwing: ServiceFailure("El servidor de Roborock no respondió."))
         }
         defer { timer.cancel() }
         return try await withCheckedThrowingContinuation { subacks[id] = $0 }
     }
 }
 
-/// Runs a block once, whichever of several callbacks gets there first.
+/// Ejecuta un bloque una vez, llegue el callback que llegue primero de varios.
 private final class Once: @unchecked Sendable {
     private var done = false
     private let lock = NSLock()

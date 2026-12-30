@@ -3,8 +3,8 @@ import SwiftUI
 import AVFoundation
 import HouseCore
 
-/// Scanning a home with the LiDAR camera, full screen: a few tips first, then the camera with
-/// RoomPlan's live outline, then the floor plan it made.
+/// Escanear una casa con la cámara LiDAR, a pantalla completa: primero unos consejos, luego la cámara con
+/// el contorno en vivo de RoomPlan, luego el plano que hizo.
 struct ScanScreen: View {
     @Environment(AppModel.self) private var model
     @State private var controller: ScanController?
@@ -60,7 +60,7 @@ struct ScanScreen: View {
     }
 }
 
-// MARK: - Before the camera
+// MARK: - Antes de la cámara
 
 private struct ScanIntroView: View {
     @Environment(AppModel.self) private var model
@@ -68,14 +68,14 @@ private struct ScanIntroView: View {
     let start: () -> Void
 
     private let tips: [(symbol: String, title: String, detail: String)] = [
-        ("lightbulb.max.fill", String(localized: "Turn the lights on", comment: "Scan tips: title"),
-         String(localized: "RoomPlan sees walls best in a well lit room. Open the doors you will walk through.", comment: "Scan tips; RoomPlan is Apple's scanning technology, keep the name")),
-        ("figure.walk", String(localized: "Walk along the walls", comment: "Scan tips: title"),
-         String(localized: "Slowly, the camera at chest height, pointing at the walls, the floor and the furniture.", comment: "Scan tips")),
-        ("arrow.forward.to.line", String(localized: "One room at a time", comment: "Scan tips: title"),
-         String(localized: "Tap Next room in the doorway: every room lands in the same plan, lined up.", comment: "Scan tips; Next room is the scan screen's button")),
-        ("plus.circle.fill", String(localized: "Pin your devices as you go", comment: "Scan tips: title"),
-         String(localized: "Point the circle at a lamp or an air conditioner and tap +, then pick the real device.", comment: "Scan tips; + is the scan screen's button")),
+        ("lightbulb.max.fill", String(localized: "Turn the lights on", comment: "Consejos de escaneo: título"),
+         String(localized: "RoomPlan sees walls best in a well lit room. Open the doors you will walk through.", comment: "Consejos de escaneo; RoomPlan es la tecnología de escaneo de Apple, mantener el nombre")),
+        ("figure.walk", String(localized: "Walk along the walls", comment: "Consejos de escaneo: título"),
+         String(localized: "Slowly, the camera at chest height, pointing at the walls, the floor and the furniture.", comment: "Consejos de escaneo")),
+        ("arrow.forward.to.line", String(localized: "One room at a time", comment: "Consejos de escaneo: título"),
+         String(localized: "Tap Next room in the doorway: every room lands in the same plan, lined up.", comment: "Consejos de escaneo; Siguiente habitación es el botón de la pantalla de escaneo")),
+        ("plus.circle.fill", String(localized: "Pin your devices as you go", comment: "Consejos de escaneo: título"),
+         String(localized: "Point the circle at a lamp or an air conditioner and tap +, then pick the real device.", comment: "Consejos de escaneo; + es el botón de la pantalla de escaneo")),
     ]
 
     var body: some View {
@@ -152,7 +152,7 @@ private struct ScanIntroView: View {
 
 struct BetaBadge: View {
     var body: some View {
-        Text("BETA", comment: "Small badge next to a feature still in beta; short, in capitals")
+        Text("BETA", comment: "Insignia pequeña junto a una función aún en beta; corta, en mayúsculas")
             .font(.system(size: 10.5, weight: .heavy))
             .kerning(0.8)
             .foregroundStyle(Theme.warm)
@@ -163,7 +163,7 @@ struct BetaBadge: View {
     }
 }
 
-// MARK: - Scanning
+// MARK: - Escaneando
 
 private struct CaptureHost: UIViewRepresentable {
     let controller: ScanController
@@ -186,7 +186,7 @@ private struct ScanLiveView: View {
     var body: some View {
         ZStack {
             CaptureHost(controller: controller).ignoresSafeArea()
-            // Centred on the whole screen, where the pins' raycast aims.
+            // Centrado en toda la pantalla, adonde apunta el raycast de las chinchetas.
             if controller.capturing {
                 Reticle().frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea().allowsHitTesting(false)
             }
@@ -262,8 +262,8 @@ private struct ScanLiveView: View {
             Spacer()
             HStack(spacing: 8) {
                 StatusDot(color: controller.capturing ? Theme.green : Theme.warm, pulsing: controller.capturing)
-                Text(controller.switching ? String(localized: "Saving room \(controller.roomsDone + 1)…", comment: "Scan: the room's number")
-                     : String(localized: "Room \(controller.roomsDone + 1)", comment: "Scan: the room being scanned, by number"))
+                Text(controller.switching ? String(localized: "Saving room \(controller.roomsDone + 1)…", comment: "Escaneo: el número de la habitación")
+                     : String(localized: "Room \(controller.roomsDone + 1)", comment: "Escaneo: la habitación que se escanea, por número"))
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
                     .contentTransition(.numericText())
                 BetaBadge()
@@ -280,7 +280,7 @@ private struct ScanLiveView: View {
             .frame(minWidth: 40, minHeight: 40)
             .padding(.horizontal, controller.tags.isEmpty ? 0 : 6)
             .background(.ultraThinMaterial, in: Capsule())
-            .accessibilityLabel(Text("\(controller.tags.count) devices pinned", comment: "VoiceOver: how many devices were pinned during the scan"))
+            .accessibilityLabel(Text("\(controller.tags.count) devices pinned", comment: "VoiceOver: cuántos dispositivos recibieron chincheta durante el escaneo"))
         }
         .padding(.top, 6)
     }
@@ -366,7 +366,7 @@ private struct PressStyle: ButtonStyle {
     }
 }
 
-/// Where a tap on + puts the device.
+/// Dónde pone el dispositivo un toque en +.
 private struct Reticle: View {
     var body: some View {
         ZStack {
@@ -388,8 +388,8 @@ private struct BuildingOverlay: View {
             VStack(spacing: 16) {
                 ProgressView().controlSize(.large).tint(Theme.text)
                 Text("Drawing your floor plan").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.text)
-                Text(rooms == 1 ? String(localized: "Squaring up the room and its furniture", comment: "Scan: while the plan is drawn")
-                     : String(localized: "Squaring up \(rooms) rooms and lining them up", comment: "Scan: while the plan is drawn; always 2 or more rooms"))
+                Text(rooms == 1 ? String(localized: "Squaring up the room and its furniture", comment: "Escaneo: mientras se dibuja el plano")
+                     : String(localized: "Squaring up \(rooms) rooms and lining them up", comment: "Escaneo: mientras se dibuja el plano; siempre 2 o más habitaciones"))
                     .font(.system(size: 14.5)).foregroundStyle(Theme.muted)
             }
         }
@@ -415,10 +415,10 @@ private struct FailedOverlay: View {
     }
 }
 
-// MARK: - Choosing a pinned device
+// MARK: - Elegir un dispositivo con chincheta
 
-/// What a pin is: a lamp or an AC of a connected platform, or one to link later. Half high
-/// over the camera, so scanning carries on behind it.
+/// Qué es una chincheta: una lámpara o un aire acondicionado de una plataforma conectada, o uno por enlazar luego. A media altura
+/// sobre la cámara, para que el escaneo siga detrás.
 private struct ScanDevicePicker: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -448,14 +448,14 @@ private struct ScanDevicePicker: View {
             List {
                 Section {
                     Picker("Kind", selection: $kind) {
-                        Text("Lamp", comment: "Scan: kind of a pinned device").tag("light")
-                        Text("Air conditioner", comment: "Scan: kind of a pinned device").tag("ac")
+                        Text("Lamp", comment: "Escaneo: tipo de un dispositivo con chincheta").tag("light")
+                        Text("Air conditioner", comment: "Escaneo: tipo de un dispositivo con chincheta").tag("ac")
                     }
                     .pickerStyle(.segmented)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                    row(nil, name: kind == "ac" ? String(localized: "Air conditioner — link later", comment: "Scan: keep the pinned device unlinked for now")
-                                                 : String(localized: "Lamp — link later", comment: "Scan: keep the pinned device unlinked for now"),
+                    row(nil, name: kind == "ac" ? String(localized: "Air conditioner — link later", comment: "Escaneo: mantener el dispositivo con chincheta sin enlazar por ahora")
+                                                 : String(localized: "Lamp — link later", comment: "Escaneo: mantener el dispositivo con chincheta sin enlazar por ahora"),
                         detail: String(localized: "Simulated until you link it"),
                         symbol: kind == "ac" ? "air.conditioner.horizontal" : "lightbulb")
                 }
@@ -478,7 +478,7 @@ private struct ScanDevicePicker: View {
                     }
                 } else if candidates.isEmpty {
                     Section {
-                        Text(!search.isEmpty ? String(localized: "Nothing matches “\(search)”.", comment: "Search found nothing; the placeholder is what was typed")
+                        Text(!search.isEmpty ? String(localized: "Nothing matches “\(search)”.", comment: "La búsqueda no encontró nada; el marcador es lo que se escribió")
                              : kind == "ac" ? String(localized: "No air conditioner among your connected devices.")
                              : String(localized: "No lamp among your connected devices.")).foregroundStyle(Theme.muted)
                     }
@@ -511,7 +511,7 @@ private struct ScanDevicePicker: View {
         .presentationDragIndicator(.visible)
         .preferredColorScheme(.dark)
         .onDisappear {
-            // Swiped away after switching to AC: the pin follows the switch.
+            // Deslizado fuera después de cambiar a aire acondicionado: la chincheta sigue el cambio.
             if tag.device == nil, kind != tag.kind, controller.tags.contains(where: { $0.id == tag.id && $0.device == nil && $0.kind == tag.kind }) {
                 controller.assign(tag.id, kind: kind, device: nil)
             }
@@ -520,9 +520,9 @@ private struct ScanDevicePicker: View {
 
     private func detail(_ device: RealDevice) -> String? {
         var parts = [device.detail]
-        if !device.online { parts.append(String(localized: "offline", comment: "Device picker: a device that does not answer, in a list after its room")) }
+        if !device.online { parts.append(String(localized: "offline", comment: "Selector de dispositivos: un dispositivo que no responde, en una lista tras su habitación")) }
         if let user = controller.taggedDevices[device.ref], device.ref != current {
-            parts.append(String(localized: "pinned as \(user)", comment: "Scan: the device is pinned already; the placeholder is the pin's name"))
+            parts.append(String(localized: "pinned as \(user)", comment: "Escaneo: el dispositivo ya tiene chincheta; el marcador es el nombre de la chincheta"))
         }
         let line = parts.filter { !$0.isEmpty }.joined(separator: " · ")
         return line.isEmpty ? nil : line

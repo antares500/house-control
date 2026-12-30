@@ -3,8 +3,8 @@ import AVFoundation
 import VisionKit
 import HouseCore
 
-/// Pairs this iPhone with House Control on a Mac: scan the code the Mac shows, or paste
-/// the pairing link copied there (the clipboard travels between your devices by itself).
+/// Enlaza este iPhone con House Control en un Mac: escanea el código que muestra el Mac, o pega
+/// el enlace de emparejamiento copiado allí (el portapapeles viaja entre tus dispositivos solo).
 struct PairingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -43,7 +43,7 @@ struct PairingView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.background, for: .navigationBar)
         .task { await prepareCamera() }
-        // The Mac may also hand the link over directly (AirDrop, Handoff, a tap on the link).
+        // El Mac también puede entregar el enlace directamente (AirDrop, Handoff, un toque en el enlace).
         .onChange(of: model.macName) { _, name in
             if let name, paired == nil { paired = name }
         }
@@ -53,7 +53,7 @@ struct PairingView: View {
         Card(padding: 16) {
             VStack(alignment: .leading, spacing: 14) {
                 step(1, "On your computer, right-click the House Control icon: in the menu bar on a Mac, in the taskbar's tray on a PC.")
-                // Its comment is in the catalog (tools/l10n/normalize.py): a helper's argument carries none.
+                // Su comentario está en el catálogo (tools/l10n/normalize.py): el argumento de un ayudante no lleva ninguno.
                 step(2, "Choose **Pair Phone…** (**Pair iPhone…** in older versions) — a code appears.")
                 if Device.isPad {
                     step(3, "Point this iPad at the code. Both devices need to be on the same Wi-Fi.")
@@ -92,7 +92,7 @@ struct PairingView: View {
                             String(localized: "Allow the camera for House Control in Settings, or paste the pairing link below."))
             case .unavailable:
                 placeholder("qrcode.viewfinder", String(localized: "No camera here"),
-                            String(localized: "Use Copy Pairing Link on the computer and paste it below.", comment: "Copy Pairing Link is a menu item of House Control on the computer"))
+                            String(localized: "Use Copy Pairing Link on the computer and paste it below.", comment: "Copiar enlace de enlace es un elemento del menú de House Control en el ordenador"))
             case .unknown:
                 ProgressView().tint(Theme.muted)
             }
@@ -115,14 +115,14 @@ struct PairingView: View {
 
     private var paste: some View {
         VStack(spacing: 10) {
-            // PasteButton reads the clipboard without the "allow paste" prompt.
+            // PasteButton lee el portapapeles sin el aviso de «permitir pegar».
             PasteButton(payloadType: String.self) { strings in
                 Task { @MainActor in accept(strings.first ?? "") }
             }
             .labelStyle(.titleAndIcon)
             .buttonBorderShape(.capsule)
             .tint(Theme.accent)
-            Text("Or press **Copy Pairing Link** on the computer and paste it here.", comment: "Copy Pairing Link is a menu item of House Control on the computer")
+            Text("Or press **Copy Pairing Link** on the computer and paste it here.", comment: "Copiar enlace de enlace es un elemento del menú de House Control en el ordenador")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.faint)
                 .multilineTextAlignment(.center)
@@ -185,7 +185,7 @@ struct PairingView: View {
     }
 }
 
-/// The four corner brackets drawn over the camera picture.
+/// Los cuatro corchetes de esquina dibujados sobre la imagen de la cámara.
 private struct ViewfinderCorners: Shape {
     func path(in rect: CGRect) -> Path {
         let side = min(rect.width, rect.height)
@@ -203,7 +203,7 @@ private struct ViewfinderCorners: Shape {
     }
 }
 
-/// VisionKit's live scanner, limited to QR codes.
+/// El escáner en vivo de VisionKit, limitado a códigos QR.
 private struct CodeScanner: UIViewControllerRepresentable {
     let onCode: (String) -> Void
 

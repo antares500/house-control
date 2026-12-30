@@ -49,7 +49,7 @@ final class CloudflareTunnel {
         // cloudflared lee ~/.cloudflared/config.yml si existe; un túnel rápido no debe
         // tomar los ajustes de túneles con nombre del usuario, así que recibe un archivo vacío propio.
         let config = directory.appendingPathComponent("cloudflared.yml")
-        if !FileManager.default.fileExists(atPath: config.path) { try? Data("# House Control quick tunnel\n".utf8).write(to: config) }
+        if !FileManager.default.fileExists(atPath: config.path) { try? Data("# Túnel rápido de House Control\n".utf8).write(to: config) }
         process.arguments = ["tunnel", "--no-autoupdate", "--config", config.path, "--metrics", "127.0.0.1:0",
                              "--url", "http://127.0.0.1:\(port)"]
         process.currentDirectoryURL = directory
@@ -151,7 +151,7 @@ final class CloudflareTunnel {
         #endif
         let url = URL(string: "https://github.com/cloudflare/cloudflared/releases/latest/download/\(asset)")!
         let (file, response) = try await URLSession.shared.download(from: url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw TunnelError(cadena("GitHub answered \((response as? HTTPURLResponse)?.statusCode ?? 0).", comment: "Downloading cloudflared failed: the HTTP status")) }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw TunnelError(cadena("GitHub answered \((response as? HTTPURLResponse)?.statusCode ?? 0).", comment: "Falló la descarga de cloudflared: el estado HTTP")) }
         let work = directory.appendingPathComponent("bin/unpack-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: work) }

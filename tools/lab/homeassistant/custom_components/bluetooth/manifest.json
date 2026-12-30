@@ -1,6 +1,6 @@
 {
   "domain": "bluetooth",
-  "name": "Bluetooth (disabled in the lab)",
+  "name": "Bluetooth (desactivado en el lab)",
   "version": "0.0.1",
   "documentation": "https://github.com/0xProbabillity/house-control",
   "codeowners": [],

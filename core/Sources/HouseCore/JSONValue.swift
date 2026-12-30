@@ -1,7 +1,7 @@
 import Foundation
 
-/// Any JSON value, for the parts of a plan that are passed through rather than read
-/// (a scene's settings, a device's links).
+/// Cualquier valor JSON, para las partes de un plano que se dejan pasar en vez de leerse
+/// (los ajustes de una escena, los enlaces de un dispositivo).
 public enum JSONValue: Codable, Equatable, Sendable {
     case null
     case bool(Bool)
@@ -32,7 +32,7 @@ public enum JSONValue: Codable, Equatable, Sendable {
         }
     }
 
-    /// The value as `JSONSerialization` gives it.
+    /// El valor tal como lo da `JSONSerialization`.
     public var any: Any {
         switch self {
         case .null: return NSNull()
@@ -47,7 +47,7 @@ public enum JSONValue: Codable, Equatable, Sendable {
     public init?(any value: Any) {
         switch value {
         case is NSNull: self = .null
-        // A JSONSerialization boolean is an NSNumber too: tell them apart by its type.
+        // Un booleano de JSONSerialization también es un NSNumber: se distinguen por su tipo.
         case let n as NSNumber where CFGetTypeID(n) == CFBooleanGetTypeID(): self = .bool(n.boolValue)
         case let b as Bool: self = .bool(b)
         case let n as NSNumber: self = .number(n.doubleValue)

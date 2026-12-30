@@ -14,8 +14,8 @@ import {
   Volume2, VolumeX, Volume1, ArrowLeft, Menu, Rewind, FastForward, SkipBack, SkipForward, Keyboard, Info, HdmiPort, LayoutGrid,
 } from 'lucide';
 
-// Shapes lucide does not have, drawn on its 24-pixel grid in its style.
-// A string of fairy lights: a sagging wire with bulbs hanging off it.
+// Formas que lucide no tiene, dibujadas en su rejilla de 24 píxeles y en su estilo.
+// Una guirnalda de lucecitas: un cable que se comba con bombillas colgando.
 const Garland = [
   ['path', { d: 'M2 5c3 4 7 4 10 0s7-4 10 0' }],
   ['path', { d: 'M5 7.6v2.4' }], ['circle', { cx: 5, cy: 12.2, r: 2 }],
@@ -23,7 +23,7 @@ const Garland = [
   ['path', { d: 'M19 7.6v2.4' }], ['circle', { cx: 19, cy: 12.2, r: 2 }],
   ['path', { d: 'M8.5 17.5h7' }],
 ];
-// A robot vacuum seen from above: the body, its laser turret and the bumper in front.
+// Un robot aspirador visto desde arriba: el cuerpo, su torreta láser y el parachoques delantero.
 const Vacuum = [
   ['circle', { cx: 12, cy: 12, r: 9 }],
   ['circle', { cx: 12, cy: 9.5, r: 2.6 }],

@@ -1,91 +1,91 @@
-# Widgets, controls and quick actions
+# Widgets, controles y acciones rápidas
 
-House Control puts the home on the iPhone's Home Screen, Lock Screen and Control Center, and on the Mac's
-desktop and Control Center. Every widget is live: tap a lamp, a scene or an air conditioner and it switches
-without opening the app.
+House Control pone la casa en la pantalla de inicio, la pantalla bloqueada y el Centro de control del iPhone, y en el
+escritorio y el Centro de control del Mac. Todos los widgets están vivos: toca una lámpara, una escena o un aire
+acondicionado y se conmuta sin abrir la app.
 
-## What there is
+## Qué hay
 
-| Widget | Sizes | What it does |
+| Widget | Tamaños | Qué hace |
 | --- | --- | --- |
-| **Home** | small, medium, large · extra large on the Mac | The home as a small 3D model, every lamp glowing on the floor of its room in its own colour, ACs blowing on their walls. Medium adds scenes and the power button; large adds the climate strip and makes each lamp in the model a button; the Mac's extra large adds rooms. |
-| **Scenes** | small, medium | Four scenes as big buttons; the active one is lit. |
-| **Light** | small · Lock Screen (circle) | One lamp you choose, in its colour and brightness. Tap to switch. |
-| **Room** | medium, large | Every lamp of one room. Large shows the room on its own in 3D, its AC and **All on / All off**. |
-| **Climate** | small, medium · Lock Screen (circle, rectangle) | An AC's set-point on a dial with the room's temperature on it, power and − / +. |
-| **Home Status** | Lock Screen (circle, rectangle, inline) | Lamps on, the AC, the active scene. |
+| **Casa** | pequeño, mediano, grande · extragrande en el Mac | La casa como un pequeño modelo 3D, cada lámpara brillando en el suelo de su habitación con su propio color, los aires acondicionados soplando en sus paredes. El mediano añade escenas y el botón de encendido; el grande añade la franja de clima y convierte cada lámpara del modelo en un botón; el extragrande del Mac añade habitaciones. |
+| **Escenas** | pequeño, mediano | Cuatro escenas como botones grandes; la activa está encendida. |
+| **Luz** | pequeño · pantalla bloqueada (círculo) | Una lámpara que eliges, con su color y brillo. Toca para conmutar. |
+| **Habitación** | mediano, grande | Todas las lámparas de una habitación. El grande muestra la habitación sola en 3D, su aire acondicionado y **Todo encendido / Todo apagado**. |
+| **Clima** | pequeño, mediano · pantalla bloqueada (círculo, rectángulo) | La consigna de un aire acondicionado en un dial con la temperatura de la habitación, encendido y − / +. |
+| **Estado de la casa** | pantalla bloqueada (círculo, rectángulo, en línea) | Lámparas encendidas, el aire acondicionado, la escena activa. |
 
-Controls (iOS 18 and macOS 26): **All Lights** (toggle), **Light** (toggle, pick the lamp), **Scene** (button, pick the
-scene) and **Air Conditioner** (toggle, pick the AC). On the iPhone they go into Control Center, onto the Lock
-Screen and onto the Action button; on the Mac into Control Center and the menu bar. The iPhone also has
-**House Control** (button): it opens the app on the home, the floor plan editor or settings, and shows how the home
-is when it is made wide ("6 on · AC 23°").
+Controles (iOS 18 y macOS 26): **Todas las luces** (conmutador), **Luz** (conmutador, elige la lámpara), **Escena** (botón, elige la
+escena) y **Aire acondicionado** (conmutador, elige el aire). En el iPhone van al Centro de control, a la pantalla
+bloqueada y al botón de acción; en el Mac, al Centro de control y a la barra de menús. El iPhone también tiene
+**House Control** (botón): abre la app en la casa, el editor de planos o los ajustes, y muestra cómo está la casa
+cuando se hace ancho («6 encendidas · AC 23°»).
 
-Quick actions (iPhone): press and hold the app icon for up to four of your scenes, lamps and ACs.
-Pick them in **Settings → Quick Actions**: add with **+**, drag to reorder, swipe to remove. Each home has its own set;
-until you choose, the icon offers three scenes and **All Lights Off**.
+Acciones rápidas (iPhone): mantén pulsado el icono de la app para hasta cuatro de tus escenas, lámparas y aires acondicionados.
+Elígelas en **Ajustes → Acciones rápidas**: añade con **+**, arrastra para reordenar, desliza para quitar. Cada casa tiene su propio conjunto;
+hasta que elijas, el icono ofrece tres escenas y **Apagar todas las luces**.
 
-The widgets follow the system's looks: full colour, the tinted and clear Home Screen, StandBy and the Lock Screen
-(the model turns into a line drawing with the lamps that are on accented).
+Los widgets siguen los aspectos del sistema: color completo, la pantalla de inicio tintada y transparente, StandBy y la pantalla bloqueada
+(el modelo se convierte en un dibujo de líneas con las lámparas encendidas destacadas).
 
-## How it works
+## Cómo funciona
 
 ```
-panel page (web/src/widgets.js) ──"widgets"──▶ app ──▶ App Group: Widgets/home.json ──▶ widgets redraw
+página del panel (web/src/widgets.js) ──"widgets"──▶ app ──▶ App Group: Widgets/home.json ──▶ los widgets se redibujan
                                                   ▲
-widget tap ─▶ AppIntent ─▶ HomeSnapshot.apply ─▶ home.json (at once) + actions.json ──Darwin notification──┘
+toque en widget ─▶ AppIntent ─▶ HomeSnapshot.apply ─▶ home.json (al instante) + actions.json ──notificación Darwin──┘
 ```
 
-- The panel page posts a **snapshot** after every change: rooms, lamps, ACs, furniture footprints and scenes with
-  their state (`HomeSnapshot` in `core/Sources/HouseCore/HomeSnapshot.swift`). The app stores it in the App Group
-  container (`SharedHome.swift`) and reloads the widgets, at most a couple of times a second.
-- A tap runs an App Intent in the widget extension (`widgets/Sources/Intents.swift`). It applies the change to the
-  snapshot with the same rules as the panel's store (scenes, clamping, "a white temperature drops the colour") so the
-  widget redraws with the result at once, and queues the action.
-- **Mac:** the app runs in the menu bar, takes the queue within milliseconds (a Darwin notification wakes it) and runs
-  each action through the panel — the same path as a click there, so it reaches Smart Life, Home Assistant, Hue and
-  the island. The widget waits for that and redraws with the real outcome.
-- **iPhone:** the app is usually not running. The extension sends the change itself to Home Assistant, Hue and
-  Smart Life, with the connections the app keeps in the Keychain group it shares with its widgets (the Smart Life
-  session is re-read when the other process refreshed it). Apple Home cannot be reached from a widget: those actions
-  wait in the queue and the app carries them out when it opens. The app then shows what the widgets did.
-- An action the app still has to carry out is dropped after ten minutes (nobody expects a lamp to switch an hour
-  later), and an action is only ever run for the home it was made in.
-- Files are read and written under one `flock`, so the app and a widget never see half of each other's work.
+- La página del panel publica una **instantánea** tras cada cambio: habitaciones, lámparas, aires acondicionados, huellas de muebles y escenas con
+  su estado (`HomeSnapshot` en `core/Sources/HouseCore/HomeSnapshot.swift`). La app la guarda en el contenedor del App Group
+  (`SharedHome.swift`) y recarga los widgets, como mucho un par de veces por segundo.
+- Un toque ejecuta un App Intent en la extensión de widgets (`widgets/Sources/Intents.swift`). Aplica el cambio a la
+  instantánea con las mismas reglas que el almacén del panel (escenas, límites, «una temperatura blanca elimina el color») para que el
+  widget se redibuje con el resultado al instante, y encola la acción.
+- **Mac:** la app corre en la barra de menús, toma la cola en milisegundos (una notificación Darwin la despierta) y ejecuta
+  cada acción a través del panel — el mismo camino que un clic allí, así que llega a Smart Life, Home Assistant, Hue y
+  la isla. El widget espera a eso y se redibuja con el resultado real.
+- **iPhone:** la app normalmente no está en marcha. La extensión envía el cambio ella misma a Home Assistant, Hue y
+  Smart Life, con las conexiones que la app guarda en el grupo de llavero que comparte con sus widgets (la sesión de Smart Life
+  se relee cuando el otro proceso la refrescó). A Apple Home no se puede llegar desde un widget: esas acciones
+  esperan en la cola y la app las lleva a cabo al abrirse. La app muestra entonces lo que hicieron los widgets.
+- Una acción que la app aún tiene que llevar a cabo se descarta a los diez minutos (nadie espera que una lámpara se conmute una hora
+  después), y una acción solo se ejecuta para la casa en la que se creó.
+- Los archivos se leen y escriben bajo un único `flock`, para que la app y un widget nunca vean la mitad del trabajo del otro.
 
-## Code
+## Código
 
-| Where | What |
+| Dónde | Qué |
 | --- | --- |
-| `core/Sources/HouseCore/HomeSnapshot.swift` | The snapshot, `HomeAction`, the scene and toggle rules (tested in `WidgetTests.swift`) |
-| `core/Sources/HouseCore/SharedHome.swift` | App Group files, the action queue, the lock, Darwin notifications |
-| `core/Sources/HouseCore/WidgetBridge.swift` | The app's side: stores snapshots, hands queued actions to the panel |
-| `web/src/widgets.js` | Builds the snapshot in the panel page and runs queued actions (`house.widget`) |
-| `widgets/Sources/` | Widgets, controls, intents and the isometric model (`HouseModel.swift`), shared by iPhone and Mac |
-| `widgets/Sources/OpenApp.swift` | The intent that opens the app on a screen; compiled into the iPhone app as well, where it runs |
-| `widgets/project.yml` | The Mac's widget extension (built and embedded by `scripts/build-app.sh`) |
-| `ios/project.yml` | The iPhone's widget extension (target `HouseWidgets`) |
-| `ios/Sources/QuickActions.swift` | The icon's quick actions and their editor |
+| `core/Sources/HouseCore/HomeSnapshot.swift` | La instantánea, `HomeAction`, las reglas de escenas y conmutación (probadas en `WidgetTests.swift`) |
+| `core/Sources/HouseCore/SharedHome.swift` | Archivos del App Group, la cola de acciones, el bloqueo, notificaciones Darwin |
+| `core/Sources/HouseCore/WidgetBridge.swift` | El lado de la app: guarda instantáneas, pasa las acciones encoladas al panel |
+| `web/src/widgets.js` | Construye la instantánea en la página del panel y ejecuta las acciones encoladas (`house.widget`) |
+| `widgets/Sources/` | Widgets, controles, intents y el modelo isométrico (`HouseModel.swift`), compartidos por iPhone y Mac |
+| `widgets/Sources/OpenApp.swift` | El intent que abre la app en una pantalla; también compilado en la app de iPhone, donde se ejecuta |
+| `widgets/project.yml` | La extensión de widgets del Mac (compilada e incrustada por `scripts/build-app.sh`) |
+| `ios/project.yml` | La extensión de widgets del iPhone (target `HouseWidgets`) |
+| `ios/Sources/QuickActions.swift` | Las acciones rápidas del icono y su editor |
 
-## Build and try
+## Compilar y probar
 
-- **iPhone simulator:** `./scripts/ios-sim.sh`, then long-press the Home Screen → **Edit** → **Add Widget** →
-  House Control. The script signs the simulator build with your Apple Development certificate when there is one:
-  the simulator offers lamps, rooms and ACs to pick only for an app signed with a team.
-- **Mac:** `CODESIGN_IDENTITY="Apple Development: …" ./scripts/build-app.sh`, open the app, then right-click the
-  desktop → **Edit Widgets…** → House Control. `SKIP_WIDGETS=1` builds the app without them.
-- **Stills of every widget**, without WidgetKit: `cd widgets && swift run render-widgets` (writes PNGs from
-  `Resources/sample-home.json`; pass a snapshot to draw another home, `--size mac` for the desktop sizes).
-  `node widgets/make-sample.mjs` regenerates the sample from the demo apartment.
+- **Simulador de iPhone:** `./scripts/ios-sim.sh`, luego mantén pulsada la pantalla de inicio → **Editar** → **Añadir widget** →
+  House Control. El script firma la compilación del simulador con tu certificado Apple Development si lo hay:
+  el simulador solo ofrece lámparas, habitaciones y aires acondicionados para elegir en una app firmada con equipo.
+- **Mac:** `CODESIGN_IDENTITY="Apple Development: …" ./scripts/build-app.sh`, abre la app, luego clic derecho en el
+  escritorio → **Editar widgets…** → House Control. `SKIP_WIDGETS=1` compila la app sin ellos.
+- **Imágenes fijas de cada widget**, sin WidgetKit: `cd widgets && swift run render-widgets` (escribe PNG desde
+  `Resources/sample-home.json`; pasa una instantánea para dibujar otra casa, `--size mac` para los tamaños de escritorio).
+  `node widgets/make-sample.mjs` regenera la muestra desde el apartamento de demostración.
 
-## Signing and the App Group
+## Firma y el App Group
 
-- iPhone: `group.io.github.0xprobabillity.HouseControl` plus the Keychain group
-  `$(AppIdentifierPrefix)io.github.0xprobabillity.HouseControl`. Automatic signing registers both for your team.
-- Mac: `<TEAM>.io.github.0xprobabillity.HouseControl`, prefixed with the signing team so it needs no provisioning
-  profile; `build-app.sh` reads the team from the certificate. The widget extension is sandboxed (WidgetKit requires
-  it), the app is not.
-- An ad-hoc signed build (the release disk image) has no team: the group is then the bare
-  `io.github.0xprobabillity.HouseControl`. The app can write it; whether macOS lets an ad-hoc, sandboxed widget
-  extension read it has not been tried yet. If the widgets show the demo apartment there, build the app with your own
-  (free) Apple Development certificate.
+- iPhone: `group.io.github.0xprobabillity.HouseControl` más el grupo de llavero
+  `$(AppIdentifierPrefix)io.github.0xprobabillity.HouseControl`. La firma automática registra ambos para tu equipo.
+- Mac: `<TEAM>.io.github.0xprobabillity.HouseControl`, con el equipo de firma como prefijo para no necesitar perfil de
+  aprovisionamiento; `build-app.sh` lee el equipo del certificado. La extensión de widgets está en sandbox (WidgetKit lo exige),
+  la app no.
+- Una compilación firmada ad hoc (la imagen de disco de la release) no tiene equipo: el grupo es entonces el
+  `io.github.0xprobabillity.HouseControl` a secas. La app puede escribirlo; si macOS deja que una extensión de widgets
+  ad hoc y en sandbox lo lea aún no se ha probado. Si los widgets muestran ahí el apartamento de demostración, compila la app con tu propio
+  certificado Apple Development (gratuito).

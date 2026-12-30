@@ -1,14 +1,14 @@
 import Foundation
 import Network
 
-/// A value that only ever changes on one serial queue.
+/// Un valor que solo cambia en una cola serie.
 private final class QueueBox<T>: @unchecked Sendable {
     var value: T
     init(_ value: T) { self.value = value }
 }
 
-/// Finds Home Assistant servers, Hue Bridges and Homebridge on the local network with Bonjour, so
-/// connecting one is a click rather than typing an address.
+/// Encuentra servidores Home Assistant, Hue Bridges y Homebridge en la red local con Bonjour,
+/// para que conectar uno sea un clic y no teclear una dirección.
 public enum ServiceDiscovery {
     public struct Found {
         public var name: String
@@ -19,12 +19,12 @@ public enum ServiceDiscovery {
         public var dictionary: [String: Any] { ["name": name, "host": host, "port": port, "txt": txt] }
     }
 
-    /// Everything advertising `type` ("_hue._tcp", "_home-assistant._tcp") within `seconds`.
+    /// Todo lo que anuncia `type` («_hue._tcp», «_home-assistant._tcp») en `seconds` segundos.
     public static func browse(_ type: String, seconds: Double = 3) async -> [Found] {
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: type, domain: nil), using: .tcp)
         let results: Set<NWBrowser.Result> = await withCheckedContinuation { continuation in
             let queue = DispatchQueue(label: "house.discovery")
-            let latest = QueueBox<Set<NWBrowser.Result>>([]) // touched on `queue` only
+            let latest = QueueBox<Set<NWBrowser.Result>>([]) // solo se toca en `queue`
             browser.browseResultsChangedHandler = { results, _ in latest.value = results }
             browser.start(queue: queue)
             queue.asyncAfter(deadline: .now() + seconds) {
@@ -45,12 +45,12 @@ public enum ServiceDiscovery {
         return out.sorted { $0.name < $1.name }
     }
 
-    /// The address behind a Bonjour service, found by opening (and closing) a connection to it.
+    /// La dirección que hay tras un servicio Bonjour, encontrada abriendo (y cerrando) una conexión a él.
     private static func resolve(_ endpoint: NWEndpoint) async -> (String, Int)? {
         await withCheckedContinuation { continuation in
             let connection = NWConnection(to: endpoint, using: .tcp)
             let queue = DispatchQueue(label: "house.discovery.resolve")
-            let done = QueueBox(false) // touched on `queue` only
+            let done = QueueBox(false) // solo se toca en `queue`
             let finish: @Sendable ((String, Int)?) -> Void = { value in
                 guard !done.value else { return }
                 done.value = true
@@ -62,7 +62,7 @@ public enum ServiceDiscovery {
                 case .ready:
                     if case .hostPort(let host, let port) = connection.currentPath?.remoteEndpoint {
                         var name = "\(host)"
-                        if let percent = name.firstIndex(of: "%") { name = String(name[..<percent]) } // drop "%en0"
+                        if let percent = name.firstIndex(of: "%") { name = String(name[..<percent]) } // quita «%en0»
                         if name.contains(":") { name = "[\(name)]" }
                         finish((name, Int(port.rawValue)))
                     } else {
@@ -77,7 +77,7 @@ public enum ServiceDiscovery {
         }
     }
 
-    /// Home Assistant servers: their advertised address when they have one.
+    /// Servidores Home Assistant: su dirección anunciada cuando tienen una.
     public static func homeAssistants() async -> [[String: Any]] {
         await browse("_home-assistant._tcp").map { found in
             let url = [found.txt["internal_url"], found.txt["base_url"]].compactMap { $0 }.first { !$0.isEmpty }
@@ -86,10 +86,10 @@ public enum ServiceDiscovery {
         }
     }
 
-    /// Hue Bridges: Bonjour first, then Philips' discovery service for networks that block it.
+    /// Hue Bridges: primero Bonjour y después el servicio de descubrimiento de Philips para las redes que lo bloquean.
     public static func hueBridges() async -> [[String: Any]] {
         var out = await browse("_hue._tcp").map { found -> [String: Any] in
-            // Real bridges serve HTTPS on 443; anything else (the lab's bridge) keeps its port.
+            // Los bridges reales sirven HTTPS en el 443; cualquier otra cosa (el bridge del laboratorio) conserva su puerto.
             ["name": found.name, "host": found.port == 443 ? found.host : "\(found.host):\(found.port)",
              "bridgeId": found.txt["bridgeid"] ?? ""]
         }
@@ -104,9 +104,9 @@ public enum ServiceDiscovery {
         return out
     }
 
-    /// Homebridge servers: their HomeKit bridges announce themselves (`_hap._tcp` with model
-    /// "homebridge"); the web UI on the same machine is then asked for its name, on its default
-    /// port. `homebridge.local` (the Raspberry Pi image's name) is tried when nothing announces.
+    /// Servidores Homebridge: sus bridges HomeKit se anuncian (`_hap._tcp` con modelo
+    /// «homebridge»); a la interfaz web de la misma máquina se le pide entonces su nombre, en su
+    /// puerto por defecto. `homebridge.local` (el nombre de la imagen de Raspberry Pi) se prueba cuando nada se anuncia.
     public static func homebridges() async -> [[String: Any]] {
         let bridges = await browse("_hap._tcp").filter { ($0.txt["md"] ?? "").lowercased().contains("homebridge") }
         var hosts: [String] = []
@@ -120,7 +120,7 @@ public enum ServiceDiscovery {
         return out.sorted { ($0["name"] as? String ?? "") < ($1["name"] as? String ?? "") }
     }
 
-    /// The Homebridge UI at `url`, if one answers there.
+    /// La interfaz de Homebridge en `url`, si alguna responde ahí.
     static func homebridgeUI(at url: String) async -> [String: Any]? {
         guard let settings = URL(string: url + "/api/auth/settings") else { return nil }
         var request = URLRequest(url: settings, timeoutInterval: 3)

@@ -1,28 +1,28 @@
 import SwiftUI
 
-/// Starts the user's own home on this phone: a name and something to start drawing from.
+/// Empieza la casa propia del usuario en este teléfono: un nombre y algo desde lo que empezar a dibujar.
 /// Dentro de «conectar primero» va empujada en su pila (`incrustada`), sin pila propia ni
 /// botón de cancelar: atrás vuelve a las conexiones.
 struct NewHomeView: View {
     var incrustada = false
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var name = String(localized: "My home", comment: "Name of the user's own home while it has none")
+    @State private var name = String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno")
     @State private var template: String? = nil
     @State private var confirmReplace = false
-    /// Scanning with LiDAR picked instead of a layout.
+    /// Escanear con LiDAR elegido en vez de una distribución.
     @State private var scan = false
     @FocusState private var typing: Bool
 
     private let templates: [(id: String?, title: String, detail: String, symbol: String)] = [
-        (nil, String(localized: "One room", comment: "New home: start from a single empty room"),
-         String(localized: "Draw the rest yourself, or add your devices to it", comment: "New home: under One room"), "square.dashed"),
-        ("studio", String(localized: "Studio layout", comment: "New home: start from the demo studio apartment"),
-         String(localized: "3 rooms with furniture, to adapt", comment: "New home: under a layout to start from"), "square.split.bottomrightquarter.fill"),
-        ("home", String(localized: "Apartment layout", comment: "New home: start from the demo apartment"),
-         String(localized: "5 rooms with furniture, to adapt", comment: "New home: under a layout to start from"), "building.2.fill"),
-        ("house", String(localized: "House on two floors", comment: "New home: start from the demo house"),
-         String(localized: "10 rooms and stairs, to adapt", comment: "New home: under a layout to start from"), "stairs"),
+        (nil, String(localized: "One room", comment: "Casa nueva: empezar desde una sola habitación vacía"),
+         String(localized: "Draw the rest yourself, or add your devices to it", comment: "Casa nueva: bajo Una habitación"), "square.dashed"),
+        ("studio", String(localized: "Studio layout", comment: "Casa nueva: empezar desde el estudio de demostración"),
+         String(localized: "3 rooms with furniture, to adapt", comment: "Casa nueva: bajo una distribución desde la que empezar"), "square.split.bottomrightquarter.fill"),
+        ("home", String(localized: "Apartment layout", comment: "Casa nueva: empezar desde el piso de demostración"),
+         String(localized: "5 rooms with furniture, to adapt", comment: "Casa nueva: bajo una distribución desde la que empezar"), "building.2.fill"),
+        ("house", String(localized: "House on two floors", comment: "Casa nueva: empezar desde la casa de demostración"),
+         String(localized: "10 rooms and stairs, to adapt", comment: "Casa nueva: bajo una distribución desde la que empezar"), "stairs"),
     ]
 
     var body: some View {
@@ -44,8 +44,8 @@ struct NewHomeView: View {
                     VStack(spacing: 10) {
                         SectionTitle("Name")
                         Card(padding: 16) {
-                            InputField(title: String(localized: "What do you call it?", comment: "New home: label of the name field"), text: $name,
-                                       prompt: String(localized: "My home", comment: "Name of the user's own home while it has none"), focused: typing) {
+                            InputField(title: String(localized: "What do you call it?", comment: "Casa nueva: etiqueta del campo del nombre"), text: $name,
+                                       prompt: String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"), focused: typing) {
                                 TextField("", text: $name)
                                     .textInputAutocapitalization(.words)
                                     .focused($typing)
@@ -121,7 +121,7 @@ struct NewHomeView: View {
                     }
                         .buttonStyle(PrimaryButtonStyle())
                         .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                        .confirmationDialog(model.customPlanName.map { String(localized: "Replace \($0)?", comment: "New home: replace the user's own home; the placeholder is its name") }
+                        .confirmationDialog(model.customPlanName.map { String(localized: "Replace \($0)?", comment: "Casa nueva: sustituir la casa propia del usuario; el marcador es su nombre") }
                                             ?? String(localized: "Replace your home?"), isPresented: $confirmReplace, titleVisibility: .visible) {
                             Button("Replace", role: .destructive) { create() }
                         } message: {
@@ -153,11 +153,11 @@ struct NewHomeView: View {
                 : String(localized: "This iPhone keeps one home of your own. Export the current one from the editor first if you want to keep it.")
         }
         return Device.isPad
-            ? String(localized: "This iPad keeps one home of your own, and \(mac) gets the new one too.", comment: "The placeholder is the paired computer's name")
-            : String(localized: "This iPhone keeps one home of your own, and \(mac) gets the new one too.", comment: "The placeholder is the paired computer's name")
+            ? String(localized: "This iPad keeps one home of your own, and \(mac) gets the new one too.", comment: "El marcador es el nombre del ordenador enlazado")
+            : String(localized: "This iPhone keeps one home of your own, and \(mac) gets the new one too.", comment: "El marcador es el nombre del ordenador enlazado")
     }
 
-    /// The scan asks before it replaces anything, once there is something to save.
+    /// El escaneo pregunta antes de sustituir nada, una vez que hay algo que guardar.
     private func startScan() {
         #if ROOM_SCAN
         model.openScan(name: name.trimmingCharacters(in: .whitespaces))

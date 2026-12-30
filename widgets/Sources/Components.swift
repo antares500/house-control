@@ -3,7 +3,7 @@ import WidgetKit
 import AppIntents
 import HouseCore
 
-/// A scene as a rounded tile: icon over name, lit when it is the home's scene.
+/// Un ambiente como baldosa redondeada: icono sobre nombre, iluminado cuando es el ambiente de la casa.
 struct SceneTile: View {
     let scene: HomeSnapshot.Scene
     let active: Bool
@@ -29,8 +29,8 @@ struct SceneTile: View {
                 .strokeBorder(active ? Color.white.opacity(0.28) : Palette.line))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(active ? String(localized: "\(scene.name) scene, active", comment: "VoiceOver: the scene now applied; the placeholder is its name")
-                            : String(localized: "\(scene.name) scene", comment: "VoiceOver: a scene button; the placeholder is its name"))
+        .accessibilityLabel(active ? String(localized: "\(scene.name) scene, active", comment: "VoiceOver: el ambiente ahora aplicado; el marcador es su nombre")
+                            : String(localized: "\(scene.name) scene", comment: "VoiceOver: un botón de ambiente; el marcador es su nombre"))
     }
 
     private var background: AnyShapeStyle {
@@ -42,7 +42,7 @@ struct SceneTile: View {
     }
 }
 
-/// A round button: every lamp off (or on, when they all are off).
+/// Un botón redondo: cada lámpara apagada (o encendida, cuando todas están apagadas).
 struct AllLightsButton: View {
     let home: HomeSnapshot
     var size: CGFloat = 34
@@ -65,7 +65,7 @@ struct AllLightsButton: View {
     }
 }
 
-/// A lamp as the panel draws it: icon in a rounded square, name, state; tap to switch.
+/// Una lámpara como la dibuja el panel: icono en un cuadrado redondeado, nombre, estado; tocar para conmutar.
 struct LightTile: View {
     let light: HomeSnapshot.Light
     var room: String?
@@ -111,7 +111,7 @@ struct LightTile: View {
     }
 }
 
-/// An AC's set-point on an arc from its minimum to its maximum, with the room's reading.
+/// La consigna de un aire acondicionado en un arco desde su mínimo a su máximo, con la lectura de la habitación.
 struct ClimateDial: View {
     let ac: HomeSnapshot.AC
     var lineWidth: CGFloat = 7
@@ -132,7 +132,7 @@ struct ClimateDial: View {
                 .rotationEffect(.degrees(135))
                 .widgetAccentable()
             if let roomFraction {
-                // The room's own temperature, as a small notch on the arc.
+                // La temperatura propia de la habitación, como una muesca pequeña en el arco.
                 Circle().fill(Color.white).frame(width: lineWidth * 0.62, height: lineWidth * 0.62)
                     .offset(y: -1)
                     .frame(maxHeight: .infinity, alignment: .top)
@@ -143,7 +143,7 @@ struct ClimateDial: View {
     }
 }
 
-/// −  ⏻  + for an AC.
+/// −  ⏻  + para un aire acondicionado.
 struct ClimateButtons: View {
     let ac: HomeSnapshot.AC
     var size: CGFloat = 30
@@ -160,8 +160,8 @@ struct ClimateButtons: View {
                     .widgetAccentable(ac.on)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(ac.on ? String(localized: "Turn \(ac.name) off", comment: "VoiceOver: power button of an air conditioner; the placeholder is its name")
-                                : String(localized: "Turn \(ac.name) on", comment: "VoiceOver: power button of an air conditioner; the placeholder is its name"))
+            .accessibilityLabel(ac.on ? String(localized: "Turn \(ac.name) off", comment: "VoiceOver: botón de encendido de un aire acondicionado; el marcador es su nombre")
+                                : String(localized: "Turn \(ac.name) on", comment: "VoiceOver: botón de encendido de un aire acondicionado; el marcador es su nombre"))
             step(1, "plus")
         }
     }
@@ -177,12 +177,12 @@ struct ClimateButtons: View {
         }
         .buttonStyle(.plain)
         .disabled(delta < 0 ? ac.target <= ac.min : ac.target >= ac.max)
-        .accessibilityLabel(delta < 0 ? String(localized: "Cooler", comment: "VoiceOver: lowers the AC's set-point by a degree")
-                            : String(localized: "Warmer", comment: "VoiceOver: raises the AC's set-point by a degree"))
+        .accessibilityLabel(delta < 0 ? String(localized: "Cooler", comment: "VoiceOver: baja la consigna del aire acondicionado un grado")
+                            : String(localized: "Warmer", comment: "VoiceOver: sube la consigna del aire acondicionado un grado"))
     }
 }
 
-/// "House Control" with the app's mark, for headers.
+/// «House Control» con la marca de la app, para cabeceras.
 struct HomeTitle: View {
     let home: HomeSnapshot
     var size: CGFloat = 14
@@ -201,7 +201,7 @@ struct HomeTitle: View {
     }
 }
 
-/// "● 6 of 11 lights on".
+/// «● 6 de 11 luces encendidas».
 struct LightsLine: View {
     let home: HomeSnapshot
     var size: CGFloat = 11.5
@@ -218,7 +218,7 @@ struct LightsLine: View {
     }
 }
 
-/// "❄︎ Cool 23° · 26.6° room" for the first AC that runs (or the first one).
+/// «❄︎ Frío 23° · 26,6° habitación» para el primer aire acondicionado que funciona (o el primero).
 struct ClimateLine: View {
     let home: HomeSnapshot
     var size: CGFloat = 11.5
@@ -230,11 +230,11 @@ struct ClimateLine: View {
                     .font(.system(size: size * 0.9, weight: .bold))
                     .foregroundStyle(ac.tint)
                     .widgetAccentable()
-                Text(verbatim: ac.on ? "\(ac.modeName) \(ac.targetText)" : String(localized: "AC off", comment: "Widget: the air conditioner is off; short"))
+                Text(verbatim: ac.on ? "\(ac.modeName) \(ac.targetText)" : String(localized: "AC off", comment: "Widget: el aire acondicionado está apagado; corto"))
                     .font(.system(size: size, weight: .semibold))
                     .foregroundStyle(Palette.text)
                 if let room = ac.roomText {
-                    Text("· \(room) inside", comment: "Widget: the room's temperature after the AC's state, e.g. “· 24.5° inside”")
+                    Text("· \(room) inside", comment: "Widget: la temperatura de la habitación tras el estado del aire acondicionado, p. ej. «· 24,5° dentro»")
                         .font(.system(size: size, weight: .medium))
                         .foregroundStyle(Palette.faint)
                 }

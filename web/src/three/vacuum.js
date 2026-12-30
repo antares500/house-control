@@ -1,25 +1,25 @@
-// A robot vacuum and its dock. The robot drives a path the panel can work out on its own:
-// lanes up and down each room it cleans (nearest room first, through the doors between them)
-// and back to the dock the way it came. A real vacuum does not say where it is, so the 3D
-// robot shows what it is doing — cleaning these rooms, going home, charging — not its exact spot.
+// Un robot aspirador y su base. El robot conduce por una ruta que el panel puede calcular por su cuenta:
+// carriles arriba y abajo de cada habitación que limpia (la más cercana primero, por las puertas entre ellas)
+// y de vuelta a la base por donde vino. Un aspirador real no dice dónde está, así que el robot
+// 3D muestra lo que está haciendo —limpiar estas habitaciones, volver a casa, cargarse— no su sitio exacto.
 import * as THREE from 'three';
 import { box, cyl, mat, at } from './kit.js';
 import { vacuumJobLength } from '../store.js';
 
-const RADIUS = 0.17;     // the robot, metres
-const LANE = 0.38;       // how far apart its lanes are
-const MARGIN = 0.24;     // how close to a wall the middle of the robot gets
-const HOME_SPEED = 0.55; // m/s on its way back to the dock
-const REAL_SPEED = 0.32; // m/s for a real vacuum, whose clean has no known end
+const RADIUS = 0.17;     // el robot, en metros
+const LANE = 0.38;       // a qué distancia están sus carriles
+const MARGIN = 0.24;     // cuánto se acerca a una pared el centro del robot
+const HOME_SPEED = 0.55; // m/s de camino de vuelta a la base
+const REAL_SPEED = 0.32; // m/s para un aspirador real, cuya limpieza no tiene fin conocido
 
 const LED = {
   cleaning: '#4fa8ff', returning: '#4fa8ff', paused: '#ffb21f', idle: '#9aa3b5',
   docked: '#3ce872', charging: '#3ce872', error: '#ff3b4a', offline: '#5b6170',
 };
 
-/* ---------- paths ---------- */
+/* ---------- rutas ---------- */
 
-// A path is a list of [x, z] points; `along` turns a distance along it into a place and a heading.
+// Una ruta es una lista de puntos [x, z]; `along` convierte una distancia a lo largo de ella en un lugar y un rumbo.
 class Path {
   constructor(points) {
     this.points = points.length ? points : [[0, 0]];
@@ -48,8 +48,8 @@ class Path {
 
 const inside = (r, [x, z]) => x > r.x - 1e-3 && x < r.x + r.w + 1e-3 && z > r.z - 1e-3 && z < r.z + r.d + 1e-3;
 
-// The doors and open passages between rooms of a floor: for each pair of rooms, a point just
-// inside each of them on either side of the gap.
+// Las puertas y pasos abiertos entre habitaciones de una planta: para cada par de habitaciones, un punto justo
+// dentro de cada una a cada lado del hueco.
 function doorways(config, level) {
   const rooms = config.rooms.filter((r) => r.level === level);
   const out = [];
@@ -67,8 +67,8 @@ function doorways(config, level) {
   return out;
 }
 
-// The way from room `from` to room `to` through doorways: points to pass, or [] when the
-// rooms do not connect (the robot then goes straight).
+// El camino de la habitación `from` a la habitación `to` por las puertas: puntos por los que pasar, o [] cuando las
+// habitaciones no conectan (el robot va entonces en línea recta).
 function route(ways, from, to) {
   if (from === to) return [];
   const prev = new Map([[from, null]]);
@@ -88,18 +88,18 @@ function route(ways, from, to) {
   return steps;
 }
 
-// Lanes up and down room `r`, starting from the corner nearest to `from`.
+// Carriles arriba y abajo de la habitación `r`, empezando por la esquina más cercana a `from`.
 function lanes(r, from) {
   const x0 = r.x + MARGIN;
   const x1 = r.x + r.w - MARGIN;
   const z0 = r.z + MARGIN;
   const z1 = r.z + r.d - MARGIN;
   if (x1 <= x0 || z1 <= z0) return [[(r.x + r.x + r.w) / 2, (r.z + r.z + r.d) / 2]];
-  const wide = r.w >= r.d; // the lanes run along the longer side
+  const wide = r.w >= r.d; // los carriles corren a lo largo del lado más largo
   const across = wide ? [z0, z1] : [x0, x1];
   const ends = wide ? [x0, x1] : [z0, z1];
   const n = Math.max(1, Math.round((across[1] - across[0]) / LANE));
-  // Start from whichever corner is nearest.
+  // Empieza por la esquina que esté más cerca.
   const flipA = Math.abs((wide ? from[1] : from[0]) - across[1]) < Math.abs((wide ? from[1] : from[0]) - across[0]);
   const flipE = Math.abs((wide ? from[0] : from[1]) - ends[1]) < Math.abs((wide ? from[0] : from[1]) - ends[0]);
   const pts = [];
@@ -112,7 +112,7 @@ function lanes(r, from) {
   return pts;
 }
 
-/* ---------- the unit ---------- */
+/* ---------- el aparato ---------- */
 
 export class VacuumUnit {
   constructor(cfg, config, { onReturnTime } = {}) {
@@ -124,12 +124,12 @@ export class VacuumUnit {
     this.roomOf = (p) => config.rooms.find((r) => r.level === cfg.level && inside(r, p))?.id;
 
     this.group = new THREE.Group();
-    // The dock, against its wall.
+    // La base, contra su pared.
     const [mx, mz] = cfg.mount.pos;
     const rot = THREE.MathUtils.degToRad(cfg.mount.rot);
-    const n = [Math.sin(rot), Math.cos(rot)]; // into the room
+    const n = [Math.sin(rot), Math.cos(rot)]; // hacia dentro de la habitación
     this.dockAt = [mx + n[0] * 0.3, mz + n[1] * 0.3];
-    this.dockHeading = rot; // parked backed into it, facing the room
+    this.dockHeading = rot; // aparcado de espaldas en ella, mirando a la habitación
     this.dock = new THREE.Group();
     this.dock.position.set(mx, 0, mz);
     this.dock.rotation.y = rot;
@@ -141,7 +141,7 @@ export class VacuumUnit {
     this.dock.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.012, 0.004), this.dockLed), 0, 0.24, 0.132));
     this.group.add(this.dock);
 
-    // The robot: a disc, its laser turret, a bumper in front, a light ring, a mop under it.
+    // El robot: un disco, su torreta láser, un parachoques delante, un anillo de luz, una mopa bajo él.
     this.robot = new THREE.Group();
     const body = cyl(RADIUS, RADIUS, 0.085, mat('#f2f3f5', { rough: 0.3 }), 40);
     body.position.y = 0.012;
@@ -150,7 +150,7 @@ export class VacuumUnit {
     const turret = cyl(0.045, 0.048, 0.03, mat('#e9ebef', { rough: 0.3 }), 24);
     turret.position.set(0, 0.1, 0.06);
     const bumper = new THREE.Mesh(new THREE.CylinderGeometry(RADIUS + 0.004, RADIUS + 0.004, 0.05, 32, 1, true, -Math.PI / 2.6, Math.PI / 1.3), dark);
-    bumper.position.y = 0.045; // round the front (+z), where it drives
+    bumper.position.y = 0.045; // alrededor del frente (+z), por donde conduce
     this.ledMat = new THREE.MeshStandardMaterial({ color: '#202228', emissive: '#000000', roughness: 0.4 });
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.004, 6, 24), this.ledMat);
     ring.rotation.x = Math.PI / 2;
@@ -168,12 +168,12 @@ export class VacuumUnit {
     }
     this.robot.add(body, top, turret, bumper, ring, this.mop, this.brush);
     this.robot.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    // "Where are you?": a ring that spreads out from the robot while it beeps.
+    // "¿Dónde estás?": un anillo que se extiende desde el robot mientras pita.
     this.ping = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.23, 40), new THREE.MeshBasicMaterial({ color: '#7fc4ff', transparent: true, opacity: 0, depthWrite: false }));
     this.ping.rotation.x = -Math.PI / 2;
     this.ping.position.y = 0.02;
     this.robot.add(this.ping);
-    // A soft glow on the floor round it, in the colour of its light: it is small in a view of the home.
+    // Un resplandor suave en el suelo a su alrededor, en el color de su luz: es pequeño en una vista de la casa.
     const halo = document.createElement('canvas');
     halo.width = halo.height = 64;
     const g = halo.getContext('2d');
@@ -188,7 +188,7 @@ export class VacuumUnit {
     this.glow.rotation.x = -Math.PI / 2;
     this.glow.position.y = 0.004;
     this.robot.add(this.glow);
-    // Bigger than life, like the outlets, so it reads in a view of the whole home.
+    // Más grande que en la vida real, como los enchufes, para que se lea en una vista de toda la casa.
     this.robot.scale.setScalar(1.35);
     this.group.add(this.robot);
 
@@ -213,10 +213,10 @@ export class VacuumUnit {
 
   anchor(out) { return out.set(0, 0.35, 0).applyMatrix4(this.robot.matrixWorld); }
 
-  /** Where the robot is on the plan, for framing it. */
+  /** Dónde está el robot en el plano, para encuadrarlo. */
   get where() { return [this.shown.x, this.shown.z]; }
 
-  // The clean of `rooms`: from the dock, room by room (through the doors), lanes in each.
+  // La limpieza de `rooms`: desde la base, habitación por habitación (por las puertas), carriles en cada una.
   planClean(rooms) {
     const key = rooms.join(',');
     if (this.cleanPath && this.cleanKey === key) return this.cleanPath;
@@ -237,7 +237,7 @@ export class VacuumUnit {
     return this.cleanPath;
   }
 
-  // The way home from `from`.
+  // El camino a casa desde `from`.
   planHome(from) {
     const key = `${from[0].toFixed(2)},${from[1].toFixed(2)}`;
     if (this.homePath && this.homeKey === key) return this.homePath;
@@ -266,7 +266,7 @@ export class VacuumUnit {
 
   locate() { this.pingT = 2.4; }
 
-  // Where the robot is now, from its job and the clock.
+  // Dónde está el robot ahora, desde su trabajo y el reloj.
   target() {
     const { status, job } = this.state;
     if (!job || status === 'docked' || status === 'charging') return { x: this.dockAt[0], z: this.dockAt[1], heading: this.dockHeading };
@@ -281,7 +281,7 @@ export class VacuumUnit {
     }
     const done = (job.done || 0) + (status === 'cleaning' ? running : 0);
     const d = done * speed;
-    // A real vacuum's clean has no end we know of: it goes round its rooms again.
+    // La limpieza de un aspirador real no tiene un fin que conozcamos: da otra vuelta por sus habitaciones.
     return path.along(this.state.real ? d % Math.max(1, path.length) : d);
   }
 
@@ -291,7 +291,7 @@ export class VacuumUnit {
     this.write();
   }
 
-  /** True while the robot moves (or its dock's light breathes): the stage keeps drawing. */
+  /** True mientras el robot se mueve (o la luz de su base respira): el escenario sigue dibujando. */
   get moving() { return this.state.status === 'cleaning' || this.state.status === 'returning'; }
   get animating() { return this.state.status === 'charging' || this.pingT > 0; }
 
@@ -302,7 +302,7 @@ export class VacuumUnit {
     const dx = this.pose.x - this.shown.x;
     const dz = this.pose.z - this.shown.z;
     if (Math.abs(dx) + Math.abs(dz) > 0.001) {
-      // Glides, so a jump (a resumed clean, another view's state) is a short drive, not a teleport.
+      // Se desliza, para que un salto (una limpieza reanudada, el estado de otra vista) sea una conducción corta, no un teletransporte.
       const k = 1 - Math.exp(-dt * 6);
       this.shown.x += dx * k;
       this.shown.z += dz * k;

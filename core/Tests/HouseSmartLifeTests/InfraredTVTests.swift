@@ -2,10 +2,10 @@ import XCTest
 import HouseCore
 @testable import HouseSmartLife
 
-/// TVs behind a Smart Life IR blaster: library remotes and keys learned as Tap-to-Run scenes.
+/// Televisores tras un emisor IR Smart Life: mandos de biblioteca y teclas aprendidas como escenas Tap-to-Run.
 @MainActor
 final class InfraredTVTests: XCTestCase {
-    /// The functions a Samsung `infrared_tv` remote reports (from a real account's diagnostics).
+    /// Las funciones que informa un mando Samsung `infrared_tv` (del diagnóstico de una cuenta real).
     let samsung: Set<String> = ["-/--", "Back", "C", "Channel+", "Channel-", "Down", "Home", "Left", "Menu", "OK",
                                 "Power", "Right", "Up", "Volume+", "Volume-"]
 
@@ -44,11 +44,11 @@ final class InfraredTVTests: XCTestCase {
         guard case .scene(let home, let scene)? = keys.press("power")?.action else { return XCTFail() }
         XCTAssertEqual(home, "h1")
         XCTAssertEqual(scene, "s-power")
-        XCTAssertNil(keys.press("volumeUp")) // an empty scene is no key
+        XCTAssertNil(keys.press("volumeUp")) // una escena vacía no es ninguna tecla
         let f = keys.features
         XCTAssertEqual(f["mute"] as? Bool, true)
         XCTAssertEqual(f["volume"] as? String, "none")
-        // A learned remote with no scenes can do nothing yet.
+        // Un mando aprendido sin escenas aún no puede hacer nada.
         XCTAssertEqual(TuyaMapper.InfraredTVKeys(codes: [], link: [:]).features["power"] as? Bool, false)
     }
 
@@ -66,12 +66,12 @@ final class InfraredTVTests: XCTestCase {
         tv.spacing = 0
         let r1 = try await run(tv, ["on": true], codes: samsung)
         XCTAssertEqual(r1, ["Power=Power"])
-        // Two changes merged on the way can repeat the state the TV is already in.
+        // Dos cambios fusionados por el camino pueden repetir el estado en el que ya está el televisor.
         let r2 = try await run(tv, ["on": true], codes: samsung)
         XCTAssertEqual(r2, [])
         let r3 = try await run(tv, ["on": false], codes: samsung)
         XCTAssertEqual(r3, ["Power=Power"])
-        // Discrete keys are always sent.
+        // Las teclas discretas se envían siempre.
         let r4 = try await run(tv, ["on": false], codes: ["PowerOn", "PowerOff"])
         XCTAssertEqual(r4, ["PowerOff=PowerOff"])
     }
@@ -88,7 +88,7 @@ final class InfraredTVTests: XCTestCase {
         XCTAssertEqual(r7, ["scene h/m"])
         do {
             _ = try await run(tv, ["key": "mute"], codes: samsung)
-            XCTFail("no mute key")
+            XCTFail("sin tecla de silencio")
         } catch let rejected as CommandRejection {
             XCTAssertTrue(rejected.message.contains("mute"))
         }

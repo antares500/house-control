@@ -2,14 +2,14 @@ import Foundation
 import Network
 import CryptoKit
 
-/// What an iPhone needs to find its Mac and talk to it: shown by the Mac as a QR code
-/// (or copied as a link) once, kept in the Keychain afterwards.
+/// Lo que un iPhone necesita para encontrar su Mac y hablar con él: el Mac lo muestra una
+/// vez como código QR (o se copia como enlace) y después se guarda en el llavero.
 public struct SyncPairing: Codable, Equatable {
-    /// Identifies the Mac among the ones advertising on the network.
+    /// Identifica al Mac entre los que se anuncian en la red.
     public var id: String
-    /// The Mac's name, for display.
+    /// El nombre del Mac, para mostrarlo.
     public var name: String
-    /// 32 random bytes; both sides derive the connection's pre-shared key from it.
+    /// 32 bytes aleatorios; ambos lados derivan de ahí la clave precompartida de la conexión.
     public var key: Data
 
     public init(id: String, name: String, key: Data) {
@@ -26,7 +26,7 @@ public struct SyncPairing: Codable, Equatable {
 
     public static let scheme = "housecontrol"
 
-    /// `housecontrol://pair?v=1&id=…&name=…&key=…` — the content of the pairing QR code.
+    /// `housecontrol://pair?v=1&id=…&name=…&key=…`: el contenido del código QR de emparejamiento.
     public var link: String {
         var c = URLComponents()
         c.scheme = Self.scheme
@@ -40,7 +40,7 @@ public struct SyncPairing: Codable, Equatable {
         return c.string ?? ""
     }
 
-    /// Reads a pairing link; nil for anything that is not one.
+    /// Lee un enlace de emparejamiento; nil para cualquier cosa que no lo sea.
     public init?(link: String) {
         guard let c = URLComponents(string: link.trimmingCharacters(in: .whitespacesAndNewlines)),
               c.scheme == Self.scheme, c.host == "pair" else { return nil }
@@ -62,20 +62,20 @@ public struct SyncPairing: Codable, Equatable {
     }
 }
 
-/// What the Mac tells a paired iPhone.
+/// Lo que el Mac cuenta a un iPhone emparejado.
 public struct SyncState {
     public var macName: String
-    /// Fingerprint of the Mac's own floor plan; empty when it only has the demo plans.
+    /// Huella del plano propio del Mac; vacía cuando solo tiene los planos de demo.
     public var revision: String
-    /// The plan file byte for byte. Nil when the iPhone already holds `revision`.
+    /// El archivo del plano byte a byte. Nil cuando el iPhone ya tiene `revision`.
     public var plan: Data?
-    /// The Smart Life "User Code" entered on the Mac, to save typing it on the phone.
-    /// It identifies the account; it is not a credential.
+    /// El «User Code» de Smart Life introducido en el Mac, para ahorrar teclearlo en el móvil.
+    /// Identifica la cuenta; no es una credencial.
     public var userCode: String
     public var smartLifeConnected: Bool
-    /// The Mac's Home Assistant and Hue connections (address and token / bridge key), so the
-    /// phone controls the same devices without setting anything up. Only ever sent over this
-    /// channel, which nothing but a paired phone can open. Nil from a Mac that predates them.
+    /// Las conexiones de Home Assistant y Hue del Mac (dirección y token / clave del bridge), para
+    /// que el móvil controle los mismos dispositivos sin configurar nada. Solo se envían por este
+    /// canal, que nada salvo un móvil emparejado puede abrir. Nil desde un Mac anterior a ellas.
     public var connections: [String: Any]?
 
     public init(macName: String, revision: String, plan: Data?, userCode: String, smartLifeConnected: Bool,
@@ -111,8 +111,8 @@ enum SyncTransport {
     static let serviceType = "_housecontrol._tcp"
     static let maxFrame = 8 * 1024 * 1024
 
-    /// TLS 1.2 with a pre-shared key and nothing else: a peer that does not hold the
-    /// pairing key cannot complete the handshake, in either direction.
+    /// TLS 1.2 con clave precompartida y nada más: un par que no tiene la clave de
+    /// emparejamiento no puede completar el handshake, en ninguna dirección.
     static func parameters(key: Data) -> NWParameters {
         let tls = NWProtocolTLS.Options()
         let options = tls.securityProtocolOptions
@@ -132,14 +132,14 @@ enum SyncTransport {
     }
 }
 
-/// JSON messages over one connection, each prefixed with its length (4 bytes, big endian).
-/// Everything happens on the main queue.
+/// Mensajes JSON por una conexión, cada uno con su longitud delante (4 bytes, big endian).
+/// Todo ocurre en la cola principal.
 @MainActor
 final class SyncChannel {
     let connection: NWConnection
     var onReady: (() -> Void)?
     var onMessage: (([String: Any]) -> Void)?
-    /// Called once, with the error that ended the connection if there was one.
+    /// Se llama una vez, con el error que terminó la conexión si lo hubo.
     var onClose: ((NWError?) -> Void)?
     private var closed = false
 
@@ -154,7 +154,7 @@ final class SyncChannel {
                     self.onReady?()
                     self.receiveHeader()
                 case .failed(let error): self.finish(error)
-                case .waiting(let error): self.finish(error) // no route / refused: let the owner retry
+                case .waiting(let error): self.finish(error) // sin ruta / rechazada: que el dueño reintente
                 case .cancelled: self.finish(nil)
                 default: break
                 }

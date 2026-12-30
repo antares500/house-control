@@ -1,7 +1,7 @@
-"""Finishes the first-run setup of the lab's Home Assistant and prints a long-lived token.
+"""Termina la configuración inicial del Home Assistant del lab e imprime un token de larga duración.
 
-Run by ../homeassistant.sh with Home Assistant's own Python (it needs aiohttp).
-Creates the owner account "lab" (password "lab-lab-lab"): a throw-away instance on this Mac.
+Lo ejecuta ../homeassistant.sh con el Python del propio Home Assistant (necesita aiohttp).
+Crea la cuenta propietaria «lab» (contraseña «lab-lab-lab»): una instancia desechable en este Mac.
 """
 import argparse
 import asyncio
@@ -20,7 +20,7 @@ async def main(url: str, out: pathlib.Path) -> None:
             if out.exists():
                 print(out.read_text().strip())
                 return
-            raise SystemExit("Already set up by someone else: delete the lab's .ha/config folder to start over.")
+            raise SystemExit("Ya lo configuró otra persona: borra la carpeta .ha/config del lab para empezar de nuevo.")
 
         async with http.post(f"{url}/api/onboarding/users", json={
             "client_id": client_id, "name": "Lab", "username": "lab", "password": "lab-lab-lab", "language": "en",

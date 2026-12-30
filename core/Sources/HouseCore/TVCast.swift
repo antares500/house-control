@@ -1,14 +1,14 @@
 import Foundation
 import Network
 
-/// One Google Cast v2 message: the protobuf `CastMessage` with just the fields Cast uses, and
-/// its framing on the wire (a 4-byte big-endian length, then the message). Building and reading
-/// are kept apart from the socket so they can be checked byte by byte.
+/// Un mensaje Google Cast v2: el protobuf `CastMessage` con solo los campos que usa Cast, y
+/// su enmarcado en el cable (una longitud big-endian de 4 bytes, después el mensaje).
+/// Construir y leer se mantienen apartados del socket para poder comprobarlos byte a byte.
 struct CastMessage: Equatable {
     var source: String
     var destination: String
     var namespace: String
-    /// The JSON text of a string message; nil for a binary one.
+    /// El texto JSON de un mensaje de cadena; nil para uno binario.
     var payload: String?
     var binary: Data?
 
@@ -22,10 +22,10 @@ struct CastMessage: Equatable {
 
     enum DecodeError: Error { case malformed, tooLong }
 
-    /// Cast's own limit for one message is 64 KiB; anything far beyond is not Cast.
+    /// El límite propio de Cast para un mensaje es 64 KiB; cualquier cosa muy por encima no es Cast.
     static let maxLength = 1 << 20
 
-    // Field numbers: protocol_version 1 (enum, CASTV2_1_0 = 0), source_id 2, destination_id 3,
+    // Números de campo: protocol_version 1 (enum, CASTV2_1_0 = 0), source_id 2, destination_id 3,
     // namespace 4, payload_type 5 (enum, STRING = 0, BINARY = 1), payload_utf8 6, payload_binary 7.
 
     func encoded() -> Data {
@@ -122,7 +122,7 @@ struct CastMessage: Equatable {
         return out
     }
 
-    /// Takes one whole message off the front of `buffer`; nil while it has not all arrived.
+    /// Saca un mensaje entero del frente de `buffer`; nil mientras no ha llegado todo.
     static func unframe(_ buffer: inout Data) throws -> CastMessage? {
         guard buffer.count >= 4 else { return nil }
         let head = [UInt8](buffer.prefix(4))
@@ -134,13 +134,13 @@ struct CastMessage: Equatable {
         return try decode(body)
     }
 
-    /// The JSON payload as a dictionary.
+    /// La carga JSON como diccionario.
     var json: [String: Any]? { payload.flatMap { TVNet.json($0) } }
 }
 
-/// A Cast v2 connection to one receiver: TLS on port 8009 (the receiver's certificate is its
-/// own, which nobody vouches for), virtual connections to the receiver and to each app's
-/// transport, heartbeats both ways, and requests matched to answers by `requestId`.
+/// Una conexión Cast v2 a un receptor: TLS en el puerto 8009 (el certificado del receptor es
+/// suyo, nadie responde por él), conexiones virtuales al receptor y al transporte de cada
+/// app, latidos en ambos sentidos y peticiones emparejadas con respuestas por `requestId`.
 @MainActor
 final class CastChannel {
     nonisolated static let connectionNS = "urn:x-cast:com.google.cast.tp.connection"
@@ -151,14 +151,14 @@ final class CastChannel {
     nonisolated static let receiver = "receiver-0"
 
     struct Closed: LocalizedError {
-        var errorDescription: String? { "The Cast connection closed" }
+        var errorDescription: String? { "La conexión Cast se cerró" }
     }
 
     let host: String
     let port: UInt16
-    /// Messages nobody asked for: status the receiver or an app reports by itself.
+    /// Mensajes que nadie pidió: estado que el receptor o una app informa por sí mismo.
     var onMessage: ((CastMessage, [String: Any]) -> Void)?
-    /// After the connection ended, for any reason but `close()`.
+    /// Después de que la conexión terminó, por cualquier razón salvo `close()`.
     var onClose: (() -> Void)?
 
     private var connection: NWConnection?
@@ -166,7 +166,7 @@ final class CastChannel {
     private var buffer = Data()
     private var waiters: [Int: CheckedContinuation<[String: Any], Error>] = [:]
     private var nextId = 1
-    /// The destinations a virtual connection was opened to.
+    /// Los destinos a los que se abrió una conexión virtual.
     private var joined: Set<String> = []
     private var reader: Task<Void, Never>?
     private var pinger: Task<Void, Never>?
@@ -201,7 +201,7 @@ final class CastChannel {
         pinger = Task { @MainActor [weak self] in await self?.pingLoop() }
     }
 
-    /// Opens a virtual connection to `destination` (the receiver, or an app's transport) once.
+    /// Abre una vez una conexión virtual a `destination` (el receptor, o el transporte de una app).
     func join(_ destination: String) throws {
         guard !joined.contains(destination) else { return }
         try post(Self.connectionNS, to: destination, ["type": "CONNECT", "origin": [:] as [String: Any],
@@ -209,7 +209,7 @@ final class CastChannel {
         joined.insert(destination)
     }
 
-    /// Sends a message that expects no answer.
+    /// Envía un mensaje que no espera respuesta.
     func post(_ namespace: String, to destination: String = receiver, _ payload: [String: Any]) throws {
         guard let connection, isOpen else { throw Closed() }
         let message = CastMessage(source: Self.sender, destination: destination, namespace: namespace, payload: TVNet.text(payload))
@@ -219,7 +219,7 @@ final class CastChannel {
         })
     }
 
-    /// Sends a request and waits for the answer with the same `requestId`.
+    /// Envía una petición y espera la respuesta con el mismo `requestId`.
     func request(_ namespace: String, to destination: String = receiver, _ payload: [String: Any],
                  timeout: TimeInterval = 4) async throws -> [String: Any] {
         guard isOpen else { throw Closed() }
@@ -230,12 +230,12 @@ final class CastChannel {
         let timer = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
             guard !Task.isCancelled, let waiter = self?.waiters.removeValue(forKey: id) else { return }
-            waiter.resume(throwing: ServiceFailure("The Cast receiver did not answer"))
+            waiter.resume(throwing: ServiceFailure("El receptor Cast no respondió"))
         }
         defer { timer.cancel() }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                // Waiting before sending, so an answer can never arrive with nobody to take it.
+                // Esperar antes de enviar, para que una respuesta nunca llegue sin nadie que la tome.
                 waiters[id] = continuation
                 do {
                     try post(namespace, to: destination, body)
@@ -264,7 +264,7 @@ final class CastChannel {
     private func ready(_ connection: NWConnection, timeout: TimeInterval) async throws {
         let once = TVOnce()
         let host = self.host
-        // Cancelling the task (a caller's timeout) cancels the connection, which ends the wait.
+        // Cancelar la tarea (el timeout de quien llama) cancela la conexión, lo que termina la espera.
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 connection.stateUpdateHandler = { state in
@@ -277,7 +277,7 @@ final class CastChannel {
                 }
                 connection.start(queue: queue)
                 queue.asyncAfter(deadline: .now() + timeout) {
-                    once.run { continuation.resume(throwing: ServiceFailure("No Cast receiver answered at \(host)")) }
+                    once.run { continuation.resume(throwing: ServiceFailure("Ningún receptor Cast respondió en \(host)")) }
                 }
             }
         } onCancel: {
@@ -321,7 +321,7 @@ final class CastChannel {
             return
         }
         if message.namespace == Self.connectionNS, type == "CLOSE" {
-            // The receiver or an app ended our virtual connection: the app stopped, or the TV slept.
+            // El receptor o una app terminó nuestra conexión virtual: la app paró, o el televisor durmió.
             joined.remove(message.source)
             if message.source == Self.receiver, let connection { lost(connection) }
             return
@@ -333,7 +333,7 @@ final class CastChannel {
         onMessage?(message, json)
     }
 
-    /// Pings every five seconds, as Cast senders do; a receiver silent for twenty is gone.
+    /// Hace ping cada cinco segundos, como hacen los emisores Cast; un receptor en silencio veinte se fue.
     private func pingLoop() async {
         while isOpen, !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -356,10 +356,10 @@ final class CastChannel {
     }
 }
 
-/// A Google Cast receiver: a Chromecast, a Google TV's built-in one, a Cast speaker or a TV with
-/// Cast inside. Cast knows the volume, the app in front and, when that app plays media, what
-/// plays and whether it is paused; it cannot switch the TV on or off, nor press arrow keys. The
-/// same driver reads the Cast side of an Android TV for `TVService`.
+/// Un receptor Google Cast: un Chromecast, el integrado de un Google TV, un altavoz Cast o un
+/// televisor con Cast dentro. Cast sabe el volumen, la app al frente y, cuando esa app
+/// reproduce medios, qué suena y si está en pausa; no puede encender ni apagar el televisor,
+/// ni pulsar flechas. El mismo controlador lee el lado Cast de un Android TV para `TVService`.
 @MainActor
 final class CastTVDriver: TVDriver {
     var onChange: (() -> Void)?
@@ -374,7 +374,7 @@ final class CastTVDriver: TVDriver {
 
     static let mediaKeys = ["playpause", "play", "pause", "stop"]
 
-    /// Cast apps worth offering (a Cast receiver cannot list what it could launch).
+    /// Apps Cast que merece la pena ofrecer (un receptor Cast no puede listar lo que podría lanzar).
     static let apps: [[String: String]] = [
         ["id": "233637DE", "name": "YouTube"], ["id": "CA5E8412", "name": "Netflix"], ["id": "CC32E753", "name": "Spotify"],
     ]
@@ -385,20 +385,20 @@ final class CastTVDriver: TVDriver {
         record.kind == "cast" ? record.port.flatMap { UInt16(exactly: $0) } ?? 8009 : 8009
     }
 
-    // MARK: - Reading Cast's answers
+    // MARK: - Leer las respuestas de Cast
 
-    /// The app in front, as a RECEIVER_STATUS describes it.
+    /// La app al frente, tal como la describe un RECEIVER_STATUS.
     struct App: Equatable {
         var appId: String
         var name: String?
         var transportId: String?
-        /// It speaks the media namespace: it can say what plays and take play / pause.
+        /// Habla el namespace de medios: puede decir qué suena y aceptar reproducir / pausar.
         var hasMedia: Bool
-        /// The idle screen (Backdrop / ambient mode), which is no app to the owner.
+        /// La pantalla en reposo (Backdrop / modo ambiente), que para el dueño no es ninguna app.
         var isIdle: Bool
     }
 
-    /// A RECEIVER_STATUS in the panel's words, and the app in front.
+    /// Un RECEIVER_STATUS en las palabras del panel, y la app al frente.
     static func receiverState(_ answer: [String: Any]) -> (tv: [String: Any], app: App?) {
         let status = answer["status"] as? [String: Any] ?? [:]
         var tv: [String: Any] = ["on": status["isStandBy"] as? Bool != true]
@@ -418,7 +418,7 @@ final class CastTVDriver: TVDriver {
         return (tv, app)
     }
 
-    /// The media session a MEDIA_STATUS describes: the panel's `playing`, the title, its id.
+    /// La sesión de medios que describe un MEDIA_STATUS: el `playing` del panel, el título, su id.
     struct Media: Equatable {
         var playing: String
         var title: String?
@@ -439,7 +439,7 @@ final class CastTVDriver: TVDriver {
         return Media(playing: playing, title: title, sessionId: sessionId)
     }
 
-    /// What `/setup/eureka_info` says: the name the owner gave and, when it says, the model.
+    /// Lo que dice `/setup/eureka_info`: el nombre que dio el dueño y, cuando lo dice, el modelo.
     static func eureka(_ data: Data) -> (name: String?, model: String?, maker: String?)? {
         guard let json = TVNet.json(data) else { return nil }
         let device = json["device_info"] as? [String: Any]
@@ -450,7 +450,7 @@ final class CastTVDriver: TVDriver {
         return (name, model, maker)
     }
 
-    // MARK: - Pairing
+    // MARK: - Emparejamiento
 
     static func probe(_ record: TVRecord) async throws -> TVRecord {
         var out = record
@@ -461,19 +461,19 @@ final class CastTVDriver: TVDriver {
             out.maker = info.maker ?? out.maker
             return out
         }
-        // Newer receivers keep their setup API to themselves: the Cast port itself must answer.
+        // Los receptores nuevos se guardan su API de configuración: el propio puerto Cast debe responder.
         let channel = CastChannel(host: record.host, port: record.port.flatMap { UInt16(exactly: $0) } ?? 8009)
         defer { channel.close() }
         do {
             try await channel.connect(timeout: 4)
             _ = try await channel.request(CastChannel.receiverNS, ["type": "GET_STATUS"])
         } catch {
-            throw ServiceFailure("No Google Cast receiver answered at \(record.host)")
+            throw ServiceFailure("Ningún receptor Google Cast respondió en \(record.host)")
         }
         return out
     }
 
-    // MARK: - Connection
+    // MARK: - Conexión
 
     private func open() async throws -> CastChannel {
         if let channel, channel.isOpen { return channel }
@@ -491,7 +491,7 @@ final class CastTVDriver: TVDriver {
         return fresh
     }
 
-    /// Runs `work` on the channel, once more on a fresh one if the kept one went stale.
+    /// Ejecuta `work` en el canal, una vez más en uno nuevo si el conservado se quedó viejo.
     private func withChannel<T>(_ work: (CastChannel) async throws -> T) async throws -> T {
         let reused = channel?.isOpen == true
         do {
@@ -504,7 +504,7 @@ final class CastTVDriver: TVDriver {
         }
     }
 
-    /// Status the receiver or the app sent by itself: something changed on the TV.
+    /// Estado que el receptor o la app envió por sí mismo: algo cambió en el televisor.
     private func heard(_ message: CastMessage, _ json: [String: Any]) {
         guard watching, ["RECEIVER_STATUS", "MEDIA_STATUS"].contains(json["type"] as? String ?? "") else { return }
         onChange?()
@@ -522,12 +522,12 @@ final class CastTVDriver: TVDriver {
     private func receiverStatus(_ channel: CastChannel) async throws -> [String: Any] {
         let answer = try await channel.request(CastChannel.receiverNS, ["type": "GET_STATUS"])
         guard answer["type"] as? String == "RECEIVER_STATUS" else {
-            throw ServiceFailure("The Cast receiver answered \(answer["type"] as? String ?? "something else")")
+            throw ServiceFailure("El receptor Cast respondió \(answer["type"] as? String ?? "otra cosa")")
         }
         return answer
     }
 
-    /// The app's media session, if the app in front has one.
+    /// La sesión de medios de la app, si la app al frente tiene una.
     private func media(_ channel: CastChannel, _ app: App?) async throws -> (transport: String, media: Media)? {
         guard let app, app.hasMedia, !app.isIdle, let transport = app.transportId else { return nil }
         try channel.join(transport)
@@ -554,7 +554,7 @@ final class CastTVDriver: TVDriver {
 
     func send(_ patch: [String: Any]) async throws {
         if patch["on"] != nil {
-            throw ServiceFailure("Google Cast cannot switch this TV on or off")
+            throw ServiceFailure("Google Cast no puede encender ni apagar este televisor")
         }
         if let level = TVNet.number(patch["volume"]) {
             let value = max(0, min(100, level)) / 100
@@ -564,18 +564,18 @@ final class CastTVDriver: TVDriver {
             _ = try await withChannel { try await $0.request(CastChannel.receiverNS, ["type": "SET_VOLUME", "volume": ["muted": muted]]) }
         }
         if let key = patch["key"] as? String {
-            guard Self.mediaKeys.contains(key) else { throw ServiceFailure("Google Cast has no \(key) key") }
-            guard try await sendMedia(key) else { throw ServiceFailure("Nothing is playing through Cast") }
+            guard Self.mediaKeys.contains(key) else { throw ServiceFailure("Google Cast no tiene tecla \(key)") }
+            guard try await sendMedia(key) else { throw ServiceFailure("No suena nada por Cast") }
         }
         if let app = patch["app"] as? String, !app.isEmpty {
             let answer = try await withChannel { try await $0.request(CastChannel.receiverNS, ["type": "LAUNCH", "appId": app], timeout: 10) }
             if answer["type"] as? String == "LAUNCH_ERROR" {
-                throw ServiceFailure("The Cast receiver could not open that app (\(answer["reason"] as? String ?? "no reason given"))")
+                throw ServiceFailure("El receptor Cast no pudo abrir esa app (\(answer["reason"] as? String ?? "sin motivo dado"))")
             }
         }
     }
 
-    /// Play / pause / stop through Cast's media channel; false when nothing is casting.
+    /// Reproducir / pausar / parar por el canal de medios de Cast; false cuando nada se está emitiendo.
     func sendMedia(_ key: String) async throws -> Bool {
         try await withChannel { channel in
             let (_, app) = Self.receiverState(try await receiverStatus(channel))

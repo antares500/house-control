@@ -1,8 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The home editor, full screen: the same web editor as the Mac's, laid out for a phone.
-/// Connections open as native sheets on top of it; files go through the system pickers.
+/// El editor de la casa, a pantalla completa: el mismo editor web que el del Mac, adaptado a un teléfono.
+/// Las conexiones se abren como hojas nativas encima; los archivos van por los selectores del sistema.
 struct EditorScreen: View {
     @Environment(AppModel.self) private var model
 
@@ -61,7 +61,7 @@ struct EditorScreen: View {
     }
 }
 
-/// A floor plan file for the system's "Save to Files".
+/// Un archivo de plano para el «Guardar en Archivos» del sistema.
 struct PlanFile: FileDocument {
     static var readableContentTypes: [UTType] { [.json] }
     let data: Data

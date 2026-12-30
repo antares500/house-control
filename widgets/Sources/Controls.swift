@@ -3,10 +3,10 @@ import WidgetKit
 import AppIntents
 import HouseCore
 
-// Controls: Control Center, the Lock Screen and the Action button on the iPhone (iOS 18),
-// Control Center and the menu bar on the Mac (macOS 26).
+// Controles: Centro de control, pantalla de bloqueo y botón de acción en el iPhone (iOS 18),
+// Centro de control y barra de menús en el Mac (macOS 26).
 
-// MARK: - Intents the controls run (also offered to Shortcuts)
+// MARK: - Intents que ejecutan los controles (también ofrecidos a Atajos)
 
 struct SetLightIntent: SetValueIntent {
     static let title: LocalizedStringResource = "Switch a Light"
@@ -65,7 +65,7 @@ struct RunSceneIntent: AppIntent {
     }
 }
 
-// MARK: - Control configuration
+// MARK: - Configuración de controles
 
 @available(iOS 18.0, macOS 26.0, *)
 struct LightControlConfiguration: ControlConfigurationIntent {
@@ -85,7 +85,7 @@ struct SceneControlConfiguration: ControlConfigurationIntent {
     @Parameter(title: "Scene") var scene: SceneEntity?
 }
 
-// MARK: - Controls
+// MARK: - Controles
 
 @available(iOS 18.0, macOS 26.0, *)
 struct LightControl: ControlWidget {
@@ -111,7 +111,7 @@ struct LightControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         AppIntentControlConfiguration(kind: Self.kind, provider: Provider()) { value in
-            ControlWidgetToggle(value.light?.name ?? String(localized: "Light", comment: "A lamp (noun)"), isOn: value.isOn,
+            ControlWidgetToggle(value.light?.name ?? String(localized: "Light", comment: "Una lámpara (sustantivo)"), isOn: value.isOn,
                                 action: value.light.map(SetLightIntent.init(light:)) ?? SetLightIntent()) { on in
                 Label(on ? Words.lightOn : Words.lightOff, systemImage: on ? "lightbulb.fill" : "lightbulb")
             }
@@ -188,7 +188,7 @@ struct SceneControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         AppIntentControlConfiguration(kind: Self.kind, intent: SceneControlConfiguration.self) { configuration in
             ControlWidgetButton(action: configuration.scene.map(RunSceneIntent.init(scene:)) ?? RunSceneIntent()) {
-                Label(configuration.scene?.name ?? String(localized: "Scene", comment: "A lighting scene (noun)"), systemImage: configuration.scene?.symbol ?? "sparkles")
+                Label(configuration.scene?.name ?? String(localized: "Scene", comment: "Un ambiente de iluminación (sustantivo)"), systemImage: configuration.scene?.symbol ?? "sparkles")
             }
         }
         .displayName("Scene")
@@ -204,7 +204,7 @@ struct OpenControlConfiguration: ControlConfigurationIntent {
     @Parameter(title: "Open", default: .home) var screen: AppScreen
 }
 
-/// A button that opens the app: on the home in 3D (and says how it is), the editor or settings.
+/// Un botón que abre la app: en la casa en 3D (y dice cómo está), el editor o los ajustes.
 @available(iOS 18.0, *)
 struct OpenAppControl: ControlWidget {
     static let kind = "io.github.0xprobabillity.HouseControl.open-control"
@@ -227,15 +227,15 @@ struct OpenAppControl: ControlWidget {
         private func value(_ screen: AppScreen, home: HomeSnapshot?) -> Value {
             switch screen {
             case .home:
-                guard let home else { return Value(screen: screen, status: String(localized: "Open", comment: "Control Center: under House Control before the app has run; opens it"), lit: false) }
-                // Short enough for the wide tile: "6 on · AC 23°", "2 lights on", "Lights off".
+                guard let home else { return Value(screen: screen, status: String(localized: "Open", comment: "Centro de control: bajo House Control antes de que la app se haya ejecutado; la abre"), lit: false) }
+                // Lo bastante corto para la baldosa ancha: «6 encendidas · AA 23°», «2 luces encendidas», «Luces apagadas».
                 let ac = home.acsOn.first
-                let lights = home.lightsOn == 0 ? String(localized: "Lights off", comment: "Control Center: every lamp is off; short")
-                    : ac == nil ? String(localized: "\(home.lightsOn) lights on", comment: "Control Center: how many lamps are on; short")
-                    : String(localized: "\(home.lightsOn) on", comment: "Control Center: how many lamps are on, before the AC's set-point (“6 on · AC 23°”); very short")
-                let status = ac.map { lights + " · " + String(localized: "AC \($0.targetText)", comment: "Control Center: the air conditioner's set-point, e.g. “AC 23°”; very short") } ?? lights
+                let lights = home.lightsOn == 0 ? String(localized: "Lights off", comment: "Centro de control: cada lámpara está apagada; corto")
+                    : ac == nil ? String(localized: "\(home.lightsOn) lights on", comment: "Centro de control: cuántas lámparas están encendidas; corto")
+                    : String(localized: "\(home.lightsOn) on", comment: "Centro de control: cuántas lámparas están encendidas, antes de la consigna del aire acondicionado («6 encendidas · AA 23°»); muy corto")
+                let status = ac.map { lights + " · " + String(localized: "AC \($0.targetText)", comment: "Centro de control: la consigna del aire acondicionado, p. ej. «AA 23°»; muy corto") } ?? lights
                 return Value(screen: screen, status: status, lit: home.lightsOn > 0 || ac != nil)
-            case .editor: return Value(screen: screen, status: String(localized: "Floor Plan", comment: "The floor plan editor"), lit: false)
+            case .editor: return Value(screen: screen, status: String(localized: "Floor Plan", comment: "El editor de planos"), lit: false)
             case .settings: return Value(screen: screen, status: String(localized: "Settings"), lit: false)
             }
         }

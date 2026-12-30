@@ -55,7 +55,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 html.native #app { padding: 13px 24px 34px; place-items: stretch; }
 
-/* ---------- card ---------- */
+/* ---------- tarjeta ---------- */
 
 .card {
   --stage-h: min(408px, 52%);
@@ -80,7 +80,7 @@ html.native .card { width: auto; height: auto; box-shadow:
   inset: 0;
   border-radius: inherit;
   overflow: hidden;
-  overflow: clip; /* unlike hidden, cannot be scrolled by focus or scrollIntoView */
+  overflow: clip; /* a diferencia de hidden, no puede desplazarse por el foco ni scrollIntoView */
   background: var(--bg);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07) inset;
 }
@@ -128,7 +128,7 @@ html.native .card { width: auto; height: auto; box-shadow:
   touch-action: none;
 }
 
-/* Keeps the header legible when the camera pushes the lit model up behind it. */
+/* Mantiene la cabecera legible cuando la cámara empuja el modelo iluminado tras ella. */
 .stage::after {
   content: '';
   position: absolute;
@@ -166,7 +166,7 @@ html.native .card { width: auto; height: auto; box-shadow:
 .tooltip.on .dot { background: var(--dot, var(--warm)); box-shadow: 0 0 10px var(--dot, var(--warm)); }
 .tooltip span { color: var(--muted); font-weight: 500; }
 
-/* ---------- header ---------- */
+/* ---------- cabecera ---------- */
 
 .top {
   position: absolute;
@@ -230,10 +230,10 @@ html.native .card { width: auto; height: auto; box-shadow:
   transition: opacity 280ms ease, transform 460ms var(--ease);
 }
 
-/* The one put away fades out and stops taking pointers; panel.js makes it inert for focus and
-   VoiceOver. Not visibility: hidden: WebKit (the Mac panel's WKWebView) then fails to repaint
-   the text inside overflow-clipped boxes (the AC sheet's option tiles, a tile's ellipsized name)
-   once it is shown again, leaving them blank or half drawn until something else changes. */
+/* El que se guarda se desvanece y deja de recibir punteros; panel.js lo hace inerte para el foco y
+   VoiceOver. No visibility: hidden: WebKit (el WKWebView del panel del Mac) entonces no repinta
+   el texto dentro de cajas recortadas por overflow (las tarjetas de opciones de la hoja del aire, el nombre con puntos suspensivos de una tarjeta)
+   cuando se muestra otra vez, dejándolas en blanco o a medio dibujar hasta que algo más cambia. */
 .panel.hidden, .sheet.hidden {
   opacity: 0;
   pointer-events: none;
@@ -310,7 +310,7 @@ html.native .card { width: auto; height: auto; box-shadow:
 }
 .room .count.zero { transform: scale(0); opacity: 0; min-width: 0; width: 0; padding: 0; margin-left: -7px; }
 
-/* Floors of a home on several: a row of buttons under the model, the panel just below it. */
+/* Plantas de una casa de varias: una fila de botones bajo el modelo, el panel justo debajo. */
 .floors {
   position: absolute;
   bottom: 44px;
@@ -356,7 +356,7 @@ html.native .card { width: auto; height: auto; box-shadow:
 }
 .floor .count.zero { transform: scale(0); opacity: 0; min-width: 0; width: 0; padding: 0; margin-left: -7px; }
 
-/* Puts the camera back after it has been moved: beside the floor buttons, level with them. */
+/* Devuelve la cámara a su sitio tras moverla: junto a los botones de planta, a su altura. */
 .view-reset {
   position: absolute;
   bottom: 44px;
@@ -377,7 +377,7 @@ html.native .card { width: auto; height: auto; box-shadow:
   transform: scale(0.8);
   transition: opacity 200ms, transform 260ms var(--spring);
 }
-.view-reset::after { content: ''; position: absolute; inset: -6px; } /* easy to hit with a finger */
+.view-reset::after { content: ''; position: absolute; inset: -6px; } /* fácil de acertar con un dedo */
 .view-reset.show { opacity: 1; pointer-events: auto; transform: none; }
 .view-reset:active { transform: scale(0.92); }
 @media (hover: hover) { .view-reset:hover { background: rgba(38, 46, 70, 0.75); } }
@@ -435,7 +435,7 @@ html.native .card { width: auto; height: auto; box-shadow:
 }
 .group-label:first-child { margin-top: 0; }
 
-/* ---------- tiles ---------- */
+/* ---------- tarjetas ---------- */
 
 .tile {
   --c: var(--warm);
@@ -534,7 +534,7 @@ html.native .card { width: auto; height: auto; box-shadow:
 @media (hover: hover) { .mini-power:hover { background: rgba(255, 255, 255, 0.16); color: var(--text); } }
 .mini-power:active { transform: scale(0.88); }
 .tile.ac.on .mini-power { background: var(--c); color: #06162c; box-shadow: 0 0 18px -4px var(--c); }
-/* On but not running: outlined in the mode's colour instead of lit with it. */
+/* Encendido pero sin funcionar: contorneado en el color del modo en vez de iluminado con él. */
 .tile.ac.on.idle { background: var(--glass); border-color: var(--line); box-shadow: none; }
 .tile.ac.on.idle .bubble, .tile.ac.on.idle .mini-power { background: transparent; color: var(--c); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent); }
 
@@ -562,7 +562,7 @@ html.native .card { width: auto; height: auto; box-shadow:
   background: rgba(255, 255, 255, 0.14); color: #fff;
 }
 
-/* An AI assistant has a link to this home. */
+/* Un asistente de IA tiene un enlace a esta casa. */
 .ai-badge {
   position: relative; isolation: isolate;
   display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px 0 7px; margin-right: 2px;
@@ -571,7 +571,7 @@ html.native .card { width: auto; height: auto; box-shadow:
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2) inset;
 }
 .ai-badge::before {
-  /* The halo breathes by fading a layer of its own; nothing is repainted per frame. */
+  /* El halo respira desvaneciendo una capa propia; nada se repinta por fotograma. */
   content: ''; position: absolute; inset: -5px; z-index: -1; border-radius: inherit;
   background: radial-gradient(closest-side, rgba(124, 92, 255, 0.75), rgba(124, 92, 255, 0));
   animation: ai-glow 3.2s ease-in-out infinite;
@@ -583,20 +583,20 @@ html.native .card { width: auto; height: auto; box-shadow:
 
 [hidden] { display: none !important; }
 
-/* ---------- sheets ---------- */
+/* ---------- hojas ---------- */
 
 .sheet { padding: 0 20px 18px; }
-/* Taller than the room under the model (a small phone, a folded Duo): the sheet scrolls.
-   While it does (.scrolls, set by panel.js), a swipe that starts up or down on a slider or the
-   colour pad scrolls it; one that starts sideways, or a tap, sets the value (dom.js). A sheet
-   that fits leaves them every touch they start. */
+/* Más alta que el espacio bajo el modelo (un teléfono pequeño, un Duo plegado): la hoja se desplaza.
+   Mientras lo hace (.scrolls, puesto por panel.js), un deslizamiento que empieza hacia arriba o abajo en un deslizador o el
+   panel de color la desplaza; uno que empieza de lado, o una pulsación, fija el valor (dom.js). Una hoja
+   que cabe les deja cada toque que empiezan. */
 html.ios .sheet {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
 }
 html.ios .sheet.scrolls .slider-track, html.ios .sheet.scrolls .pad { touch-action: pan-y; }
-/* More below: the last row fades out at the edge, as a list does. */
+/* Hay más abajo: la última fila se desvanece en el borde, como hace una lista. */
 html.ios .sheet.more {
   -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 28px), transparent 100%);
   mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 28px), transparent 100%);
@@ -641,7 +641,7 @@ html.ios .sheet > * { flex-shrink: 0; }
 @media (hover: hover) { .toggle-chip:hover { background: var(--glass-hi); } }
 .toggle-chip .icon { color: var(--muted); transition: color 220ms; }
 .toggle-chip.on .icon { color: #6ee7a0; }
-/* Eco and the auto-off timer, one above the other beside the big number. */
+/* Eco y el temporizador de apagado automático, uno sobre el otro junto al número grande. */
 .chips { display: flex; flex-direction: column; align-items: stretch; gap: 8px; flex: none; max-width: 58%; }
 .chips > [hidden] { display: none; }
 .timer-chip { padding: 0 14px; justify-content: flex-start; }
@@ -734,7 +734,7 @@ html.ios .sheet > * { flex-shrink: 0; }
 .option.active .corner.dot { background: #6fb0ff; box-shadow: 0 0 10px #6fb0ff; }
 .option-label { margin-top: auto; font-size: 12px; color: var(--muted); }
 .option-value { margin-top: 2px; font-size: 13px; font-weight: 650; }
-/* A long word (Greek, Russian…) gets a smaller size before it is cut off; the grid never grows past the sheet. */
+/* Una palabra larga (griego, ruso…) se hace más pequeña antes de cortarse; la rejilla nunca crece más allá de la hoja. */
 .option { min-width: 0; }
 .option-label, .option-value { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .option-value.tight, .option-label.tight { font-size: 11.5px; letter-spacing: -0.01em; }
@@ -809,8 +809,8 @@ html.ios .sheet > * { flex-shrink: 0; }
 .sheet-note { margin-top: auto; padding: 12px 14px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); font-size: 12px; line-height: 1.45; color: var(--muted); display: flex; gap: 10px; align-items: center; }
 
 /* ---------- iPhone ---------- */
-/* The same panel fills the whole screen: no card, no notch, safe areas respected,
-   and controls sized for a thumb instead of a pointer. */
+/* El mismo panel llena toda la pantalla: sin tarjeta, sin muesca, áreas seguras respetadas,
+   y controles dimensionados para un pulgar en vez de un puntero. */
 
 html.ios, html.ios body { background: var(--bg); }
 html.ios * { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
@@ -897,11 +897,11 @@ html.ios.split .floors, html.ios.split .view-reset { bottom: calc(var(--safe-bot
 html.ios.table .floors, html.ios.table .view-reset { bottom: 12px; }
 html.ios .fatal { margin: calc(env(safe-area-inset-top, 0px) + 20px) 16px 0; width: auto; }
 
-/* ---------- iPhone Duo and other wide screens ---------- */
-/* ui/layout.js picks the layout. 'split': the 3D stage on the leading side, the controls on
-   the trailing one, broken on the fold when the Duo is half-folded like a book. 'table':
-   half-folded like a laptop, the stage above the fold and the controls below it. A flat
-   Duo held upright stacks them on its crease (--split-start is then the stage's height). */
+/* ---------- iPhone Duo y otras pantallas anchas ---------- */
+/* ui/layout.js elige el diseño. 'split': el escenario 3D en el lado inicial, los controles en
+   el final, separados por el pliegue cuando el Duo está medio plegado como un libro. 'table':
+   medio plegado como un portátil, el escenario sobre el pliegue y los controles bajo él. Un Duo plano
+   en vertical los apila en su marca (--split-start es entonces la altura del escenario). */
 
 html.ios .card {
   --safe-left: env(safe-area-inset-left, 0px);
@@ -932,23 +932,23 @@ html.ios.table .stage canvas {
 }
 html.ios.table .panel, html.ios.table .sheet { top: calc(var(--split-end) + 12px); }
 
-/* Room for a third column of tiles, and scenes that need not squeeze. */
+/* Sitio para una tercera columna de tarjetas, y escenas que no necesitan apretarse. */
 @container (min-width: 560px) {
   html.ios .grid { grid-template-columns: repeat(3, 1fr); }
   html.ios .scene { height: 74px; font-size: 13px; }
 }
-/* An iPad held upright: the model takes more of the height, and the list gets a fourth column. */
+/* Un iPad en vertical: el modelo ocupa más altura, y la lista tiene una cuarta columna. */
 html.ios.ipad .card { --stage-h: var(--split-start, min(56%, 820px)); }
 @container (min-width: 760px) {
   html.ios .grid { grid-template-columns: repeat(4, 1fr); }
 }
-/* A wide sheet keeps its controls at a hand's width, centred. */
+/* Una hoja ancha mantiene sus controles al ancho de una mano, centrados. */
 @media (min-width: 600px) {
   html.ios:not(.split) .sheet > * { width: 100%; max-width: 560px; margin-left: auto; margin-right: auto; }
 }
 
-/* A phone on its side (or any screen this short): the sheet's controls close up, so a colour
-   light's fits beside the model without scrolling. The colour pad takes what is left. */
+/* Un teléfono de lado (o cualquier pantalla así de baja): los controles de la hoja se juntan, para que la de una luz
+   de color quepa junto al modelo sin desplazarse. El panel de color ocupa lo que queda. */
 @media (max-height: 500px) {
   html.ios .readout { margin-top: 6px; }
   html.ios .big { font-size: 48px; }
@@ -969,19 +969,19 @@ html.ios.ipad .card { --stage-h: var(--split-start, min(56%, 820px)); }
   html.ios .swatches { margin-top: 8px; }
   html.ios .swatch { height: 30px; }
   html.ios .chips .toggle-chip { height: 40px; }
-  /* The big number already says where the AC is set; its range is in the slider's ends. */
+  /* El número grande ya dice dónde está puesto el aire; su rango está en los extremos del deslizador. */
   html.ios .slider-scale { display: none; }
   html.ios .options { padding-top: 12px; }
   html.ios .option { height: 82px; padding: 11px; }
 }
 
-/* Folding or opening moves the controls; they settle where they now are. */
+/* Plegar o abrir mueve los controles; se asientan donde están ahora. */
 html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(.hidden) {
   animation: relayout-in 460ms var(--ease) both;
 }
 @keyframes relayout-in { from { opacity: 0; transform: translateY(10px); } }
 
-/* ---------- boot / error ---------- */
+/* ---------- arranque / error ---------- */
 
 .fatal {
   width: 440px; max-width: 100%;
@@ -1002,15 +1002,15 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
 .stage canvas { transition: opacity 500ms ease; }
 
 @media (prefers-reduced-motion: reduce) {
-  /* The island has its own calm version (island.css): snapping it open looks broken. */
+  /* La isla tiene su propia versión tranquila (island.css): abrirla de golpe parece roto. */
   html:not(.mode-island) *, html:not(.mode-island) *::before, html:not(.mode-island) *::after {
     animation-duration: 1ms !important; transition-duration: 1ms !important;
   }
 }
 
-/* ---------- cameras ---------- */
+/* ---------- cámaras ---------- */
 
-/* A camera's picture: a tile's thumbnail, the sheet's live view and full screen. */
+/* La imagen de una cámara: la miniatura de una tarjeta, la vista en directo de la hoja y pantalla completa. */
 .cam-view {
   position: relative;
   width: 100%;
@@ -1045,7 +1045,7 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
   color: #fff; background: var(--accent); box-shadow: 0 8px 20px -10px var(--accent);
 }
 
-/* The tile: a picture and the camera's name beside it, a whole row wide. */
+/* La tarjeta: una imagen y el nombre de la cámara junto a ella, con todo el ancho de una fila. */
 .tile.camera { grid-column: 1 / -1; height: 92px; padding: 0 12px 0 8px; cursor: pointer; --c: #4fa8ff; }
 .tile.camera.on { background: var(--glass); border-color: var(--line); box-shadow: none; }
 @media (hover: hover) { .tile.camera:hover { background: var(--glass-hi); } }
@@ -1061,7 +1061,7 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
 .tile.camera.rec .cam-dot { animation: cam-blink 1.6s ease-in-out infinite; }
 .tile.camera.on .tile-sub { color: var(--muted); }
 
-/* The sheet. */
+/* La hoja. */
 .sheet.camera { overflow-y: auto; scrollbar-width: none; }
 .sheet.camera::-webkit-scrollbar { display: none; }
 .sheet.camera > * { flex-shrink: 0; }
@@ -1117,7 +1117,7 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
 .cam-event-time { color: var(--faint); font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sheet.camera .sheet-note { margin-top: 12px; }
 
-/* Full screen: the picture over the whole card. */
+/* Pantalla completa: la imagen sobre toda la tarjeta. */
 .cam-full { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; background: #000; border-radius: inherit; opacity: 0; transition: opacity 240ms ease; }
 .cam-full.in { opacity: 1; }
 .cam-full .cam-view { border-radius: 0; box-shadow: none; cursor: zoom-out; max-height: 100%; }
@@ -1135,9 +1135,9 @@ html.ios .cam-full .cam-close { top: calc(env(safe-area-inset-top, 0px) + 8px); 
 html.ios .cam-full .cam-tools { top: calc(env(safe-area-inset-top, 0px) + 8px); }
 html.ios .cam-full .cam-badges { top: calc(env(safe-area-inset-top, 0px) + 16px); }
 
-/* ---------- Christmas ---------- */
+/* ---------- Navidad ---------- */
 
-/* The Christmas button after the scenes: red and green, and lit while Christmas mode is on. */
+/* El botón de Navidad tras las escenas: rojo y verde, e iluminado mientras el modo Navidad está encendido. */
 .scene.festive .icon { color: #6fd68f; }
 .scene.festive.active {
   color: #fff;
@@ -1147,7 +1147,7 @@ html.ios .cam-full .cam-badges { top: calc(env(safe-area-inset-top, 0px) + 16px)
 }
 .scene.festive.active .icon { color: #ffe3a3; filter: drop-shadow(0 0 6px rgba(255, 210, 120, 0.8)); }
 
-/* A tree's or a garland's tile: its bubble shows the colours of its bulbs. */
+/* La tarjeta de un árbol o una guirnalda: su burbuja muestra los colores de sus bombillas. */
 .tile.festive.on .bubble { background: var(--festive, var(--c)); color: #10131c; }
 
 .swatches.palettes { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 7px; }
@@ -1163,7 +1163,7 @@ html.ios .options.effects .option { height: 70px; }
 .sheet-note.festive-note > span { flex: 1; min-width: 140px; }
 .sheet-note.festive-note .pill { display: inline-flex; align-items: center; gap: 6px; }
 
-/* ---------- robot vacuums ---------- */
+/* ---------- robots aspiradores ---------- */
 
 .tile.vacuum { cursor: pointer; }
 .tile.vacuum.on .mini-power { background: var(--c); color: #06162c; box-shadow: 0 0 18px -4px var(--c); }
@@ -1192,7 +1192,7 @@ html.ios .options.effects .option { height: 70px; }
 .options.vac-settings .option { height: 96px; }
 .tile.vacuum { grid-column: 1 / -1; }
 
-/* ---------- TVs ---------- */
+/* ---------- teles ---------- */
 
 .tile.tv { cursor: pointer; }
 .tile.tv.on .mini-power { background: var(--c); color: #fff; box-shadow: 0 0 18px -4px var(--c); }
@@ -1239,7 +1239,7 @@ html.ios .options.effects .option { height: 70px; }
 .tv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .tv-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .tv-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; align-items: center; }
-/* The buttons shrink with the room beside the pad (a narrow phone) and stay round. */
+/* Los botones se encogen con el espacio junto al panel numérico (un teléfono estrecho) y siguen redondos. */
 .tv-row .round { width: 100%; max-width: 44px; height: auto; aspect-ratio: 1; justify-self: center; }
 .tv-row.steps { display: flex; justify-content: center; gap: 18px; margin-top: 8px; flex: none; }
 .tv-row.steps .round { width: 44px; height: 44px; }
@@ -1251,7 +1251,7 @@ html.ios .options.effects .option { height: 70px; }
 }
 .tv-mute.on { color: #ff8a94; background: rgba(255, 90, 110, 0.14); }
 .tv-channel-label { grid-column: span 2; font-size: 11.5px; font-weight: 600; color: var(--muted); padding-left: 4px; }
-/* A TV's sheet has more than fits under the model on a small panel: it scrolls. */
+/* La hoja de una tele tiene más de lo que cabe bajo el modelo en un panel pequeño: se desplaza. */
 .sheet.tv { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .sheet.tv::-webkit-scrollbar { display: none; }
 
@@ -1282,7 +1282,7 @@ html.ios .options.effects .option { height: 70px; }
 .tv-send { height: 38px; }
 @media (max-width: 380px) { .tv-ok { width: 56px; height: 56px; } }
 
-/* An IR TV: a channel number pad, extra keys and the "estimated" note. */
+/* Una tele IR: un teclado de número de canal, teclas extra y la nota de "estimado". */
 .tv-123 { font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
 .tv-key.on { background: rgba(61, 139, 255, 0.28); color: var(--text); }
 .tv-extra { margin-top: 2px; }

@@ -3,8 +3,8 @@ import WidgetKit
 import AppIntents
 import HouseCore
 
-/// The home as a live little model: every lamp glows on the floor of its room in its own
-/// colour. Medium and larger add scenes; on large ones each lamp in the model is a button.
+/// La casa como un modelito vivo: cada lámpara brilla en el suelo de su habitación en su propio
+/// color. El mediano y mayores añaden ambientes; en los grandes cada lámpara del modelo es un botón.
 struct HomeWidget: Widget {
     static let kind = "home"
 
@@ -128,7 +128,7 @@ struct HomeWidgetView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(ac.name).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Palette.text).lineLimit(1)
                 Text(verbatim: (ac.on ? ac.modeName : Words.acOff)
-                     + (ac.roomText.map { " · " + String(localized: "room \($0)", comment: "Widget: the room's temperature after the AC's set-point, e.g. “Cool 23° · room 24.5°”") } ?? ""))
+                     + (ac.roomText.map { " · " + String(localized: "room \($0)", comment: "Widget: la temperatura de la habitación tras la consigna del aire acondicionado, p. ej. «Frío 23° · habitación 24,5°»") } ?? ""))
                     .font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.faint).lineLimit(1)
             }
             Spacer(minLength: 4)
@@ -144,7 +144,7 @@ struct HomeWidgetView: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(ac.on ? ac.tint.opacity(0.3) : Palette.line))
     }
 
-    /// The Mac's widest widget: the model beside scenes, rooms and climate.
+    /// El widget más ancho del Mac: el modelo junto a ambientes, habitaciones y clima.
     private func extraLarge(_ home: HomeSnapshot) -> some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
@@ -197,7 +197,7 @@ struct HomeWidgetView: View {
             .background(Palette.glass, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(on.isEmpty ? String(localized: "\(room.name): lights off", comment: "VoiceOver: a room whose lamps are all off; the placeholder is its name")
-                            : room.name + ": " + String(localized: "\(on.count) lights on", comment: "Control Center: how many lamps are on; short"))
+        .accessibilityLabel(on.isEmpty ? String(localized: "\(room.name): lights off", comment: "VoiceOver: una habitación cuyas lámparas están todas apagadas; el marcador es su nombre")
+                            : room.name + ": " + String(localized: "\(on.count) lights on", comment: "Centro de control: cuántas lámparas están encendidas; corto"))
     }
 }

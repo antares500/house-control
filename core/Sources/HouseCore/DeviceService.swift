@@ -1,33 +1,33 @@
 import Foundation
 
-/// A smart home platform the plan's lamps and ACs can be linked to, besides Smart Life:
-/// Home Assistant, Philips Hue, Apple Home. Each one speaks the panel's own vocabulary —
-/// a light is `on` / `brightness` 0…1 / `temp` in kelvin / `color` "#rrggbb", an AC is
-/// `on` / `target` / `mode` / `fan` / … — so the hub and the UI never see what is underneath.
+/// Una plataforma de casa inteligente a la que se pueden enlazar las lámparas y aires del
+/// plano, además de Smart Life: Home Assistant, Philips Hue, Apple Home. Cada una habla el
+/// vocabulario propio del panel: una luz es `on` / `brightness` 0…1 / `temp` en kelvin /
+/// `color` «#rrggbb», un aire es `on` / `target` / `mode` / `fan` / …; así el concentrador y la interfaz nunca ven lo de debajo.
 @MainActor
 public protocol DeviceService: AnyObject {
-    /// "homeassistant", "hue", "homekit": what a plan's `link.service` says.
+    /// «homeassistant», «hue», «homekit»: lo que dice el `link.service` de un plano.
     var id: String { get }
     var title: String { get }
     var isConnected: Bool { get }
-    /// What the editor may show about the connection. Never a token or key.
+    /// Lo que el editor puede mostrar de la conexión. Nunca un token ni una clave.
     var info: [String: Any] { get }
-    /// Called when the platform says something changed (a lamp switched from its own app),
-    /// so the hub can read the linked devices again without waiting for the next poll.
+    /// Se llama cuando la plataforma dice que algo cambió (una lámpara conmutada desde su propia
+    /// app), para que el concentrador relea los dispositivos enlazados sin esperar al siguiente sondeo.
     var onChange: (() -> Void)? { get set }
 
-    /// Every device the platform offers, as `ServiceDevice.dictionary`.
+    /// Cada dispositivo que ofrece la plataforma, como `ServiceDevice.dictionary`.
     func devices() async throws -> [ServiceDevice]
-    /// The current state of the given devices. Devices the platform does not know are left out.
+    /// El estado actual de los dispositivos dados. Los que la plataforma no conoce se quedan fuera.
     func read(_ ids: Set<String>) async throws -> [String: DeviceReading]
-    /// Applies a change made in the panel. `state` is the whole new state, for platforms
-    /// that need more than the changed fields (a colour needs the brightness too).
+    /// Aplica un cambio hecho en el panel. `state` es todo el estado nuevo, para plataformas
+    /// que necesitan más que los campos cambiados (un color necesita también el brillo).
     func send(kind: DeviceKind, id: String, patch: [String: Any], state: [String: Any]) async throws
-    /// The devices linked in the plan, whose changes should reach `onChange`.
+    /// Los dispositivos enlazados en el plano, cuyos cambios deben llegar a `onChange`.
     func watch(_ ids: Set<String>)
-    /// False for a catalog this device cannot act on (Apple Home on the Mac).
+    /// Falso para un catálogo sobre el que este dispositivo no puede actuar (Apple Home en el Mac).
     var controlsDevices: Bool { get }
-    /// Forgets the connection and its credentials.
+    /// Olvida la conexión y sus credenciales.
     func disconnect()
 }
 
@@ -39,9 +39,9 @@ public extension DeviceService {
 public enum DeviceKind: String {
     case light, ac, sensor, camera, vacuum, tv
 
-    /// A lamp the panel shows as on, given a new brightness or colour, is switched on as well:
-    /// the real one may be off (switched off elsewhere since the last read), and some
-    /// platforms ignore a colour sent to a lamp that is off.
+    /// Una lámpara que el panel muestra encendida, al darle un brillo o color nuevo, también se
+    /// enciende: la real puede estar apagada (apagada en otro sitio desde la última lectura), y
+    /// algunas plataformas ignoran un color enviado a una lámpara apagada.
     static func withPower(_ patch: [String: Any], state: [String: Any]) -> [String: Any] {
         guard patch["on"] == nil, state["on"] as? Bool == true,
               ["brightness", "temp", "color"].contains(where: { patch[$0] != nil }) else { return patch }
@@ -49,7 +49,7 @@ public enum DeviceKind: String {
     }
 }
 
-/// One device as the editor lists it.
+/// Un dispositivo tal como lo lista el editor.
 public struct ServiceDevice {
     public var id: String
     public var name: String
@@ -64,11 +64,11 @@ public struct ServiceDevice {
     /// de habitaciones recoge aunque estén vacías. Viaja como `features`.
     public var features: [String: Any]?
     public var online = true
-    /// For lights: which of "brightness", "temp", "color" it supports.
+    /// Para luces: cuáles de «brightness», «temp», «color» admite.
     public var capabilities: [String] = []
-    /// For ACs: the set-point range it accepts.
+    /// Para aires: el rango de consigna que acepta.
     public var range: (min: Double, max: Double)?
-    /// A short technical description ("light · color_temp, hs").
+    /// Una descripción técnica corta («luz · color_temp, hs»).
     public var detail = ""
 
     public init(id: String, name: String, kind: DeviceKind, room: String? = nil) {
@@ -89,29 +89,29 @@ public struct ServiceDevice {
     }
 }
 
-/// What one device reports, in the panel's terms.
+/// Lo que informa un dispositivo, en los términos del panel.
 public struct DeviceReading {
     public var light: [String: Any]?
     public var ac: [String: Any]?
-    /// What an AC can do: `modes`, `fans`, `swing`, `sleep`, `eco` (see the store's acFeatures).
+    /// Lo que puede hacer un aire: `modes`, `fans`, `swing`, `sleep`, `eco` (ver acFeatures de la tienda).
     public var features: [String: Any]?
-    /// A temperature sensor's reading in °C.
+    /// La lectura de un sensor de temperatura en °C.
     public var temperature: Double?
-    /// A camera's switches in the panel's terms: `on` (false is privacy mode), `motion`, `record`,
-    /// `night` ("auto", "on", "off"), `flip`, `led`.
+    /// Los interruptores de una cámara en los términos del panel: `on` (false es modo privado),
+    /// `motion`, `record`, `night` («auto», «on», «off»), `flip`, `led`.
     public var camera: [String: Any]?
-    /// What a camera can do: `privacy`, `motion`, `record`, `night`, `flip`, `led`, `ptz`, `snapshot`.
+    /// Lo que puede hacer una cámara: `privacy`, `motion`, `record`, `night`, `flip`, `led`, `ptz`, `snapshot`.
     public var cameraFeatures: [String: Any]?
-    /// A robot vacuum in the panel's terms (see `VacuumVocabulary`): `status`, `battery` 0…100,
-    /// `fan`, `mop`, `area` (m² of the current or last clean), `time` (its minutes), `error`.
+    /// Una aspiradora robot en los términos del panel (ver `VacuumVocabulary`): `status`,
+    /// `battery` 0…100, `fan`, `mop`, `area` (m² de la limpieza actual o la última), `time` (sus minutos), `error`.
     public var vacuum: [String: Any]?
-    /// What a robot vacuum can do: `fans` and `mops` (the panel's names it accepts, in order),
-    /// `locate`, `stop`, `rooms` ([{"id", "name"}] it can be sent to clean one by one).
+    /// Lo que puede hacer una aspiradora robot: `fans` y `mops` (los nombres del panel que
+    /// acepta, en orden), `locate`, `stop`, `rooms` ([{«id», «name»}] a las que se la puede mandar a limpiar de una en una).
     public var vacuumFeatures: [String: Any]?
-    /// A TV in the panel's terms (see `TVVocabulary`): `on`, `volume` 0…100, `muted`, `app`,
-    /// `appId`, `source`, `playing`, `title`.
+    /// Un televisor en los términos del panel (ver `TVVocabulary`): `on`, `volume` 0…100,
+    /// `muted`, `app`, `appId`, `source`, `playing`, `title`.
     public var tv: [String: Any]?
-    /// What a TV can do (see `TVVocabulary.features`).
+    /// Lo que puede hacer un televisor (ver `TVVocabulary.features`).
     public var tvFeatures: [String: Any]?
     public var online = true
 
@@ -133,9 +133,9 @@ public struct DeviceReading {
     }
 }
 
-/// Where a camera's live picture can be played from: an address the page loads itself.
+/// Dónde se puede reproducir la imagen en directo de una cámara: una dirección que la página carga ella misma.
 public struct CameraStream {
-    /// "hls" (a playlist for a <video>), "mjpeg" or "jpeg".
+    /// «hls» (una lista para un <video>), «mjpeg» o «jpeg».
     public var kind: String
     public var url: String
 
@@ -147,11 +147,11 @@ public struct CameraStream {
     public var dictionary: [String: Any] { ["kind": kind, "url": url] }
 }
 
-/// A platform whose devices include cameras (Home Assistant). Snapshots come back as JPEG.
+/// Una plataforma cuyos dispositivos incluyen cámaras (Home Assistant). Las fotos vuelven en JPEG.
 @MainActor
 public protocol CameraSource: AnyObject {
     func cameraSnapshot(_ id: String) async throws -> Data
-    /// A live stream the page can play, or nil when the camera has none.
+    /// Una emisión en directo que la página puede reproducir, o nil cuando la cámara no tiene.
     func cameraStream(_ id: String) async throws -> CameraStream?
 }
 
@@ -161,9 +161,9 @@ public struct ServiceFailure: LocalizedError {
     public var errorDescription: String? { message }
 }
 
-// MARK: - Colour
+// MARK: - Color
 
-/// Conversions between the panel's "#rrggbb" and what the platforms take.
+/// Conversiones entre el «#rrggbb» del panel y lo que aceptan las plataformas.
 public enum ColorMath {
     public static func rgb(_ hex: String) -> (r: Double, g: Double, b: Double)? {
         var s = hex.trimmingCharacters(in: .whitespaces)
@@ -177,7 +177,7 @@ public enum ColorMath {
         return String(format: "#%02x%02x%02x", byte(r), byte(g), byte(b))
     }
 
-    /// Hue in degrees 0…360, saturation and value 0…1.
+    /// Tono en grados 0…360, saturación y valor 0…1.
     public static func hsv(_ hex: String) -> (h: Double, s: Double, v: Double)? {
         guard let (r, g, b) = rgb(hex) else { return nil }
         let hi = max(r, g, b), lo = min(r, g, b), d = hi - lo
@@ -191,7 +191,7 @@ public enum ColorMath {
         return (h, hi == 0 ? 0 : d / hi, hi)
     }
 
-    /// The colour of a hue and saturation at full value, as the panel shows it.
+    /// El color de un tono y saturación a valor completo, tal como lo muestra el panel.
     public static func hex(hue: Double, saturation: Double) -> String {
         let h = (hue.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) / 60
         let s = max(0, min(1, saturation))
@@ -208,7 +208,7 @@ public enum ColorMath {
         return hex(r: r + m, g: g + m, b: b + m)
     }
 
-    /// CIE 1931 xy of an sRGB colour (Philips' "wide gamut" conversion).
+    /// xy CIE 1931 de un color sRGB (la conversión «wide gamut» de Philips).
     public static func xy(_ hex: String) -> (x: Double, y: Double)? {
         guard let (r, g, b) = rgb(hex) else { return nil }
         func linear(_ c: Double) -> Double { c > 0.04045 ? pow((c + 0.055) / 1.055, 2.4) : c / 12.92 }
@@ -217,11 +217,11 @@ public enum ColorMath {
         let Y = lr * 0.2126 + lg * 0.7152 + lb * 0.0722
         let Z = lr * 0.0193 + lg * 0.1192 + lb * 0.9505
         let sum = X + Y + Z
-        guard sum > 0 else { return (0.3127, 0.3290) } // black: the white point
+        guard sum > 0 else { return (0.3127, 0.3290) } // negro: el punto blanco
         return ((X / sum * 10000).rounded() / 10000, (Y / sum * 10000).rounded() / 10000)
     }
 
-    /// The sRGB colour of an xy chromaticity at full brightness.
+    /// El color sRGB de una cromaticidad xy a brillo completo.
     public static func hex(x: Double, y: Double) -> String {
         guard y > 0 else { return "#ffffff" }
         let Y = 1.0, X = Y / y * x, Z = Y / y * (1 - x - y)
@@ -234,29 +234,29 @@ public enum ColorMath {
         return hex(r: gamma(r), g: gamma(g), b: gamma(b))
     }
 
-    /// Kelvin ↔ mired (what Hue and HomeKit use for white temperature).
+    /// Kelvin ↔ mired (lo que Hue y HomeKit usan para la temperatura de blanco).
     public static func mired(kelvin: Double) -> Double { 1_000_000 / max(1000, kelvin) }
     public static func kelvin(mired: Double) -> Double { 1_000_000 / max(1, mired) }
 }
 
-// MARK: - Robot vacuum vocabulary
+// MARK: - Vocabulario de aspiradora robot
 
-/// The panel's words for a robot vacuum, whatever platform it is on.
+/// Las palabras del panel para una aspiradora robot, esté en la plataforma que esté.
 ///
-/// State (`DeviceReading.vacuum`): `status` is one of `statuses`; `battery` 0…100; `fan` one of
-/// `fans`; `mop` one of `mops` (for a vacuum that mops); `area` in m² and `time` in minutes of
-/// the clean under way or the last one; `error` a short text while `status` is "error".
+/// Estado (`DeviceReading.vacuum`): `status` es uno de `statuses`; `battery` 0…100; `fan` uno de
+/// `fans`; `mop` uno de `mops` (para una aspiradora que friega); `area` en m² y `time` en minutos de
+/// la limpieza en curso o la última; `error` un texto corto mientras `status` es «error».
 ///
-/// Commands (`send(kind: .vacuum, …)`, patch): `action` is one of `actions`; "clean" with
-/// `rooms` (the platform's own room ids from `vacuumFeatures.rooms`) cleans only those; `fan`
-/// or `mop` set the suction power or the water flow, alone or with an action.
+/// Comandos (`send(kind: .vacuum, …)`, patch): `action` es una de `actions`; «clean» con
+/// `rooms` (los ids de habitación propios de la plataforma, de `vacuumFeatures.rooms`) limpia solo esas; `fan`
+/// o `mop` ponen la potencia de aspiración o el caudal de agua, solos o con una acción.
 public enum VacuumVocabulary {
     public static let statuses = ["docked", "charging", "cleaning", "returning", "paused", "idle", "error"]
     public static let fans = ["quiet", "balanced", "turbo", "max"]
     public static let mops = ["off", "low", "medium", "high"]
     public static let actions = ["clean", "pause", "stop", "dock", "locate"]
 
-    /// Maps whatever a platform calls a suction power onto the panel's four.
+    /// Mapea como llame una plataforma a una potencia de aspiración a las cuatro del panel.
     public static func fan(_ name: String) -> String? {
         let n = name.lowercased()
         if ["max", "strong", "boost", "full", "power", "turbo+"].contains(where: n.contains) { return "max" }
@@ -266,7 +266,7 @@ public enum VacuumVocabulary {
         return nil
     }
 
-    /// For each panel suction power, the platform's own name for it (the first one that maps).
+    /// Para cada potencia de aspiración del panel, el nombre propio de la plataforma para ella (el primero que mapea).
     public static func fanTable(_ names: [String]) -> [String: String] {
         var out: [String: String] = [:]
         for name in names where !["off", "custom"].contains(name.lowercased()) {
@@ -276,23 +276,23 @@ public enum VacuumVocabulary {
     }
 }
 
-// MARK: - TV vocabulary
+// MARK: - Vocabulario de televisor
 
-/// The panel's words for a TV, whatever it is (Android TV, Samsung, LG, Roku, Home Assistant…).
+/// Las palabras del panel para un televisor, sea el que sea (Android TV, Samsung, LG, Roku, Home Assistant…).
 ///
-/// State (`DeviceReading.tv`): `on`; `volume` 0…100 and `muted` when the TV says; `app` the name
-/// of what is on screen ("YouTube") and `appId` the platform's own id for it (a package, an app
-/// id); `source` the input in use (an id from `sources`); `playing` "playing", "paused" or
-/// "idle" when known; `title` what is playing, when known.
+/// Estado (`DeviceReading.tv`): `on`; `volume` 0…100 y `muted` cuando el televisor lo dice; `app` el nombre
+/// de lo que hay en pantalla («YouTube») y `appId` el id propio de la plataforma para ello (un paquete, un id de
+/// app); `source` la entrada en uso (un id de `sources`); `playing` «playing», «paused» o
+/// «idle» cuando se sabe; `title` lo que se reproduce, cuando se sabe.
 ///
-/// Features (`DeviceReading.tvFeatures`): `power` (it can be switched on from here, not only
-/// off), `volume` "level" (a 0…100 level can be set), "steps" (only up and down) or "none";
-/// `mute`; `keys` (the panel keys it takes, from `keys`); `apps` and `sources`, each
-/// [{"id", "name"}]; `text` (it takes typed text).
+/// Funciones (`DeviceReading.tvFeatures`): `power` (se puede encender desde aquí, no solo
+/// apagar), `volume` «level» (se puede poner un nivel 0…100), «steps» (solo subir y bajar) o «none»;
+/// `mute`; `keys` (las teclas del panel que acepta, de `keys`); `apps` y `sources`, cada una
+/// [{«id», «name»}]; `text` (acepta texto tecleado).
 ///
-/// Commands (`send(kind: .tv, …)`, patch): `on`; `volume` 0…100; `muted`; `key` one of `keys`;
-/// `app` an id from `apps` (or a link the platform opens); `source` an id from `sources`;
-/// `text` typed into the field on screen.
+/// Comandos (`send(kind: .tv, …)`, patch): `on`; `volume` 0…100; `muted`; `key` una de `keys`;
+/// `app` un id de `apps` (o un enlace que la plataforma abre); `source` un id de `sources`;
+/// `text` tecleado en el campo en pantalla.
 public enum TVVocabulary {
     public static let keys = [
         "up", "down", "left", "right", "ok", "back", "home", "menu", "info", "guide", "settings", "input",
@@ -300,20 +300,20 @@ public enum TVVocabulary {
         "volumeUp", "volumeDown", "mute", "channelUp", "channelDown", "power",
         "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
     ]
-    /// The keys every remote has: what a TV that does not say otherwise is offered.
+    /// Las teclas que tiene todo mando: lo que se ofrece a un televisor que no dice otra cosa.
     public static let basicKeys = ["up", "down", "left", "right", "ok", "back", "home", "menu",
                                    "playpause", "volumeUp", "volumeDown", "mute"]
     public static let playing = ["playing", "paused", "idle"]
 
-    /// A friendly name for an Android package or a similar app id, for the apps the panel offers
-    /// and the ones a TV reports by id only.
+    /// Un nombre amable para un paquete Android o un id de app parecido, para las apps que ofrece
+    /// el panel y las que un televisor informa solo por id.
     public static func appName(_ id: String) -> String {
         if let known = knownApps.first(where: { $0.ids.contains(id) }) { return known.name }
         let last = id.split(separator: ".").last.map(String.init) ?? id
         return last.prefix(1).uppercased() + last.dropFirst()
     }
 
-    /// Apps a TV is likely to have, with their Android TV package and the ids other platforms use.
+    /// Apps que un televisor probablemente tiene, con su paquete Android TV y los ids que usan otras plataformas.
     public static let knownApps: [(name: String, ids: [String])] = [
         ("YouTube", ["com.google.android.youtube.tv", "com.google.android.youtube.tvkids", "youtube.leanback.v4", "837", "111299001912", "233637DE"]),
         ("Netflix", ["com.netflix.ninja", "netflix", "12", "3201907018807", "CA5E8412"]),
@@ -339,7 +339,7 @@ public enum TVVocabulary {
         ("Play Store", ["com.android.vending"]),
     ]
 
-    /// The apps the panel offers on an Android TV, which cannot list its own: the common ones.
+    /// Las apps que el panel ofrece en un Android TV, que no puede listar las suyas: las comunes.
     public static let androidTVApps: [[String: String]] = [
         ("YouTube", "com.google.android.youtube.tv"), ("Netflix", "com.netflix.ninja"),
         ("Prime Video", "com.amazon.amazonvideo.livingroom"), ("Disney+", "com.disney.disneyplus"),
@@ -351,9 +351,9 @@ public enum TVVocabulary {
     ].map { ["id": $0.1, "name": $0.0] }
 }
 
-// MARK: - Air conditioner vocabulary
+// MARK: - Vocabulario de aire acondicionado
 
-/// Maps whatever a platform calls its fan speeds onto the panel's five.
+/// Mapea como llame una plataforma a sus velocidades de ventilador a las cinco del panel.
 enum FanNames {
     static func panel(_ name: String) -> String? {
         let n = name.lowercased()
@@ -365,7 +365,7 @@ enum FanNames {
         return nil
     }
 
-    /// For each panel fan speed, the platform's own name for it (the first one that maps).
+    /// Para cada velocidad de ventilador del panel, el nombre propio de la plataforma para ella (el primero que mapea).
     static func table(_ names: [String]) -> [String: String] {
         var out: [String: String] = [:]
         for name in names where name.lowercased() != "off" {

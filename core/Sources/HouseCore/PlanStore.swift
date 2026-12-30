@@ -1,8 +1,8 @@
 import Foundation
 import CryptoKit
 
-/// Persists which floor plan is active and the user's own plan file.
-/// Everything lives in ~/Library/Application Support/HouseControl (or HOUSE_DATA_DIR).
+/// Persiste qué plano está activo y el archivo de plano propio del usuario.
+/// Todo vive en ~/Library/Application Support/HouseControl (o HOUSE_DATA_DIR).
 public final class PlanStore {
     public static let bundled = ["home", "studio", "house"]
 
@@ -10,12 +10,12 @@ public final class PlanStore {
     public var customPlanURL: URL { directory.appendingPathComponent("plan.json") }
     private var settingsURL: URL { directory.appendingPathComponent("settings.json") }
 
-    /// "home" / "studio" / "house" for the bundled demos, or "custom" for plan.json.
+    /// «home» / «studio» / «house» para las demos incluidas, o «custom» para plan.json.
     public private(set) var activePlan = "home"
 
     public init() {
-        // HOUSE_DATA_DIR points the app at another folder: a throw-away one for testing or
-        // screenshots leaves the real plan and the Smart Life session alone.
+        // HOUSE_DATA_DIR apunta la app a otra carpeta: una desechable para pruebas o capturas deja
+        // en paz el plano real y la sesión de Smart Life.
         if let custom = ProcessInfo.processInfo.environment["HOUSE_DATA_DIR"], !custom.isEmpty {
             directory = URL(fileURLWithPath: (custom as NSString).expandingTildeInPath, isDirectory: true)
         } else {
@@ -38,11 +38,11 @@ public final class PlanStore {
 
     public var hasCustomPlan: Bool { FileManager.default.fileExists(atPath: customPlanURL.path) }
 
-    /// The name the user gave their home, for menus.
+    /// El nombre que el usuario dio a su casa, para los menús.
     public var customPlanName: String? { customPlan()?["name"] as? String }
 
-    /// Fingerprint of the user's plan as stored; two devices holding the same revision
-    /// have nothing to exchange.
+    /// Huella del plano del usuario tal como está guardado; dos dispositivos con la misma
+    /// revisión no tienen nada que intercambiar.
     public var customPlanRevision: String? {
         (try? Data(contentsOf: customPlanURL)).map(Self.revision(of:))
     }
@@ -58,22 +58,22 @@ public final class PlanStore {
         try? data?.write(to: settingsURL, options: .atomic)
     }
 
-    /// Stores `plan` as the user's plan and makes it active.
+    /// Guarda `plan` como plano del usuario y lo activa.
     public func saveCustom(_ plan: [String: Any]) throws {
         try saveCustom(data: Self.encode(plan))
     }
 
-    /// Stores an already serialised plan byte for byte, so its revision matches the sender's.
-    /// The plan it replaces is kept among the earlier homes first.
+    /// Guarda un plano ya serializado byte a byte, para que su revisión coincida con la del emisor.
+    /// El plano que sustituye se conserva antes entre las casas anteriores.
     public func saveCustom(data: Data, select: Bool = true) throws {
         keepEarlier(before: data)
         try data.write(to: customPlanURL, options: .atomic)
         if select { self.select("custom") }
     }
 
-    // MARK: - Earlier homes
+    // MARK: - Casas anteriores
 
-    /// A copy of the home as it was before something replaced it.
+    /// Una copia de la casa tal como era antes de que algo la sustituyera.
     public struct Earlier: Identifiable, Equatable, Sendable {
         public let url: URL
         public let date: Date
@@ -83,13 +83,13 @@ public final class PlanStore {
         public var id: String { url.lastPathComponent }
     }
 
-    /// Where the copies are kept, beside plan.json.
+    /// Dónde se guardan las copias, junto a plan.json.
     public var earlierDirectory: URL { directory.appendingPathComponent("Earlier homes", isDirectory: true) }
 
-    /// How many copies are kept; the oldest go first.
+    /// Cuántas copias se guardan; las más viejas salen primero.
     static let earlierLimit = 40
 
-    /// The kept copies, newest first.
+    /// Las copias guardadas, de la más nueva a la más vieja.
     public func earlierHomes() -> [Earlier] {
         let files = (try? FileManager.default.contentsOfDirectory(at: earlierDirectory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         return files.filter { $0.pathExtension == "json" }.compactMap { url in
@@ -103,7 +103,7 @@ public final class PlanStore {
         .sorted { $0.date > $1.date }
     }
 
-    /// Makes a kept copy the home again (the one it replaces is kept in turn) and returns its bytes.
+    /// Vuelve a poner una copia guardada como casa (la que sustituye se guarda a su vez) y devuelve sus bytes.
     @discardableResult
     public func restore(_ earlier: Earlier) throws -> Data {
         let data = try Data(contentsOf: earlier.url)
@@ -112,9 +112,9 @@ public final class PlanStore {
         return data
     }
 
-    /// Keeps the current plan before `next` replaces it. A different home (another name, other
-    /// rooms) is always kept; an edit of the same one at most once an hour, so a long session in
-    /// the editor does not push the older homes out.
+    /// Guarda el plano actual antes de que `next` lo sustituya. Una casa distinta (otro nombre,
+    /// otras habitaciones) se guarda siempre; una edición de la misma, como mucho una vez por hora,
+    /// para que una sesión larga en el editor no expulse las casas más viejas.
     private func keepEarlier(before next: Data) {
         guard let current = try? Data(contentsOf: customPlanURL), current != next,
               let old = try? JSONSerialization.jsonObject(with: current) as? [String: Any] else { return }
@@ -130,7 +130,7 @@ public final class PlanStore {
         for extra in earlierHomes().dropFirst(Self.earlierLimit) { try? fm.removeItem(at: extra.url) }
     }
 
-    /// The same home, edited: its name and its rooms are the same.
+    /// La misma casa, editada: su nombre y sus habitaciones son los mismos.
     static func sameHome(_ a: [String: Any], _ b: [String: Any]) -> Bool {
         func rooms(_ p: [String: Any]) -> [String] { ((p["rooms"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String }.sorted() }
         return (a["name"] as? String) == (b["name"] as? String) && rooms(a) == rooms(b)
@@ -147,11 +147,11 @@ public final class PlanStore {
         try JSONSerialization.data(withJSONObject: plan, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     }
 
-    /// Checks that `data` is a floor plan at all before it replaces the user's one.
+    /// Comprueba que `data` es siquiera un plano antes de que sustituya al del usuario.
     public static func validate(_ data: Data) throws -> [String: Any] {
         guard let plan = try JSONSerialization.jsonObject(with: data) as? [String: Any], plan["rooms"] is [Any] else {
             throw NSError(domain: "HouseControl", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "This file is not a House Control floor plan (no \"rooms\" list)."])
+                NSLocalizedDescriptionKey: "Este archivo no es un plano de House Control (sin lista \"rooms\")."])
         }
         return plan
     }
@@ -160,13 +160,13 @@ public final class PlanStore {
         try saveCustom(Self.validate(try Data(contentsOf: url)))
     }
 
-    /// Forgets the user's plan and falls back to the bundled demo.
+    /// Olvida el plano del usuario y vuelve a la demo incluida.
     public func removeCustom() {
         try? FileManager.default.removeItem(at: customPlanURL)
         if activePlan == "custom" { select("home") }
     }
 
-    /// The plan the UI should render: the custom JSON inline, or the name of a bundled demo.
+    /// El plano que la interfaz debe dibujar: el JSON personalizado en línea, o el nombre de una demo incluida.
     public func bootPayload() -> [String: Any] {
         var boot: [String: Any] = ["plan": activePlan, "hasCustomPlan": hasCustomPlan]
         if activePlan == "custom", let plan = customPlan() { boot["config"] = plan }

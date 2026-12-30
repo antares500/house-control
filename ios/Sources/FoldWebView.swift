@@ -1,27 +1,27 @@
 import UIKit
 import WebKit
 
-/// The web view, telling the page where a folding screen (iPhone Duo) breaks in two, so the
-/// 3D home and the controls each keep to one half instead of sitting across the crease
-/// (web/src/ui/layout.js). The fold is the screen's active division region: there only while
-/// the device is half folded. UIKit lays the view out again when the regions change, so they
-/// are read on every layout, and on every hinge update for good measure.
+/// La vista web, diciéndole a la página dónde se parte en dos una pantalla plegable (iPhone Duo), para que la
+/// casa 3D y los controles se queden cada uno en una mitad en vez de sentarse sobre el pliegue
+/// (web/src/ui/layout.js). El pliegue es la región de división activa de la pantalla: está solo mientras
+/// el dispositivo está medio plegado. UIKit vuelve a disponer la vista cuando cambian las regiones, así que se
+/// leen en cada disposición, y en cada actualización de la bisagra por si acaso.
 ///
-/// It also tells the page which top corners something sits over: iPhone Duo's status bar
-/// stands in the screen's top trailing corner, outside the safe area, where the page's own
-/// top bar has its buttons. Those are the active occlusion regions near the top edge.
+/// También le dice a la página sobre qué esquinas superiores se sienta algo: la barra de estado del iPhone Duo
+/// está en la esquina superior final de la pantalla, fuera del área segura, donde la propia
+/// barra superior de la página tiene sus botones. Esas son las regiones de oclusión activas cerca del borde superior.
 final class FoldWebView: WKWebView {
-    /// The active fold in the view's coordinates (page px), or nil while the screen is flat.
+    /// El pliegue activo en coordenadas de la vista (px de página), o nil mientras la pantalla está plana.
     var onFold: ((CGRect?) -> Void)?
     private(set) var fold: CGRect?
-    /// How far in from the left and right edges the top corners are covered (page px), and how
-    /// far down. Zero where nothing covers them.
+    /// Cuánto hacia dentro desde los bordes izquierdo y derecho están cubiertas las esquinas superiores (px de página), y cuánto
+    /// hacia abajo. Cero donde nada las cubre.
     var onCorners: ((UIEdgeInsets) -> Void)?
     private(set) var corners: UIEdgeInsets = .zero
     private var hinge: UIInteraction?
     private var halfOpen = false
 
-    /// How wide the crease is taken to be where the system names none (below).
+    /// Cuánto de ancho se toma el pliegue donde el sistema no nombra ninguno (abajo).
     private static let crease: CGFloat = 24
 
     override func layoutSubviews() {
@@ -52,8 +52,8 @@ final class FoldWebView: WKWebView {
             next = regions.filter(\.isActive).map(\.frame).map { $0.intersection(bounds) }
                 .first { !$0.isNull && !$0.isEmpty }
                 .map(\.integral)
-            // A system that names no division at all, active or not, while the hinge says half
-            // open (the iPhone Duo simulator does this): the crease is down the screen's middle.
+            // Un sistema que no nombra ninguna división, activa o no, mientras la bisagra dice medio
+            // abierto (el simulador del iPhone Duo hace esto): el pliegue va por el centro de la pantalla.
             if regions.isEmpty, halfOpen { next = middleOfScreen() }
             readCorners()
         }
@@ -63,8 +63,8 @@ final class FoldWebView: WKWebView {
         onFold?(next)
     }
 
-    /// Only what lies along the top edge counts, and only something narrower than half the
-    /// view: a corner, not a band across the screen (that is what the safe area is for).
+    /// Solo cuenta lo que yace a lo largo del borde superior, y solo algo más estrecho que la mitad de la
+    /// vista: una esquina, no una banda a lo ancho de la pantalla (para eso está el área segura).
     private static let topBand: CGFloat = 96
 
     #if compiler(>=6.4)

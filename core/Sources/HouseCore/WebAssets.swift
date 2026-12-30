@@ -1,8 +1,8 @@
 import Foundation
 import WebKit
 
-/// Serves the bundled web UI under `house://app/…` so ES modules, fetch and
-/// localStorage behave as they would on a normal origin.
+/// Sirve la interfaz web incluida bajo `house://app/…` para que los módulos ES, fetch y
+/// localStorage se comporten como en un origen normal.
 public final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
     public static let scheme = "house"
     public static let indexURL = "\(scheme)://app/index.html"
@@ -42,23 +42,23 @@ public final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
     public func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
-/// JSON literals for the bridge into the web UI.
+/// Literales JSON para el puente hacia la interfaz web.
 public enum WebJSON {
-    /// `value` as JavaScript source: an object, an array or a scalar.
+    /// `value` como código JavaScript: un objeto, un array o un escalar.
     public static func literal(_ value: Any) -> String {
         if value is NSNull { return "null" }
         if JSONSerialization.isValidJSONObject(value),
            let data = try? JSONSerialization.data(withJSONObject: value, options: [.withoutEscapingSlashes]) {
             return String(data: data, encoding: .utf8) ?? "null"
         }
-        // Scalars are not valid top-level JSON objects: wrap, encode, unwrap.
+        // Los escalares no son objetos JSON de nivel superior válidos: envolver, codificar, desenvolver.
         if let data = try? JSONSerialization.data(withJSONObject: [value]), let s = String(data: data, encoding: .utf8) {
             return String(s.dropFirst().dropLast())
         }
         return "null"
     }
 
-    /// `window.house.<function>(…args)`, guarded so a page that is still loading ignores it.
+    /// `window.house.<function>(…args)`, protegido para que una página que aún carga lo ignore.
     public static func call(_ function: String, _ args: [Any]) -> String {
         let list = args.map(literal).joined(separator: ",")
         return "window.house && window.house.\(function) && window.house.\(function)(\(list));"

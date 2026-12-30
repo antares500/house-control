@@ -1,13 +1,13 @@
 import Foundation
 import Network
 
-/// One HTTP request, as much of it as the AI gateway needs.
+/// Una petición HTTP, todo lo que necesita la pasarela de IA.
 public struct HTTPRequest {
     public var method: String
-    /// The path without the query, percent-decoded segment by segment by the router.
+    /// La ruta sin la query, decodificada por segmentos por el enrutador.
     public var path: String
     public var query: [String: String]
-    /// Header names in lower case.
+    /// Nombres de cabecera en minúsculas.
     public var headers: [String: String]
     public var body: Data
 
@@ -40,7 +40,7 @@ public struct HTTPResponse {
         return HTTPResponse(status: status, headers: ["Content-Type": "application/json"], body: data)
     }
 
-    public static let notFound = HTTPResponse.text("Not found\n", status: 404)
+    public static let notFound = HTTPResponse.text("No encontrado\n", status: 404)
 
     static func reason(_ status: Int) -> String {
         switch status {
@@ -81,7 +81,7 @@ public final class LoopbackHTTPServer {
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private let handler: Handler
-    /// Requests larger than this are refused (a floor plan is a few dozen kB).
+    /// Las peticiones más grandes que esto se rechazan (un plano son unas decenas de kB).
     public var maxBody = 4 * 1024 * 1024
 
     public init(handler: @escaping Handler) {
@@ -145,7 +145,7 @@ public final class LoopbackHTTPServer {
                     self.stop()
                     if !reported {
                         reported = true
-                        // The preferred port is taken: any free one will do.
+                        // El puerto preferido está ocupado: sirve cualquier puerto libre.
                         if preferredPort != 0 { self.start(preferredPort: 0, reach: reach, ready: ready) } else { ready(.failure(error)) }
                     }
                 default:
@@ -182,13 +182,13 @@ public final class LoopbackHTTPServer {
         read(connection, buffer: Data())
     }
 
-    /// Serves requests one after another on a kept-alive connection: answers whatever is
-    /// already buffered, and reads more when a request is still incomplete.
+    /// Atiende peticiones una tras otra en una conexión keep-alive: responde lo que ya está en
+    /// el búfer y lee más cuando una petición aún está incompleta.
     private func read(_ connection: NWConnection, buffer: Data) {
         var buffer = buffer
         switch HTTPParser.parse(&buffer, maxBody: maxBody) {
         case .invalid(let status):
-            send(.text("Bad request\n", status: status), close: true, on: connection, rest: Data())
+            send(.text("Petición incorrecta\n", status: status), close: true, on: connection, rest: Data())
         case .request(let request, let keepAlive):
             Task { @MainActor in
                 let response = await self.handler(request)
@@ -267,7 +267,7 @@ enum HTTPParser {
         case request(HTTPRequest, keepAlive: Bool)
     }
 
-    /// On success the request's bytes are removed from `buffer`.
+    /// Si sale bien, los bytes de la petición se retiran de `buffer`.
     static func parse(_ buffer: inout Data, maxBody: Int) -> Result {
         let separator = Data("\r\n\r\n".utf8)
         guard let end = buffer.range(of: separator) else {
@@ -294,7 +294,7 @@ enum HTTPParser {
                 guard let size = Int(sizeText, radix: 16) else { return .invalid(400) }
                 cursor = lineEnd.upperBound
                 if size == 0 {
-                    // Trailers, if any, end with an empty line.
+                    // Los trailers, si los hay, terminan con una línea vacía.
                     guard let trailerEnd = buffer[cursor...].range(of: Data("\r\n".utf8)) else { return .incomplete }
                     if trailerEnd.lowerBound != cursor {
                         guard let rest = buffer[cursor...].range(of: separator) else { return .incomplete }

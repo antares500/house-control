@@ -1,22 +1,22 @@
 #!/bin/bash
-# Runs a real Homebridge with its web UI on this Mac, with pretend lamps, a plug, a switch, an
-# AC, a thermostat and a thermometer (the plugin in tools/lab/homebridge), for testing House
-# Control's Homebridge connection without hardware. The first run installs Homebridge and the
-# Homebridge UI into tools/lab/.homebridge (about 150 MB, needs Node.js).
+# Ejecuta en este Mac un Homebridge real con su interfaz web, con lámparas de mentira, un enchufe, un interruptor, un
+# aire acondicionado, un termostato y un termómetro (el plugin de tools/lab/homebridge), para probar la conexión
+# de House Control con Homebridge sin hardware. La primera vez instala Homebridge y la
+# interfaz de Homebridge en tools/lab/.homebridge (unos 150 MB, necesita Node.js).
 #
-#   ./tools/lab/homebridge.sh                 → http://<this Mac>:8581, user lab / lab-lab-lab
-#   HB_INSECURE=0 ./tools/lab/homebridge.sh   → accessory control switched off, as some installs have it
-#   HB_AUTH=none ./tools/lab/homebridge.sh    → the UI without a sign-in
+#   ./tools/lab/homebridge.sh                 → http://<este Mac>:8581, usuario lab / lab-lab-lab
+#   HB_INSECURE=0 ./tools/lab/homebridge.sh   → control de accesorios desactivado, como lo tienen algunas instalaciones
+#   HB_AUTH=none ./tools/lab/homebridge.sh    → la interfaz sin inicio de sesión
 #
-# Delete tools/lab/.homebridge to start from scratch.
+# Borra tools/lab/.homebridge para empezar de cero.
 set -euo pipefail
 LAB="$(cd "$(dirname "$0")" && pwd)"
 HB="${HB_HOME:-$LAB/.homebridge}"
 PORT="${HB_PORT:-8581}"
-command -v node >/dev/null || { echo "Install Node.js first: brew install node"; exit 1; }
+command -v node >/dev/null || { echo "Instala Node.js primero: brew install node"; exit 1; }
 
 if [ ! -x "$HB/app/node_modules/.bin/hb-service" ]; then
-  echo "▸ Installing Homebridge and the Homebridge UI into $HB (first run only)"
+  echo "▸ Instalando Homebridge y su interfaz en $HB (solo la primera vez)"
   mkdir -p "$HB/app"
   (cd "$HB/app" && npm init -y >/dev/null && npm install --no-fund --no-audit homebridge homebridge-config-ui-x)
 fi
@@ -33,7 +33,7 @@ cat >"$STORAGE/config.json" <<EOF
 }
 EOF
 
-# The UI's sign-in: lab / lab-lab-lab, hashed the way the Homebridge UI does it.
+# El inicio de sesión de la interfaz: lab / lab-lab-lab, con hash como lo hace la interfaz de Homebridge.
 if [ ! -f "$STORAGE/auth.json" ]; then
   node -e '
     const { pbkdf2Sync, randomBytes } = require("node:crypto");
@@ -44,7 +44,7 @@ if [ ! -f "$STORAGE/auth.json" ]; then
   ' >"$STORAGE/auth.json"
 fi
 
-# hb-service starts Homebridge with -I (accessory control) unless told otherwise, like a real install.
+# hb-service arranca Homebridge con -I (control de accesorios) salvo que se le diga lo contrario, como una instalación real.
 if [ "${HB_INSECURE:-1}" = "0" ]; then
   echo '{ "insecureMode": false }' >"$STORAGE/.uix-hb-service-homebridge-startup.json"
 else
@@ -52,6 +52,6 @@ else
 fi
 
 HOST="$(scutil --get LocalHostName 2>/dev/null || echo localhost).local"
-echo "▸ Homebridge UI: http://$HOST:$PORT  (user lab, password lab-lab-lab)"
-echo "  In House Control: Connections → Homebridge, address $HOST:$PORT"
+echo "▸ Interfaz de Homebridge: http://$HOST:$PORT  (usuario lab, contraseña lab-lab-lab)"
+echo "  En House Control: Conexiones → Homebridge, dirección $HOST:$PORT"
 exec "$HB/app/node_modules/.bin/hb-service" run -U "$STORAGE" -P "$LAB/homebridge" --stdout

@@ -1,7 +1,7 @@
 import UIKit
 
-/// The native half of the cameras in the panel: the stills the page asks for travel as data
-/// URLs, and a snapshot the person takes goes to the share sheet (Save Image puts it in Photos).
+/// La mitad nativa de las cámaras del panel: las fotos fijas que pide la página viajan como
+/// URL de datos, y una captura que hace la persona va a la hoja de compartir (Guardar imagen la pone en Fotos).
 enum CameraSupport {
     static func dataURL(_ jpeg: Data) -> String { "data:image/jpeg;base64," + jpeg.base64EncodedString() }
 
@@ -10,7 +10,7 @@ enum CameraSupport {
         return UIImage(data: data)
     }
 
-    /// Offers `image` to save or send, from the window `view` is in.
+    /// Ofrece `image` para guardar o enviar, desde la ventana en la que está `view`.
     @MainActor
     static func share(_ image: UIImage, from view: UIView) {
         guard var top = view.window?.rootViewController else { return }

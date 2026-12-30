@@ -6,7 +6,7 @@ import HouseProvidersBridge
 import HouseSmartLife
 #endif
 
-/// A short message that slides in under the status bar.
+/// Un mensaje corto que se desliza bajo la barra de estado.
 struct Banner: Equatable, Identifiable {
     let id = UUID()
     var symbol: String
@@ -16,13 +16,13 @@ struct Banner: Equatable, Identifiable {
 
 enum HomeKitStatus: Equatable {
     case off
-    /// Asking iOS, or waiting for HomeKit to load the homes.
+    /// Preguntando a iOS, o esperando a que HomeKit cargue las casas.
     case waiting
     case denied
     case ready(homes: [String], accessories: Int)
 }
 
-/// Where the settings sheet opens.
+/// Dónde se abre la hoja de ajustes.
 enum SettingsRoute: Hashable, Identifiable {
     case pairing
     case smartLife
@@ -46,7 +46,7 @@ enum SettingsRoute: Hashable, Identifiable {
 
     var id: Self { self }
 
-    /// The screen a connection id of the web editor ("smartlife", "hue"…) stands for.
+    /// La pantalla que representa un id de conexión del editor web («smartlife», «hue»…).
     init?(service: String) {
         switch service {
         case "smartlife" where AppModel.includesSmartLife: self = .smartLife
@@ -64,18 +64,18 @@ enum SettingsRoute: Hashable, Identifiable {
     }
 }
 
-/// Both this iPhone and the paired Mac changed the floor plan since they last agreed:
-/// the user picks which one stays.
+/// Tanto este iPhone como el Mac enlazado cambiaron el plano desde la última vez que coincidieron:
+/// el usuario elige cuál se queda.
 struct PlanChoice: Identifiable {
     let id = UUID()
     let macName: String
     let macPlanName: String
     let phonePlanName: String
-    /// The Mac's plan, byte for byte.
+    /// El plano del Mac, byte a byte.
     let macPlan: Data
 }
 
-/// Everything the screens share: the floor plan, the devices, the link to the Mac.
+/// Todo lo que comparten las pantallas: el plano, los dispositivos, el enlace con el Mac.
 @MainActor
 @Observable
 final class AppModel {
@@ -88,48 +88,48 @@ final class AppModel {
     @ObservationIgnored let web: HomeWeb
     /// Acceso IA en este iPhone (apagado hasta que la persona lo enciende en su pantalla).
     let accesoIA = AnfitrionIA()
-    /// The Home Screen and Lock Screen widgets, and the Control Center controls.
+    /// Los widgets de la pantalla de inicio y de bloqueo, y los controles del Centro de control.
     @ObservationIgnored let widgets = WidgetBridge()
-    /// The menu of the app's icon on the Home Screen.
+    /// El menú del icono de la app en la pantalla de inicio.
     let quickActions = QuickActions()
-    /// A quick action picked before the page was up.
+    /// Una acción rápida elegida antes de que la página estuviera lista.
     @ObservationIgnored private var pendingQuick: [(HomeAction, String)] = []
     @ObservationIgnored private var pollTimer: Timer?
     @ObservationIgnored private var proveedoresTimer: Timer?
     @ObservationIgnored private var bannerTask: Task<Void, Never>?
     @ObservationIgnored private var pageReady = false
     @ObservationIgnored private var active = false
-    /// A device a widget asked to show before the page was up.
+    /// Un dispositivo que un widget pidió mostrar antes de que la página estuviera lista.
     @ObservationIgnored private var pendingDevice: String?
 
-    // Floor plan
+    // Plano
     private(set) var activePlan: String
     private(set) var hasCustomPlan: Bool
     private(set) var customPlanName: String?
     private(set) var linkedDevices = 0
-    /// Goes up whenever the plan on disk changed, so views reading `currentPlan` redraw.
+    /// Sube cada vez que cambió el plano en disco, para que las vistas que leen `currentPlan` se redibujen.
     private(set) var planVersion = 0
 
-    // Mac sync
+    // Sincronización con el Mac
     private(set) var syncStatus: SyncClient.Status
     private(set) var macName: String?
     private(set) var lastSync: Date?
 
-    // Home Assistant and Hue (shared by the Mac), Apple Home (this phone's own)
+    // Home Assistant y Hue (compartidos por el Mac), Apple Home (propio de este teléfono)
     private(set) var homeAssistantName: String?
     private(set) var hueName: String?
     private(set) var homebridgeName: String?
-    /// Homebridge's session ran out and needs the owner to sign in again (two-factor accounts).
+    /// La sesión de Homebridge se acabó y necesita que el dueño inicie sesión otra vez (cuentas con dos factores).
     private(set) var homebridgeExpired = false
-    /// The Roborock account's name (its nickname, else its email) while signed in.
+    /// El nombre de la cuenta Roborock (su apodo, si no su correo) mientras hay sesión iniciada.
     private(set) var roborockName: String?
-    /// Roborock ended the session: only a new sign-in with an emailed code brings it back.
+    /// Roborock terminó la sesión: solo un inicio nuevo con un código por correo la trae de vuelta.
     private(set) var roborockNeedsSignIn = false
     private(set) var homeKit: HomeKitStatus = .off
     @ObservationIgnored let homeKitService = HomeKitService()
 
-    // Smart Life: only in the builds that include it (TestFlight). The App Store edition is
-    // built without the HouseSmartLife module, so none of its code is in that app.
+    // Smart Life: solo en las compilaciones que lo incluyen (TestFlight). La edición de la App Store se
+    // compila sin el módulo HouseSmartLife, así que nada de su código está en esa app.
     #if SMART_LIFE
     nonisolated static let includesSmartLife = true
     #else
@@ -137,24 +137,24 @@ final class AppModel {
     #endif
     private(set) var smartLifeConnected = false
     private(set) var smartLifeAccount = ""
-    /// Smart Life stopped accepting this iPhone's session: it needs a new QR login.
+    /// Smart Life dejó de aceptar la sesión de este iPhone: necesita un inicio QR nuevo.
     private(set) var smartLifeExpired = false
-    /// The User Code entered on the Mac, offered here so it need not be typed again.
+    /// El User Code escrito en el Mac, ofrecido aquí para no tener que escribirlo otra vez.
     private(set) var suggestedUserCode = ""
 
-    // Editing the home on this phone
-    /// The web editor, while it is open.
+    // Editar la casa en este teléfono
+    /// El editor web, mientras está abierto.
     private(set) var editorWeb: HomeWeb?
     var showEditor = false
-    /// A connection screen opened from inside the editor.
+    /// Una pantalla de conexión abierta desde dentro del editor.
     var editorSheet: SettingsRoute?
-    /// The editor asked for a plan file to import (`importPlan`), or to save one (`exportPlan`).
+    /// El editor pidió un archivo de plano para importar (`importPlan`), o para guardar uno (`exportPlan`).
     var editorImporting = false
     var editorExport: PlanFile?
     @ObservationIgnored private var editorPending: [String: Any]?
     var planChoice: PlanChoice?
 
-    // Presentation
+    // Presentación
     var showSettings = false
     var settingsPath: [SettingsRoute] = []
     var showWelcome = false
@@ -162,22 +162,22 @@ final class AppModel {
     private(set) var banner: Banner?
 
     #if ROOM_SCAN
-    // Scanning the home with LiDAR (Scan/): the screen, the name the new home gets, and a
-    // scan read back from a file to review again (HOUSE_SCAN_FIXTURE).
+    // Escanear la casa con LiDAR (Scan/): la pantalla, el nombre que recibe la casa nueva, y un
+    // escaneo leído de un archivo para revisarlo otra vez (HOUSE_SCAN_FIXTURE).
     var showScan = false
-    var scanName = String(localized: "My home", comment: "Name of the user's own home while it has none")
+    var scanName = String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno")
     @ObservationIgnored var scanReplay: RoomScan?
     #endif
 
     init() {
         let environment = ProcessInfo.processInfo.environment
-        // The device's languages, for "Same as iPhone" once the app has a language of its own.
+        // Los idiomas del dispositivo, para «Igual que el iPhone» una vez que la app tiene un idioma propio.
         AppLanguage.noteDevice()
-        // HOUSE_DATA_DIR (SIMCTL_CHILD_HOUSE_DATA_DIR in the simulator) runs the app on a
-        // throw-away folder: nothing goes to the Keychain or the saved panel state.
+        // HOUSE_DATA_DIR (SIMCTL_CHILD_HOUSE_DATA_DIR en el simulador) ejecuta la app en una
+        // carpeta desechable: nada va al llavero ni al estado guardado del panel.
         let sandboxed = !(environment["HOUSE_DATA_DIR"] ?? "").isEmpty
         let directory = plans.directory
-        // The lock file sits in the App Group, where the widgets find it too.
+        // El archivo de bloqueo está en el grupo de app, donde también lo encuentran los widgets.
         let group = SharedHome.groupContainer()
         func secret(_ name: String) -> SecretStore {
             sandboxed ? FileSecretStore(url: directory.appendingPathComponent("\(name).json"))
@@ -264,7 +264,7 @@ final class AppModel {
         web.onMessage = { [weak self] in self?.handle($0) }
         web.load { [weak self] in self?.bootPayload() ?? [:] }
 
-        // HOUSE_SCREEN=settings|pairing|smartlife|welcome opens the app there (screenshots, UI checks).
+        // HOUSE_SCREEN=settings|pairing|smartlife|welcome abre la app ahí (capturas, comprobaciones de interfaz).
         switch environment["HOUSE_SCREEN"] {
         case "settings": showSettings = true
         case "pairing": showSettings = true; settingsPath = [.pairing]
@@ -288,7 +288,7 @@ final class AppModel {
         default: showWelcome = !sandboxed && !UserDefaults.standard.bool(forKey: "welcomed")
         }
         #if ROOM_SCAN
-        // HOUSE_SCAN_FIXTURE=<a saved scan, as JSON> opens the review of that scan.
+        // HOUSE_SCAN_FIXTURE=<un escaneo guardado, como JSON> abre la revisión de ese escaneo.
         if let path = environment["HOUSE_SCAN_FIXTURE"], let data = FileManager.default.contents(atPath: path),
            let scan = try? JSONDecoder().decode(RoomScan.self, from: data) {
             scanReplay = scan
@@ -298,9 +298,9 @@ final class AppModel {
         #endif
     }
 
-    // MARK: - Life cycle
+    // MARK: - Ciclo de vida
 
-    /// The app came to the foreground (true) or left it (false).
+    /// La app vino a primer plano (true) o lo dejó (false).
     func setActive(_ on: Bool) {
         guard on != active else { return }
         active = on
@@ -351,7 +351,7 @@ final class AppModel {
         }
     }
 
-    // MARK: - Web UI
+    // MARK: - Interfaz web
 
     private func bootPayload() -> [String: Any] {
         var boot = plans.bootPayload()
@@ -376,7 +376,7 @@ final class AppModel {
             let quick = pendingQuick
             pendingQuick = []
             for (action, title) in quick { run(action, title: title) }
-            web.call("shown") // the camera sweep and the lights coming on, once per load
+            web.call("shown") // el barrido de cámara y las luces encendiéndose, una vez por carga
             startPolling()
         case "command":
             hub.command(message) { [weak self] in self?.web.reply(to: message, $0) }
@@ -425,7 +425,7 @@ final class AppModel {
         linkedDevices = hub.linkedDeviceCount
     }
 
-    /// Re-reads everything that depends on the plan and shows it.
+    /// Vuelve a leer todo lo que depende del plano y lo muestra.
     private func reloadHome() {
         planVersion += 1
         activePlan = plans.activePlan
@@ -437,7 +437,7 @@ final class AppModel {
         web.reload()
     }
 
-    // MARK: - Floor plans
+    // MARK: - Planos
 
     func selectPlan(_ plan: String) {
         guard plan != activePlan else { return }
@@ -445,31 +445,31 @@ final class AppModel {
         reloadHome()
     }
 
-    /// Takes a plan file picked in Files as this phone's home.
+    /// Toma un archivo de plano elegido en Archivos como casa de este teléfono.
     func importPlan(from url: URL) throws {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         try plans.importPlan(from: url)
         reloadHome()
-        show(Banner(symbol: "checkmark.circle.fill", text: String(localized: "Floor plan imported", comment: "Banner after a floor plan file was imported"), tint: Theme.green))
+        show(Banner(symbol: "checkmark.circle.fill", text: String(localized: "Floor plan imported", comment: "Aviso tras importar un archivo de plano"), tint: Theme.green))
     }
 
-    /// The homes kept before something replaced this phone's one (a scan, the Mac, a file).
+    /// Las casas guardadas antes de que algo sustituyera la de este teléfono (un escaneo, el Mac, un archivo).
     var earlierHomes: [PlanStore.Earlier] {
         _ = planVersion
         return plans.earlierHomes()
     }
 
-    /// Makes a kept home this phone's home again, and the paired computer's.
+    /// Hace que una casa guardada vuelva a ser la casa de este teléfono, y la del ordenador enlazado.
     func restoreEarlier(_ home: PlanStore.Earlier) {
         do {
             let data = try plans.restore(home)
             reloadHome()
             sync.sendPlan(data)
             Haptics.shared.play("success")
-            show(Banner(symbol: "clock.arrow.circlepath", text: String(localized: "\(home.name) is back", comment: "Banner after an earlier home was brought back; the placeholder is its name"), tint: Theme.green))
+            show(Banner(symbol: "clock.arrow.circlepath", text: String(localized: "\(home.name) is back", comment: "Aviso tras traer de vuelta una casa anterior; el marcador es su nombre"), tint: Theme.green))
         } catch {
-            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not bring this home back", comment: "Banner"), tint: Theme.red))
+            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not bring this home back", comment: "Aviso"), tint: Theme.red))
         }
     }
 
@@ -478,7 +478,7 @@ final class AppModel {
         reloadHome()
     }
 
-    /// The plan the phone shows right now, as stored: the user's own, or a demo from the app.
+    /// El plano que muestra el teléfono ahora mismo, tal como está guardado: el propio del usuario, o una demostración de la app.
     var currentPlan: [String: Any]? {
         _ = planVersion
         if plans.activePlan == "custom", let plan = plans.customPlan() { return plan }
@@ -486,18 +486,18 @@ final class AppModel {
         return (try? Data(contentsOf: url)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
 
-    /// Stores an edited plan as this phone's home (a demo becomes the user's own), shows it
-    /// and hands it to the Mac.
+    /// Guarda un plano editado como casa de este teléfono (una demostración se vuelve propia del usuario), lo muestra
+    /// y se lo pasa al Mac.
     func savePlan(_ plan: [String: Any]) throws {
         let data = try PlanStore.encode(plan)
         _ = try PlanStore.validate(data)
         try plans.saveCustom(data: data)
         reloadHome()
-        sync.sendPlan(data) // when the Mac is away, the next sync sends it
+        sync.sendPlan(data) // cuando el Mac no está, la siguiente sincronización lo envía
     }
 
-    /// Starts a new home on this phone: an empty one with one room, or a copy of a demo
-    /// layout. The editor opens on it.
+    /// Empieza una casa nueva en este teléfono: una vacía con una habitación, o una copia de una distribución
+    /// de demostración. El editor se abre sobre ella.
     func createHome(name: String, template: String?) {
         var plan = template.flatMap { id -> [String: Any]? in
             let url = HomeWeb.assetRoot.appendingPathComponent("plans/\(id).json")
@@ -507,7 +507,7 @@ final class AppModel {
         do {
             try savePlan(plan)
         } catch {
-            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not create the home", comment: "Banner"), tint: Theme.red))
+            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not create the home", comment: "Aviso"), tint: Theme.red))
             return
         }
         showSettings = false
@@ -529,7 +529,7 @@ final class AppModel {
         do {
             try savePlan(plan)
         } catch {
-            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not create the home", comment: "Banner"), tint: Theme.red))
+            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not create the home", comment: "Aviso"), tint: Theme.red))
             return false
         }
         showSettings = false
@@ -558,7 +558,7 @@ final class AppModel {
         do {
             try savePlan(plan)
         } catch {
-            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not create the home", comment: "Banner"), tint: Theme.red))
+            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not create the home", comment: "Aviso"), tint: Theme.red))
             return false
         }
         showSettings = false
@@ -572,7 +572,7 @@ final class AppModel {
 
     // MARK: - Editor
 
-    /// `section` ("light:<id>", "connections"…) opens the editor on that device or screen.
+    /// `section` («light:<id>», «connections»…) abre el editor en ese dispositivo o pantalla.
     func openEditor(section: String? = nil) {
         editorSection = section
         if let section, let editorWeb { editorWeb.call("openSection", section) }
@@ -589,7 +589,7 @@ final class AppModel {
         showEditor = true
     }
 
-    /// Called once the editor's screen is gone.
+    /// Se llama una vez que la pantalla del editor se ha ido.
     func editorClosed() {
         editorWeb?.detach()
         editorWeb = nil
@@ -607,7 +607,7 @@ final class AppModel {
         if let section = editorSection ?? ProcessInfo.processInfo.environment["HOUSE_OPEN_EDITOR"] { boot["section"] = section }
         return boot
     }
-    /// Where the editor opens next time it loads (see openEditor(section:)).
+    /// Dónde se abre el editor la próxima vez que carga (ver openEditor(section:)).
     private var editorSection: String?
 
     private func handleEditor(_ message: [String: Any], _ web: HomeWeb) {
@@ -619,11 +619,11 @@ final class AppModel {
         case "openConnection":
             let service = message["service"] as? String ?? ""
             if service == "homekit" {
-                // Apple Home has no screen of its own: iOS asks for access, Settings grants it.
+                // Apple Home no tiene pantalla propia: iOS pide acceso, Ajustes lo concede.
                 switch homeKit {
                 case .off: connectHomeKit()
                 case .denied: if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                default: show(Banner(symbol: "homekit", text: String(localized: "Apple Home is connected", comment: "Banner")))
+                default: show(Banner(symbol: "homekit", text: String(localized: "Apple Home is connected", comment: "Aviso")))
                 }
             } else {
                 editorSheet = SettingsRoute(service: service)
@@ -649,7 +649,7 @@ final class AppModel {
         }
     }
 
-    /// The file picked for the editor's "Import…" (nil: cancelled).
+    /// El archivo elegido para el «Importar…» del editor (nil: cancelado).
     func editorImported(_ result: Result<URL, Error>?) {
         guard let message = editorPending, let web = editorWeb else { return }
         editorPending = nil
@@ -660,7 +660,7 @@ final class AppModel {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            web.reply(to: message, ["error": String(localized: "This file is not a floor plan.", comment: "Error shown in the editor after importing a file")])
+            web.reply(to: message, ["error": String(localized: "This file is not a floor plan.", comment: "Error mostrado en el editor tras importar un archivo")])
             return
         }
         web.reply(to: message, ["config": json])
@@ -673,12 +673,12 @@ final class AppModel {
         editorWeb?.reply(to: message, ok ? ["ok": true] : ["cancelled": true])
     }
 
-    /// A connection screen opened from the editor was closed: the editor's lists follow.
+    /// Se cerró una pantalla de conexión abierta desde el editor: las listas del editor siguen.
     func editorSheetClosed() {
         editorWeb?.call("servicesChanged", hub.servicesInfo)
     }
 
-    /// What the web editor asks of the platforms; the same calls the Mac answers.
+    /// Qué pide el editor web a las plataformas; las mismas llamadas que responde el Mac.
     private func handleService(_ message: [String: Any], reply: @escaping ([String: Any]) -> Void) {
         switch message["type"] as? String {
         case "services.info":
@@ -806,15 +806,15 @@ final class AppModel {
         }
     }
 
-    // MARK: - Devices (linking without the editor)
+    // MARK: - Dispositivos (enlazar sin el editor)
 
-    /// Every device of every connected platform, plus what went wrong with the ones that
-    /// could not be asked.
+    /// Cada dispositivo de cada plataforma conectada, más qué salió mal con las que
+    /// no se pudieron preguntar.
     func allDevices() async -> (devices: [[String: Any]], errors: [String: String]) {
         await hub.allDevices()
     }
 
-    /// Applies an edit to the current plan and saves it.
+    /// Aplica una edición al plano actual y lo guarda.
     func editPlan(_ change: (inout PlanEditor) -> Void) {
         guard let plan = currentPlan else { return }
         var editor = PlanEditor(plan: plan)
@@ -822,11 +822,11 @@ final class AppModel {
         do {
             try savePlan(editor.plan)
         } catch {
-            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not save the floor plan", comment: "Banner"), tint: Theme.red))
+            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not save the floor plan", comment: "Aviso"), tint: Theme.red))
         }
     }
 
-    // MARK: - Quick actions
+    // MARK: - Acciones rápidas
 
     private func runQuickAction(_ id: String, title: String) {
         guard let action = QuickAction.action(for: id) else { return }
@@ -834,7 +834,7 @@ final class AppModel {
         if pageReady { run(action, title: title) } else { pendingQuick.append((action, title)) }
     }
 
-    /// Runs an action from the icon's menu through the panel, which sends it to the devices.
+    /// Ejecuta una acción del menú del icono a través del panel, que la envía a los dispositivos.
     private func run(_ action: HomeAction, title: String) {
         guard let data = try? JSONEncoder().encode(action),
               let dict = try? JSONSerialization.jsonObject(with: data) else { return }
@@ -843,8 +843,8 @@ final class AppModel {
         show(Banner(symbol: action.kind == .scene ? "sparkles" : "checkmark.circle.fill", text: title))
     }
 
-    /// An AC whose timer ran out while the app was away, switched off from its notification.
-    /// The device is told straight away; the panel hears of it as a reported state.
+    /// Un aire acondicionado cuyo temporizador se agotó mientras la app no estaba, apagado desde su notificación.
+    /// Al dispositivo se le dice al momento; el panel se entera como un estado informado.
     private func switchOffAC(_ id: String, state: [String: Any]) async {
         var full = state
         full["on"] = false
@@ -856,11 +856,11 @@ final class AppModel {
         web.call("applyRemote", ["acs": [id: ["on": false]]])
     }
 
-    // MARK: - Mac sync
+    // MARK: - Sincronización con el Mac
 
-    /// A `housecontrol://pair?…` link, from the camera, the clipboard or another app, or
-    /// `housecontrol://open?device=…` from a widget, `housecontrol://open?screen=editor|settings`
-    /// from a link (the House Control control itself runs `OpenHouseControlIntent`).
+    /// Un enlace `housecontrol://pair?…`, desde la cámara, el portapapeles u otra app, o
+    /// `housecontrol://open?device=…` desde un widget, `housecontrol://open?screen=editor|settings`
+    /// desde un enlace (el propio control House Control ejecuta `OpenHouseControlIntent`).
     @discardableResult
     func open(_ url: URL) -> Bool {
         if url.scheme == SyncPairing.scheme, url.host == "open" {
@@ -882,8 +882,8 @@ final class AppModel {
         return true
     }
 
-    /// The screen the House Control control (or Shortcuts) asked for. The welcome and new-home
-    /// sheets come first: then the app just opens.
+    /// La pantalla que pidió el control House Control (o Atajos). Las hojas de bienvenida y casa nueva
+    /// van primero: entonces la app simplemente se abre.
     func open(_ screen: AppScreen) {
         guard !showWelcome, !showNewHome else { return }
         switch screen {
@@ -918,7 +918,7 @@ final class AppModel {
 
     func syncNow() { sync.refresh() }
 
-    /// The plan revision this phone and the Mac last agreed on: tells which side changed it.
+    /// La revisión del plano en la que este teléfono y el Mac coincidieron por última vez: dice qué lado lo cambió.
     private var syncedRevision: String? {
         get { UserDefaults.standard.string(forKey: "syncedPlanRevision") }
         set { UserDefaults.standard.set(newValue, forKey: "syncedPlanRevision") }
@@ -934,14 +934,14 @@ final class AppModel {
             reloadLinks()
             startPolling()
         }
-        // Whatever this phone connected (or disconnected) since goes the other way.
+        // Lo que este teléfono conectó (o desconectó) desde entonces va en el otro sentido.
         sync.sendConnections(hub.shareableConnections, userCode: smartLifeUserCode)
         sendCatalog()
         reconcilePlan(with: state)
     }
 
-    /// Decides which way the floor plan goes: to whichever side did not change it since the
-    /// two last agreed. When both did, the user chooses.
+    /// Decide en qué sentido va el plano: hacia el lado que no lo cambió desde que los
+    /// dos coincidieron por última vez. Cuando ambos lo hicieron, elige el usuario.
     private func reconcilePlan(with state: SyncState) {
         let local = plans.customPlanRevision
         let remote = state.revision
@@ -951,33 +951,33 @@ final class AppModel {
             return
         }
         guard let local, let localData = try? Data(contentsOf: plans.customPlanURL) else {
-            // Nothing of our own: the Mac's plan, if it has one, is the home.
+            // Nada propio: el plano del Mac, si tiene uno, es la casa.
             if !remote.isEmpty { adopt(state) }
             return
         }
         if remote.isEmpty || remote == syncedRevision {
-            // Only this phone changed it (or the Mac has none yet): the Mac takes ours.
+            // Solo este teléfono lo cambió (o el Mac aún no tiene ninguno): el Mac toma el nuestro.
             sync.sendPlan(localData)
         } else if local == syncedRevision {
             adopt(state)
         } else if let macPlan = state.plan {
-            let unnamed = String(localized: "Home", comment: "Name of a floor plan that has none (shown in quotes)")
+            let unnamed = String(localized: "Home", comment: "Nombre de un plano que no tiene ninguno (mostrado entre comillas)")
             let theirs = (try? PlanStore.validate(macPlan))?["name"] as? String ?? unnamed
             planChoice = PlanChoice(macName: state.macName, macPlanName: theirs,
                                     phonePlanName: plans.customPlanName ?? unnamed, macPlan: macPlan)
         }
     }
 
-    /// Takes the Mac's plan as this phone's home.
+    /// Toma el plano del Mac como casa de este teléfono.
     private func adopt(_ state: SyncState) {
         guard let data = state.plan, (try? PlanStore.validate(data)) != nil else { return }
-        // The first plan from the Mac becomes this phone's home; later ones only replace it
-        // (someone who switched to a demo plan stays there).
+        // El primer plano del Mac se vuelve la casa de este teléfono; los siguientes solo la sustituyen
+        // (quien cambió a un plano de demostración se queda ahí).
         let first = !plans.hasCustomPlan
         do {
             try plans.saveCustom(data: data, select: first || plans.activePlan == "custom")
         } catch {
-            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not save the floor plan", comment: "Banner"), tint: Theme.red))
+            show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "Could not save the floor plan", comment: "Aviso"), tint: Theme.red))
             return
         }
         syncedRevision = PlanStore.revision(of: data)
@@ -985,22 +985,22 @@ final class AppModel {
         editorWeb?.call("planArrived", plans.customPlan() ?? [:], state.macName)
         Haptics.shared.play("success")
         show(Banner(symbol: "arrow.triangle.2.circlepath",
-                    text: first ? plans.customPlanName.map { String(localized: "\($0) arrived from \(state.macName)", comment: "Banner: the first floor plan came from the paired computer; the placeholders are the home's and the computer's names") }
-                                    ?? String(localized: "Your home arrived from \(state.macName)", comment: "Banner: the first floor plan came from the paired computer; the placeholder is the computer's name")
-                                : String(localized: "Updated from \(state.macName)", comment: "Banner: the floor plan changed on the paired computer; the placeholder is its name")))
+                    text: first ? plans.customPlanName.map { String(localized: "\($0) arrived from \(state.macName)", comment: "Aviso: el primer plano vino del ordenador enlazado; los marcadores son los nombres de la casa y del ordenador") }
+                                    ?? String(localized: "Your home arrived from \(state.macName)", comment: "Aviso: el primer plano vino del ordenador enlazado; el marcador es el nombre del ordenador")
+                                : String(localized: "Updated from \(state.macName)", comment: "Aviso: el plano cambió en el ordenador enlazado; el marcador es su nombre")))
     }
 
-    /// The answer to a `PlanChoice`.
+    /// La respuesta a un `PlanChoice`.
     func resolvePlanChoice(keepPhone: Bool) {
         guard let choice = planChoice else { return }
         planChoice = nil
         if keepPhone {
             if let data = try? Data(contentsOf: plans.customPlanURL), sync.sendPlan(data) {
-                show(Banner(symbol: "arrow.up.circle.fill", text: String(localized: "Sent to \(choice.macName)", comment: "Banner: this device's floor plan went to the paired computer; the placeholder is its name")))
+                show(Banner(symbol: "arrow.up.circle.fill", text: String(localized: "Sent to \(choice.macName)", comment: "Aviso: el plano de este dispositivo fue al ordenador enlazado; el marcador es su nombre")))
             } else {
-                // Next time the Mac shows this plan unchanged, ours goes over.
+                // La próxima vez que el Mac muestre este plano sin cambios, el nuestro pasa.
                 syncedRevision = PlanStore.revision(of: choice.macPlan)
-                show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "\(choice.macName) is not connected; it gets your plan next time", comment: "Banner; the placeholder is the paired computer's name"),
+                show(Banner(symbol: "exclamationmark.triangle.fill", text: String(localized: "\(choice.macName) is not connected; it gets your plan next time", comment: "Aviso; el marcador es el nombre del ordenador enlazado"),
                             tint: Theme.warm))
             }
         } else {
@@ -1011,7 +1011,7 @@ final class AppModel {
 
     // MARK: - Smart Life
 
-    /// The User Code of the Smart Life account, for the Mac (empty without Smart Life).
+    /// El User Code de la cuenta Smart Life, para el Mac (vacío sin Smart Life).
     var smartLifeUserCode: String {
         #if SMART_LIFE
         hub.smartLife?.userCode ?? ""
@@ -1021,14 +1021,14 @@ final class AppModel {
     }
 
     #if SMART_LIFE
-    /// Always there in the builds that include Smart Life.
+    /// Siempre ahí en las compilaciones que incluyen Smart Life.
     private var smartLife: SmartLifePlatform { hub.smartLife! }
 
     func beginLogin(userCode: String) async throws -> (token: String, qrContent: String) {
         try await smartLife.beginLogin(userCode: userCode)
     }
 
-    /// True once the login was confirmed in the Smart Life app.
+    /// True una vez que el inicio se confirmó en la app Smart Life.
     func finishLogin(token: String, userCode: String) async -> Bool {
         guard await smartLife.finishLogin(token: token, userCode: userCode) else { return false }
         smartLifeConnected = smartLife.isSmartLifeConnected
@@ -1041,7 +1041,7 @@ final class AppModel {
         return true
     }
 
-    /// Asks the paired Mac to display the login code; false when it is not connected.
+    /// Pide al Mac enlazado que muestre el código de inicio; false cuando no está conectado.
     func showOnMac(_ qrContent: String?) -> Bool { sync.showQR(qrContent) }
 
     func signOut() {
@@ -1062,7 +1062,7 @@ final class AppModel {
         Haptics.shared.play("success")
     }
 
-    /// True once paired; false while nobody has pressed the bridge's button yet.
+    /// True una vez enlazado; false mientras nadie haya pulsado aún el botón del puente.
     func pairHue(host: String, bridgeId: String?, name: String?) async throws -> Bool {
         do {
             try await hub.pairHue(host: host, bridgeId: bridgeId, name: name)
@@ -1074,19 +1074,19 @@ final class AppModel {
         return true
     }
 
-    /// Throws `HomebridgeService.CodeRequired` when the account asks for a two-factor code.
+    /// Lanza `HomebridgeService.CodeRequired` cuando la cuenta pide un código de dos factores.
     func connectHomebridge(url: String, username: String, password: String, code: String?) async throws {
         try await hub.connectHomebridge(url: url, username: username, password: password, code: code)
         connectionsChanged()
         Haptics.shared.play("success")
     }
 
-    /// Asks Roborock to email a sign-in code to the account's address.
+    /// Pide a Roborock que envíe por correo un código de inicio a la dirección de la cuenta.
     func requestRoborockCode(email: String) async throws {
         try await hub.roborockRequestCode(email: email)
     }
 
-    /// Signs in to Roborock with the emailed code.
+    /// Inicia sesión en Roborock con el código enviado por correo.
     func connectRoborock(email: String, code: String) async throws {
         try await hub.connectRoborock(email: email, code: code)
         connectionsChanged()
@@ -1105,7 +1105,7 @@ final class AppModel {
         connectionsChanged()
     }
 
-    /// A platform was connected or disconnected here: read the devices again, tell the Mac.
+    /// Una plataforma se conectó o desconectó aquí: leer los dispositivos otra vez, decírselo al Mac.
     private func connectionsChanged() {
         refreshConnections()
         reloadLinks()
@@ -1117,7 +1117,7 @@ final class AppModel {
 
     var homeAssistantInfo: [String: Any] { hub.homeAssistant.info }
 
-    /// True when at least one platform's devices can be linked.
+    /// True cuando se pueden enlazar los dispositivos de al menos una plataforma.
     var hasAnyConnection: Bool {
         if case .ready = homeKit { return true }
         return smartLifeConnected || homeAssistantName != nil || hueName != nil || homebridgeName != nil || roborockName != nil
@@ -1126,7 +1126,7 @@ final class AppModel {
     var hueInfo: [String: Any] { hub.hue.info }
     var homebridgeInfo: [String: Any] { hub.homebridge.info }
     var roborockInfo: [String: Any] { hub.roborock.info }
-    /// How many TVs are paired (here or on the paired Mac).
+    /// Cuántos televisores están enlazados (aquí o en el Mac enlazado).
     var tvCount: Int { hub.tvs.records.count }
 
     private func refreshConnections() {
@@ -1154,7 +1154,7 @@ final class AppModel {
         linkedDevices = hub.linkedDeviceCount
     }
 
-    /// Turns Apple Home on: iOS asks for permission the first time.
+    /// Activa Apple Home: iOS pide permiso la primera vez.
     func connectHomeKit() {
         homeKit = .waiting
         Task { @MainActor in
@@ -1173,7 +1173,7 @@ final class AppModel {
         refreshConnections()
     }
 
-    /// The Mac cannot see Apple Home, so this phone tells it what is there, for the editor.
+    /// El Mac no puede ver Apple Home, así que este teléfono le dice qué hay, para el editor.
     private func sendCatalog() {
         guard homeKitService.isConnected, sync.isPaired else { return }
         Task { @MainActor in
@@ -1182,7 +1182,7 @@ final class AppModel {
         }
     }
 
-    // MARK: - Welcome, banners
+    // MARK: - Bienvenida, avisos
 
     enum WelcomeChoice { case setUpHere, pair, demo }
 
@@ -1191,7 +1191,7 @@ final class AppModel {
         showWelcome = false
         guard choice != .demo else { return }
         if choice == .pair { settingsPath = [.pairing] }
-        // One sheet has to be gone before the next can come up. «Configurar mi casa» abre
+        // Una hoja tiene que haberse ido antes de que la siguiente pueda subir. «Configurar mi casa» abre
         // conectar primero: las cuentas conectadas ya saben las habitaciones, y la casa a
         // mano queda como alternativa visible dentro de esa misma pantalla.
         Task { @MainActor in

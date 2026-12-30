@@ -1,4 +1,4 @@
-// Small modelling kit: cached materials, primitive helpers and procedural floor textures.
+// Pequeño kit de modelado: materiales en caché, ayudantes de primitivas y texturas de suelo procedurales.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -16,7 +16,7 @@ export function mat(color, { rough = 0.85, metal = 0, emissive = null, emissiveI
   return m;
 }
 
-// Box standing on y = 0, centred on x/z.
+// Caja apoyada en y = 0, centrada en x/z.
 export function box(w, h, d, material, { r = 0.02 } = {}) {
   const radius = Math.max(0, Math.min(r, Math.min(w, h, d) / 2 - 0.001));
   const geo = radius > 0.002 ? new RoundedBoxGeometry(w, h, d, 2, radius) : new THREE.BoxGeometry(w, h, d);
@@ -24,7 +24,7 @@ export function box(w, h, d, material, { r = 0.02 } = {}) {
   return new THREE.Mesh(geo, material);
 }
 
-// Cylinder standing on y = 0.
+// Cilindro apoyado en y = 0.
 export function cyl(rTop, rBottom, h, material, seg = 28) {
   const geo = new THREE.CylinderGeometry(rTop, rBottom, h, seg);
   geo.translate(0, h / 2, 0);
@@ -43,7 +43,7 @@ export function shadows(root, cast = true, receive = true) {
   return root;
 }
 
-// Deterministic pseudo-random so a plan always renders identically.
+// Pseudoaleatorio determinista para que un plano se dibuje siempre igual.
 export function rng(seed) {
   let s = seed >>> 0 || 1;
   return () => {
@@ -54,9 +54,9 @@ export function rng(seed) {
   };
 }
 
-/* ---------- floor textures ---------- */
+/* ---------- texturas de suelo ---------- */
 
-const TILE = 2.4; // metres covered by one texture repeat
+const TILE = 2.4; // metros que cubre una repetición de textura
 
 function canvasTexture(size, draw) {
   const c = document.createElement('canvas');
@@ -90,7 +90,7 @@ function planks(base) {
         g.fillRect(x, r * rh, len, rh);
         g.fillStyle = 'rgba(0,0,0,0.28)';
         g.fillRect(x, r * rh, 1.5, rh);
-        // faint grain
+        // grano tenue
         g.strokeStyle = 'rgba(0,0,0,0.05)';
         for (let k = 0; k < 3; k++) {
           const y = r * rh + rand() * rh;
@@ -139,7 +139,7 @@ export function floorMaterial(kind) {
   return floorMaterials.get(name);
 }
 
-// Floor quad whose UVs are in world metres, so every room shares one texture scale.
+// Cuadrilátero de suelo cuyas UV están en metros del mundo, para que cada habitación comparta una escala de textura.
 export function floorMesh(room, kind) {
   const geo = new THREE.PlaneGeometry(room.w, room.d);
   geo.rotateX(-Math.PI / 2);

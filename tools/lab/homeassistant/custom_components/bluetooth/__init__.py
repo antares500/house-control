@@ -1,7 +1,7 @@
-"""Stands in for Home Assistant's Bluetooth integration in the House Control lab.
+"""Sustituye a la integración Bluetooth de Home Assistant en el lab de House Control.
 
-Run as a plain process on macOS, Home Assistant is killed the moment it touches
-Bluetooth (it has no Bluetooth permission), and the lab has no Bluetooth devices anyway.
+Ejecutado como proceso normal en macOS, Home Assistant muere en cuanto toca
+Bluetooth (no tiene permiso de Bluetooth), y el lab no tiene dispositivos Bluetooth de todos modos.
 """
 
 

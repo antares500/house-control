@@ -1,19 +1,19 @@
-// Christmas: a tree and a garland, each a lamp to the rest of the app (it is a smart plug or a
-// smart string of lights); Christmas mode's decorations round the home are in christmas.js.
-// The bulbs are one instanced mesh per tree or garland, so a tree of a hundred and fifty bulbs
-// costs a single draw call; their colours are rewritten every frame an effect runs.
+// Navidad: un árbol y una guirnalda, cada uno una lámpara para el resto de la app (es un enchufe inteligente o una
+// guirnalda inteligente); las decoraciones del modo Navidad alrededor de la casa están en christmas.js.
+// Las bombillas son una malla instanciada por árbol o guirnalda, así que un árbol de ciento cincuenta bombillas
+// cuesta una sola llamada de dibujo; sus colores se reescriben cada fotograma que corre un efecto.
 import * as THREE from 'three';
 import { box, cyl, mat, at, rng } from './kit.js';
 import { PALETTE_COLORS } from '../store.js';
 
 const TAU = Math.PI * 2;
 
-/** True when the person asked their device for less motion: the lights then stay steady. */
+/** True cuando la persona pidió a su dispositivo menos movimiento: las luces se quedan entonces fijas. */
 export const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const seedOf = (id) => [...String(id)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261);
 
-// Needles of each colour: the inside of a branch, its tips, and how it catches the light.
+// Agujas de cada color: el interior de una rama, sus puntas, y cómo atrapa la luz.
 const NEEDLES = {
   green: { base: '#1d5a34', tip: '#2f7f47', rough: 0.85, metal: 0 },
   blue: { base: '#2e5a63', tip: '#6f9ea2', rough: 0.8, metal: 0 },
@@ -29,21 +29,21 @@ const ORNAMENT_COLORS = {
   rainbow: ['#e53935', '#fdd835', '#43a047', '#1e88e5', '#8e24aa'],
   none: [],
 };
-// How the tiers of each style are laid out: how many, how far each flares out past the cone.
+// Cómo se disponen los pisos de cada estilo: cuántos, cuánto se abre cada uno más allá del cono.
 const SHAPES = {
   classic: { tiers: 5, flare: 1.06, droop: 0.05 },
   slim: { tiers: 7, flare: 1.02, droop: 0.035 },
   full: { tiers: 4, flare: 1.14, droop: 0.07 },
 };
 
-/* ---------- bulbs ---------- */
+/* ---------- bombillas ---------- */
 
 const bulbGeo = new THREE.SphereGeometry(1, 10, 8);
 const OFF_GLASS = new THREE.Color('#3a3f4c');
 const tmp = new THREE.Color();
 
-// How bright bulb `i` of `n` is at time `t` (seconds) under an effect, 0…1. `phase` is a
-// per-bulb random number, so a twinkle never repeats in step.
+// Cuánto brilla la bombilla `i` de `n` en el tiempo `t` (segundos) bajo un efecto, 0…1. `phase` es un
+// número aleatorio por bombilla, para que un destello nunca se repita al compás.
 function effectLevel(effect, i, n, t, phase, group) {
   switch (effect) {
     case 'twinkle': {
@@ -54,7 +54,7 @@ function effectLevel(effect, i, n, t, phase, group) {
       const w = 0.5 + 0.5 * Math.cos(TAU * (i / Math.max(1, n) * 6 - t * 0.55));
       return 0.18 + 0.82 * w ** 4;
     }
-    case 'fade': // the colours take turns: each group of bulbs breathes in its own beat
+    case 'fade': // los colores se turnan: cada grupo de bombillas respira a su propio ritmo
       return 0.18 + 0.82 * (0.5 + 0.5 * Math.sin(t * 1.25 - group * 2.1));
     default:
       return 1;
@@ -62,9 +62,9 @@ function effectLevel(effect, i, n, t, phase, group) {
 }
 
 /**
- * A tree or a garland as the panel sees it: a lamp that eases on and off like LightUnit, whose
- * bulbs take the colours of the chosen palette and play its effect. Subclasses build `model`,
- * the bulb positions and the room lights.
+ * Un árbol o una guirnalda como lo ve el panel: una lámpara que se enciende y apaga suavemente como LightUnit, cuyas
+ * bombillas toman los colores de la paleta elegida y reproducen su efecto. Las subclases construyen `model`,
+ * las posiciones de las bombillas y las luces de la habitación.
  */
 class FestiveUnit {
   constructor(cfg) {
@@ -75,7 +75,7 @@ class FestiveUnit {
     this.model = new THREE.Group();
     this.group.add(this.model);
     this.lights = [];
-    this.glows = []; // emissive materials that light up with the bulbs (a star on top)
+    this.glows = []; // materiales emisivos que se iluminan con las bombillas (una estrella arriba)
     this.level = 0;
     this.goal = 0;
     this.hover = 0;
@@ -88,7 +88,7 @@ class FestiveUnit {
     this.brightness = 1;
   }
 
-  // Puts the bulbs at `points` ([x, y, z, …]), each `size` metres across.
+  // Pone las bombillas en `points` ([x, y, z, …]), cada una de `size` metros de ancho.
   bulbs(points, size) {
     const n = points.length / 3;
     const mesh = new THREE.InstancedMesh(bulbGeo, new THREE.MeshBasicMaterial({ color: '#ffffff' }), n);
@@ -106,7 +106,7 @@ class FestiveUnit {
     this.paint();
   }
 
-  // A hit box `w`×`h`×`d` centred `y` up.
+  // Una caja de acierto `w`×`h`×`d` centrada a `y` de altura.
   hitBox(w, h, d, y) {
     this.pivotY = y;
     this.hit = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial());
@@ -144,7 +144,7 @@ class FestiveUnit {
 
   bump() { this.pulse = 1; }
 
-  /** True while its bulbs play an effect, so the stage keeps drawing them. */
+  /** True mientras sus bombillas reproducen un efecto, para que el escenario siga dibujándolas. */
   get animating() { return this.level > 0.01 && this.effect !== 'steady' && !calm(); }
 
   update(dt) {
@@ -175,7 +175,7 @@ class FestiveUnit {
     this.model.scale.setScalar(s);
   }
 
-  // The bulbs' colours (and the room lights') for this moment.
+  // Los colores de las bombillas (y de las luces de la habitación) para este momento.
   paint() {
     const mesh = this.bulbMesh;
     if (!mesh) return;
@@ -189,12 +189,12 @@ class FestiveUnit {
       tmp.set(colors[group]);
       const f = on > 0.001 ? effectLevel(effect, i, n, this.time, this.phases[i], group) : 0;
       sum += f;
-      // Lit, a bulb is bright enough to bloom; dark, it is coloured glass.
+      // Encendida, una bombilla brilla bastante para florecer; oscura, es cristal de color.
       const k = on * f * 3.2;
       mesh.setColorAt(i, tmp.multiplyScalar(k + 0.16).add(OFF_GLASS.clone().multiplyScalar(0.55 * (1 - Math.min(1, k)))));
     }
     mesh.instanceColor.needsUpdate = true;
-    // The room lights take the mix of the palette, flickering a little with the bulbs.
+    // Las luces de la habitación toman la mezcla de la paleta, parpadeando un poco con las bombillas.
     const avg = colors.reduce((c, hex) => c.add(tmp.set(hex)), new THREE.Color(0, 0, 0)).multiplyScalar(1 / colors.length);
     const flicker = n ? 0.55 + 0.45 * (sum / n) : 1;
     for (const l of this.lights) { l.color.copy(avg); l.intensity = l.userData.max * on * flicker; }
@@ -202,10 +202,10 @@ class FestiveUnit {
   }
 }
 
-/* ---------- the tree ---------- */
+/* ---------- el árbol ---------- */
 
-// One tier of branches: a cone open at both ends whose lower rim is jagged (the branch tips)
-// and droops between them. Coloured darker inside, lighter at the tips (white for a frosted tree).
+// Un piso de ramas: un cono abierto por ambos extremos cuyo borde inferior es dentado (las puntas de las ramas)
+// y se comba entre ellas. De color más oscuro dentro, más claro en las puntas (blanco para un árbol escarchado).
 export function tierGeometry(rBottom, rTop, height, droop, needles, rand) {
   const segs = 18;
   const geo = new THREE.CylinderGeometry(rTop, rBottom, height, segs * 2, 2, true);
@@ -224,7 +224,7 @@ export function tierGeometry(rBottom, rTop, height, droop, needles, rand) {
     let r = Math.hypot(x, z);
     let ny = y;
     if (bottom) {
-      // Every other vertex of the rim is a tip; the ones between are pulled in and up.
+      // Cada dos vértices del borde es una punta; los de en medio se meten hacia dentro y arriba.
       const k = Math.round(((a + Math.PI) / TAU) * segs * 2) % 2;
       r *= k ? 1 + rand() * 0.06 : 0.8;
       ny = y - (k ? droop * (0.7 + rand() * 0.6) : -droop * 0.4);
@@ -268,11 +268,11 @@ export class TreeUnit extends FestiveUnit {
     const top = H * (f.topper === 'none' ? 0.99 : 0.93);
     const span = top - y0;
     const points = [];
-    // The outer radius of the tree at height y, along which the lights wind and the baubles hang.
+    // El radio exterior del árbol a la altura y, a lo largo del cual se enroscan las luces y cuelgan las bolas.
     let radiusAt = (y) => R * Math.max(0, 1 - (y - y0) / span);
 
     if (f.style === 'spiral') {
-      // A wire cone of lights: a pole, a spiral of wire and nothing else.
+      // Un cono de alambre de luces: un poste, una espiral de alambre y nada más.
       const wire = mat('#1d2a22', { rough: 0.5, metal: 0.4 });
       this.model.add(at(cyl(0.012, 0.016, top, wire, 8), 0, 0, 0));
       this.model.add(at(cyl(R * 0.35, R * 0.4, 0.025, mat('#22262e', { rough: 0.5, metal: 0.5 })), 0, 0, 0));
@@ -299,7 +299,7 @@ export class TreeUnit extends FestiveUnit {
       const material = new THREE.MeshStandardMaterial({
         vertexColors: true, flatShading: true, roughness: needles.rough, metalness: needles.metal, side: THREE.DoubleSide,
       });
-      // The trunk and a skirt under the tree.
+      // El tronco y una falda bajo el árbol.
       this.model.add(at(cyl(0.03 + R * 0.05, 0.04 + R * 0.06, trunkH + 0.05, mat('#5a3a22', { rough: 0.9 }), 10), 0, 0, 0));
       const tiers = [];
       const tierH = (span / shape.tiers) * 1.7;
@@ -319,7 +319,7 @@ export class TreeUnit extends FestiveUnit {
       radiusAt = (y) => tiers.reduce((best, t) => (y < t.yb || y > t.yt ? best
         : Math.max(best, t.rb + (t.rt - t.rb) * ((y - t.yb) / (t.yt - t.yb)))), 0);
 
-      // The lights wind round the tree from the bottom tier to the top.
+      // Las luces se enroscan alrededor del árbol del piso inferior al superior.
       const turns = Math.round(H * 2.6) + 3;
       const n = Math.round(Math.min(200, Math.max(45, H * 70)));
       for (let i = 0; i < n; i++) {
@@ -330,7 +330,7 @@ export class TreeUnit extends FestiveUnit {
         points.push(Math.cos(a) * r, y, Math.sin(a) * r);
       }
 
-      // Baubles hang near the tips of the tiers.
+      // Las bolas cuelgan cerca de las puntas de los pisos.
       const palette = ORNAMENT_COLORS[f.ornaments];
       if (palette.length) {
         const count = Math.round(Math.min(70, Math.max(10, H * 17)));
@@ -351,7 +351,7 @@ export class TreeUnit extends FestiveUnit {
         this.model.add(balls);
       }
 
-      // A skirt round the foot of the tree, and presents on it.
+      // Una falda alrededor del pie del árbol, y regalos sobre ella.
       const skirt = new THREE.Mesh(new THREE.CircleGeometry(R * 0.62 + 0.1, 32), mat('#7d1820', { rough: 0.95 }));
       skirt.rotation.x = -Math.PI / 2;
       skirt.position.y = 0.006;
@@ -364,7 +364,7 @@ export class TreeUnit extends FestiveUnit {
 
     if (f.gifts) this.model.add(presents(R, H, rand));
 
-    // What is on top.
+    // Lo que hay arriba.
     if (f.topper !== 'none') {
       const size = 0.06 + H * 0.025;
       const gold = f.topper === 'star';
@@ -402,7 +402,7 @@ export class TreeUnit extends FestiveUnit {
   }
 }
 
-// Three to five presents round the foot of a tree, wrapped and tied.
+// De tres a cinco regalos alrededor del pie de un árbol, envueltos y atados.
 function presents(R, H, rand) {
   const group = new THREE.Group();
   const wraps = [['#b3202c', '#e8c05a'], ['#1f6b45', '#d32f3a'], ['#2e4fa8', '#e6e9ee'], ['#e8e1d0', '#b3202c'], ['#6c2a8a', '#e8c05a']];
@@ -421,7 +421,7 @@ function presents(R, H, rand) {
     bow.position.y = h + 0.01;
     bow.rotation.y = rand() * Math.PI;
     gift.add(bow);
-    // Mostly in front of the tree, where they are seen.
+    // Sobre todo delante del árbol, donde se ven.
     const a = Math.PI / 2 + (i - (n - 1) / 2) * 0.85 + (rand() - 0.5) * 0.3;
     const dist = R * 0.75 + 0.08 + rand() * 0.08;
     gift.position.set(Math.cos(a) * dist, 0.008, Math.sin(a) * dist);
@@ -433,7 +433,7 @@ function presents(R, H, rand) {
   return group;
 }
 
-/* ---------- the garland ---------- */
+/* ---------- la guirnalda ---------- */
 
 export class GarlandUnit extends FestiveUnit {
   constructor(cfg, H) {
@@ -444,11 +444,11 @@ export class GarlandUnit extends FestiveUnit {
     this.group.position.set(x, 0, z);
     this.group.rotation.y = THREE.MathUtils.degToRad(cfg.mount?.rot ?? cfg.rot ?? 0);
     const top = cfg.y ?? H - 0.12;
-    const out = 0.03; // off the wall
+    const out = 0.03; // separado de la pared
     const points = [];
     const wire = [];
     if (f.style === 'curtain') {
-      // A curtain of lights: strands hanging from a line under the ceiling, a bulb every 10 cm.
+      // Una cortina de luces: hebras colgando de una línea bajo el techo, una bombilla cada 10 cm.
       const strands = Math.max(3, Math.round(L / 0.14));
       for (let i = 0; i < strands; i++) {
         const sx = -L / 2 + (L * (i + 0.5)) / strands;
@@ -459,7 +459,7 @@ export class GarlandUnit extends FestiveUnit {
       wire.push(-L / 2, top, out, L / 2, top, out);
       this.hitBox(L + 0.2, f.drop + 0.15, 0.3, top - f.drop / 2);
     } else {
-      // Swags dip between hooks about 70 cm apart; a straight string only sways a little.
+      // Las guirnaldas se comban entre ganchos a unos 70 cm; una hebra recta solo se balancea un poco.
       const swags = Math.max(1, Math.round(L / 0.7));
       const sag = f.style === 'swag' ? Math.min(0.22, (L / swags) * 0.28) : 0.015;
       const yAt = (u) => {

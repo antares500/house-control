@@ -1,21 +1,21 @@
 import Foundation
 import WidgetKit
 
-/// The app's side of the widgets: keeps the shared snapshot up to date with what the
-/// panel shows, and hands the panel what widgets and controls did while it was not looking.
+/// El lado de los widgets en la app: mantiene al día la instantánea compartida con lo que
+/// muestra el panel y le entrega lo que los widgets y controles hicieron mientras no miraba.
 @MainActor
 public final class WidgetBridge {
     public let shared: SharedHome?
-    /// Runs actions widgets queued (the panel sends them to the devices) and, when some
-    /// were already delivered by a widget itself, the state to show for them.
+    /// Ejecuta las acciones que encolaron los widgets (el panel las envía a los dispositivos) y,
+    /// cuando alguna ya la entregó un widget por sí mismo, el estado que mostrar para ellas.
     public var onActions: ((_ run: [[String: Any]], _ adopt: [String: Any]?) -> Void)?
-    /// False until the panel page has started; actions wait for it.
+    /// Falso hasta que la página del panel ha arrancado; las acciones esperan a que arranque.
     public var isReady = false {
         didSet { if isReady { takeActions() } else { identity = nil } }
     }
-    /// Told about every snapshot the panel posts (the iPhone's quick actions are built from it).
+    /// Se le avisa de cada instantánea que publica el panel (de ahí salen las acciones rápidas del iPhone).
     public var onSnapshot: ((HomeSnapshot) -> Void)?
-    /// The home the panel shows, from its last snapshot.
+    /// La casa que muestra el panel, de su última instantánea.
     private var identity: String?
     private var reload: DispatchWorkItem?
     private var lastReload = Date.distantPast
@@ -26,7 +26,7 @@ public final class WidgetBridge {
         SharedHome.observe(SharedHome.actionsPosted) { [weak self] in self?.takeActions() }
     }
 
-    /// The panel's `widgets` message.
+    /// El mensaje `widgets` del panel.
     public func publish(_ message: [String: Any]) {
         guard let object = message["snapshot"],
               let data = try? JSONSerialization.data(withJSONObject: object),
@@ -34,19 +34,19 @@ public final class WidgetBridge {
         onSnapshot?(snapshot)
         let first = identity == nil
         identity = snapshot.identity
-        // The queue waited to learn which home this is. When it held something, this
-        // snapshot is already out of date: the panel posts a new one once it has caught up.
+        // La cola esperaba saber de qué casa se trata. Cuando guardaba algo, esta instantánea ya
+        // está desfasada: el panel publica una nueva en cuanto se pone al día.
         if first, takeActions() { return }
         if shared?.publish(snapshot) == true { scheduleReload() }
     }
 
-    /// Takes the queue (when the app comes to the foreground, or a widget says it added to it).
-    /// True when there was something for the panel.
+    /// Toma la cola (cuando la app pasa a primer plano, o un widget dice que añadió algo).
+    /// Verdadero cuando había algo para el panel.
     @discardableResult
     public func takeActions() -> Bool {
         guard isReady, identity != nil, let shared, shared.hasPendingActions else { return false }
         let (all, snapshot) = shared.takeActions()
-        // Made for another home than the one on screen: never carry those out here.
+        // Hecho para otra casa distinta de la que está en pantalla: nunca ejecutarlo aquí.
         let queued = all.filter { $0.home == identity }
         guard !queued.isEmpty else { scheduleReload(); return false }
         let encoder = JSONEncoder()
@@ -59,7 +59,7 @@ public final class WidgetBridge {
         return true
     }
 
-    /// Widgets redraw at most a couple of times a second, however fast the panel changes.
+    /// Los widgets se redibujan como mucho un par de veces por segundo, por rápido que cambie el panel.
     private func scheduleReload() {
         reload?.cancel()
         let work = DispatchWorkItem { [weak self] in

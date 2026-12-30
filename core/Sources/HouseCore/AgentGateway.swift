@@ -1,18 +1,18 @@
 import Foundation
 
-/// What the home itself does for an AI: lists its tools, runs them, writes the guide.
-/// On the Mac this is the panel's web UI, which owns the state of every device.
+/// Lo que la propia casa hace por una IA: lista sus herramientas, las ejecuta, escribe la guía.
+/// En el Mac esto es la interfaz web del panel, dueña del estado de cada dispositivo.
 @MainActor
 public protocol AgentBackend: AnyObject {
-    /// `request["op"]` is `tools`, `call`, `guide` or `link`; see `web/src/agent/tools.js`.
+    /// `request["op"]` es `tools`, `call`, `guide` o `link`; ver `web/src/agent/tools.js`.
     func agentRequest(_ request: [String: Any]) async throws -> [String: Any]
 }
 
-/// What an AI may do through the link.
+/// Lo que una IA puede hacer a través del enlace.
 public struct AgentPermissions: Equatable {
-    /// Lights, air conditioners and scenes.
+    /// Luces, aires acondicionados y escenas.
     public var control: Bool
-    /// The floor plan: rooms, furniture, devices, scenes.
+    /// El plano: habitaciones, muebles, dispositivos, escenas.
     public var edit: Bool
 
     public init(control: Bool = true, edit: Bool = true) {
@@ -23,14 +23,14 @@ public struct AgentPermissions: Equatable {
     var json: [String: Any] { ["control": control, "edit": edit] }
 }
 
-/// One line of the activity feed the user watches while an AI has access.
+/// Una línea del registro de actividad que el usuario mira mientras una IA tiene acceso.
 public struct AgentActivity {
     public var date: Date
-    /// "ChatGPT", "Claude", "Cursor"… or "AI agent" when it does not say.
+    /// «ChatGPT», «Claude», «Cursor»… o «AI agent» cuando no lo dice.
     public var client: String
     public var title: String
     public var ok: Bool
-    /// True for reads (the guide, the state): the feed shows them quietly.
+    /// Verdadero para las lecturas (la guía, el estado): el registro las muestra en silencio.
     public var quiet: Bool
 
     public init(date: Date = Date(), client: String, title: String, ok: Bool = true, quiet: Bool = false) {
@@ -46,15 +46,15 @@ public struct AgentActivity {
     }
 }
 
-/// The AI gateway: everything an AI can reach, behind one secret path segment.
+/// La pasarela de IA: todo lo que una IA puede alcanzar, tras un segmento de ruta secreto.
 ///
-///     /<token>/                  the guide: plain text an AI reads to learn the home (GET)
-///     /<token>/do/<action…>      actions as plain links, for chat assistants that can only open links (GET)
-///     /<token>/mcp               Model Context Protocol, Streamable HTTP with JSON responses (POST)
-///     /<token>/api/tools         the same tools as JSON (GET), run with POST /api/call or /api/<tool>
-///     /<token>/openapi.json      an OpenAPI description of /api, for GPT actions and agent frameworks
+/// /<token>/                  la guía: texto plano que una IA lee para conocer la casa (GET)
+/// /<token>/do/<action…>      acciones como enlaces planos, para asistentes de chat que solo abren enlaces (GET)
+/// /<token>/mcp               Model Context Protocol, HTTP Streamable con respuestas JSON (POST)
+/// /<token>/api/tools         las mismas herramientas en JSON (GET), se ejecutan con POST /api/call o /api/<tool>
+/// /<token>/openapi.json      una descripción OpenAPI de /api, para acciones GPT y frameworks de agentes
 ///
-/// Anything without the token gets a plain 404, the same as a path that does not exist.
+/// Todo lo que no lleve el token recibe un 404 plano, igual que una ruta que no existe.
 @MainActor
 public final class AgentGateway {
     public static let protocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
@@ -63,21 +63,21 @@ public final class AgentGateway {
     public weak var backend: AgentBackend?
     public private(set) var token: String
     public var permissions = AgentPermissions()
-    /// The address the AI uses, e.g. `https://xyz.trycloudflare.com` or `http://127.0.0.1:7419`.
+    /// La dirección que usa la IA, p. ej. `https://xyz.trycloudflare.com` o `http://127.0.0.1:7419`.
     public var publicBase = ""
     public var onActivity: ((AgentActivity) -> Void)?
 
-    /// Names of MCP clients by session, as they introduced themselves.
+    /// Nombres de clientes MCP por sesión, tal como se presentaron.
     private var sessions: [String: String] = [:]
     private var recent: [Date] = []
-    /// Requests per minute before the gateway answers 429.
+    /// Peticiones por minuto antes de que la pasarela responda 429.
     public var rateLimit = 240
 
     public init(token: String = AgentGateway.makeToken()) {
         self.token = token
     }
 
-    /// 128 random bits, URL-safe.
+    /// 128 bits aleatorios, seguros para URL.
     nonisolated public static func makeToken() -> String {
         var bytes = [UInt8](repeating: 0, count: 16)
         _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
@@ -92,11 +92,11 @@ public final class AgentGateway {
     public var linkURL: String { "\(publicBase)/\(token)" }
     public var mcpURL: String { "\(publicBase)/\(token)/mcp" }
 
-    // MARK: - Routing
+    // MARK: - Enrutado
 
     public func handle(_ request: HTTPRequest) async -> HTTPResponse {
-        // Link checkers ask with HEAD first: the same answer as GET, without the body.
-        // Action links never run for HEAD.
+        // Los comprobadores de enlaces preguntan primero con HEAD: la misma respuesta que GET, sin el cuerpo.
+        // Los enlaces de acción nunca se ejecutan con HEAD.
         if request.method == "HEAD" {
             var get = request
             get.method = "GET"
@@ -110,7 +110,7 @@ public final class AgentGateway {
             String($0).removingPercentEncoding ?? String($0)
         }
         if request.method == "GET", segments == ["robots.txt"] {
-            // The guide is fetched by chat assistants on the user's request; it is never indexed (X-Robots-Tag).
+            // La guía la traen asistentes de chat a petición del usuario; nunca se indexa (X-Robots-Tag).
             return .text("User-agent: *\nAllow: /\n")
         }
         guard let first = segments.first, Self.same(first, token) else {
@@ -118,7 +118,7 @@ public final class AgentGateway {
             return .notFound
         }
         segments.removeFirst()
-        guard admit() else { return .text("Too many requests. Wait a minute.\n", status: 429) }
+        guard admit() else { return .text("Demasiadas peticiones. Espera un minuto.\n", status: 429) }
         let client = clientName(request)
 
         switch (request.method, segments.first ?? "") {
@@ -129,7 +129,7 @@ public final class AgentGateway {
         case ("POST", "mcp"):
             return await mcp(request, client: client)
         case ("GET", "mcp"):
-            // No server-initiated stream: every answer comes back as JSON.
+            // Sin stream iniciado por el servidor: cada respuesta vuelve en JSON.
             return HTTPResponse(status: 405, headers: ["Allow": "POST, DELETE"], body: Data())
         case ("DELETE", "mcp"):
             if let id = request.headers["mcp-session-id"] { sessions[id] = nil }
@@ -147,7 +147,7 @@ public final class AgentGateway {
         }
     }
 
-    /// Compares without leaking where the first difference is.
+    /// Compara sin filtrar dónde está la primera diferencia.
     nonisolated static func same(_ a: String, _ b: String) -> Bool {
         let x = Array(a.utf8), y = Array(b.utf8)
         guard x.count == y.count else { return false }
@@ -164,7 +164,7 @@ public final class AgentGateway {
         return true
     }
 
-    /// Who is asking, as well as it can be told: the name an MCP client gave, or its user agent.
+    /// Quién pregunta, hasta donde se puede saber: el nombre que dio un cliente MCP, o su user agent.
     func clientName(_ request: HTTPRequest) -> String {
         if let session = request.headers["mcp-session-id"], let name = sessions[session] { return name }
         return Self.friendlyName(request.headers["user-agent"] ?? "")
@@ -182,7 +182,7 @@ public final class AgentGateway {
         if s.contains("mistral") || s.contains("le chat") { return "Le Chat" }
         if s.contains("grok") || s.contains("xai") { return "Grok" }
         if s.contains("inspector") { return "MCP Inspector" }
-        return "AI agent"
+        return "Agente de IA"
     }
 
     private func record(_ client: String, _ title: String, ok: Bool = true, quiet: Bool = false) {
@@ -192,7 +192,7 @@ public final class AgentGateway {
     // MARK: - Backend
 
     private func ask(_ request: [String: Any]) async throws -> [String: Any] {
-        guard let backend else { throw GatewayError("House Control is not ready yet. Try again in a moment.") }
+        guard let backend else { throw GatewayError("House Control aún no está listo. Inténtalo otra vez en un momento.") }
         var request = request
         request["permissions"] = permissions.json
         request["base"] = linkURL
@@ -209,7 +209,7 @@ public final class AgentGateway {
         try await ask(["op": "tools"])["tools"] as? [[String: Any]] ?? []
     }
 
-    /// Runs one tool. The answer has `content` (MCP content blocks), `isError` and `summary`.
+    /// Ejecuta una herramienta. La respuesta trae `content` (bloques de contenido MCP), `isError` y `summary`.
     private func call(_ tool: String, _ arguments: [String: Any], client: String) async -> [String: Any] {
         do {
             let result = try await ask(["op": "call", "tool": tool, "arguments": arguments, "client": client])
@@ -218,20 +218,20 @@ public final class AgentGateway {
             }
             return result
         } catch {
-            record(client, "\(tool) failed: \(error.localizedDescription)", ok: false)
+            record(client, "\(tool) falló: \(error.localizedDescription)", ok: false)
             return ["content": [["type": "text", "text": "Error: \(error.localizedDescription)"]], "isError": true]
         }
     }
 
-    // MARK: - Guide and plain links
+    // MARK: - Guía y enlaces planos
 
     private func guide(client: String) async -> HTTPResponse {
         do {
             let result = try await ask(["op": "guide"])
-            record(client, "Read the guide", quiet: true)
+            record(client, "Lee la guía", quiet: true)
             return .text(result["text"] as? String ?? "", type: "text/markdown; charset=utf-8")
         } catch {
-            return .text("House Control is not ready: \(error.localizedDescription)\n", status: 503)
+            return .text("House Control no está listo: \(error.localizedDescription)\n", status: 503)
         }
     }
 
@@ -244,7 +244,7 @@ public final class AgentGateway {
             return .text(result["text"] as? String ?? "", status: result["status"] as? Int ?? 200,
                          type: "text/markdown; charset=utf-8")
         } catch {
-            return .text("House Control is not ready: \(error.localizedDescription)\n", status: 503)
+            return .text("House Control no está listo: \(error.localizedDescription)\n", status: 503)
         }
     }
 
@@ -263,13 +263,13 @@ public final class AgentGateway {
         var arguments: [String: Any] = [:]
         if !request.body.isEmpty {
             guard let json = try? JSONSerialization.jsonObject(with: request.body) as? [String: Any] else {
-                return .json(["error": "The body must be a JSON object."], status: 400)
+                return .json(["error": "El cuerpo debe ser un objeto JSON."], status: 400)
             }
             arguments = json
         }
         if name == "call" {
             guard let named = arguments["tool"] as? String else {
-                return .json(["error": "POST /api/call takes {\"tool\": \"…\", \"arguments\": {…}}."], status: 400)
+                return .json(["error": "POST /api/call acepta {\"tool\": \"…\", \"arguments\": {…}}."], status: 400)
             }
             tool = named
             arguments = arguments["arguments"] as? [String: Any] ?? [:]
@@ -299,7 +299,7 @@ public final class AgentGateway {
                         "summary": tool["title"] ?? name,
                         "description": tool["description"] ?? "",
                         "requestBody": ["required": false, "content": ["application/json": ["schema": tool["inputSchema"] ?? ["type": "object"]]]],
-                        "responses": ["200": ["description": "Done", "content": ["application/json": ["schema": [
+                        "responses": ["200": ["description": "Hecho", "content": ["application/json": ["schema": [
                             "type": "object",
                             "properties": ["ok": ["type": "boolean"], "result": ["type": "string"], "data": ["type": "object"]],
                         ]]]]],
@@ -309,7 +309,7 @@ public final class AgentGateway {
             return .json([
                 "openapi": "3.1.0",
                 "info": ["title": "House Control", "version": Self.version,
-                         "description": "Control the lights and air conditioners of a home and edit its 3D floor plan. Read GET / (the guide) first."],
+                         "description": "Controla las luces y aires acondicionados de una casa y edita su plano 3D. Lee primero GET / (la guía)."],
                 "servers": [["url": linkURL]],
                 "paths": paths,
             ])
@@ -322,22 +322,22 @@ public final class AgentGateway {
 
     private func mcp(_ request: HTTPRequest, client: String) async -> HTTPResponse {
         guard let json = try? JSONSerialization.jsonObject(with: request.body) else {
-            return .json(Self.rpcError(nil, -32700, "Parse error"), status: 400)
+            return .json(Self.rpcError(nil, -32700, "Error de análisis"), status: 400)
         }
         var newSession: String?
         func one(_ message: [String: Any]) async -> [String: Any]? {
             let id = message["id"]
             guard let method = message["method"] as? String else {
-                return id == nil ? nil : Self.rpcError(id, -32600, "Invalid request")
+                return id == nil ? nil : Self.rpcError(id, -32600, "Petición no válida")
             }
             let params = message["params"] as? [String: Any] ?? [:]
-            guard id != nil, !(id is NSNull) else { return nil } // a notification
+            guard id != nil, !(id is NSNull) else { return nil } // una notificación
             switch method {
             case "initialize":
                 let info = params["clientInfo"] as? [String: Any]
                 let raw = [info?["title"], info?["name"]].compactMap { $0 as? String }.first ?? ""
                 var name = raw.isEmpty ? client : Self.friendlyName(raw)
-                if name == "AI agent", !raw.isEmpty { name = raw }
+                if name == "Agente de IA", !raw.isEmpty { name = raw }
                 let session = UUID().uuidString.lowercased()
                 sessions[session] = name
                 newSession = session
@@ -359,7 +359,7 @@ public final class AgentGateway {
                     return Self.rpcError(id, -32603, error.localizedDescription)
                 }
             case "tools/call":
-                guard let name = params["name"] as? String else { return Self.rpcError(id, -32602, "Missing tool name") }
+                guard let name = params["name"] as? String else { return Self.rpcError(id, -32602, "Falta el nombre de la herramienta") }
                 let caller = newSession.flatMap { sessions[$0] } ?? client
                 var result = await call(name, params["arguments"] as? [String: Any] ?? [:], client: caller)
                 result["summary"] = nil
@@ -372,7 +372,7 @@ public final class AgentGateway {
             case "prompts/list":
                 return Self.rpcResult(id, ["prompts": []])
             default:
-                return Self.rpcError(id, -32601, "Method not found: \(method)")
+                return Self.rpcError(id, -32601, "Método no encontrado: \(method)")
             }
         }
 
@@ -385,7 +385,7 @@ public final class AgentGateway {
         } else if let message = json as? [String: Any] {
             replies = await one(message)
         } else {
-            return .json(Self.rpcError(nil, -32600, "Invalid request"), status: 400)
+            return .json(Self.rpcError(nil, -32600, "Petición no válida"), status: 400)
         }
         if let newSession { headers["Mcp-Session-Id"] = newSession }
         guard let replies else { return HTTPResponse(status: 202, headers: headers) }

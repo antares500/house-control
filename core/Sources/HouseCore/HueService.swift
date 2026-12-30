@@ -1,10 +1,10 @@
 import CryptoKit
 import Foundation
 
-/// A Philips Hue Bridge on the local network, through its own API (CLIP v2). No cloud and no
-/// account: the bridge hands out a key when its round button is pressed. Hue lamps become the
-/// plan's lamps; the temperature reported by Hue motion sensors can stand in for an AC's room
-/// reading. The bridge's event stream tells the hub at once when a lamp changes elsewhere.
+/// Un Philips Hue Bridge en la red local, por su propia API (CLIP v2). Sin nube y sin cuenta:
+/// el bridge entrega una clave cuando se pulsa su botón redondo. Las lámparas Hue se vuelven
+/// las lámparas del plano; la temperatura que informan los sensores de movimiento Hue puede
+/// hacer de lectura de habitación de un aire. El stream de eventos del bridge avisa al concentrador al momento cuando una lámpara cambia en otro sitio.
 @MainActor
 public final class HueService: DeviceService {
     public let id = "hue"
@@ -16,8 +16,8 @@ public final class HueService: DeviceService {
         var key: String
         var bridgeId: String?
         var name: String?
-        /// SHA-256 of the bridge's certificate, remembered when it was paired: the bridge's
-        /// certificate is self-signed, so it is trusted on first use and checked ever after.
+        /// SHA-256 del certificado del bridge, recordado cuando se emparejó: el certificado del
+        /// bridge es autofirmado, así que se confía en el primer uso y se comprueba desde entonces.
         var certificate: String?
     }
 
@@ -25,7 +25,7 @@ public final class HueService: DeviceService {
     private var config: Config?
     private let trust = BridgeTrust()
     private let session: URLSession
-    /// The event stream stays open for hours: it gets a session without the short timeout.
+    /// El stream de eventos se mantiene abierto horas: obtiene una sesión sin el timeout corto.
     private let streamSession: URLSession
     private var stream: Task<Void, Never>?
     private var watched: Set<String> = []
@@ -36,7 +36,7 @@ public final class HueService: DeviceService {
         configuration.timeoutIntervalForRequest = 8
         session = URLSession(configuration: configuration, delegate: trust, delegateQueue: nil)
         let long = URLSessionConfiguration.ephemeral
-        long.timeoutIntervalForRequest = 600 // the bridge sends a keep-alive well within this
+        long.timeoutIntervalForRequest = 600 // el bridge envía un keep-alive bien dentro de este plazo
         streamSession = URLSession(configuration: long, delegate: trust, delegateQueue: nil)
         config = vault.read().flatMap { try? JSONDecoder().decode(Config.self, from: $0) }
         if let config { trust.pin(host: config.host, fingerprint: config.certificate); listen() }
@@ -76,20 +76,20 @@ public final class HueService: DeviceService {
 
     public func watch(_ ids: Set<String>) { watched = ids }
 
-    // MARK: - Pairing
+    // MARK: - Emparejamiento
 
-    /// Asks the bridge at `host` for a key. Throws `ButtonNotPressed` until someone presses
-    /// the round button on the bridge (it then accepts pairing for 30 seconds).
+    /// Pide una clave al bridge en `host`. Lanza `ButtonNotPressed` hasta que alguien pulsa el
+    /// botón redondo del bridge (entonces acepta emparejar durante 30 segundos).
     public struct ButtonNotPressed: LocalizedError {
-        public var errorDescription: String? { "Press the round button on the Hue Bridge." }
+        public var errorDescription: String? { "Pulsa el botón redondo del Hue Bridge." }
     }
 
     public func pair(host raw: String, bridgeId: String? = nil, name: String? = nil) async throws {
         let host = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard !host.isEmpty, let url = URL(string: "https://\(host)/api") else { throw ServiceFailure("Enter the bridge’s address") }
-        trust.pin(host: host, fingerprint: nil) // trust on first use, remember below
+        guard !host.isEmpty, let url = URL(string: "https://\(host)/api") else { throw ServiceFailure("Introduce la dirección del bridge") }
+        trust.pin(host: host, fingerprint: nil) // confiar en el primer uso, recordar abajo
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -103,19 +103,19 @@ public final class HueService: DeviceService {
         do {
             (data, _) = try await session.data(for: request)
         } catch {
-            throw ServiceFailure("No Hue Bridge answered at \(host): \(error.localizedDescription)")
+            throw ServiceFailure("Ningún Hue Bridge respondió en \(host): \(error.localizedDescription)")
         }
         let answer = (try? JSONSerialization.jsonObject(with: data) as? [[String: Any]])?.first ?? [:]
         if let error = answer["error"] as? [String: Any] {
             if (error["type"] as? Int) == 101 { throw ButtonNotPressed() }
-            throw ServiceFailure("The bridge said: \(error["description"] as? String ?? "error")")
+            throw ServiceFailure("El bridge dijo: \(error["description"] as? String ?? "error")")
         }
         guard let key = (answer["success"] as? [String: Any])?["username"] as? String else {
-            throw ServiceFailure("The bridge at \(host) did not answer like a Hue Bridge")
+            throw ServiceFailure("El bridge en \(host) no respondió como un Hue Bridge")
         }
         var paired = Config(host: host, key: key, bridgeId: bridgeId, name: name, certificate: trust.fingerprint(for: host))
         config = paired
-        // Fill in the bridge's own name for the editor.
+        // Rellenar el nombre propio del bridge para el editor.
         if let bridge = try? await get("/clip/v2/resource/bridge").first,
            let device = try? await get("/clip/v2/resource/device").first(where: {
                (($0["services"] as? [[String: Any]]) ?? []).contains { $0["rid"] as? String == bridge["id"] as? String }
@@ -128,7 +128,7 @@ public final class HueService: DeviceService {
         listen()
     }
 
-    // MARK: - Devices
+    // MARK: - Dispositivos
 
     public func devices() async throws -> [ServiceDevice] {
         async let lights = get("/clip/v2/resource/light")
@@ -158,8 +158,8 @@ public final class HueService: DeviceService {
         for sensor in sensorList {
             guard let id = sensor["id"] as? String else { continue }
             let owner = (sensor["owner"] as? [String: Any])?["rid"] as? String ?? ""
-            var device = ServiceDevice(id: id, name: deviceName[owner] ?? "Hue sensor", kind: .sensor, room: roomOf[owner])
-            device.detail = "temperature sensor"
+            var device = ServiceDevice(id: id, name: deviceName[owner] ?? "Sensor Hue", kind: .sensor, room: roomOf[owner])
+            device.detail = "sensor de temperatura"
             device.online = !offline.contains(owner)
             out.append(device)
         }
@@ -184,16 +184,16 @@ public final class HueService: DeviceService {
     }
 
     public func send(kind: DeviceKind, id: String, patch: [String: Any], state: [String: Any]) async throws {
-        guard kind == .light else { throw ServiceFailure("Hue has no air conditioners") }
+        guard kind == .light else { throw ServiceFailure("Hue no tiene aires acondicionados") }
         let body = Self.lightBody(patch: DeviceKind.withPower(patch, state: state))
         guard !body.isEmpty else { return }
         let answer = try await call("PUT", "/clip/v2/resource/light/\(id)", body: body)
         if let errors = answer["errors"] as? [[String: Any]], let first = errors.first {
-            throw ServiceFailure("Hue: \(first["description"] as? String ?? "the bridge refused the change")")
+            throw ServiceFailure("Hue: \(first["description"] as? String ?? "el bridge rechazó el cambio")")
         }
     }
 
-    // MARK: - Mapping
+    // MARK: - Mapeo
 
     static func roomIndex(_ rooms: [[String: Any]]) -> [String: String] {
         var out: [String: String] = [:]
@@ -208,7 +208,7 @@ public final class HueService: DeviceService {
 
     static func device(fromLight light: [String: Any]) -> ServiceDevice? {
         guard let id = light["id"] as? String else { return nil }
-        let name = (light["metadata"] as? [String: Any])?["name"] as? String ?? "Hue light"
+        let name = (light["metadata"] as? [String: Any])?["name"] as? String ?? "Luz Hue"
         var device = ServiceDevice(id: id, name: name, kind: .light)
         var caps: [String] = []
         if light["dimming"] != nil { caps.append("brightness") }
@@ -216,7 +216,7 @@ public final class HueService: DeviceService {
         if light["color"] != nil { caps.append("color") }
         device.capabilities = caps
         let archetype = (light["metadata"] as? [String: Any])?["archetype"] as? String ?? "light"
-        device.detail = "\(archetype.replacingOccurrences(of: "_", with: " ")) · " + (caps.isEmpty ? "on/off" : caps.joined(separator: ", "))
+        device.detail = "\(archetype.replacingOccurrences(of: "_", with: " ")) · " + (caps.isEmpty ? "encendido/apagado" : caps.joined(separator: ", "))
         return device
     }
 
@@ -256,7 +256,7 @@ public final class HueService: DeviceService {
     }
 
     private func call(_ method: String, _ path: String, body: [String: Any]? = nil) async throws -> [String: Any] {
-        guard let config, let url = URL(string: "https://\(config.host)\(path)") else { throw ServiceFailure("Pair a Hue Bridge first") }
+        guard let config, let url = URL(string: "https://\(config.host)\(path)") else { throw ServiceFailure("Empareja un Hue Bridge primero") }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue(config.key, forHTTPHeaderField: "hue-application-key")
@@ -268,19 +268,19 @@ public final class HueService: DeviceService {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            throw ServiceFailure("The Hue Bridge at \(config.host) did not answer: \(error.localizedDescription)")
+            throw ServiceFailure("El Hue Bridge en \(config.host) no respondió: \(error.localizedDescription)")
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 403 || status == 401 { throw ServiceFailure("The Hue Bridge no longer accepts this Mac’s key. Pair it again.") }
+        if status == 403 || status == 401 { throw ServiceFailure("El Hue Bridge ya no acepta la clave de este Mac. Emparejalo otra vez.") }
         let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
         guard (200..<300).contains(status) else {
-            let reason = ((json["errors"] as? [[String: Any]])?.first?["description"] as? String) ?? "status \(status)"
+            let reason = ((json["errors"] as? [[String: Any]])?.first?["description"] as? String) ?? "estado \(status)"
             throw ServiceFailure("Hue: \(reason)")
         }
         return json
     }
 
-    // MARK: - Event stream
+    // MARK: - Stream de eventos
 
     private func listen() {
         stream?.cancel()
@@ -298,14 +298,14 @@ public final class HueService: DeviceService {
                         if self.watched.contains(where: { line.contains($0) }) { self.onChange?() }
                     }
                 } catch {}
-                try? await Task.sleep(nanoseconds: 10_000_000_000) // the bridge restarted or the Wi-Fi dropped
+                try? await Task.sleep(nanoseconds: 10_000_000_000) // el bridge se reinició o se cayó el Wi-Fi
             }
         }
     }
 }
 
-/// Trusts each Hue Bridge's self-signed certificate the first time, and only that
-/// certificate afterwards.
+/// Confía en el certificado autofirmado de cada Hue Bridge la primera vez, y solo en ese
+/// certificado después.
 final class BridgeTrust: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var pins: [String: String?] = [:]
@@ -321,7 +321,7 @@ final class BridgeTrust: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         return seen[Self.bare(host)]
     }
 
-    /// "192.168.1.2:8443" → "192.168.1.2", "[fe80::1]:443" → "fe80::1": what TLS challenges name.
+    /// "192.168.1.2:8443" → "192.168.1.2", "[fe80::1]:443" → "fe80::1": lo que nombran los retos TLS.
     static func bare(_ host: String) -> String {
         if host.hasPrefix("["), let end = host.firstIndex(of: "]") {
             return String(host[host.index(after: host.startIndex)..<end])
@@ -330,7 +330,7 @@ final class BridgeTrust: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         return parts.count == 2 ? String(parts[0]) : host
     }
 
-    // A streaming task (the event stream) asks its task-level delegate, the others the session's.
+    // Una tarea en streaming (el stream de eventos) pregunta a su delegado de tarea, las demás al de la sesión.
     func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         urlSession(session, didReceive: challenge, completionHandler: completionHandler)
@@ -351,8 +351,8 @@ final class BridgeTrust: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         seen[host] = fingerprint
         lock.unlock()
         switch expected {
-        case .none: completionHandler(.performDefaultHandling, nil)          // not a bridge we know
-        case .some(nil): completionHandler(.useCredential, URLCredential(trust: trust)) // pairing now
+        case .none: completionHandler(.performDefaultHandling, nil)          // no es un bridge que conozcamos
+        case .some(nil): completionHandler(.useCredential, URLCredential(trust: trust)) // emparejando ahora
         case .some(let pinned?):
             completionHandler(pinned == fingerprint ? .useCredential : .cancelAuthenticationChallenge,
                               pinned == fingerprint ? URLCredential(trust: trust) : nil)

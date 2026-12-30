@@ -1,8 +1,8 @@
 import AppKit
 import HouseCore
 
-/// A small window around one QR code: the pairing code for an iPhone, or the Smart Life
-/// login code a paired iPhone asked this Mac to display.
+/// Una ventana pequeña alrededor de un código QR: el código de enlace para un iPhone, o el código de inicio de Smart Life
+/// que un iPhone enlazado pidió a este Mac que mostrara.
 @MainActor
 final class QRWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
@@ -28,7 +28,7 @@ final class QRWindowController: NSObject, NSWindowDelegate {
         window.level = .floating
         window.delegate = self
 
-        // The code itself sits on a white card: scanners need the quiet zone around it.
+        // El código mismo se sienta en una tarjeta blanca: los escáneres necesitan la zona tranquila alrededor.
         let card = NSView()
         card.wantsLayer = true
         card.layer?.backgroundColor = NSColor.white.cgColor

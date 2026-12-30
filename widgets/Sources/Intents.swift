@@ -2,7 +2,7 @@ import AppIntents
 import WidgetKit
 import HouseCore
 
-/// The home the widgets show: what the app last wrote, or the demo apartment before it ran.
+/// La casa que muestran los widgets: lo último que escribió la app, o el piso de demostración antes de que se ejecutara.
 enum HomeData {
     static var current: HomeSnapshot? { SharedHome()?.snapshot() }
     static var orSample: HomeSnapshot { current ?? sample }
@@ -11,13 +11,13 @@ enum HomeData {
         guard let url = Bundle.main.url(forResource: "sample-home", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let home = try? JSONDecoder().decode(HomeSnapshot.self, from: data) else {
-            return HomeSnapshot(name: String(localized: "Home", comment: "Name of a home that has none"), plan: "home", rooms: [], lights: [], acs: [], scenes: [])
+            return HomeSnapshot(name: String(localized: "Home", comment: "Nombre de una casa que no tiene ninguno"), plan: "home", rooms: [], lights: [], acs: [], scenes: [])
         }
         return home
     }()
 }
 
-// MARK: - Entities (what a configurable widget or control can be pointed at)
+// MARK: - Entidades (a qué se puede apuntar un widget o control configurable)
 
 struct LightEntity: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Light"
@@ -136,7 +136,7 @@ struct SceneQuery: EntityQuery {
     func defaultResult() async -> SceneEntity? { try? await suggestedEntities().first }
 }
 
-// MARK: - Widget configuration
+// MARK: - Configuración de widgets
 
 struct LightConfiguration: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Light"
@@ -156,7 +156,7 @@ struct ClimateConfiguration: WidgetConfigurationIntent {
     @Parameter(title: "Air Conditioner") var ac: ACEntity?
 }
 
-// MARK: - Actions behind the widgets' buttons
+// MARK: - Acciones tras los botones de los widgets
 
 struct ToggleLightIntent: AppIntent {
     static let title: LocalizedStringResource = "Toggle Light"

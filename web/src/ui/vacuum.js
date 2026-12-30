@@ -1,18 +1,18 @@
-// A robot vacuum in the panel: its tile (where it is in its day, its battery, a button to start
-// or pause it) and its sheet (clean, go home, find it, one room or a few, suction and water).
+// Un robot aspirador en el panel: su tarjeta (dónde está en su día, su batería, un botón para empezarlo
+// o pausarlo) y su hoja (limpiar, volver a casa, encontrarlo, una habitación o unas cuantas, aspiración y agua).
 import { h, openMenu } from './dom.js';
 import { icon } from './icons.js';
 import { t, tc, formatNumber, formatDuration } from '../i18n.js';
 import { haptic } from '../bridge.js';
 
-// t() knows the language when this module loads, so the labels are translated once, here.
+// t() conoce el idioma cuando este módulo se carga, así que las etiquetas se traducen una vez, aquí.
 export const VACUUM_STATUS = {
   docked: tc('vacuum', 'Docked'), charging: tc('vacuum', 'Charging'), cleaning: tc('vacuum', 'Cleaning'),
   returning: tc('vacuum', 'Going home'), paused: tc('vacuum', 'Paused'), idle: tc('vacuum', 'Stopped'), error: tc('vacuum', 'Needs help'),
 };
 const FAN_LABEL = { quiet: tc('suction', 'Quiet'), balanced: tc('suction', 'Balanced'), turbo: tc('suction', 'Turbo'), max: tc('suction', 'Max') };
 const MOP_LABEL = { off: tc('water', 'Off'), low: tc('water', 'Low'), medium: tc('water', 'Medium'), high: tc('water', 'High') };
-// The colour of the robot's light in each state, for the tile and the tooltip.
+// El color de la luz del robot en cada estado, para la tarjeta y la información emergente.
 export const VACUUM_COLOR = {
   cleaning: '#4fa8ff', returning: '#4fa8ff', paused: '#ffb21f', idle: '#9aa3b5', docked: '#3ce872', charging: '#3ce872', error: '#ff3b4a',
 };
@@ -20,7 +20,7 @@ const BUSY = ['cleaning', 'returning'];
 
 const batteryIcon = (v) => (v.status === 'charging' ? 'batteryCharging' : v.battery >= 85 ? 'batteryFull' : v.battery >= 40 ? 'batteryMedium' : v.battery >= 15 ? 'batteryLow' : 'batteryWarning');
 
-/** "Cleaning · 64%", "Docked · 100%", "Offline", or the error. */
+/** "Cleaning · 64%", "Docked · 100%", "Offline", o el error. */
 export function vacuumStatus(v) {
   if (v.online === false) return t('Offline');
   if (v.status === 'error' && v.error) return v.error;
@@ -60,7 +60,7 @@ export function vacuumTile({ store, cfg, open, roomLabel }) {
   };
 }
 
-/** The sheet of vacuum `id`. `head` builds the sheet's header (panel.js), `clip` hosts menus. */
+/** La hoja del aspirador `id`. `head` construye la cabecera de la hoja (panel.js), `clip` aloja los menús. */
 export function vacuumSheet({ store, id, head, clip, toast }) {
   const cfg = store.vacuumCfg.get(id);
   const s = () => store.state.vacuums[id];
@@ -75,7 +75,7 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
   const statusText = h('div.vac-status');
   const stats = h('div.vac-stats');
 
-  // The three big buttons: clean (or pause, or carry on), go home, stop.
+  // Los tres botones grandes: limpiar (o pausar, o seguir), volver a casa, parar.
   const bigButton = (iconName, label, onclick) => {
     const ico = h('span.vac-ico', icon(iconName, 24, 1.6));
     const text = h('div.option-label', label);
@@ -92,7 +92,7 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
   const stop = bigButton('stop', t('Stop'), () => act('stop'));
   const actions = h('div.options.vac-actions', main.el, home.el, stop.el);
 
-  // Rooms: pick one or a few, then Clean cleans only those.
+  // Habitaciones: elige una o unas cuantas, y Limpiar limpia solo esas.
   const picked = new Set();
   const roomsBox = h('div.vac-rooms');
   const roomsLabel = h('div.field-label', h('span', t('Rooms')), h('span.vac-rooms-hint'));
@@ -112,7 +112,7 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
     roomsLabel.hidden = roomsBox.hidden = !rooms.length;
   };
 
-  // Suction and water, each a tile with a menu.
+  // Aspiración y agua, cada una una tarjeta con un menú.
   const option = (iconName, label, labels, values, key) => {
     const value = h('div.option-value');
     const el = h('button.option', { onclick: () => {

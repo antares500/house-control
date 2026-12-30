@@ -1,6 +1,6 @@
-// The island: a black tab that hangs from the MacBook's notch. At rest it shows how many
-// lights are on; under the pointer it springs open into a small live model of the home
-// with scenes and devices; when something changes elsewhere it peeks out to say so.
+// La isla: una pestaña negra que cuelga de la muesca del MacBook. En reposo muestra cuántas
+// luces están encendidas; bajo el puntero se abre con un muelle en un pequeño modelo en directo de la casa
+// con escenas y dispositivos; cuando algo cambia en otro sitio asoma para decirlo.
 import './island.css';
 import * as THREE from 'three';
 import { loadConfig } from '../config.js';
@@ -22,7 +22,7 @@ const PEEK_MS = 2400;
 export async function bootIsland(root) {
   const boot = window.__HOUSE_BOOT__?.island || {};
   const query = new URLSearchParams(location.search);
-  // The notch this island grows out of, in points. A screen without one gets a drawn tab.
+  // La muesca de la que crece esta isla, en puntos. Una pantalla sin ella recibe una pestaña dibujada.
   const notch = {
     w: boot.notchWidth ?? (Number(query.get('notch')) || 190),
     h: boot.notchHeight ?? 34,
@@ -41,7 +41,7 @@ export async function bootIsland(root) {
   const { state } = store;
   const roomName = new Map(config.rooms.map((r) => [r.id, r.name]));
 
-  /* ---------- skeleton ---------- */
+  /* ---------- esqueleto ---------- */
 
   const earLeft = h('div.ear.left');
   const earRight = h('div.ear.right');
@@ -62,7 +62,7 @@ export async function bootIsland(root) {
   isle.style.setProperty('--notch-h', `${notch.h}px`);
   root.replaceChildren(isle);
 
-  /* ---------- scenes ---------- */
+  /* ---------- escenas ---------- */
 
   const sceneButtons = new Map();
   for (const s of config.scenes.slice(0, 5)) {
@@ -72,7 +72,7 @@ export async function bootIsland(root) {
   }
   if (!config.scenes.length) scenes.hidden = true;
 
-  /* ---------- devices ---------- */
+  /* ---------- dispositivos ---------- */
 
   const rows = [];
 
@@ -108,7 +108,7 @@ export async function bootIsland(root) {
       h('span.chip-bubble', icon(cfg.outlet ? 'plug' : cfg.type, 15)),
       h('div.chip-text', h('div.chip-name', cfg.name), sub),
       h('i.chip-level'));
-    // Click toggles, dragging sideways dims: the same gesture as the panel's tiles.
+    // Pulsar alterna, arrastrar de lado atenúa: el mismo gesto que las tarjetas del panel.
     let gesture = null;
     el.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0) return;
@@ -160,7 +160,7 @@ export async function bootIsland(root) {
     }
   }
 
-  /* ---------- the model ---------- */
+  /* ---------- el modelo ---------- */
 
   let world = null;
   let focused = null;
@@ -181,10 +181,10 @@ export async function bootIsland(root) {
     world.setInsets(0, 0);
     new ResizeObserver(() => world.resize()).observe(canvas);
   } catch (error) {
-    console.error(error); // no WebGL: the island still works as a remote
+    console.error(error); // sin WebGL: la isla sigue funcionando como mando
   }
 
-  /* ---------- what it shows ---------- */
+  /* ---------- lo que muestra ---------- */
 
   function mood() {
     const sum = new THREE.Color(0, 0, 0);
@@ -204,7 +204,7 @@ export async function bootIsland(root) {
 
   const plainEar = (iconName, text, color) => [h('span.ear-icon', { vars: { '--c': color } }, icon(iconName, 14, 2.2)), text != null ? h('span.ear-text', text) : null];
 
-  let peek = null; // { left: [...nodes], right: text } while something is being announced
+  let peek = null; // { left: [...nodes], right: text } mientras se anuncia algo
 
   function update() {
     const lights = Object.values(state.lights);
@@ -231,7 +231,7 @@ export async function bootIsland(root) {
     for (const row of rows) row();
   }
 
-  /* ---------- states ---------- */
+  /* ---------- estados ---------- */
 
   let peekTimer = 0;
   let introTimer = 0;
@@ -245,23 +245,23 @@ export async function bootIsland(root) {
       clearTimeout(peekTimer);
       peek = null;
       world?.setRunning(true);
-      // The model sweeps in and its lamps come on once the island has room for it, so
-      // the first frames of the spring do not have to wait for the 3D renderer.
-      // (With Reduce Motion the camera does not sweep: the model is simply there.)
+      // El modelo entra barriendo y sus lámparas se encienden una vez que la isla tiene sitio para él, para que
+      // los primeros fotogramas del muelle no tengan que esperar al dibujante 3D.
+      // (Con Reducir movimiento la cámara no barre: el modelo simplemente está ahí.)
       if (was !== 'expanded' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         clearTimeout(introTimer);
         introTimer = setTimeout(() => world?.intro(), 110);
       }
     } else if (was === 'expanded') {
-      // Keep drawing while the island closes over the model, then rest.
+      // Sigue dibujando mientras la isla se cierra sobre el modelo, y luego reposa.
       setTimeout(() => { if (isle.dataset.state !== 'expanded') world?.setRunning(false); }, 500);
       if (focused) { focused = null; world?.focus(null); }
-      world?.resetView(); // the island has no button for it: it opens on the plan's own view
+      world?.resetView(); // la isla no tiene botón para ello: se abre en la vista propia del plano
     }
     update();
   }
 
-  // Says what just changed somewhere else, unless the island is open (then you see it anyway).
+  // Dice lo que acaba de cambiar en otro sitio, salvo que la isla esté abierta (entonces ya lo ves).
   function announce(before, source) {
     if (isle.dataset.state === 'expanded') return;
     const news = describe(before, source);
@@ -273,7 +273,7 @@ export async function bootIsland(root) {
     peekTimer = setTimeout(() => { peek = null; if (isle.dataset.state === 'peek') setState('collapsed'); }, PEEK_MS);
   }
 
-  // A change an AI assistant made (AI Access) wears its sparkles instead of the device's icon.
+  // Un cambio hecho por un asistente de IA (Acceso IA) lleva sus destellos en vez del icono del dispositivo.
   function describe(before, source) {
     const ear = (iconName, text, color) => (source ? plainEar('sparkles', text, '#c3b2ff') : plainEar(iconName, text, color));
     if (state.scene && state.scene !== before.scene) {
@@ -317,7 +317,7 @@ export async function bootIsland(root) {
   incoming.adopt = (other) => store.adopt(other);
   incoming.applyRemote = (remote) => store.applyRemote(remote);
 
-  // The order the parts of the open island come in: header, model, scenes, devices.
+  // El orden en que entran las partes de la isla abierta: cabecera, modelo, escenas, dispositivos.
   const stagger = (el, ms) => { el.classList.add('reveal'); el.style.setProperty('--d', `${Math.round(ms)}ms`); };
   stagger(body.querySelector('.isle-head'), 60);
   stagger(body.querySelector('.isle-stage'), 90);
@@ -327,7 +327,7 @@ export async function bootIsland(root) {
   body.inert = true;
   update();
   if (window.__HOUSE_BOOT__?.island?.expanded || query.get('expanded')) setState('expanded');
-  // Without the native shell (vite dev) the pointer drives it, so the page can be worked on.
+  // Sin la carcasa nativa (vite dev) la mueve el puntero, para poder trabajar la página.
   if (!isNative) {
     shape.addEventListener('pointerenter', () => setState('expanded'));
     shape.addEventListener('pointerleave', () => setState('collapsed'));

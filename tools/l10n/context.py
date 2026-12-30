@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Translation context for the String Catalogs (the iPhone/iPad app, its widgets and the Mac app).
+"""Contexto de traducción para los String Catalogs (la app de iPhone/iPad, sus widgets y la app de Mac).
 
-For every key in the catalogs, finds where the English text appears in the Swift sources and
-writes a JSON list for translators: the key, the developer comment, where it is used (a few lines
-of code around it), and what each language has today. Usage:
+Para cada clave de los catálogos, busca dónde aparece el texto en inglés en las fuentes Swift y
+escribe una lista JSON para traductores: la clave, el comentario del desarrollador, dónde se usa (unas líneas
+de código alrededor) y lo que tiene hoy cada idioma. Uso:
 
-    tools/l10n/context.py out.json [lang]
+    tools/l10n/context.py out.json [idioma]
 
-With `lang`, only keys that language has no translation for yet.
+Con `idioma`, solo las claves que ese idioma aún no tiene traducidas.
 """
 import json
 import os
@@ -31,7 +31,7 @@ def swift_files():
 
 
 def literal_pattern(key):
-    """The key as it is written in Swift: %@ / %lld … stand for \\(…) interpolations."""
+    """La clave tal como se escribe en Swift: %@ / %lld … representan interpolaciones \\(…)."""
     parts = re.split(r"%(?:\d+\$)?(?:lld|ld|d|@|f|\.\d+f|lf|u|llu)", key)
     esc = [re.escape(p.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")) for p in parts]
     return re.compile(r"\\\([^\n]*?\)".join(esc))
@@ -52,7 +52,7 @@ def main():
                 continue
             uses = []
             en = locs.get("en", {})
-            # A key of its own (`defaultValue:`): the English is in the catalog, the key in the code.
+            # Una clave propia (`defaultValue:`): el inglés está en el catálogo, la clave en el código.
             english = en.get("stringUnit", {}).get("value") or \
                 en.get("variations", {}).get("plural", {}).get("other", {}).get("stringUnit", {}).get("value")
             if not cat.endswith("InfoPlist.xcstrings"):
@@ -72,7 +72,7 @@ def main():
                           **({"english": english} if english and english != key else {}),
                           "existing": {l: v for l, v in locs.items() if l != "en"}})
     json.dump(items, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    print(f"{len(items)} strings → {out}")
+    print(f"{len(items)} cadenas → {out}")
 
 
 if __name__ == "__main__":

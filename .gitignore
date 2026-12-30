@@ -1,19 +1,19 @@
-# Build output
+# Salida de compilación
 node_modules/
 web/dist/
 build/
 macos/.build/
 *.dSYM/
 
-# macOS, editors
+# macOS, editores
 .DS_Store
 *.swp
 .idea/
 .vscode/
 xcuserdata/
 
-# Never commit a plan with real device IDs, or any credentials.
-# The app keeps these in ~/Library/Application Support/HouseControl, outside the repository.
+# Nunca subas un plan con IDs reales de dispositivos, ni ninguna credencial.
+# La app los guarda en ~/Library/Application Support/HouseControl, fuera del repositorio.
 plan.json
 plan.backup*.json
 smartlife.json
@@ -22,11 +22,11 @@ events.log
 .env
 .env.*
 
-# Local assistant settings
+# Ajustes locales del asistente
 .claude/settings.local.json
 
-# iPhone app: the Xcode project and Info.plist are generated from ios/project.yml (xcodegen),
-# and the signing team is personal.
+# App de iPhone: el proyecto Xcode y el Info.plist se generan desde ios/project.yml (xcodegen),
+# y el equipo de firma es personal.
 ios/HouseControl.xcodeproj/
 ios/Config/Info.plist
 ios/Config/HouseControl.entitlements
@@ -35,14 +35,14 @@ ios/build/
 core/.build/
 sync.json
 
-# Widgets: the Mac extension's Xcode project, Info.plists and entitlements are generated
-# from widgets/project.yml and ios/project.yml.
+# Widgets: el proyecto Xcode de la extensión de Mac, los Info.plist y los entitlements se generan
+# desde widgets/project.yml e ios/project.yml.
 widgets/HouseWidgetsMac.xcodeproj/
 widgets/Config/Info-*.plist
 widgets/Config/*.entitlements
 widgets/build/
 widgets/.build/
 
-# Claude Code worktrees, and translation work files before they are merged
+# Worktrees de Claude Code, y archivos de trabajo de traducción antes de fusionarlos
 .claude/worktrees/
 tools/l10n/work/

@@ -1,8 +1,8 @@
 import SwiftUI
 import HouseCore
 
-/// Connects this iPhone to a Home Assistant server: found on the Wi-Fi by itself or typed
-/// in, plus a long-lived access token. The paired Mac gets the connection too.
+/// Conecta este iPhone a un servidor Home Assistant: encontrado en el Wi-Fi solo o escrito
+/// a mano, más un token de acceso de larga duración. El Mac enlazado recibe también la conexión.
 struct HomeAssistantView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.insideEditor) private var insideEditor
@@ -41,7 +41,7 @@ struct HomeAssistantView: View {
         .task { if model.homeAssistantName == nil { await scan() } }
     }
 
-    // MARK: - Not connected
+    // MARK: - Sin conectar
 
     private var discovery: some View {
         VStack(spacing: 10) {
@@ -101,7 +101,7 @@ struct HomeAssistantView: View {
             SectionTitle("Connect")
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 14) {
-                    InputField(title: String(localized: "Address", comment: "Home Assistant: label of the server address field"), text: $url,
+                    InputField(title: String(localized: "Address", comment: "Home Assistant: etiqueta del campo de dirección del servidor"), text: $url,
                                prompt: "http://homeassistant.local:8123", focused: focus == .url) {
                         TextField("", text: $url)
                             .keyboardType(.URL)
@@ -110,8 +110,8 @@ struct HomeAssistantView: View {
                             .submitLabel(.next)
                             .onSubmit { focus = .token }
                     }
-                    InputField(title: String(localized: "Long-lived access token", comment: "Home Assistant: label of the token field; Home Assistant's own name for it"), text: $token,
-                               prompt: String(localized: "Paste it here", comment: "Home Assistant: placeholder of the token field"), focused: focus == .token) {
+                    InputField(title: String(localized: "Long-lived access token", comment: "Home Assistant: etiqueta del campo del token; el nombre propio de Home Assistant para él"), text: $token,
+                               prompt: String(localized: "Paste it here", comment: "Home Assistant: marcador del campo del token"), focused: focus == .token) {
                         SecureField("", text: $token)
                             .focused($focus, equals: .token)
                             .submitLabel(.go)
@@ -167,7 +167,7 @@ struct HomeAssistantView: View {
         }
     }
 
-    // MARK: - Connected
+    // MARK: - Conectado
 
     private func connected(_ name: String) -> some View {
         VStack(spacing: 10) {
@@ -202,20 +202,20 @@ struct HomeAssistantView: View {
                     Text("Its devices go back to being simulated, here and on your paired computer.")
                 }
             Footnote(text: Device.isPad
-                ? String(localized: "Connected on this iPad or on your paired computer, it works on both: they share the connection over their encrypted link.", comment: "Home Assistant: “it” is the connection to the server")
-                : String(localized: "Connected on this iPhone or on your paired computer, it works on both: they share the connection over their encrypted link.", comment: "Home Assistant: “it” is the connection to the server"))
+                ? String(localized: "Connected on this iPad or on your paired computer, it works on both: they share the connection over their encrypted link.", comment: "Home Assistant: «eso» es la conexión al servidor")
+                : String(localized: "Connected on this iPhone or on your paired computer, it works on both: they share the connection over their encrypted link.", comment: "Home Assistant: «eso» es la conexión al servidor"))
         }
         .transition(.opacity)
     }
 
     private var serverLine: String {
         let info = model.homeAssistantInfo
-        return [info["url"] as? String, (info["version"] as? String).flatMap { $0.isEmpty ? nil : String(localized: "version \($0)", comment: "Home Assistant: the server's version, after its address") }]
+        return [info["url"] as? String, (info["version"] as? String).flatMap { $0.isEmpty ? nil : String(localized: "version \($0)", comment: "Home Assistant: la versión del servidor, tras su dirección") }]
             .compactMap { $0 }.joined(separator: " · ")
     }
 }
 
-/// Pairs this iPhone with a Philips Hue Bridge: pick it, press its round button.
+/// Enlaza este iPhone con un Philips Hue Bridge: elígelo, pulsa su botón redondo.
 struct HueView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.insideEditor) private var insideEditor
@@ -253,7 +253,7 @@ struct HueView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.background, for: .navigationBar)
         .task { if model.hueName == nil { await scan() } }
-        // While waiting for the button: ask the bridge every two seconds, for a minute.
+        // Mientras se espera el botón: preguntar al puente cada dos segundos, durante un minuto.
         .task(id: pairing.map { $0["host"] as? String ?? "" }) {
             guard let bridge = pairing else { return }
             for left in stride(from: 60, through: 0, by: -2) {
@@ -273,7 +273,7 @@ struct HueView: View {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
                 if Task.isCancelled { return }
             }
-            problem = String(localized: "Nobody pressed the button in time. Try again.", comment: "Hue: pairing timed out waiting for the bridge's button")
+            problem = String(localized: "Nobody pressed the button in time. Try again.", comment: "Hue: el enlace agotó el tiempo esperando el botón del puente")
             pairing = nil
         }
     }
@@ -327,8 +327,8 @@ struct HueView: View {
         VStack(spacing: 10) {
             SectionTitle("Or by address")
             Card(padding: 16) {
-                InputField(title: String(localized: "Bridge address", comment: "Hue: label of the bridge's IP address field"), text: $host,
-                           prompt: String(localized: "e.g. 192.168.1.20", comment: "Hue: placeholder of the bridge address field; keep the address"), focused: typing) {
+                InputField(title: String(localized: "Bridge address", comment: "Hue: etiqueta del campo de dirección IP del puente"), text: $host,
+                           prompt: String(localized: "e.g. 192.168.1.20", comment: "Hue: marcador del campo de dirección del puente; mantener la dirección"), focused: typing) {
                     TextField("", text: $host)
                         .keyboardType(.numbersAndPunctuation)
                         .focused($typing)
@@ -360,7 +360,7 @@ struct HueView: View {
             Text("Press the round button on the bridge")
                 .font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.text)
                 .multilineTextAlignment(.center)
-            Text("\(bridge["name"] as? String ?? "Hue Bridge") · waiting \(secondsLeft) s", comment: "Hue: while waiting for the bridge's button; the placeholders are the bridge's name and the seconds left")
+            Text("\(bridge["name"] as? String ?? "Hue Bridge") · waiting \(secondsLeft) s", comment: "Hue: mientras se espera el botón del puente; los marcadores son el nombre del puente y los segundos que quedan")
                 .font(.system(size: 15)).foregroundStyle(Theme.muted)
                 .contentTransition(.numericText(countsDown: true))
                 .animation(.default, value: secondsLeft)
@@ -419,9 +419,9 @@ struct HueView: View {
     }
 }
 
-/// Signs this iPhone in to a Homebridge server's web UI: found on the Wi-Fi by itself or typed
-/// in, with the user name and password of Homebridge's web page (and a two-factor code when the
-/// account has one). The paired Mac gets the connection too.
+/// Inicia sesión en este iPhone en la interfaz web de un servidor Homebridge: encontrado en el Wi-Fi solo o escrito
+/// a mano, con el nombre de usuario y la contraseña de la página web de Homebridge (y un código de dos factores cuando la
+/// cuenta tiene uno). El Mac enlazado recibe también la conexión.
 struct HomebridgeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.insideEditor) private var insideEditor
@@ -477,7 +477,7 @@ struct HomebridgeView: View {
         }
     }
 
-    // MARK: - Not connected
+    // MARK: - Sin conectar
 
     private var discovery: some View {
         VStack(spacing: 10) {
@@ -534,7 +534,7 @@ struct HomebridgeView: View {
             SectionTitle("Connect")
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 14) {
-                    InputField(title: String(localized: "Address", comment: "Home Assistant: label of the server address field"), text: $url,
+                    InputField(title: String(localized: "Address", comment: "Home Assistant: etiqueta del campo de dirección del servidor"), text: $url,
                                prompt: "homebridge.local:8581", focused: focus == .url) {
                         TextField("", text: $url)
                             .keyboardType(.URL)
@@ -544,7 +544,7 @@ struct HomebridgeView: View {
                             .onSubmit { focus = signIn ? .username : nil }
                     }
                     if signIn {
-                        InputField(title: String(localized: "User name", comment: "Homebridge: label of the field for the user name of Homebridge's web page"), text: $username,
+                        InputField(title: String(localized: "User name", comment: "Homebridge: etiqueta del campo para el nombre de usuario de la página web de Homebridge"), text: $username,
                                    prompt: "admin", focused: focus == .username) {
                             TextField("", text: $username)
                                 .textContentType(.username)
@@ -552,7 +552,7 @@ struct HomebridgeView: View {
                                 .submitLabel(.next)
                                 .onSubmit { focus = .password }
                         }
-                        InputField(title: String(localized: "Password", comment: "Homebridge: label of the password field"), text: $password,
+                        InputField(title: String(localized: "Password", comment: "Homebridge: etiqueta del campo de contraseña"), text: $password,
                                    prompt: "", focused: focus == .password) {
                             SecureField("", text: $password)
                                 .textContentType(.password)
@@ -565,7 +565,7 @@ struct HomebridgeView: View {
                             .font(.system(size: 14)).foregroundStyle(Theme.muted)
                     }
                     if needsCode {
-                        InputField(title: String(localized: "Two-factor code", comment: "Homebridge: label of the field for the code from an authenticator app"), text: $code,
+                        InputField(title: String(localized: "Two-factor code", comment: "Homebridge: etiqueta del campo para el código de una app autenticadora"), text: $code,
                                    prompt: "123456", focused: focus == .code) {
                             TextField("", text: $code)
                                 .keyboardType(.numberPad)
@@ -650,7 +650,7 @@ struct HomebridgeView: View {
         }
     }
 
-    // MARK: - Connected
+    // MARK: - Conectado
 
     private func connected(_ name: String) -> some View {
         VStack(spacing: 10) {
@@ -685,30 +685,30 @@ struct HomebridgeView: View {
                     Text("Its devices go back to being simulated, here and on your paired computer.")
                 }
             Footnote(text: Device.isPad
-                ? String(localized: "Connected on this iPad or on your paired computer, it works on both: they share the connection over their encrypted link.", comment: "Home Assistant: “it” is the connection to the server")
-                : String(localized: "Connected on this iPhone or on your paired computer, it works on both: they share the connection over their encrypted link.", comment: "Home Assistant: “it” is the connection to the server"))
+                ? String(localized: "Connected on this iPad or on your paired computer, it works on both: they share the connection over their encrypted link.", comment: "Home Assistant: «eso» es la conexión al servidor")
+                : String(localized: "Connected on this iPhone or on your paired computer, it works on both: they share the connection over their encrypted link.", comment: "Home Assistant: «eso» es la conexión al servidor"))
         }
         .transition(.opacity)
     }
 
     private var serverLine: String {
         let info = model.homebridgeInfo
-        let user = (info["user"] as? String).flatMap { $0.isEmpty ? nil : String(localized: "signed in as \($0)", comment: "Homebridge: after the server's address; the placeholder is the user name") }
+        let user = (info["user"] as? String).flatMap { $0.isEmpty ? nil : String(localized: "signed in as \($0)", comment: "Homebridge: tras la dirección del servidor; el marcador es el nombre de usuario") }
         return [info["url"] as? String,
-                (info["version"] as? String).flatMap { $0.isEmpty ? nil : String(localized: "version \($0)", comment: "Home Assistant: the server's version, after its address") },
+                (info["version"] as? String).flatMap { $0.isEmpty ? nil : String(localized: "version \($0)", comment: "Home Assistant: la versión del servidor, tras su dirección") },
                 user]
             .compactMap { $0 }.joined(separator: " · ")
     }
 }
 
-/// Connects this iPhone to a Roborock account: the email of the Roborock app's account, then
-/// the code Roborock emails to it. The paired Mac gets the connection too.
+/// Conecta este iPhone a una cuenta Roborock: el correo de la cuenta de la app Roborock, luego
+/// el código que Roborock envía a ese correo. El Mac enlazado recibe también la conexión.
 struct RoborockView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.insideEditor) private var insideEditor
     @State private var email = ""
     @State private var code = ""
-    /// The address the last code went to: the code field shows while the email still matches it.
+    /// La dirección a la que fue el último código: el campo del código se muestra mientras el correo sigue coincidiendo con ella.
     @State private var sentTo: String?
     @State private var busy = false
     @State private var problem: String?
@@ -750,14 +750,14 @@ struct RoborockView: View {
         }
     }
 
-    // MARK: - Not connected
+    // MARK: - Sin conectar
 
     private var form: some View {
         VStack(spacing: 10) {
             SectionTitle("Sign in")
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 14) {
-                    InputField(title: String(localized: "Email", comment: "Roborock: label of the field for the email of the Roborock account"), text: $email,
+                    InputField(title: String(localized: "Email", comment: "Roborock: etiqueta del campo para el correo de la cuenta Roborock"), text: $email,
                                prompt: "you@example.com", focused: focus == .email) {
                         TextField("", text: $email)
                             .keyboardType(.emailAddress)
@@ -769,10 +769,10 @@ struct RoborockView: View {
                     if codeSent {
                         VStack(alignment: .leading, spacing: 14) {
                             Text("Roborock emailed a code to \(sentTo ?? ""). It can take a minute; look in the spam folder too.",
-                                 comment: "Roborock: after asking for a sign-in code; the placeholder is the email address")
+                                 comment: "Roborock: tras pedir un código de inicio; el marcador es la dirección de correo")
                                 .font(.system(size: 14)).foregroundStyle(Theme.muted)
                                 .fixedSize(horizontal: false, vertical: true)
-                            InputField(title: String(localized: "Code", comment: "Roborock: label of the field for the code Roborock emailed"), text: $code,
+                            InputField(title: String(localized: "Code", comment: "Roborock: etiqueta del campo para el código que Roborock envió por correo"), text: $code,
                                        prompt: "123456", focused: focus == .code) {
                                 TextField("", text: $code)
                                     .keyboardType(.numberPad)
@@ -868,7 +868,7 @@ struct RoborockView: View {
         }
     }
 
-    // MARK: - Connected
+    // MARK: - Conectado
 
     private func connected(_ name: String) -> some View {
         VStack(spacing: 10) {
@@ -900,8 +900,8 @@ struct RoborockView: View {
             }
             disconnectButton
             Footnote(text: Device.isPad
-                ? String(localized: "Connected on this iPad or on your paired computer, it works on both: they share the connection over their encrypted link.", comment: "Home Assistant: “it” is the connection to the server")
-                : String(localized: "Connected on this iPhone or on your paired computer, it works on both: they share the connection over their encrypted link.", comment: "Home Assistant: “it” is the connection to the server"))
+                ? String(localized: "Connected on this iPad or on your paired computer, it works on both: they share the connection over their encrypted link.", comment: "Home Assistant: «eso» es la conexión al servidor")
+                : String(localized: "Connected on this iPhone or on your paired computer, it works on both: they share the connection over their encrypted link.", comment: "Home Assistant: «eso» es la conexión al servidor"))
         }
         .transition(.opacity)
     }
@@ -916,23 +916,23 @@ struct RoborockView: View {
             }
     }
 
-    /// The email (when the nickname is shown above it) and the account's region.
+    /// El correo (cuando el apodo se muestra encima) y la región de la cuenta.
     private var accountLine: String {
         let info = model.roborockInfo
         let email = info["email"] as? String ?? ""
         let nickname = info["nickname"] as? String ?? ""
         let region = (info["region"] as? String).flatMap {
-            $0.isEmpty ? nil : String(localized: "region \($0)", comment: "Roborock: after the account's email; the placeholder is a region code like EU or US")
+            $0.isEmpty ? nil : String(localized: "region \($0)", comment: "Roborock: tras el correo de la cuenta; el marcador es un código de región como EU o US")
         }
         return [nickname.isEmpty ? nil : email, region].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 
-// MARK: - Shared pieces
+// MARK: - Piezas compartidas
 
 extension EnvironmentValues {
-    /// True on the connection screens opened from inside the editor, where the plan is being
-    /// edited already (and "Devices" would change it behind the editor's back).
+    /// True en las pantallas de conexión abiertas desde dentro del editor, donde el plano ya se está
+    /// editando (y «Dispositivos» lo cambiaría a espaldas del editor).
     @Entry var insideEditor = false
 }
 
@@ -1000,14 +1000,14 @@ enum ConnectionLook {
         }
     }
 
-    /// A robot vacuum where the system has one (iOS 18), a fan before that.
+    /// Un robot aspirador donde el sistema tiene uno (iOS 18), un ventilador antes de eso.
     static let robotVacuum: String = {
         if #available(iOS 18, *) { return "robotic.vacuum.fill" }
         return "fan.fill"
     }()
 }
 
-/// A labelled text field in the style of the Smart Life screen.
+/// Un campo de texto etiquetado con el estilo de la pantalla de Smart Life.
 struct InputField<Field: View>: View {
     let title: String
     @Binding var text: String

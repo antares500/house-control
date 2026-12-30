@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// Shown once, over the demo home that is already running behind it.
+/// Se muestra una vez, sobre la casa de demostración que ya funciona detrás.
 struct WelcomeView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        // A short screen (iPhone Duo closed) drops the icon and tightens up; one shorter still
-        // (iPhone Duo open in landscape) scrolls what does not fit.
+        // Una pantalla baja (iPhone Duo cerrado) quita el icono y aprieta el diseño; una aún más baja
+        // (iPhone Duo abierto en horizontal) desplaza lo que no cabe.
         ViewThatFits(in: .vertical) {
             content(compact: false)
             content(compact: true)
@@ -41,24 +41,24 @@ struct WelcomeView: View {
                 .foregroundStyle(Theme.text)
                 .multilineTextAlignment(.center)
                 .padding(.top, compact ? 34 : 20)
-            Text(Device.isPad ? String(localized: "Your home as a live 3D model, on your iPad.", comment: "Welcome screen: under the title")
-                 : String(localized: "Your home as a live 3D model, in your pocket.", comment: "Welcome screen: under the title"))
+            Text(Device.isPad ? String(localized: "Your home as a live 3D model, on your iPad.", comment: "Pantalla de bienvenida: bajo el título")
+                 : String(localized: "Your home as a live 3D model, in your pocket.", comment: "Pantalla de bienvenida: bajo el título"))
                 .font(.system(size: 16))
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
                 .padding(.top, 6)
 
             VStack(alignment: .leading, spacing: compact ? 20 : 26) {
-                feature("hand.tap.fill", Theme.warm, String(localized: "Tap a lamp, drag to dim", comment: "Welcome screen: a feature's title"),
-                        String(localized: "Lights, colours, air conditioners and scenes, right on the floor plan.", comment: "Welcome screen"))
-                feature("pencil.and.ruler.fill", Theme.accent, String(localized: "Draw it here or on your computer", comment: "Welcome screen: a feature's title; “it” is the home"),
+                feature("hand.tap.fill", Theme.warm, String(localized: "Tap a lamp, drag to dim", comment: "Pantalla de bienvenida: título de una función"),
+                        String(localized: "Lights, colours, air conditioners and scenes, right on the floor plan.", comment: "Pantalla de bienvenida"))
+                feature("pencil.and.ruler.fill", Theme.accent, String(localized: "Draw it here or on your computer", comment: "Pantalla de bienvenida: título de una función; «eso» es la casa"),
                         Device.isPad
-                            ? String(localized: "Rooms, lamps and ACs, on this iPad. Pair a Mac or PC any time: both stay in sync.", comment: "Welcome screen")
-                            : String(localized: "Rooms, lamps and ACs, on this iPhone. Pair a Mac or PC any time: both stay in sync.", comment: "Welcome screen"))
-                feature("lightbulb.2.fill", Theme.green, String(localized: "Your real devices", comment: "Welcome screen: a feature's title"),
+                            ? String(localized: "Rooms, lamps and ACs, on this iPad. Pair a Mac or PC any time: both stay in sync.", comment: "Pantalla de bienvenida")
+                            : String(localized: "Rooms, lamps and ACs, on this iPhone. Pair a Mac or PC any time: both stay in sync.", comment: "Pantalla de bienvenida"))
+                feature("lightbulb.2.fill", Theme.green, String(localized: "Your real devices", comment: "Pantalla de bienvenida: título de una función"),
                         AppModel.includesSmartLife
-                            ? String(localized: "Smart Life, Home Assistant, Philips Hue, Homebridge and Apple Home. Until you connect one, everything is simulated.", comment: "Welcome screen")
-                            : String(localized: "Home Assistant, Philips Hue, Homebridge and Apple Home. Until you connect one, everything is simulated.", comment: "Welcome screen"))
+                            ? String(localized: "Smart Life, Home Assistant, Philips Hue, Homebridge and Apple Home. Until you connect one, everything is simulated.", comment: "Pantalla de bienvenida")
+                            : String(localized: "Home Assistant, Philips Hue, Homebridge and Apple Home. Until you connect one, everything is simulated.", comment: "Pantalla de bienvenida"))
             }
             .padding(.horizontal, 6)
             .padding(.vertical, compact ? 20 : 28)

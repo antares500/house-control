@@ -2,18 +2,18 @@ import Foundation
 import Network
 import dnssd
 
-/// The iPhone's side of the sync: finds the paired Mac on the local network, stays
-/// connected while the app is open and receives the floor plan whenever it changes.
+/// El lado del iPhone en la sincronización: encuentra el Mac emparejado en la red local, se
+/// mantiene conectado mientras la app está abierta y recibe el plano cada vez que cambia.
 @MainActor
 public final class SyncClient {
     public enum Status: Equatable {
-        /// No Mac has been paired yet.
+        /// Aún no se ha emparejado ningún Mac.
         case unpaired
-        /// Looking for the Mac on this network.
+        /// Buscando el Mac en esta red.
         case searching
         case connecting
         case connected
-        /// The Mac was found but would not talk to us; the text says why.
+        /// Se encontró el Mac, pero no quiso hablar con nosotros; el texto dice por qué.
         case failed(String)
     }
 
@@ -24,20 +24,20 @@ public final class SyncClient {
     private var browser: NWBrowser?
     private var channel: SyncChannel?
     private var retry: DispatchWorkItem?
-    /// What the Mac should be showing for this phone, and whether it has been told yet.
+    /// Lo que el Mac debería estar mostrando para este móvil, y si ya se le ha dicho.
     private var qrContent: String?
     private var qrUnsent = false
-    /// This phone's Apple Home devices, waiting to be sent to the Mac.
+    /// Los dispositivos Apple Home de este móvil, esperando enviarse al Mac.
     private var catalog: [[String: Any]]?
-    /// This phone's Home Assistant and Hue connections and Smart Life User Code, waiting to be
-    /// sent to the Mac.
+    /// Las conexiones de Home Assistant y Hue de este móvil y el User Code de Smart Life,
+    /// esperando enviarse al Mac.
     private var connections: (shared: [String: Any], userCode: String)?
-    /// Set to connect straight to a host and port instead of browsing (tests).
+    /// Se pone para conectar directamente a un host y puerto en vez de buscar (pruebas).
     var fixedEndpoint: NWEndpoint?
 
-    /// This device's name as the Mac shows it.
+    /// El nombre de este dispositivo tal como lo muestra el Mac.
     public var deviceName = "iPhone"
-    /// The revision of the plan this device already holds, so the Mac need not resend it.
+    /// La revisión del plano que este dispositivo ya tiene, para que el Mac no lo reenvíe.
     public var planRevision: (() -> String?)?
     public var onStatus: (() -> Void)?
     public var onState: ((SyncState) -> Void)?
@@ -46,8 +46,8 @@ public final class SyncClient {
         self.store = store
         pairing = store.read().flatMap { try? JSONDecoder().decode(SyncPairing.self, from: $0) }
         status = pairing == nil ? .unpaired : .searching
-        // HOUSE_SYNC_ENDPOINT=host:port skips the search and connects there (a simulator
-        // talking to a Mac whose Bonjour advertisement is not allowed, for instance).
+        // HOUSE_SYNC_ENDPOINT=host:port salta la búsqueda y conecta ahí (un simulador hablando
+        // con un Mac cuyo anuncio Bonjour no está permitido, por ejemplo).
         if let fixed = ProcessInfo.processInfo.environment["HOUSE_SYNC_ENDPOINT"]?.split(separator: ":"), fixed.count == 2,
            let port = NWEndpoint.Port(String(fixed[1])) {
             fixedEndpoint = .hostPort(host: NWEndpoint.Host(String(fixed[0])), port: port)
@@ -74,31 +74,31 @@ public final class SyncClient {
         set(.unpaired)
     }
 
-    /// Call when the app comes to the foreground.
+    /// Llamar cuando la app pasa a primer plano.
     public func start() {
         guard !running else { return }
         running = true
         if pairing != nil { search() }
     }
 
-    /// Call when the app goes to the background.
+    /// Llamar cuando la app pasa a segundo plano.
     public func stop() {
         running = false
         teardown()
         if pairing != nil { set(.searching) }
     }
 
-    /// Asks the Mac for its current state again.
+    /// Pide al Mac su estado actual otra vez.
     public func refresh() {
         guard running, pairing != nil else { return }
         if let channel, status == .connected { hello(on: channel) } else { teardown(); search() }
     }
 
-    /// Asks the Mac to display `content` as a QR code (nil takes it down again). Used for
-    /// the Smart Life login, which has to be scanned by the Smart Life app on this phone.
-    /// Returns false when the Mac is not connected right now; the request is then delivered
-    /// as soon as it is. (The code is scanned from another app, so this one is in the
-    /// background, and disconnected, for most of the time the code is up.)
+    /// Pide al Mac que muestre `content` como código QR (nil lo retira). Se usa para el inicio
+    /// de sesión de Smart Life, que tiene que escanear la app de Smart Life de este móvil.
+    /// Devuelve false cuando el Mac no está conectado ahora mismo; la petición se entrega
+    /// entonces en cuanto lo esté. (El código se escanea desde otra app, así que esta está en
+    /// segundo plano, y desconectada, casi todo el tiempo que el código está en pantalla.)
     @discardableResult
     public func showQR(_ content: String?) -> Bool {
         qrContent = content
@@ -106,15 +106,15 @@ public final class SyncClient {
         return flushQR()
     }
 
-    /// Hands the Mac this phone's Apple Home devices (the Mac cannot see Apple Home itself),
-    /// now or as soon as it is connected.
+    /// Entrega al Mac los dispositivos Apple Home de este móvil (el Mac no puede ver Apple Home
+    /// por sí mismo), ahora o en cuanto esté conectado.
     public func sendCatalog(_ devices: [[String: Any]]) {
         catalog = devices
         flushCatalog()
     }
 
-    /// Hands the Mac this phone's connections, now or as soon as it is connected. The Mac
-    /// keeps whichever side changed a platform last.
+    /// Entrega al Mac las conexiones de este móvil, ahora o en cuanto esté conectado. El Mac
+    /// conserva el lado que cambió una plataforma en último lugar.
     public func sendConnections(_ shared: [String: Any], userCode: String) {
         connections = (shared, userCode)
         flushConnections()
@@ -126,9 +126,9 @@ public final class SyncClient {
         self.connections = nil
     }
 
-    /// Sends a floor plan edited on this phone to the Mac (the file byte for byte, so both
-    /// sides compute the same revision). Not queued: false when the Mac is not connected
-    /// right now, and the next state it sends decides what happens to the edit.
+    /// Envía al Mac un plano editado en este móvil (el archivo byte a byte, para que ambos
+    /// lados calculen la misma revisión). No se encola: false cuando el Mac no está conectado
+    /// ahora mismo, y el siguiente estado que envíe decide qué pasa con la edición.
     @discardableResult
     public func sendPlan(_ data: Data) -> Bool {
         guard let channel, status == .connected, let text = String(data: data, encoding: .utf8) else { return false }
@@ -151,7 +151,7 @@ public final class SyncClient {
         return true
     }
 
-    // MARK: - Connection
+    // MARK: - Conexión
 
     private func set(_ new: Status) {
         guard new != status else { return }
@@ -192,9 +192,9 @@ public final class SyncClient {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if case .failed = state { self.scheduleRetry() }
-                // No permission to use the local network: say so instead of searching forever.
+                // Sin permiso para usar la red local: decirlo en vez de buscar para siempre.
                 if case .waiting(let error) = state, case .dns(let code) = error, code == DNSServiceErrorType(kDNSServiceErr_PolicyDenied) {
-                    self.set(.failed("Allow House Control to use the local network in Settings → Privacy & Security → Local Network."))
+                    self.set(.failed("Permite a House Control usar la red local en Ajustes → Privacidad y seguridad → Red local."))
                 }
             }
         }
@@ -223,9 +223,9 @@ public final class SyncClient {
         channel.onClose = { [weak self] error in
             guard let self else { return }
             self.channel = nil
-            // The handshake fails when the Mac's key was reset since this phone was paired.
+            // El handshake falla cuando la clave del Mac se restableció desde que este móvil se emparejó.
             if case .some(.tls) = error {
-                self.set(.failed("\(pairing.name) did not accept this pairing. Pair again on the computer: Pair Phone… (Pair iPhone… in older versions) in House Control's menu"))
+                self.set(.failed("\(pairing.name) no aceptó este emparejamiento. Empareja otra vez en el ordenador: Emparejar móvil… (Emparejar iPhone… en versiones antiguas) en el menú de House Control"))
             } else if self.running {
                 self.set(.searching)
             }

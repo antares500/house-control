@@ -1,16 +1,16 @@
-// Christmas mode round the home: snow falling past the walls and settling on their tops, a
-// snowy ground that glints, snowy fir trees and a snowman outside, lights along the tops of
-// the outer walls and round the windows — and, now and then, Santa's sleigh flying over.
+// Modo Navidad alrededor de la casa: nieve cayendo junto a las paredes y posándose en sus altos, un
+// suelo nevado que destella, abetos nevados y un muñeco de nieve fuera, luces a lo largo de los altos de
+// las paredes exteriores y alrededor de las ventanas — y, de vez en cuando, el trineo de Papá Noel volando por encima.
 //
-// The falling snow and the glints are worked out on the GPU from a clock (one uniform a frame),
-// so a few thousand flakes cost nothing on the CPU. With "reduce motion" on, the snow still
-// falls, slower and straight down, and the lights stay steady.
+// La nieve que cae y los destellos se calculan en la GPU desde un reloj (un uniform por fotograma),
+// así que unos miles de copos no cuestan nada en la CPU. Con "reducir movimiento" activado, la nieve sigue
+// cayendo, más despacio y directamente hacia abajo, y las luces se quedan fijas.
 //
-// It all runs at every frame while the mode is on, so it is kept cheap for phones. What stands
-// outside is lit by the moon and the sky only, in a small shader of its own: the stock materials
-// would work out every lamp in the home (and its shadows) for every pixel of snow. The trees and
-// the snowman are one mesh that grows on the GPU, Santa's sleigh a handful, and the bulbs twinkle
-// on the GPU too.
+// Todo corre en cada fotograma mientras el modo está encendido, así que se mantiene barato para teléfonos. Lo que está
+// fuera lo iluminan solo la luna y el cielo, en un pequeño shader propio: los materiales de serie
+// calcularían cada lámpara de la casa (y sus sombras) para cada píxel de nieve. Los árboles y
+// el muñeco de nieve son una malla que crece en la GPU, el trineo de Papá Noel un puñado, y las bombillas destellan
+// en la GPU también.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cyl, mat, at, rng } from './kit.js';
@@ -21,7 +21,7 @@ const smooth = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3
 const backOut = (x) => { const t = Math.min(1, Math.max(0, x)) - 1; return 1 + t * t * (2.6 * t + 1.6); };
 
 let dotTexture = null;
-// A soft round dot, for snowflakes, glints and the bulbs along the walls.
+// Un punto redondo suave, para copos de nieve, destellos y las bombillas a lo largo de las paredes.
 function dot() {
   if (dotTexture) return dotTexture;
   const c = document.createElement('canvas');
@@ -38,14 +38,14 @@ function dot() {
   return dotTexture;
 }
 
-// Pixels per metre at one metre from the camera, for point sizes given in metres.
+// Píxeles por metro a un metro de la cámara, para tamaños de punto dados en metros.
 const drawSize = new THREE.Vector2();
 function pointScale(renderer, camera) {
   renderer.getDrawingBufferSize(drawSize);
   return drawSize.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
 }
 
-/* ---------- falling snow ---------- */
+/* ---------- nieve que cae ---------- */
 
 const SNOW_VERTEX = /* glsl */ `
   attribute float speed;
@@ -57,9 +57,9 @@ const SNOW_VERTEX = /* glsl */ `
   uniform float sway;
   uniform float roofY;
   uniform float opacity;
-  uniform vec4 area;   // x0, z0, width, depth of the box the snow falls through
-  uniform vec2 column; // its floor and height
-  uniform vec4 roof;   // minX, minZ, maxX, maxZ of the home: snow settles on its walls there
+  uniform vec4 area;   // x0, z0, ancho, profundidad de la caja por la que cae la nieve
+  uniform vec2 column; // su suelo y altura
+  uniform vec4 roof;   // minX, minZ, maxX, maxZ de la casa: la nieve se posa en sus paredes ahí
   varying float vAlpha;
   void main() {
     vec3 p = position;
@@ -68,7 +68,7 @@ const SNOW_VERTEX = /* glsl */ `
     float w = time * (0.45 + phase * 0.9) + phase * 40.0;
     p.x += sin(w) * 0.14 * sway;
     p.z += cos(w * 0.77) * 0.14 * sway;
-    // In at the top, out at the bottom and at the ends the wind carries it round from.
+    // Entra por arriba, sale por abajo y por los extremos de los que el viento la trae de vuelta.
     float a = smoothstep(column.x, column.x + 0.3, p.y) * (1.0 - smoothstep(column.x + column.y - 1.0, column.x + column.y, p.y));
     a *= smoothstep(0.0, 1.2, min(p.x - area.x, area.x + area.z - p.x));
     if (p.x > roof.x && p.x < roof.z && p.z > roof.y && p.z < roof.w) a *= smoothstep(roofY, roofY + 0.3, p.y);
@@ -88,7 +88,7 @@ const SNOW_FRAGMENT = /* glsl */ `
   }
 `;
 
-// Flakes falling through `box` ({ x0, x1, z0, z1, y0, y1 }), more of them the bigger it is.
+// Copos cayendo por `box` ({ x0, x1, z0, z1, y0, y1 }), más cuantos más grande es.
 function snowfall(box, rand) {
   const w = box.x1 - box.x0;
   const d = box.z1 - box.z0;
@@ -102,7 +102,7 @@ function snowfall(box, rand) {
     pos[i * 3] = box.x0 + rand() * w;
     pos[i * 3 + 1] = box.y0 + rand() * h;
     pos[i * 3 + 2] = box.z0 + rand() * d;
-    // Most flakes are small; a few big, slow, soft ones drift past closer to the eye.
+    // La mayoría de los copos son pequeños; unos pocos grandes, lentos y suaves derivan más cerca del ojo.
     const r = rand();
     size[i] = r < 0.72 ? 0.028 + rand() * 0.018 : r < 0.95 ? 0.05 + rand() * 0.02 : 0.08 + rand() * 0.04;
     speed[i] = (0.35 + rand() * 0.35) * (size[i] > 0.07 ? 0.7 : 1);
@@ -128,11 +128,11 @@ function snowfall(box, rand) {
   return { points, uniforms };
 }
 
-/* ---------- the ground ---------- */
+/* ---------- el suelo ---------- */
 
-// The ground round the home: white, shaded into soft drifts, fading out into the night, with a
-// soft shadow under each thing in `spots` ([x, z, r] from its centre). It is lit by the moon
-// and the sky only (see update), so it costs next to nothing however much of the view it fills.
+// El suelo alrededor de la casa: blanco, sombreado en ventisqueros suaves, desvaneciéndose en la noche, con una
+// sombra suave bajo cada cosa en `spots` ([x, z, r] desde su centro). Lo iluminan solo la luna
+// y el cielo (ver update), así que cuesta casi nada llene lo que llene de la vista.
 const GROUND_VERTEX = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -169,7 +169,7 @@ function snowGround(radius, spots, rand) {
     g.fillStyle = grad;
     g.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  // The circle's uv runs along x and against z (it is laid down flat), the canvas top down.
+  // La uv del círculo corre a lo largo de x y contra z (está tumbado plano), el lienzo de arriba abajo.
   const px = size / (2 * radius);
   for (const [x, z, r] of spots) {
     const u = size / 2 + x * px;
@@ -209,21 +209,21 @@ function snowGround(radius, spots, rand) {
   return { mesh, uniforms, albedo: new THREE.Color('#e3eaf5') };
 }
 
-// A colour (sRGB hex) times an intensity, in linear light, as a vector for a uniform.
+// Un color (hex sRGB) por una intensidad, en luz lineal, como vector para un uniform.
 function lit(hex, k = 1) {
   const c = new THREE.Color(hex).multiplyScalar(k);
   return new THREE.Vector3(c.r, c.g, c.b);
 }
 
-/* ---------- moonlit meshes ---------- */
+/* ---------- mallas a la luz de la luna ---------- */
 
-// Things outside, all in one geometry: each vertex has its colour, its glow (emissive) and
-// where its thing grows out of the snow from, with the delay before it does. Diffuse light
-// from the moon and the sky only, the way MeshStandardMaterial would work it out.
+// Cosas de fuera, todas en una geometría: cada vértice tiene su color, su resplandor (emisivo) y
+// de dónde crece su cosa desde la nieve, con el retraso antes de hacerlo. Luz difusa
+// solo de la luna y el cielo, como lo calcularía MeshStandardMaterial.
 const MOONLIT_VERTEX = /* glsl */ `
   attribute vec3 color;
   attribute vec3 glow;
-  attribute vec4 grow; // xyz: the foot it grows from; w: its delay
+  attribute vec4 grow; // xyz: el pie del que crece; w: su retraso
   uniform float growth;
   uniform float rising;
   uniform float still;
@@ -264,9 +264,9 @@ function moonlitMaterial(sky) {
   });
 }
 
-// `obj`'s meshes as plain geometries for a moonlit mesh — in obj's parent's space, or with
-// `local` in obj's own — each with its material's colour and glow, growing from `foot` after
-// `delay`. `flat` gives faceted normals; meshes under `skip` are left out.
+// Las mallas de `obj` como geometrías simples para una malla a la luz de la luna —en el espacio del padre de obj, o con
+// `local` en el propio de obj— cada una con el color y resplandor de su material, creciendo desde `foot` tras
+// `delay`. `flat` da normales facetadas; las mallas bajo `skip` se dejan fuera.
 function bake(obj, { foot = obj.position, delay = 0, flat = false, local = false, skip = [] } = {}) {
   obj.updateMatrixWorld(true);
   const base = local ? obj.matrixWorld.clone().invert()
@@ -284,7 +284,7 @@ function bake(obj, { foot = obj.position, delay = 0, flat = false, local = false
       const n = g.attributes.position.count;
       const m = o.material;
       if (!g.attributes.color) {
-        // Metal has little colour of its own in moonlight: darker, and its glow does the rest.
+        // El metal tiene poco color propio a la luz de la luna: más oscuro, y su resplandor hace el resto.
         g.setAttribute('color', new THREE.BufferAttribute(fill(n, m.color.clone().multiplyScalar(1 - (m.metalness || 0) * 0.55).toArray()), 3));
       }
       const e = m.emissive ? m.emissive.clone().multiplyScalar(m.emissiveIntensity ?? 1) : new THREE.Color(0);
@@ -298,7 +298,7 @@ function bake(obj, { foot = obj.position, delay = 0, flat = false, local = false
   return out;
 }
 
-// Swaps `group`'s meshes (but those under `skip`) for one moonlit mesh in their place.
+// Cambia las mallas de `group` (menos las bajo `skip`) por una malla a la luz de la luna en su lugar.
 function flatten(group, material, skip = []) {
   const geos = bake(group, { local: true, skip });
   const gone = [];
@@ -332,7 +332,7 @@ const GLINT_FRAGMENT = /* glsl */ `
   }
 `;
 
-// Glints that catch the light here and there on the snow.
+// Destellos que atrapan la luz aquí y allá en la nieve.
 function glints(points, rand) {
   const n = points.length / 3;
   const geo = new THREE.BufferGeometry()
@@ -348,11 +348,11 @@ function glints(points, rand) {
   return { mesh, uniforms };
 }
 
-/* ---------- outside: fir trees and a snowman ---------- */
+/* ---------- fuera: abetos y un muñeco de nieve ---------- */
 
-// Dark needles with snow lying on every tip.
+// Agujas oscuras con nieve sobre cada punta.
 const SNOWY_NEEDLES = { base: '#143524', tip: '#f2f6fb' };
-// Only baked (see bake): its colours are in the geometry.
+// Solo horneado (ver bake): sus colores están en la geometría.
 const firMaterial = new THREE.MeshStandardMaterial({ roughness: 0.95 });
 
 function colored(geo, hex) {
@@ -364,8 +364,8 @@ function colored(geo, hex) {
   return geo;
 }
 
-// A snowy fir `h` metres tall, all one mesh: its trunk, its tiers and a mound of snow round it.
-// Returns the mesh and the outer radius at a height, for the lights some of them wear.
+// Un abeto nevado de `h` metros de alto, todo una malla: su tronco, sus pisos y un montículo de nieve alrededor.
+// Devuelve la malla y el radio exterior a una altura, para las luces que algunos llevan.
 function fir(h, material, rand) {
   const R = h * (0.27 + rand() * 0.07);
   const trunkH = h * 0.12;
@@ -396,8 +396,8 @@ function fir(h, material, rand) {
   return { mesh, outer, y0, span };
 }
 
-// A snowman of three balls, with coal eyes and buttons, a carrot nose, twig arms, a hat and a
-// scarf. He looks along +z.
+// Un muñeco de nieve de tres bolas, con ojos y botones de carbón, nariz de zanahoria, brazos de ramita, sombrero y
+// bufanda. Mira a lo largo de +z.
 function snowman() {
   const g = new THREE.Group();
   const snow = new THREE.MeshStandardMaterial({ color: '#f4f7fc', roughness: 0.9, emissive: '#22304c', emissiveIntensity: 0.35 });
@@ -442,9 +442,9 @@ function snowman() {
   return g;
 }
 
-/* ---------- Santa ---------- */
+/* ---------- Papá Noel ---------- */
 
-// A reindeer looking along +z, its legs on pivots so it can gallop through the air.
+// Un reno mirando a lo largo de +z, sus patas en pivotes para poder galopar por el aire.
 function reindeer(nose) {
   const g = new THREE.Group();
   const fur = mat('#7a5534', { rough: 0.9 });
@@ -487,7 +487,7 @@ function reindeer(nose) {
     g.add(ear);
   }
   g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), pale), 0, 0.55, -0.31));
-  // A red harness with a gold bell.
+  // Un arnés rojo con un cascabel dorado.
   const strap = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.018, 6, 16), mat('#b3202c', { rough: 0.5 }));
   strap.position.set(0, 0.5, 0.12);
   g.add(strap);
@@ -509,8 +509,8 @@ function reindeer(nose) {
   return g;
 }
 
-// Santa on his sleigh with a sack of presents behind him and four reindeer in front, all
-// looking along +z. Returns the group, the reindeer and where the runners trail sparks from.
+// Papá Noel en su trineo con un saco de regalos tras él y cuatro renos delante, todos
+// mirando a lo largo de +z. Devuelve el grupo, los renos y de dónde dejan chispas los patines.
 function sleighTeam(material) {
   const team = new THREE.Group();
   const sleigh = new THREE.Group();
@@ -518,7 +518,7 @@ function sleighTeam(material) {
   const red = new THREE.MeshStandardMaterial({ color: '#b5121b', roughness: 0.4, metalness: 0.15 });
   const gold = new THREE.MeshStandardMaterial({ color: '#e2b552', roughness: 0.25, metalness: 0.85, emissive: '#5a3a00', emissiveIntensity: 0.4 });
 
-  // The body: a side profile with a curled front, extruded across the sleigh's width.
+  // El cuerpo: un perfil lateral con el frente rizado, extruido a lo ancho del trineo.
   const W = 0.62;
   const shape = new THREE.Shape();
   shape.moveTo(-0.6, 0);
@@ -534,13 +534,13 @@ function sleighTeam(material) {
   bodyGeo.rotateY(-Math.PI / 2);
   bodyGeo.translate(W / 2, 0.12, 0);
   sleigh.add(new THREE.Mesh(bodyGeo, red));
-  // A gold trim along each side.
+  // Un ribete dorado a lo largo de cada lado.
   for (const side of [-1, 1]) {
     const trim = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.035, 0.86), gold);
     trim.position.set(side * (W / 2 + 0.02), 0.3, 0);
     sleigh.add(trim);
   }
-  // Runners curling up at the front, on struts.
+  // Patines que se rizan hacia arriba delante, sobre puntales.
   for (const side of [-1, 1]) {
     const x = side * (W / 2 - 0.04);
     const curve = new THREE.CatmullRomCurve3([
@@ -551,7 +551,7 @@ function sleighTeam(material) {
     for (const z of [-0.4, 0.3]) sleigh.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 6), gold), x, 0.04, z));
   }
 
-  // Santa, sitting at the back.
+  // Papá Noel, sentado atrás.
   const santa = new THREE.Group();
   santa.position.set(0, 0.34, -0.3);
   const coat = mat('#c8141e', { rough: 0.7 });
@@ -586,7 +586,7 @@ function sleighTeam(material) {
     santa.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), mat('#202227', { rough: 0.7 })), side * 0.15, 0.2, 0.25));
   }
   sleigh.add(santa);
-  // His sack, bulging with presents.
+  // Su saco, abultado de regalos.
   const sack = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), mat('#7a4f2c', { rough: 0.95 }));
   sack.scale.set(1, 1.1, 0.9);
   sack.position.set(0, 0.52, -0.52);
@@ -598,7 +598,7 @@ function sleighTeam(material) {
     sleigh.add(gift);
   }
 
-  // The team: two pairs, Rudolph in the lead on the left.
+  // El equipo: dos parejas, Rudolph al frente a la izquierda.
   const deer = [];
   for (let row = 0; row < 2; row++) {
     for (const side of [-1, 1]) {
@@ -609,7 +609,7 @@ function sleighTeam(material) {
       team.add(r);
     }
   }
-  // Reins from Santa's hands to the leaders' harness.
+  // Riendas de las manos de Papá Noel al arnés de los de delante.
   const reins = [];
   for (const side of [-1, 1]) {
     reins.push(side * 0.15, 0.55, -0.05, side * 0.24, 0.43, 1.45);
@@ -617,8 +617,8 @@ function sleighTeam(material) {
   }
   team.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(reins, 3)),
     new THREE.LineBasicMaterial({ color: '#d8b04a' })));
-  // A few dozen draws rather than a couple of hundred: the sleigh with Santa is one, each
-  // reindeer one and a leg apiece.
+  // Unas docenas de dibujos en vez de un par de cientos: el trineo con Papá Noel es uno, cada
+  // reno uno y una pata cada uno.
   flatten(sleigh, material);
   for (const r of deer) {
     for (const leg of r.userData.legs) flatten(leg, material);
@@ -627,13 +627,13 @@ function sleighTeam(material) {
   return { team, deer };
 }
 
-/* ---------- the lights along the walls and on the trees ---------- */
+/* ---------- las luces a lo largo de las paredes y en los árboles ---------- */
 
-// Old-fashioned big multicoloured bulbs, and warm white ones.
+// Bombillas grandes multicolores a la antigua, y blancas cálidas.
 const MULTI = ['#ff3b3b', '#ffb21f', '#2fd85c', '#3b82ff', '#ff4fd2', '#fff1c9'];
 const WARM = ['#ffd47a', '#ffe7b3', '#ffc35a'];
 
-// Bulbs twinkle on the GPU: each has its colour and a phase, the string a clock and a level.
+// Las bombillas destellan en la GPU: cada una tiene su color y una fase, la hebra un reloj y un nivel.
 const BULB_VERTEX = /* glsl */ `
   attribute vec3 color;
   attribute float phase;
@@ -660,7 +660,7 @@ const BULB_FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(vColor, a);
   }
 `;
-// One uniform set for every string: they all twinkle to the same clock.
+// Un conjunto de uniforms para cada hebra: todas destellan con el mismo reloj.
 const bulbUniforms = () => ({
   map: { value: dot() }, time: { value: 0 }, level: { value: 0 }, still: { value: 0 }, scale: { value: 400 },
 });
@@ -680,14 +680,14 @@ function bulbString(points, palette, size, uniforms, rand) {
   }));
   pts.visible = false;
   pts.frustumCulled = false;
-  // Points sized like PointsMaterial's: `size` metres at half the drawing buffer's height.
+  // Puntos dimensionados como los de PointsMaterial: `size` metros a la mitad de la altura del búfer de dibujo.
   pts.onBeforeRender = (renderer) => { renderer.getDrawingBufferSize(drawSize); uniforms.scale.value = drawSize.y / 2; };
   return { pts };
 }
 
-// Snow lying along the tops of the outer walls: lumps of it, one instanced mesh per side, on
-// `stretches` ({ axis, c, a, b, y }). The mesh stands at the wall top, so scaling it in y
-// lets the snow settle on and melt off.
+// Nieve sobre los altos de las paredes exteriores: montones de ella, una malla instanciada por lado, en
+// `stretches` ({ axis, c, a, b, y }). La malla está en lo alto de la pared, así que escalarla en y
+// deja que la nieve se pose y se derrita.
 const lumpGeo = new THREE.SphereGeometry(1, 9, 6);
 function wallSnow(stretches, material, rand) {
   const lumps = [];
@@ -712,9 +712,9 @@ function wallSnow(stretches, material, rand) {
 }
 
 /**
- * Christmas mode round the home. `houses` are the floors' `buildHouse` results (their `decor`
- * says where the lights and the snow on the walls go) with the group each floor is in;
- * `azimuth()` is where the camera looks from, in degrees, which Santa flies across.
+ * Modo Navidad alrededor de la casa. `houses` son los resultados de `buildHouse` de las plantas (su `decor`
+ * dice dónde van las luces y la nieve en las paredes) con el grupo en el que está cada planta;
+ * `azimuth()` es desde dónde mira la cámara, en grados, que Papá Noel cruza volando.
  */
 export function createChristmas(scene, config, houses, { azimuth = () => config.camera.azimuth } = {}) {
   const root = new THREE.Group();
@@ -726,9 +726,9 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
   const cz = (minZ + maxZ) / 2;
   const span = Math.max(maxX - minX, maxZ - minZ);
   const groundR = span * 0.75 + 3.5;
-  const ground0 = -0.3; // the ground is level with the foot of the plinth
+  const ground0 = -0.3; // el suelo está a la altura del pie del zócalo
 
-  // The moon and the sky light everything outside (see moonlit); their uniforms are shared.
+  // La luna y el cielo iluminan todo lo de fuera (ver moonlit); sus uniforms se comparten.
   let moon = null;
   let hemi = null;
   scene.traverse((o) => { if (o.isDirectionalLight && !moon) moon = o; if (o.isHemisphereLight && !hemi) hemi = o; });
@@ -739,21 +739,21 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
   const outsideMat = moonlitMaterial(sky);
   const santaMat = moonlitMaterial(sky);
 
-  // Where the home ends in a direction: the distance from its centre to the plinth's edge.
+  // Dónde termina la casa en una dirección: la distancia de su centro al borde del zócalo.
   const hw = (maxX - minX) / 2 + 0.35;
   const hd = (maxZ - minZ) / 2 + 0.35;
   const edge = (a) => Math.min(hw / Math.max(1e-3, Math.abs(Math.cos(a))), hd / Math.max(1e-3, Math.abs(Math.sin(a))));
-  // The camera looks from this direction (x, z) by default; things in front of the home stay low.
+  // La cámara mira desde esta dirección (x, z) por defecto; las cosas delante de la casa se quedan bajas.
   const az0 = THREE.MathUtils.degToRad(config.camera.azimuth);
   const front = (a) => Math.cos(a) * Math.sin(az0) + Math.sin(a) * Math.cos(az0);
 
-  // What stands outside, baked into one mesh that grows out of the snow on the GPU: each thing
-  // pops up in turn. The lights on the trees grow with them (growers).
+  // Lo que está fuera, horneado en una malla que crece desde la nieve en la GPU: cada cosa
+  // aparece por turnos. Las luces de los árboles crecen con ellos (growers).
   const parts = [];
   const growers = [];
-  const spots = []; // [x, z, r] from the centre: soft shadows on the snow
+  const spots = []; // [x, z, r] desde el centro: sombras suaves en la nieve
 
-  // The snowman, at the side of the home's front corner, turned to the camera.
+  // El muñeco de nieve, al lado de la esquina delantera de la casa, girado hacia la cámara.
   const man = snowman();
   {
     const a = Math.atan2(Math.cos(az0), Math.sin(az0)) + 0.62;
@@ -764,7 +764,7 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
     spots.push([man.position.x - cx, man.position.z - cz, 0.55]);
   }
 
-  // Fir trees in a loose ring round the home: tall behind and at the sides, small in front.
+  // Abetos en un anillo suelto alrededor de la casa: altos detrás y a los lados, pequeños delante.
   const strings = [];
   const bulbs = bulbUniforms();
   const firs = [];
@@ -796,7 +796,7 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
   outside.add(new THREE.Mesh(mergeGeometries(parts), outsideMat));
   for (const g of parts) g.dispose();
 
-  // A few of the tall ones at the sides and behind wear lights, warm white and coloured in turn.
+  // Unos pocos de los altos a los lados y detrás llevan luces, blancas cálidas y de colores por turnos.
   const tall = firs.filter((f) => f.h > 1.4 && f.facing < 0.3);
   const pick = Math.min(4, tall.length);
   for (let k = 0; k < pick; k++) {
@@ -820,7 +820,7 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
     strings.push(string);
   }
 
-  // Glints on the snow round the home.
+  // Destellos en la nieve alrededor de la casa.
   const glintPts = [];
   for (let i = 0; i < 520; i++) {
     const a = rand() * TAU;
@@ -830,13 +830,13 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
   const glint = glints(glintPts, rand);
   outside.add(glint.mesh);
 
-  // Snow: falling through a box a little bigger than the home and its garden.
+  // Nieve: cayendo por una caja un poco más grande que la casa y su jardín.
   const pad = 3.5;
   const fall = snowfall({ x0: minX - pad, x1: maxX + pad, z0: minZ - pad, z1: maxZ + pad, y0: ground0, y1: 7 }, rand);
   root.add(fall.points);
 
-  // Lights along the walls, parented to the walls so they sink with a wall that is cut away,
-  // and the snow lying on their tops.
+  // Luces a lo largo de las paredes, emparentadas a las paredes para que se hundan con una pared recortada,
+  // y la nieve sobre sus altos.
   const capMat = new THREE.MeshStandardMaterial({ color: '#f2f6fc', roughness: 0.92, emissive: '#26344f', emissiveIntensity: 0.45 });
   const caps = [];
   for (const { house } of houses) {
@@ -850,7 +850,7 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
     }
   }
 
-  // Santa: now and then his sleigh flies over the home, trailing sparks.
+  // Papá Noel: de vez en cuando su trineo vuela sobre la casa, dejando chispas.
   const air = new THREE.Group();
   root.add(air);
   const { team, deer } = sleighTeam(santaMat);
@@ -875,13 +875,13 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
   let nextSpark = 0;
   let sparksAlive = false;
   let flight = null;   // { from, to, height, t, duration }
-  let untilSanta = 6;  // seconds till the next flight
+  let untilSanta = 6;  // segundos hasta el próximo vuelo
   const v = new THREE.Vector3();
   const ahead = new THREE.Vector3();
 
   function startFlight() {
     const a = THREE.MathUtils.degToRad(azimuth());
-    // Across the view, from one side to the other, a little behind the home.
+    // Cruzando la vista, de un lado al otro, un poco detrás de la casa.
     const right = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a));
     const away = new THREE.Vector3(-Math.sin(a), 0, -Math.cos(a));
     const dir = rand() < 0.5 ? 1 : -1;
@@ -898,7 +898,7 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
     sparks.visible = true;
   }
 
-  // Where the sleigh is at `s` (0…1) of its flight: a gentle swoop down over the home.
+  // Dónde está el trineo en `s` (0…1) de su vuelo: una suave caída en picado sobre la casa.
   function flightAt(s, out) {
     out.lerpVectors(flight.from, flight.to, s);
     out.y = flight.height + 1.1 * (1 - Math.sin(Math.PI * s)) + 0.12 * Math.sin(s * TAU * 3);
@@ -926,7 +926,7 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
           r.position.y = -0.08 + Math.sin(w) * 0.04;
           for (const leg of r.userData.legs) leg.rotation.x = (leg.userData.front ? 1 : -1) * (0.25 + 0.55 * Math.sin(w));
         }
-        // Sparks from the runners, falling and fading behind.
+        // Chispas de los patines, cayendo y desvaneciéndose detrás.
         nextSpark -= dt;
         while (nextSpark <= 0) {
           nextSpark += 1 / 45;
@@ -944,7 +944,7 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
         }
       }
     }
-    // Between flights there is nothing to move or send to the GPU.
+    // Entre vuelos no hay nada que mover ni enviar a la GPU.
     if (!sparksAlive) return;
     let alive = false;
     for (let i = 0; i < SPARKS; i++) {
@@ -963,12 +963,12 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
   }
 
   let on = false;
-  let fade = 0;  // the snow, the lights and the ground fading in and out
-  let grow = 0;  // the trees and the snowman coming up out of the snow
+  let fade = 0;  // la nieve, las luces y el suelo apareciendo y desapareciendo
+  let grow = 0;  // los árboles y el muñeco de nieve saliendo de la nieve
   let time = 0;
   let level = config.levels[0];
 
-  // The moon goes round with the camera: what is outside is lit from where it is now.
+  // La luna gira con la cámara: lo de fuera se ilumina desde donde está ahora.
   const tint = new THREE.Color();
   function moonlight() {
     if (moon) {
@@ -982,7 +982,7 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
       tint.copy(hemi.groundColor).multiplyScalar(hemi.intensity);
       sky.earth.value.set(tint.r, tint.g, tint.b);
     }
-    // The ground lies flat: one light for all of it.
+    // El suelo está plano: una luz para todo él.
     const up = Math.max(0, sky.moonDir.value.y);
     const m = sky.moonColor.value;
     const k = sky.sky.value;
@@ -990,10 +990,10 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
     ground.uniforms.light.value.set(r * (m.x * up + k.x) / Math.PI, g * (m.y * up + k.y) / Math.PI, b * (m.z * up + k.z) / Math.PI);
   }
 
-  // The floors under the one on show stay drawn, so the garden does too: the snow falls from
-  // above the floor on show all the way to the ground and settles on that floor's walls.
+  // Las plantas bajo la que se muestra siguen dibujadas, así que el jardín también: la nieve cae desde
+  // sobre la planta en muestra hasta el suelo y se posa en las paredes de esa planta.
   function placeLevel() {
-    if (!flight) air.position.y = level.elevation; // mid-flight the sleigh climbs there (update)
+    if (!flight) air.position.y = level.elevation; // en mitad del vuelo el trineo sube ahí (update)
     fall.uniforms.column.value.set(ground0, level.elevation + 7 - ground0);
     const b = config.bounds;
     fall.uniforms.roof.value.set(b.minX - 0.1, b.minZ - 0.1, b.maxX + 0.1, b.maxZ + 0.1);
@@ -1002,16 +1002,16 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
 
   return {
     get on() { return on; },
-    /** True while anything of it moves (snow falls, bulbs twinkle, it fades in or out). */
+    /** True mientras algo de él se mueve (nieve que cae, bombillas que destellan, aparece o desaparece). */
     get animating() { return on || fade > 0.001 || grow > 0.001 || Boolean(flight); },
     set(next) {
       on = Boolean(next);
       if (on) { root.visible = true; untilSanta = Math.min(untilSanta, 6); }
     },
     setLevel(l) { level = l; placeLevel(); },
-    /** Sends Santa over now (if he is not already on his way). */
+    /** Envía a Papá Noel ahora (si no viene ya de camino). */
     santa() { if (on && !flight) startFlight(); },
-    /** Moves everything on by `dt` seconds. */
+    /** Mueve todo `dt` segundos. */
     update(dt) {
       const goal = on ? 1 : 0;
       if (fade === goal && grow === goal && !on && !flight) return;
@@ -1028,7 +1028,7 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
       fall.uniforms.opacity.value = 0.9 * fade;
       fall.uniforms.wind.value = still ? 0 : 0.12;
       fall.uniforms.sway.value = still ? 0 : 1;
-      // With less motion the snow falls slower: its clock runs at 60%.
+      // Con menos movimiento la nieve cae más despacio: su reloj corre al 60 %.
       if (still) fall.uniforms.time.value = time * 0.6;
       glint.uniforms.time.value = still ? time * 0.3 : time;
       glint.uniforms.opacity.value = fade;

@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Puts the String Catalogs of the iPhone/iPad app and its widgets into the repository's layout
-after Xcode refreshed them from the code (tools/l10n/export.sh runs it).
+"""Pone los String Catalogs de la app de iPhone/iPad y sus widgets en el formato del repositorio
+después de que Xcode los actualice desde el código (lo ejecuta tools/l10n/export.sh).
 
-    tools/l10n/normalize.py [edition-snapshot-dir …]
+    tools/l10n/normalize.py [dir-instantánea-edición …]
 
-Each snapshot folder holds `app.xcstrings` and `widgets.xcstrings` as one edition's export left
-them. An export drops the untranslated keys the code of that edition does not use (Smart Life's
-screens are not in the App Store edition), so the keys of every edition are put back together:
-a key any edition uses is kept, without a "stale" mark. Then:
+Cada carpeta de instantánea contiene `app.xcstrings` y `widgets.xcstrings` tal como los dejó la exportación de una edición.
+Una exportación descarta las claves sin traducir que el código de esa edición no usa (las pantallas de Smart Life
+no están en la edición App Store), así que las claves de todas las ediciones se vuelven a juntar:
+una clave que use cualquier edición se conserva, sin marca "stale". Después:
 
-- English plural forms for the counts in PLURALS (the key is the "other" form),
-- comments for keys that reach the code through a helper's argument (COMMENTS), where Xcode
-  finds none,
-- shouldTranslate false for the brand and for keys that are only placeholders,
+- formas plurales en inglés para los recuentos de PLURALS (la clave es la forma "other"),
+- comentarios para las claves que llegan al código por el argumento de un helper (COMMENTS), donde Xcode
+  no encuentra ninguno,
+- shouldTranslate false para la marca y para las claves que son solo marcadores,
 
-and every catalog is written as merge.py writes it (indent 2, sorted keys, " : ").
+y cada catálogo se escribe como lo escribe merge.py (sangría 2, claves ordenadas, " : ").
 """
 import json
 import os
@@ -25,7 +25,7 @@ APP = "ios/Resources/Localizable.xcstrings"
 WIDGETS = "widgets/Resources/Localizable.xcstrings"
 INFOPLISTS = ["ios/Resources/AppStore/InfoPlist.xcstrings", "ios/Resources/SmartLife/InfoPlist.xcstrings"]
 
-# English "one" forms of the keys that count something.
+# Formas "one" en inglés de las claves que cuentan algo.
 PLURALS = {
     APP: {
         "%lld rooms": "%lld room",
@@ -42,77 +42,77 @@ PLURALS = {
     },
 }
 
-# Keys passed to a helper that takes a LocalizedStringKey: Xcode extracts them without a comment.
+# Claves pasadas a un helper que toma un LocalizedStringKey: Xcode las extrae sin comentario.
 COMMENTS = {
     APP: {
         "Choose **Pair Phone…** (**Pair iPhone…** in older versions) — a code appears.":
-            "Pairing step 2. Pair Phone… and Pair iPhone… are menu items of House Control on the computer; "
-            "keep them as they are there (in English until the computer's app is translated)",
+            "Paso 2 del emparejamiento. Pair Phone… y Pair iPhone… son elementos de menú de House Control en el ordenador; "
+            "déjalos como están allí (en inglés hasta que se traduzca la app del ordenador)",
         "On your computer, right-click the House Control icon: in the menu bar on a Mac, in the taskbar's tray on a PC.":
-            "Pairing step 1",
+            "Paso 1 del emparejamiento",
         "Point this iPhone at the code. Both devices need to be on the same Wi-Fi.": "Pairing step 3",
-        "Point this iPad at the code. Both devices need to be on the same Wi-Fi.": "Pairing step 3",
-        "Save the code to Photos (below).": "Smart Life sign-in, step 1",
+        "Point this iPad at the code. Both devices need to be on the same Wi-Fi.": "Paso 3 del emparejamiento",
+        "Save the code to Photos (below).": "Inicio de sesión en Smart Life, paso 1",
         "In Smart Life tap **+** → **Scan**, then the **photo** icon, and pick the code.":
-            "Smart Life sign-in, step 2; + and Scan are the Smart Life app's buttons",
-        "Confirm the login and come back here.": "Smart Life sign-in, step 3",
-        "Next room": "Scan: button under the camera that finishes this room and starts the next; short",
-        "Done": "Button that finishes the screen or the scan",
-        "Version": "Settings › About: the app's version",
-        "Privacy": "Settings › About: next to it, what the app collects",
-        "Room": "Add devices: picker of the room the devices go into",
-        "Kind": "Scan: picker label, whether the pinned device is a lamp or an air conditioner",
-        "Bridge": "Hue: section title over the paired Hue Bridge",
-        "Server": "Home Assistant: section title over the connected server",
-        "Pair": "Hue: button that starts pairing with a bridge",
-        "Connect": "Button that connects House Control to a service (Home Assistant, Apple Home)",
-        "Allow": "Settings › Apple Home: small button that opens iOS Settings to allow HomeKit",
-        "Turn off": "Settings › Apple Home: small button; stops using HomeKit",
-        "Shortcuts": "Settings: section title over Quick Actions (the app icon's menu), not the Shortcuts app",
-        "Name": "Section title over the home's name field",
-        "Start from": "New home: section title over the layouts to start from",
-        "Save as": "Scan review: section title; save the scan as a new home or as another floor",
-        "Close": "Button (and VoiceOver label of the × button) that closes the scan",
-        "Discard": "Scan review: button that throws the scan away",
-        "Replace": "Confirmation button: the new home replaces the one there now",
-        "Bring back": "Earlier homes: button that makes the kept home the home again",
-        "Beta": "VoiceOver: the BETA badge",
-        "Decide later": "Alert button: keep both floor plans as they are for now",
-        "Remove %@": "VoiceOver: removes a pinned device from the scan; the placeholder is its name",
-        "Add %@": "VoiceOver: adds a quick action to the app icon; the placeholder is its name",
-        "Preview: %@": "VoiceOver: the app icon's menu as it will look; the placeholder lists its items",
-        "Floor name": "Scan review: label of the name of the floor being added",
-        "Rooms": "Section title over the rooms of the scan",
-        "Developer": "Settings: section title over the developer's links",
-        "Earlier homes": "Settings: menu of the homes kept before something replaced them",
+            "Inicio de sesión en Smart Life, paso 2; + y Scan son los botones de la app Smart Life",
+        "Confirm the login and come back here.": "Inicio de sesión en Smart Life, paso 3",
+        "Next room": "Escaneo: botón bajo la cámara que termina esta habitación y empieza la siguiente; corto",
+        "Done": "Botón que termina la pantalla o el escaneo",
+        "Version": "Ajustes › Acerca de: la versión de la app",
+        "Privacy": "Ajustes › Acerca de: junto a ello, lo que recopila la app",
+        "Room": "Añadir dispositivos: selector de la habitación a la que van los dispositivos",
+        "Kind": "Escaneo: etiqueta del selector, si el dispositivo fijado es una lámpara o un aire acondicionado",
+        "Bridge": "Hue: título de sección sobre el Hue Bridge emparejado",
+        "Server": "Home Assistant: título de sección sobre el servidor conectado",
+        "Pair": "Hue: botón que inicia el emparejamiento con un bridge",
+        "Connect": "Botón que conecta House Control a un servicio (Home Assistant, Apple Home)",
+        "Allow": "Ajustes › Apple Home: botón pequeño que abre Ajustes de iOS para permitir HomeKit",
+        "Turn off": "Ajustes › Apple Home: botón pequeño; deja de usar HomeKit",
+        "Shortcuts": "Ajustes: título de sección sobre Acciones rápidas (el menú del icono de la app), no la app Atajos",
+        "Name": "Título de sección sobre el campo del nombre de la casa",
+        "Start from": "Casa nueva: título de sección sobre las distribuciones de partida",
+        "Save as": "Revisión del escaneo: título de sección; guardar el escaneo como casa nueva o como otra planta",
+        "Close": "Botón (y etiqueta de VoiceOver del botón ×) que cierra el escaneo",
+        "Discard": "Revisión del escaneo: botón que descarta el escaneo",
+        "Replace": "Botón de confirmación: la casa nueva sustituye a la que hay ahora",
+        "Bring back": "Casas anteriores: botón que vuelve a poner la casa guardada como casa",
+        "Beta": "VoiceOver: la insignia BETA",
+        "Decide later": "Botón de alerta: dejar ambos planos como están por ahora",
+        "Remove %@": "VoiceOver: quita un dispositivo fijado del escaneo; el marcador es su nombre",
+        "Add %@": "VoiceOver: añade una acción rápida al icono de la app; el marcador es su nombre",
+        "Preview: %@": "VoiceOver: el menú del icono de la app tal como se verá; el marcador lista sus elementos",
+        "Floor name": "Revisión del escaneo: etiqueta del nombre de la planta que se añade",
+        "Rooms": "Título de sección sobre las habitaciones del escaneo",
+        "Developer": "Ajustes: título de sección sobre los enlaces del desarrollador",
+        "Earlier homes": "Ajustes: menú de las casas guardadas antes de que algo las sustituyera",
         "Screen": "Shortcuts: the screen House Control opens on",
-        "Home": "Shortcuts: House Control opens on the home in 3D",
-        "Floor Plan": "Shortcuts: House Control opens on the floor plan editor",
+        "Home": "Atajos: House Control se abre en la casa en 3D",
+        "Floor Plan": "Atajos: House Control se abre en el editor de planos",
         "Settings": "House Control's own settings",
-        "Opens in Safari": "VoiceOver hint of a link",
-        "Unpair": "Button that ends the link to the paired computer",
+        "Opens in Safari": "Pista de VoiceOver de un enlace",
+        "Unpair": "Botón que termina el enlace con el ordenador emparejado",
     },
     WIDGETS: {
-        "Scenes": "Widget: small caps caption over the scene buttons; also the widget's name",
-        "Rooms": "Widget: small caps caption over the rooms",
+        "Scenes": "Widget: rótulo en versalitas sobre los botones de escena; también el nombre del widget",
+        "Rooms": "Widget: rótulo en versalitas sobre las habitaciones",
         "No lamps in this home yet": "Widget without anything to show",
         "No room with lamps yet": "Widget without anything to show",
-        "No air conditioner in this home": "Widget without anything to show",
-        "On": "Shortcuts: name of an action's on/off parameter (whether to switch on)",
-        "Open": "Control Center: the control's status before the app has run (it opens the app); also the name of its setting, which screen it opens",
-        "Step": "Shortcuts: degrees an action changes the AC's set-point by",
-        "Room": "A room of the home (widget and Shortcuts)",
-        "Light": "A lamp (noun): widget name, Shortcuts",
-        "Home": "The home in 3D (where the app opens); also the name of a home that has none",
-        "Screen": "Shortcuts: the screen House Control opens on",
-        "Floor Plan": "The floor plan editor (where the app opens)",
-        "Settings": "House Control's own settings",
-        "Climate": "Name of the widget for one air conditioner",
-        "All Lights": "Name of the Control Center control that switches every lamp",
+        "No air conditioner in this home": "Widget sin nada que mostrar",
+        "On": "Atajos: nombre del parámetro encendido/apagado de una acción (si encender)",
+        "Open": "Centro de control: estado del control antes de que la app se haya ejecutado (abre la app); también el nombre de su ajuste, qué pantalla abre",
+        "Step": "Atajos: grados en que una acción cambia la consigna del aire acondicionado",
+        "Room": "Una habitación de la casa (widget y Atajos)",
+        "Light": "Una lámpara (sustantivo): nombre del widget, Atajos",
+        "Home": "La casa en 3D (donde se abre la app); también el nombre de una casa que no tiene ninguno",
+        "Screen": "Atajos: la pantalla en la que se abre House Control",
+        "Floor Plan": "El editor de planos (donde se abre la app)",
+        "Settings": "Los ajustes propios de House Control",
+        "Climate": "Nombre del widget para un aire acondicionado",
+        "All Lights": "Nombre del control del Centro de control que enciende/apaga todas las lámparas",
     },
 }
 
-# Never translated: the app's name, and keys that are only a placeholder.
+# Nunca se traducen: el nombre de la app, y las claves que son solo un marcador.
 KEEP = {"", "House Control", "%@", "%lld", "%@ %@", "%lld%%",
         "Home Assistant", "Philips Hue", "Apple Home", "Smart Life", "Hue Bridge"}
 INFOPLIST_KEEP = {"CFBundleDisplayName", "CFBundleName"}
@@ -134,7 +134,7 @@ def unit(value):
 
 
 def united(cat, snapshots):
-    """The catalog with the keys of every edition's export."""
+    """El catálogo con las claves de la exportación de cada edición."""
     data = load(os.path.join(ROOT, cat))
     strings = data["strings"]
     live = set()
@@ -145,7 +145,7 @@ def united(cat, snapshots):
             if key not in strings:
                 strings[key] = entry
             else:
-                # Keep what the catalog has; take an edition's comment when it has none.
+                # Conserva lo que tiene el catálogo; toma el comentario de una edición cuando no tiene ninguno.
                 if "comment" not in strings[key] and "comment" in entry:
                     strings[key]["comment"] = entry["comment"]
     for key in live:
@@ -158,7 +158,7 @@ def fix(cat, data):
     strings = data["strings"]
     for key, one in PLURALS.get(cat, {}).items():
         if key not in strings:
-            print(f"  {cat}: no key {key!r} for its English plural")
+            print(f"  {cat}: sin clave {key!r} para su plural en inglés")
             continue
         strings[key].setdefault("localizations", {})["en"] = {
             "variations": {"plural": {"one": unit(one), "other": unit(key)}}}
@@ -177,14 +177,14 @@ def main():
         data = united(cat, found)
         fix(cat, data)
         save(os.path.join(ROOT, cat), data)
-        print(f"{cat}: {len(data['strings'])} keys")
+        print(f"{cat}: {len(data['strings'])} claves")
     for cat in INFOPLISTS:
         path = os.path.join(ROOT, cat)
         data = load(path)
         for key in INFOPLIST_KEEP & set(data["strings"]):
             data["strings"][key]["shouldTranslate"] = False
         save(path, data)
-        print(f"{cat}: {len(data['strings'])} keys")
+        print(f"{cat}: {len(data['strings'])} claves")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import HouseCore
 
-/// Which home is shown, the link to the Mac and the Smart Life account.
+/// Qué casa se muestra, el enlace con el Mac y la cuenta de Smart Life.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -60,43 +60,43 @@ struct SettingsView: View {
         } message: { Text(problem ?? "") }
     }
 
-    // MARK: - Home
+    // MARK: - Casa
 
     private var homeSection: some View {
         VStack(spacing: 10) {
             SectionTitle("Home")
             Card {
                 if model.hasCustomPlan {
-                    planRow("custom", name: model.customPlanName ?? String(localized: "My home", comment: "Name of the user's own home while it has none"), detail: customPlanDetail, symbol: "house.fill", tint: Theme.warm)
+                    planRow("custom", name: model.customPlanName ?? String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"), detail: customPlanDetail, symbol: "house.fill", tint: Theme.warm)
                     RowDivider()
                 }
-                planRow("home", name: String(localized: "Apartment", comment: "Settings: name of a demo home"),
-                        detail: String(localized: "Demo · 5 rooms, simulated devices", comment: "Settings: under a demo home's name"), symbol: "building.2.fill", tint: Theme.accent)
+                planRow("home", name: String(localized: "Apartment", comment: "Ajustes: nombre de una casa de demostración"),
+                        detail: String(localized: "Demo · 5 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración"), symbol: "building.2.fill", tint: Theme.accent)
                 RowDivider()
-                planRow("studio", name: String(localized: "Studio", comment: "Settings: name of a demo home, a studio apartment"),
-                        detail: String(localized: "Demo · 3 rooms, simulated devices", comment: "Settings: under a demo home's name"), symbol: "square.split.bottomrightquarter.fill", tint: Theme.accent)
+                planRow("studio", name: String(localized: "Studio", comment: "Ajustes: nombre de una casa de demostración, un estudio"),
+                        detail: String(localized: "Demo · 3 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración"), symbol: "square.split.bottomrightquarter.fill", tint: Theme.accent)
                 RowDivider()
-                planRow("house", name: String(localized: "House", comment: "Settings: name of a demo home, a house on two floors"),
-                        detail: String(localized: "Demo · 2 floors, 10 rooms, simulated devices", comment: "Settings: under a demo home's name"), symbol: "stairs", tint: Theme.accent)
+                planRow("house", name: String(localized: "House", comment: "Ajustes: nombre de una casa de demostración, una casa de dos plantas"),
+                        detail: String(localized: "Demo · 2 floors, 10 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración"), symbol: "stairs", tint: Theme.accent)
             }
             Card {
                 Button { model.openEditor() } label: {
                     linkRow(symbol: "pencil.and.ruler.fill", tint: Theme.accent, title: String(localized: "Edit floor plan"),
-                            detail: String(localized: "Rooms, lamps, air conditioners, furniture", comment: "Settings: under Edit floor plan"))
+                            detail: String(localized: "Rooms, lamps, air conditioners, furniture", comment: "Ajustes: bajo Editar plano"))
                 }
                 .buttonStyle(RowButtonStyle())
                 RowDivider()
                 NavigationLink(value: SettingsRoute.devices) {
-                    linkRow(symbol: "link", tint: Theme.green, title: String(localized: "Devices", comment: "Settings row: links the plan's lamps and ACs to real devices"),
+                    linkRow(symbol: "link", tint: Theme.green, title: String(localized: "Devices", comment: "Fila de ajustes: enlaza las lámparas y aires acondicionados del plano a dispositivos reales"),
                             detail: model.linkedDevices == 0 ? String(localized: "Link the plan to your real devices")
-                                : String(localized: "\(model.linkedDevices) linked to real devices", comment: "Settings: under Devices; the number of lamps and ACs of the plan linked to a real device"))
+                                : String(localized: "\(model.linkedDevices) linked to real devices", comment: "Ajustes: bajo Dispositivos; el número de lámparas y aires acondicionados del plano enlazados a un dispositivo real"))
                 }
                 .buttonStyle(RowButtonStyle())
                 #if ROOM_SCAN
                 RowDivider()
                 Button { model.openScan() } label: {
                     linkRow(symbol: "cube.transparent.fill", tint: Theme.warm, title: String(localized: "Scan with LiDAR"), beta: true,
-                            detail: model.canScan ? String(localized: "Walk through your home, pin lamps and ACs as you go", comment: "Settings: under Scan with LiDAR")
+                            detail: model.canScan ? String(localized: "Walk through your home, pin lamps and ACs as you go", comment: "Ajustes: bajo Escanear con LiDAR")
                                 : Device.isPad ? String(localized: "Needs an iPad with a LiDAR camera")
                                 : String(localized: "Needs an iPhone with a LiDAR camera"))
                 }
@@ -130,18 +130,18 @@ struct SettingsView: View {
                 : String(localized: "It becomes this iPhone's home again. The one here now is kept among the earlier homes.")
         }
         return Device.isPad
-            ? String(localized: "It becomes the home on this iPad and on \(mac). The one here now is kept among the earlier homes.", comment: "The placeholder is the paired computer's name")
-            : String(localized: "It becomes the home on this iPhone and on \(mac). The one here now is kept among the earlier homes.", comment: "The placeholder is the paired computer's name")
+            ? String(localized: "It becomes the home on this iPad and on \(mac). The one here now is kept among the earlier homes.", comment: "El marcador es el nombre del ordenador enlazado")
+            : String(localized: "It becomes the home on this iPhone and on \(mac). The one here now is kept among the earlier homes.", comment: "El marcador es el nombre del ordenador enlazado")
     }
 
-    /// The homes kept before a scan, the computer or a file replaced the one here.
+    /// Las casas guardadas antes de que un escaneo, el ordenador o un archivo sustituyera la de aquí.
     private var earlierMenu: some View {
         Menu {
             ForEach(model.earlierHomes.prefix(12)) { home in
                 Button { restoring = home } label: {
                     Text(home.name)
-                    Text(verbatim: [String(localized: "\(home.rooms) rooms", comment: "Earlier homes menu: how many rooms a kept home has"),
-                                    String(localized: "\(home.devices) devices", comment: "Earlier homes menu: how many devices a kept home has")]
+                    Text(verbatim: [String(localized: "\(home.rooms) rooms", comment: "Menú de casas anteriores: cuántas habitaciones tiene una casa guardada"),
+                                    String(localized: "\(home.devices) devices", comment: "Menú de casas anteriores: cuántos dispositivos tiene una casa guardada")]
                         .formatted(.list(type: .and, width: .narrow)) + " · " + home.date.formatted(date: .abbreviated, time: .shortened))
                 }
             }
@@ -172,9 +172,9 @@ struct SettingsView: View {
     }
 
     private var customPlanDetail: String {
-        let devices = model.linkedDevices == 0 ? String(localized: "No real devices linked", comment: "Settings: under the user's own home")
-            : String(localized: "\(model.linkedDevices) real devices linked", comment: "Settings: under the user's own home")
-        return model.activePlan == "custom" ? devices : String(localized: "Your home", comment: "Settings: under the user's own home while a demo is shown")
+        let devices = model.linkedDevices == 0 ? String(localized: "No real devices linked", comment: "Ajustes: bajo la casa propia del usuario")
+            : String(localized: "\(model.linkedDevices) real devices linked", comment: "Ajustes: bajo la casa propia del usuario")
+        return model.activePlan == "custom" ? devices : String(localized: "Your home", comment: "Ajustes: bajo la casa propia del usuario mientras se muestra una demostración")
     }
 
     private func planRow(_ id: String, name: String, detail: String, symbol: String, tint: Color) -> some View {
@@ -198,7 +198,7 @@ struct SettingsView: View {
         .accessibilityAddTraits(model.activePlan == id ? .isSelected : [])
     }
 
-    // MARK: - Quick actions
+    // MARK: - Acciones rápidas
 
     private var shortcutsSection: some View {
         VStack(spacing: 10) {
@@ -225,7 +225,7 @@ struct SettingsView: View {
 
     private var quickActionsDetail: String {
         let names = model.quickActions.chosen.compactMap(model.quickActions.lookup).map(\.title)
-        return names.isEmpty ? String(localized: "None", comment: "Settings: no quick actions chosen") : names.joined(separator: " · ")
+        return names.isEmpty ? String(localized: "None", comment: "Ajustes: ninguna acción rápida elegida") : names.joined(separator: " · ")
     }
 
     // MARK: - Mac
@@ -309,12 +309,12 @@ struct SettingsView: View {
 
     private var syncText: String {
         switch model.syncStatus {
-        case .connected: return String(localized: "Connected · up to date", comment: "Settings: the paired computer's sync status")
-        case .connecting: return String(localized: "Connecting…", comment: "Settings: the paired computer's sync status")
-        case .failed: return String(localized: "Not syncing", comment: "Settings: the paired computer's sync status")
+        case .connected: return String(localized: "Connected · up to date", comment: "Ajustes: el estado de sincronización del ordenador enlazado")
+        case .connecting: return String(localized: "Connecting…", comment: "Ajustes: el estado de sincronización del ordenador enlazado")
+        case .failed: return String(localized: "Not syncing", comment: "Ajustes: el estado de sincronización del ordenador enlazado")
         default:
-            guard let last = model.lastSync else { return String(localized: "Looking for it on this Wi-Fi…", comment: "Settings: looking for the paired computer") }
-            return String(localized: "Last synced \(last.formatted(.relative(presentation: .named)))", comment: "Settings: the paired computer's sync status; the placeholder is a relative time such as “5 minutes ago” or “yesterday”")
+            guard let last = model.lastSync else { return String(localized: "Looking for it on this Wi-Fi…", comment: "Ajustes: buscando el ordenador enlazado") }
+            return String(localized: "Last synced \(last.formatted(.relative(presentation: .named)))", comment: "Ajustes: el estado de sincronización del ordenador enlazado; el marcador es un tiempo relativo como «hace 5 minutos» o «ayer»")
         }
     }
 
@@ -348,11 +348,11 @@ struct SettingsView: View {
                     HStack(spacing: 14) {
                         IconBadge(symbol: "checkmark.seal.fill", tint: Theme.green)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(model.smartLifeAccount.isEmpty ? String(localized: "Signed in", comment: "Settings: Smart Life account when its name is unknown") : model.smartLifeAccount)
+                            Text(model.smartLifeAccount.isEmpty ? String(localized: "Signed in", comment: "Ajustes: cuenta Smart Life cuando su nombre es desconocido") : model.smartLifeAccount)
                                 .font(.system(size: 16.5, weight: .semibold)).foregroundStyle(Theme.text)
                                 .lineLimit(1)
                             Text(model.linkedDevices == 0 ? String(localized: "No devices linked in this floor plan")
-                                 : String(localized: "Controlling \(model.linkedDevices) devices", comment: "Settings: under the Smart Life account; how many devices of the plan it switches"))
+                                 : String(localized: "Controlling \(model.linkedDevices) devices", comment: "Ajustes: bajo la cuenta Smart Life; cuántos dispositivos del plano conmuta"))
                                 .font(.system(size: 13.5)).foregroundStyle(Theme.muted)
                         }
                         Spacer(minLength: 0)
@@ -398,38 +398,38 @@ struct SettingsView: View {
             Card {
                 NavigationLink(value: SettingsRoute.homeAssistant) {
                     FilaConexion(symbol: "server.rack", tint: ConnectionLook.homeAssistant, title: "Home Assistant",
-                               detail: model.homeAssistantName ?? String(localized: "Connect your server", comment: "Settings: under Home Assistant while not connected"), on: model.homeAssistantName != nil)
+                               detail: model.homeAssistantName ?? String(localized: "Connect your server", comment: "Ajustes: bajo Home Assistant mientras no está conectado"), on: model.homeAssistantName != nil)
                 }
                 .buttonStyle(RowButtonStyle())
                 RowDivider()
                 NavigationLink(value: SettingsRoute.hue) {
                     FilaConexion(symbol: "lightbulb.led.fill", tint: ConnectionLook.hue, title: "Philips Hue",
-                               detail: model.hueName ?? String(localized: "Pair your Hue Bridge", comment: "Settings: under Philips Hue while not connected"), on: model.hueName != nil)
+                               detail: model.hueName ?? String(localized: "Pair your Hue Bridge", comment: "Ajustes: bajo Philips Hue mientras no está conectado"), on: model.hueName != nil)
                 }
                 .buttonStyle(RowButtonStyle())
                 RowDivider()
                 NavigationLink(value: SettingsRoute.homebridge) {
                     FilaConexion(symbol: ConnectionLook.symbol("homebridge"), tint: ConnectionLook.homebridge, title: "Homebridge",
-                               detail: model.homebridgeExpired ? String(localized: "Sign in again", comment: "Settings: under Homebridge when its session ran out")
-                                   : model.homebridgeName ?? String(localized: "Plugins for hundreds of brands", comment: "Settings: under Homebridge while not connected"),
+                               detail: model.homebridgeExpired ? String(localized: "Sign in again", comment: "Ajustes: bajo Homebridge cuando su sesión se acabó")
+                                   : model.homebridgeName ?? String(localized: "Plugins for hundreds of brands", comment: "Ajustes: bajo Homebridge mientras no está conectado"),
                                on: model.homebridgeName != nil && !model.homebridgeExpired)
                 }
                 .buttonStyle(RowButtonStyle())
                 RowDivider()
                 NavigationLink(value: SettingsRoute.roborock) {
                     FilaConexion(symbol: ConnectionLook.symbol("roborock"), tint: ConnectionLook.roborock, title: "Roborock",
-                               detail: model.roborockNeedsSignIn ? String(localized: "Sign in again", comment: "Settings: under Homebridge when its session ran out")
-                                   : model.roborockName ?? String(localized: "Robot vacuums from your Roborock app", comment: "Settings: under Roborock while not connected"),
+                               detail: model.roborockNeedsSignIn ? String(localized: "Sign in again", comment: "Ajustes: bajo Homebridge cuando su sesión se acabó")
+                                   : model.roborockName ?? String(localized: "Robot vacuums from your Roborock app", comment: "Ajustes: bajo Roborock mientras no está conectado"),
                                on: model.roborockName != nil && !model.roborockNeedsSignIn)
                 }
                 .buttonStyle(RowButtonStyle())
                 RowDivider()
-                // TVs are paired in the editor's Connections, where the code on the TV is typed.
+                // Los televisores se enlazan en las Conexiones del editor, donde se escribe el código del televisor.
                 Button { model.openEditor(section: "service:tv") } label: {
-                    FilaConexion(symbol: "tv", tint: ConnectionLook.tv, title: String(localized: "TVs", comment: "Settings: the TV connection's title"),
+                    FilaConexion(symbol: "tv", tint: ConnectionLook.tv, title: String(localized: "TVs", comment: "Ajustes: el título de la conexión de televisores"),
                                detail: model.tvCount > 0
-                                   ? String(localized: "\(model.tvCount) paired", comment: "Settings: under TVs; the placeholder is how many TVs are paired")
-                                   : String(localized: "Android TV, Samsung, LG, Roku", comment: "Settings: under TVs while none is paired"),
+                                   ? String(localized: "\(model.tvCount) paired", comment: "Ajustes: bajo Televisores; el marcador es cuántos televisores están enlazados")
+                                   : String(localized: "Android TV, Samsung, LG, Roku", comment: "Ajustes: bajo Televisores mientras ninguno está enlazado"),
                                on: model.tvCount > 0)
                 }
                 .buttonStyle(RowButtonStyle())
@@ -499,37 +499,37 @@ struct SettingsView: View {
             Card {
                 NavigationLink(value: SettingsRoute.language) {
                     LanguageRow { linkRow(symbol: "character.bubble.fill", tint: Theme.accent,
-                                          title: String(localized: "Language", comment: "Settings: the app's language"), detail: $0) }
+                                          title: String(localized: "Language", comment: "Ajustes: el idioma de la app"), detail: $0) }
                 }
                 .buttonStyle(RowButtonStyle())
             }
             Card {
                 infoRow("Version", value: version)
                 RowDivider().padding(.leading, -52)
-                infoRow("Privacy", value: String(localized: "No account, no analytics", comment: "Settings › About: next to Privacy"))
+                infoRow("Privacy", value: String(localized: "No account, no analytics", comment: "Ajustes › Acerca de: junto a Privacidad"))
             }
             footnote(privacyFootnote)
             Card {
-                webRow(About.website, symbol: "globe", tint: Theme.accent, title: String(localized: "Website", comment: "Settings › About: link to the app's website"),
-                       detail: String(localized: "Features, help and the Mac app", comment: "Settings › About: under Website"))
+                webRow(About.website, symbol: "globe", tint: Theme.accent, title: String(localized: "Website", comment: "Ajustes › Acerca de: enlace a la web de la app"),
+                       detail: String(localized: "Features, help and the Mac app", comment: "Ajustes › Acerca de: bajo Web"))
                 RowDivider()
                 webRow(About.privacy, symbol: "hand.raised.fill", tint: Theme.green, title: String(localized: "Privacy Policy"),
-                       detail: String(localized: "Nothing is collected", comment: "Settings › About: under Privacy Policy"))
+                       detail: String(localized: "Nothing is collected", comment: "Ajustes › Acerca de: bajo Política de privacidad"))
                 RowDivider()
-                webRow(About.support, symbol: "questionmark.circle.fill", tint: Theme.warm, title: String(localized: "Support", comment: "Settings › About: link to the support page"),
-                       detail: String(localized: "Questions and problems", comment: "Settings › About: under Support"))
+                webRow(About.support, symbol: "questionmark.circle.fill", tint: Theme.warm, title: String(localized: "Support", comment: "Ajustes › Acerca de: enlace a la página de soporte"),
+                       detail: String(localized: "Questions and problems", comment: "Ajustes › Acerca de: bajo Soporte"))
             }
             SectionTitle("Developer").padding(.top, 20)
             Card {
-                webRow(About.x, symbol: "at", tint: Theme.text, title: String(localized: "\(About.developer) on X", comment: "Settings › Developer: link to the developer's profile on X (Twitter); the placeholder is the developer's name"),
+                webRow(About.x, symbol: "at", tint: Theme.text, title: String(localized: "\(About.developer) on X", comment: "Ajustes › Desarrollador: enlace al perfil del desarrollador en X (Twitter); el marcador es el nombre del desarrollador"),
                        detail: "@0xProbabillity")
                 RowDivider()
                 webRow(About.github, symbol: "chevron.left.forwardslash.chevron.right", tint: Theme.text,
-                       title: String(localized: "\(About.developer) on GitHub", comment: "Settings › Developer: link to the developer's GitHub profile; the placeholder is the developer's name"),
+                       title: String(localized: "\(About.developer) on GitHub", comment: "Ajustes › Desarrollador: enlace al perfil de GitHub del desarrollador; el marcador es el nombre del desarrollador"),
                        detail: "github.com/0xProbabillity")
                 RowDivider()
-                webRow(About.source, symbol: "shippingbox.fill", tint: Theme.text, title: String(localized: "Source code", comment: "Settings › Developer: link to the app's source code"),
-                       detail: String(localized: "House Control is open source", comment: "Settings › Developer: under Source code"))
+                webRow(About.source, symbol: "shippingbox.fill", tint: Theme.text, title: String(localized: "Source code", comment: "Ajustes › Desarrollador: enlace al código fuente de la app"),
+                       detail: String(localized: "House Control is open source", comment: "Ajustes › Desarrollador: bajo Código fuente"))
             }
         }
     }
@@ -558,7 +558,7 @@ struct SettingsView: View {
         .frame(minHeight: 52)
     }
 
-    /// A row that opens a web page in the browser.
+    /// Una fila que abre una página web en el navegador.
     private func webRow(_ url: URL, symbol: String, tint: Color, title: String, detail: String) -> some View {
         Link(destination: url) {
             HStack(spacing: 14) {

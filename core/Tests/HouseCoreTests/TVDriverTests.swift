@@ -1,13 +1,13 @@
 import XCTest
 @testable import HouseCore
 
-/// The TV drivers' pure parts: Cast's protobuf messages and framing, what Roku, Samsung, LG and
-/// Cast answer read into the panel's words, SSDP answers, discovery's merging and the
-/// Wake-on-LAN packet. Nothing here talks to a TV, except the live tests at the end, which run
-/// only with `HOUSE_TEST_CAST_HOST` set and only read.
+/// Las partes puras de los controladores de televisor: los mensajes protobuf y el enmarcado
+/// de Cast, lo que responden Roku, Samsung, LG y Cast leído en las palabras del panel, las
+/// respuestas SSDP, la fusión del descubrimiento y el paquete Wake-on-LAN. Nada aquí habla con
+/// un televisor, salvo las pruebas en vivo del final, que corren solo con `HOUSE_TEST_CAST_HOST` puesto y solo leen.
 @MainActor
 final class TVDriverTests: XCTestCase {
-    // MARK: - Cast messages
+    // MARK: - Mensajes Cast
 
     func testCastMessageBytes() throws {
         let message = CastMessage(source: "a", destination: "b", namespace: "c", payload: "{}")
@@ -18,14 +18,14 @@ final class TVDriverTests: XCTestCase {
     }
 
     func testCastMessageRoundTripAndFraming() throws {
-        let long = String(repeating: "x", count: 300) // a length that takes two varint bytes
+        let long = String(repeating: "x", count: 300) // una longitud que lleva dos bytes varint
         let first = CastMessage(source: CastChannel.sender, destination: CastChannel.receiver,
                                 namespace: CastChannel.receiverNS, payload: #"{"type":"GET_STATUS","requestId":1,"pad":"\#(long)"}"#)
         let second = CastMessage(source: "receiver-0", destination: "*", namespace: "urn:x-cast:custom", binary: Data([0, 1, 2, 255]))
         XCTAssertEqual(try CastMessage.decode(first.encoded()), first)
         XCTAssertEqual(try CastMessage.decode(second.encoded()), second)
 
-        // Two messages arriving in pieces come out whole, one at a time.
+        // Dos mensajes que llegan a trozos salen enteros, de uno en uno.
         let stream = first.framed() + second.framed()
         var buffer = Data()
         var out: [CastMessage] = []
@@ -37,9 +37,9 @@ final class TVDriverTests: XCTestCase {
         XCTAssertTrue(buffer.isEmpty)
         XCTAssertEqual(first.json?["type"] as? String, "GET_STATUS")
 
-        // Fields a newer receiver might add are skipped; nonsense is refused.
+        // Los campos que un receptor nuevo podría añadir se saltan; el sinsentido se rechaza.
         var extended = first.encoded()
-        extended.append(contentsOf: [0x40, 0x05, 0x4A, 0x02, 0x68, 0x69]) // field 8 varint, field 9 bytes
+        extended.append(contentsOf: [0x40, 0x05, 0x4A, 0x02, 0x68, 0x69]) // campo 8 varint, campo 9 bytes
         XCTAssertEqual(try CastMessage.decode(extended), first)
         XCTAssertThrowsError(try CastMessage.decode(Data([0x12, 0x09, 0x61])))
         var huge = Data([0x7F, 0, 0, 0])
@@ -84,7 +84,7 @@ final class TVDriverTests: XCTestCase {
     }
 
     func testCastEurekaInfo() throws {
-        // The TCL Google TV leaves device_info out; a Chromecast has it.
+        // El Google TV de TCL deja fuera device_info; un Chromecast lo tiene.
         let tcl = Data(#"{"build_version":"401234","name":"Living Room TV","ssdp_udn":"0f1e2d3c"}"#.utf8)
         let info = try XCTUnwrap(CastTVDriver.eureka(tcl))
         XCTAssertEqual(info.name, "Living Room TV")
@@ -156,7 +156,7 @@ final class TVDriverTests: XCTestCase {
 
     func testSamsungKeysCoverThePanel() throws {
         for key in TVVocabulary.keys {
-            let code = try XCTUnwrap(SamsungTVDriver.keyCodes[key], "no Samsung key for \(key)")
+            let code = try XCTUnwrap(SamsungTVDriver.keyCodes[key], "sin tecla Samsung para \(key)")
             XCTAssertTrue(code.hasPrefix("KEY_"))
         }
         XCTAssertEqual(SamsungTVDriver.keyCodes["ok"], "KEY_ENTER")
@@ -263,7 +263,7 @@ final class TVDriverTests: XCTestCase {
         XCTAssertTrue(signature.hasPrefix("eyJhbGdvcml0aG0iOiJSU0EtU0hBMjU2Ii"))
         XCTAssertTrue(signature.hasSuffix("oa7NQnAtw=="))
         XCTAssertEqual((manifest["signed"] as? [String: Any])?["serial"] as? String, "2f930e2d2cfe083771f68e4fe7bb07")
-        // It has to be valid JSON to go over the socket.
+        // Tiene que ser JSON válido para ir por el socket.
         XCTAssertNotNil(TVNet.json(TVNet.text(signed)))
 
         let unsigned = LGTVDriver.registration(clientKey: nil, signed: false)
@@ -277,7 +277,7 @@ final class TVDriverTests: XCTestCase {
         XCTAssertEqual(permissions.count, Set(permissions).count)
     }
 
-    // MARK: - Discovery
+    // MARK: - Descubrimiento
 
     func testSSDPAnswers() throws {
         let roku = "HTTP/1.1 200 OK\r\nCache-Control: max-age=3600\r\nST: roku:ecp\r\nLocation: http://192.168.1.134:8060/\r\nUSN: uuid:roku:ecp:P0A070000007\r\n\r\n"
@@ -348,21 +348,21 @@ final class TVDriverTests: XCTestCase {
         XCTAssertNil(WakeOnLAN.broadcast(near: nil))
     }
 
-    // MARK: - Live (read only)
+    // MARK: - En vivo (solo lectura)
 
-    /// Reads a real Cast receiver: `HOUSE_TEST_CAST_HOST=192.168.1.241 swift test --filter TVDriverTests`.
-    /// It only asks (eureka_info, receiver and media GET_STATUS); it changes nothing on the TV.
+    /// Lee un receptor Cast real: `HOUSE_TEST_CAST_HOST=192.168.1.241 swift test --filter TVDriverTests`.
+    /// Solo pregunta (eureka_info, GET_STATUS de receptor y medios); no cambia nada en el televisor.
     func testLiveCastRead() async throws {
-        guard let host = ProcessInfo.processInfo.environment["HOUSE_TEST_CAST_HOST"] else { throw XCTSkip("no Cast host") }
+        guard let host = ProcessInfo.processInfo.environment["HOUSE_TEST_CAST_HOST"] else { throw XCTSkip("sin host Cast") }
         let record = try await CastTVDriver.probe(TVRecord(id: "live", name: "Google Cast", kind: "cast", host: host))
-        print("Cast probe:", record.name, record.model ?? "-", record.maker ?? "-")
+        print("Sonda Cast:", record.name, record.model ?? "-", record.maker ?? "-")
         let driver = CastTVDriver(record: record)
         defer { driver.close() }
         let reading = try await driver.read()
-        print("Cast reading:", reading.tv ?? [:])
-        print("Cast features:", reading.tvFeatures ?? [:])
+        print("Lectura Cast:", reading.tv ?? [:])
+        print("Funciones Cast:", reading.tvFeatures ?? [:])
         XCTAssertNotNil(reading.tv?["on"])
-        // A second read goes over the connection kept open.
+        // Una segunda lectura va por la conexión mantenida abierta.
         let again = try await driver.read()
         XCTAssertEqual(again.tv?["volume"] as? Int, reading.tv?["volume"] as? Int)
         let castHost = await TVDiscovery.castHost(near: host)
@@ -370,13 +370,13 @@ final class TVDriverTests: XCTestCase {
     }
 
     func testLiveDiscovery() async throws {
-        guard let host = ProcessInfo.processInfo.environment["HOUSE_TEST_CAST_HOST"] else { throw XCTSkip("no Cast host") }
+        guard let host = ProcessInfo.processInfo.environment["HOUSE_TEST_CAST_HOST"] else { throw XCTSkip("sin host Cast") }
         let started = Date()
         let found = await TVDiscovery.scan()
-        print("Scan took \(String(format: "%.1f", Date().timeIntervalSince(started))) s:")
+        print("El escaneo tardó \(String(format: "%.1f", Date().timeIntervalSince(started))) s:")
         for tv in found { print("  ", tv.dictionary) }
         XCTAssertTrue(found.contains { $0.host == host || $0.castHost == host })
         let kind = try await TVDiscovery.probe(host)
-        print("Probe of \(host):", kind)
+        print("Sonda de \(host):", kind)
     }
 }

@@ -1,13 +1,13 @@
 import XCTest
 @testable import HouseCore
 
-/// Home Assistant, Philips Hue and Apple Home: their translation to and from the panel's
-/// vocabulary, and the hub's routing. `HOUSE_TEST_HA_URL` + `HOUSE_TEST_HA_TOKEN` also run
-/// the Home Assistant client against a real server (tools/lab/homeassistant.sh starts one).
+/// Home Assistant, Philips Hue y Apple Home: su traducción desde y hacia el vocabulario del
+/// panel, y el enrutado del concentrador. `HOUSE_TEST_HA_URL` + `HOUSE_TEST_HA_TOKEN` también
+/// corren el cliente Home Assistant contra un servidor real (tools/lab/homeassistant.sh arranca uno).
 @MainActor
 final class ServiceTests: XCTestCase {
 
-    // MARK: - Colour
+    // MARK: - Color
 
     func testColourConversionsRoundTrip() {
         for hex in ["#ff0000", "#00ff00", "#0000ff", "#ffa040", "#8050ff"] {
@@ -86,7 +86,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(reading.features?["fans"] as? [String], ["low", "high"])
         XCTAssertEqual(reading.features?["eco"] as? Bool, true)
         XCTAssertEqual(reading.features?["sleep"] as? Bool, false)
-        // A thermostat that is on but whose room is already warm enough is idle, not heating.
+        // Un termostato encendido pero cuya habitación ya está bastante caliente está en reposo, no calentando.
         func idle(_ state: String, _ action: String?) -> Bool? {
             var attributes: [String: Any] = ["hvac_modes": ["off", "heat"], "temperature": 21]
             attributes["hvac_action"] = action
@@ -96,7 +96,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(idle("heat", "heating"), false)
         XCTAssertEqual(idle("heat", nil), false)
         XCTAssertEqual(idle("off", "off"), false)
-        // A heat_cool-only thermostat reports a range instead of one set-point.
+        // Un termostato solo heat_cool informa un rango en vez de una consigna.
         let range = HomeAssistantService.reading(from: [
             "entity_id": "climate.ecobee", "state": "heat_cool",
             "attributes": ["hvac_modes": ["off", "heat_cool"], "target_temp_low": 21, "target_temp_high": 24],
@@ -211,9 +211,9 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(thermostat["target"] as? Double, 21)
     }
 
-    // MARK: - Hub routing
+    // MARK: - Enrutado del concentrador
 
-    // MARK: - Cameras
+    // MARK: - Cámaras
 
     func testHomeAssistantCamerasAreListedAndRead() {
         let state: [String: Any] = ["entity_id": "camera.porch", "state": "recording",
@@ -221,9 +221,9 @@ final class ServiceTests: XCTestCase {
                                                    "supported_features": 3, "motion_detection": true]]
         let device = HomeAssistantService.device(from: state)
         XCTAssertEqual(device?.kind, .camera)
-        XCTAssertEqual(device?.detail, "camera · Reolink · E1")
+        XCTAssertEqual(device?.detail, "cámara · Reolink · E1")
         let reading = HomeAssistantService.reading(from: state)
-        XCTAssertNil(reading.camera?["on"], "an HA camera's power cannot be read from its state")
+        XCTAssertNil(reading.camera?["on"], "el encendido de una cámara HA no se puede leer de su estado")
         XCTAssertEqual(reading.camera?["record"] as? Bool, true)
         XCTAssertEqual(reading.camera?["motion"] as? Bool, true)
         XCTAssertEqual(reading.cameraFeatures?["privacy"] as? Bool, true)
@@ -242,7 +242,7 @@ final class ServiceTests: XCTestCase {
                        "http://ha.local:8123/api/hls/abc/master_playlist.m3u8")
     }
 
-    // MARK: - Robot vacuums
+    // MARK: - Aspiradoras robot
 
     func testHomeAssistantVacuumsAreListedAndRead() {
         let state: [String: Any] = [
@@ -253,7 +253,7 @@ final class ServiceTests: XCTestCase {
         ]
         let device = HomeAssistantService.device(from: state)
         XCTAssertEqual(device?.kind, .vacuum)
-        XCTAssertEqual(device?.detail, "vacuum · min, medium, high, max")
+        XCTAssertEqual(device?.detail, "aspiradora · min, medium, high, max")
         let reading = HomeAssistantService.reading(from: state)
         XCTAssertEqual(reading.vacuum as NSDictionary?, ["status": "cleaning", "battery": 87, "fan": "turbo", "area": 12.5])
         XCTAssertEqual(reading.vacuumFeatures?["fans"] as? [String], ["quiet", "balanced", "turbo", "max"])
@@ -262,7 +262,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(reading.vacuumFeatures?["stop"] as? Bool, true)
         XCTAssertEqual((reading.vacuumFeatures?["rooms"] as? [Any])?.count, 0)
 
-        // Without the attribute, the battery and the rest come from the device's other entities.
+        // Sin el atributo, la batería y el resto vienen de las demás entidades del dispositivo.
         let related: [[String: Any]] = [
             ["entity_id": "sensor.s7_battery", "state": "64", "attributes": ["device_class": "battery", "unit_of_measurement": "%"]],
             ["entity_id": "sensor.s7_cleaning_area", "state": "31.2", "attributes": ["unit_of_measurement": "m²"]],
@@ -316,10 +316,10 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(rooms.map(\.service), ["clean_area"])
         XCTAssertEqual(rooms.first?.data["cleaning_area_id"] as? [String], ["kitchen", "living_room"])
         XCTAssertTrue(calls(["fan": "unknown"]).isEmpty)
-        XCTAssertTrue(calls(["mop": "high"]).isEmpty, "Home Assistant has no water flow control")
+        XCTAssertTrue(calls(["mop": "high"]).isEmpty, "Home Assistant no tiene control de caudal de agua")
     }
 
-    // MARK: - TVs
+    // MARK: - Televisores
 
     func testHomeAssistantMediaPlayersAreTVs() {
         let tv: [String: Any] = [
@@ -332,12 +332,12 @@ final class ServiceTests: XCTestCase {
         ]
         let device = HomeAssistantService.device(from: tv)
         XCTAssertEqual(device?.kind, .tv)
-        XCTAssertEqual(device?.detail, "media player · tv")
+        XCTAssertEqual(device?.detail, "reproductor multimedia · tv")
         XCTAssertEqual(HomeAssistantService.device(from: ["entity_id": "media_player.receiver", "state": "off",
                                                           "attributes": ["device_class": "receiver"]])?.kind, .tv)
         XCTAssertEqual(HomeAssistantService.device(from: ["entity_id": "media_player.box", "state": "on", "attributes": [:]])?.kind, .tv)
         XCTAssertNil(HomeAssistantService.device(from: ["entity_id": "media_player.kitchen", "state": "idle",
-                                                        "attributes": ["device_class": "speaker"]]), "speakers are not TVs")
+                                                        "attributes": ["device_class": "speaker"]]), "los altavoces no son televisores")
 
         let reading = HomeAssistantService.reading(from: tv)
         XCTAssertEqual(reading.tv as NSDictionary?, ["on": true, "playing": "playing", "volume": 37, "muted": false,
@@ -347,14 +347,14 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(features?["power"] as? Bool, true)
         XCTAssertEqual(features?["volume"] as? String, "level")
         XCTAssertEqual(features?["mute"] as? Bool, true)
-        // No remote entity: only what the media player's own services do.
+        // Sin entidad remote: solo lo que hacen los servicios propios del media player.
         XCTAssertEqual(features?["keys"] as? [String], ["playpause", "play", "pause", "next", "volumeUp", "volumeDown", "mute", "power"])
         XCTAssertEqual(features?["sources"] as? [[String: String]],
                        [["id": "HDMI 1", "name": "HDMI 1"], ["id": "HDMI 2", "name": "HDMI 2"], ["id": "Netflix", "name": "Netflix"]])
         XCTAssertEqual((features?["apps"] as? [Any])?.count, 0)
         XCTAssertEqual(features?["text"] as? Bool, false)
 
-        // States: off and standby are off; paused, idle and a plain "on" are on.
+        // Estados: off y standby son apagado; paused, idle y un "on" plano son encendido.
         func state(_ value: String, features: Int = 0) -> DeviceReading {
             HomeAssistantService.reading(from: ["entity_id": "media_player.x", "state": value,
                                                 "attributes": ["supported_features": features]])
@@ -368,13 +368,13 @@ final class ServiceTests: XCTestCase {
         let gone = state("unavailable")
         XCTAssertFalse(gone.online)
         XCTAssertEqual(gone.tv as NSDictionary?, ["on": false])
-        // Volume by steps only (VOLUME_STEP), no power on, no sources without SELECT_SOURCE.
+        // Volumen solo por pasos (VOLUME_STEP), sin encendido, sin fuentes sin SELECT_SOURCE.
         let steps = state("on", features: 1024 | 256).tvFeatures
         XCTAssertEqual(steps?["volume"] as? String, "steps")
         XCTAssertEqual(steps?["power"] as? Bool, false)
         XCTAssertEqual(steps?["keys"] as? [String], ["volumeUp", "volumeDown", "power"])
         XCTAssertEqual(state("on").tvFeatures?["volume"] as? String, "none")
-        // An app known by its id only gets its name.
+        // Una app conocida solo por su id recibe su nombre.
         let app = HomeAssistantService.reading(from: ["entity_id": "media_player.x", "state": "on",
                                                       "attributes": ["app_id": "com.google.android.youtube.tv"]])
         XCTAssertEqual(app.tv?["app"] as? String, "YouTube")
@@ -391,11 +391,11 @@ final class ServiceTests: XCTestCase {
         for key in ["up", "down", "left", "right", "ok", "back", "home", "menu", "channelUp", "0", "9", "playpause"] {
             XCTAssertTrue(keys.contains(key), key)
         }
-        XCTAssertEqual(keys, TVVocabulary.keys.filter(keys.contains), "in the vocabulary's order")
-        // Android TV Remote opens apps by package but cannot list them.
+        XCTAssertEqual(keys, TVVocabulary.keys.filter(keys.contains), "en el orden del vocabulario")
+        // Android TV Remote abre apps por paquete pero no puede listarlas.
         XCTAssertEqual(features?["apps"] as? [[String: String]], TVVocabulary.androidTVApps)
 
-        // What the template request answers: media player, remote, their integrations.
+        // Lo que responde la petición de plantilla: media player, remote, sus integraciones.
         let links = HomeAssistantService.tvLinks(fromTemplate: """
         media_player.living_room_tv\tremote.living_room_tv\tandroidtv_remote\tandroidtv_remote
         media_player.lg\t\twebostv\t
@@ -409,7 +409,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(links["media_player.den"]?.remote, "remote.den")
         XCTAssertNil(links["media_player.den"]?.platform)
 
-        // LG webOS has no remote entity but takes its buttons through webostv.button.
+        // LG webOS no tiene entidad remote pero acepta sus botones por webostv.button.
         let lg = HomeAssistantService.reading(from: state, tv: links["media_player.lg"]!).tvFeatures?["keys"] as? [String] ?? []
         XCTAssertTrue(lg.contains("ok") && lg.contains("5"))
         XCTAssertFalse(HomeAssistantService.reading(from: state).tvFeatures?["keys"] as? [String] == lg)
@@ -434,10 +434,10 @@ final class ServiceTests: XCTestCase {
         let source = calls(["source": "HDMI 1"])
         XCTAssertEqual(summary(source), ["media_player.select_source"])
         XCTAssertEqual(source.first?.data["source"] as? String, "HDMI 1")
-        // A TV with volume steps only takes one step towards the level.
+        // Un televisor con volumen solo por pasos da un paso hacia el nivel.
         XCTAssertEqual(summary(calls(["volume": 60], state: ["volume": 40], features: 1024)), ["media_player.volume_up"])
 
-        // Keys the media player handles itself.
+        // Teclas que maneja el propio media player.
         for (key, service) in [("playpause", "media_play_pause"), ("play", "media_play"), ("pause", "media_pause"),
                                ("stop", "media_stop"), ("next", "media_next_track"), ("previous", "media_previous_track"),
                                ("volumeUp", "volume_up"), ("volumeDown", "volume_down")] {
@@ -446,9 +446,9 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(calls(["key": "mute"], state: ["muted": true]).first?.data["is_volume_muted"] as? Bool, false)
         XCTAssertEqual(calls(["key": "power"], state: ["on": true]).first?.service, "turn_off")
         XCTAssertEqual(calls(["key": "power"], state: ["on": false]).first?.service, "turn_on")
-        XCTAssertTrue(calls(["key": "up"]).isEmpty, "no remote, no arrows")
+        XCTAssertTrue(calls(["key": "up"]).isEmpty, "sin mando, sin flechas")
 
-        // Navigation through the remote entity, in its integration's names.
+        // Navegación por la entidad remote, en los nombres de su integración.
         let android = HomeAssistantService.TVLinks(remote: "remote.tv", platform: "androidtv_remote", remotePlatform: "androidtv_remote")
         for (key, command) in [("up", "DPAD_UP"), ("ok", "DPAD_CENTER"), ("back", "BACK"), ("home", "HOME"), ("menu", "MENU"), ("7", "7")] {
             let sent = calls(["key": key], links: android)
@@ -456,14 +456,14 @@ final class ServiceTests: XCTestCase {
             XCTAssertEqual(sent.first?.data["entity_id"] as? String, "remote.tv")
             XCTAssertEqual(sent.first?.data["command"] as? String, command, key)
         }
-        // A media key the player cannot do goes through the remote instead.
+        // Una tecla de medios que el reproductor no puede hacer va por el remote en su lugar.
         XCTAssertEqual(calls(["key": "stop"], links: android, features: 4).first?.data["command"] as? String, "MEDIA_STOP")
         let apple = HomeAssistantService.TVLinks(remote: "remote.apple_tv", platform: "apple_tv", remotePlatform: "apple_tv")
         XCTAssertEqual(calls(["key": "ok"], links: apple).first?.data["command"] as? String, "select")
         XCTAssertEqual(calls(["key": "back"], links: apple).first?.data["command"] as? String, "menu")
         let samsung = HomeAssistantService.TVLinks(remote: "remote.samsung", platform: "samsungtv", remotePlatform: "samsungtv")
         XCTAssertEqual(calls(["key": "back"], links: samsung).first?.data["command"] as? String, "KEY_RETURN")
-        // A remote of an unknown integration gets Android TV names.
+        // Un remote de una integración desconocida recibe nombres Android TV.
         let other = HomeAssistantService.TVLinks(remote: "remote.box")
         XCTAssertEqual(calls(["key": "left"], links: other).first?.data["command"] as? String, "DPAD_LEFT")
         let lg = HomeAssistantService.TVLinks(platform: "webostv")
@@ -472,7 +472,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(button.first?.data["button"] as? String, "ENTER")
         XCTAssertEqual(button.first?.data["entity_id"] as? String, "media_player.tv")
 
-        // Apps: Android TV Remote opens a package (or a link); others pick it from the sources.
+        // Apps: Android TV Remote abre un paquete (o un enlace); otros la eligen de las fuentes.
         let netflix = calls(["app": "com.netflix.ninja"], links: android)
         XCTAssertEqual(summary(netflix), ["media_player.play_media"])
         XCTAssertEqual(netflix.first?.data["media_content_type"] as? String, "app")
@@ -482,7 +482,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(roku.first?.data["source"] as? String, "Netflix")
         XCTAssertTrue(calls(["app": "com.unknown.app"], sources: ["HDMI 1"]).isEmpty)
 
-        // Before any read, `calls(for:)` routes media players here too.
+        // Antes de cualquier lectura, `calls(for:)` también enruta aquí los media players.
         XCTAssertEqual(HomeAssistantService.calls(for: "media_player.tv", patch: ["on": true], state: [:], fans: [:], modes: [:]).first?.service,
                        "turn_on")
     }
@@ -505,7 +505,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(stream?.url, "https://example.com/C1.m3u8")
         do {
             _ = try await hub.cameraSnapshot(appId: "demo")
-            XCTFail("a demo camera has no platform to ask")
+            XCTFail("una cámara demo no tiene plataforma a la que preguntar")
         } catch {}
     }
 
@@ -524,7 +524,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertTrue(hub.canPoll)
         XCTAssertEqual(fake.watched, ["L1", "A1", "S1"])
 
-        let sent = expectation(description: "sent")
+        let sent = expectation(description: "enviado")
         hub.command(["id": "lamp", "kind": "light", "patch": ["on": true], "state": ["on": true]]) { reply in
             XCTAssertEqual(reply["ok"] as? Bool, true)
             sent.fulfill()
@@ -534,7 +534,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(fake.sent.first?.kind, .light)
 
         fake.failNext = true
-        let refused = expectation(description: "refused")
+        let refused = expectation(description: "rechazado")
         hub.command(["id": "ac", "kind": "ac", "patch": ["target": 22.0]]) { reply in
             XCTAssertEqual(reply["error"] as? String, "nope")
             refused.fulfill()
@@ -545,8 +545,8 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual((update?["lights"] as? [String: [String: Any]])?["lamp"]?["on"] as? Bool, true)
         let acs = update?["acs"] as? [String: [String: Any]]
         XCTAssertEqual(acs?["ac"]?["target"] as? Double, 23)
-        XCTAssertEqual(acs?["ac"]?["roomTemp"] as? Double, 19.5)  // from the sensor, not the unit
-        XCTAssertEqual(acs?["ac2"]?["roomTemp"] as? Double, 19.5) // a simulated AC with a real sensor
+        XCTAssertEqual(acs?["ac"]?["roomTemp"] as? Double, 19.5)  // del sensor, no de la unidad
+        XCTAssertEqual(acs?["ac2"]?["roomTemp"] as? Double, 19.5) // un aire simulado con un sensor real
         XCTAssertNotNil((update?["features"] as? [String: Any])?["ac"])
 
         var simulated: [String: Any]?
@@ -555,17 +555,17 @@ final class ServiceTests: XCTestCase {
         XCTAssertTrue(fake.sent.count == 1)
     }
 
-    // MARK: - A real Home Assistant (opt-in)
+    // MARK: - Un Home Assistant real (opt-in)
 
     func testLiveHomeAssistant() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let url = env["HOUSE_TEST_HA_URL"], let token = env["HOUSE_TEST_HA_TOKEN"] else {
-            throw XCTSkip("Set HOUSE_TEST_HA_URL and HOUSE_TEST_HA_TOKEN (tools/lab/homeassistant.sh prints them)")
+            throw XCTSkip("Pon HOUSE_TEST_HA_URL y HOUSE_TEST_HA_TOKEN (tools/lab/homeassistant.sh los imprime)")
         }
         let service = HomeAssistantService(vault: MemorySecretStore())
         do {
             try await service.connect(url: url, token: "wrong")
-            XCTFail("a wrong token must be refused")
+            XCTFail("un token incorrecto debe rechazarse")
         } catch {}
         try await service.connect(url: url, token: token)
         XCTAssertTrue(service.isConnected)
@@ -587,7 +587,7 @@ final class ServiceTests: XCTestCase {
         state = try await service.read(["light.bed_light"])["light.bed_light"]?.light
         XCTAssertEqual(state?["on"] as? Bool, false)
 
-        _ = try await service.read(["climate.hvac"]) // learns its mode and fan names
+        _ = try await service.read(["climate.hvac"]) // aprende sus nombres de modo y ventilador
         try await service.send(kind: .ac, id: "climate.hvac", patch: ["mode": "heat", "target": 23.0, "fan": "high"], state: ["mode": "heat"])
         let ac = try await service.read(["climate.hvac"])["climate.hvac"]
         XCTAssertEqual(ac?.ac?["mode"] as? String, "heat")
@@ -601,12 +601,12 @@ final class ServiceTests: XCTestCase {
         XCTAssertFalse(service.isConnected)
     }
 
-    /// The demo integration's media players: "Lounge room" is a TV with sources and no volume
-    /// control, "Living room" a YouTube player with volume and mute.
+    /// Los media players de la integración demo: «Lounge room» es un televisor con fuentes y sin
+    /// control de volumen, «Living room» un reproductor YouTube con volumen y silencio.
     func testLiveHomeAssistantTVs() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let url = env["HOUSE_TEST_HA_URL"], let token = env["HOUSE_TEST_HA_TOKEN"] else {
-            throw XCTSkip("Set HOUSE_TEST_HA_URL and HOUSE_TEST_HA_TOKEN (tools/lab/homeassistant.sh prints them)")
+            throw XCTSkip("Pon HOUSE_TEST_HA_URL y HOUSE_TEST_HA_TOKEN (tools/lab/homeassistant.sh los imprime)")
         }
         let service = HomeAssistantService(vault: MemorySecretStore())
         try await service.connect(url: url, token: token)
@@ -624,7 +624,7 @@ final class ServiceTests: XCTestCase {
         let tv = lounge.id
         try await service.send(kind: .tv, id: tv, patch: ["on": true, "source": "dvd"], state: [:])
         var reading = try await read(tv, on: service)
-        print("lab lounge room:", reading.tv ?? [:], reading.tvFeatures ?? [:])
+        print("salón del laboratorio:", reading.tv ?? [:], reading.tvFeatures ?? [:])
         XCTAssertEqual(reading.tv?["on"] as? Bool, true)
         XCTAssertEqual(reading.tv?["app"] as? String, "Netflix")
         XCTAssertEqual(reading.tv?["source"] as? String, "dvd")
@@ -656,7 +656,7 @@ final class ServiceTests: XCTestCase {
         let player = "media_player.living_room"
         try await service.send(kind: .tv, id: player, patch: ["volume": 30, "muted": true], state: [:])
         reading = try await read(player, on: service)
-        print("lab living room:", reading.tv ?? [:], reading.tvFeatures ?? [:])
+        print("sala del laboratorio:", reading.tv ?? [:], reading.tvFeatures ?? [:])
         XCTAssertEqual(reading.tv?["volume"] as? Int, 30)
         XCTAssertEqual(reading.tv?["muted"] as? Bool, true)
         XCTAssertEqual(reading.tv?["app"] as? String, "YouTube")
@@ -668,8 +668,8 @@ final class ServiceTests: XCTestCase {
         XCTAssertGreaterThan(reading.tv?["volume"] as? Int ?? 0, 30)
         try await service.send(kind: .tv, id: player, patch: ["volume": 100], state: [:])
 
-        // A remote entity named like the media player gives it arrow keys (the demo has no
-        // remote of its own, so a pretend one is put into the state machine for a moment).
+        // Una entidad remote con el nombre del media player le da flechas (la demo no tiene remote
+        // propio, así que se pone uno fingido en la máquina de estados un momento).
         func state(_ method: String, _ body: [String: Any]? = nil) async throws {
             var request = URLRequest(url: URL(string: url + "/api/states/remote.lounge_room")!)
             request.httpMethod = method
@@ -683,19 +683,19 @@ final class ServiceTests: XCTestCase {
         let keys = try await read(tv, on: fresh).tvFeatures?["keys"] as? [String] ?? []
         try await state("DELETE")
         fresh.disconnect()
-        print("lab lounge room keys with a remote:", keys)
+        print("teclas del salón del laboratorio con mando:", keys)
         XCTAssertTrue(["up", "down", "left", "right", "ok", "back", "home", "menu", "0"].allSatisfy(keys.contains), "\(keys)")
     }
 
-    // MARK: - A Hue Bridge (opt-in)
+    // MARK: - Un Hue Bridge (opt-in)
 
-    /// `HOUSE_TEST_HUE_HOST=localhost:8443` with tools/lab/hue.mjs --auto running.
+    /// `HOUSE_TEST_HUE_HOST=localhost:8443` con tools/lab/hue.mjs --auto en marcha.
     func testLiveHueBridge() async throws {
         guard let host = ProcessInfo.processInfo.environment["HOUSE_TEST_HUE_HOST"] else {
-            throw XCTSkip("Set HOUSE_TEST_HUE_HOST and run tools/lab/hue.mjs --auto")
+            throw XCTSkip("Pon HOUSE_TEST_HUE_HOST y ejecuta tools/lab/hue.mjs --auto")
         }
         let found = await ServiceDiscovery.hueBridges()
-        XCTAssertTrue(found.contains { ($0["bridgeId"] as? String) == "ecb5fafffe0lab01" }, "announced over Bonjour: \(found)")
+        XCTAssertTrue(found.contains { ($0["bridgeId"] as? String) == "ecb5fafffe0lab01" }, "anunciado por Bonjour: \(found)")
 
         let service = HueService(vault: MemorySecretStore())
         try await service.pair(host: host)
@@ -708,11 +708,11 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(devices.first { $0.name == "Hue smart plug" }?.capabilities, [])
         let sensor = try XCTUnwrap(devices.first { $0.kind == .sensor })
 
-        let changed = expectation(description: "event stream")
+        let changed = expectation(description: "stream de eventos")
         changed.assertForOverFulfill = false
         service.watch([lamp.id])
         service.onChange = { changed.fulfill() }
-        try await Task.sleep(nanoseconds: 500_000_000) // let the stream connect
+        try await Task.sleep(nanoseconds: 500_000_000) // dejar que el stream conecte
         try await service.send(kind: .light, id: lamp.id, patch: ["on": true, "brightness": 0.3, "color": "#0000ff"], state: [:])
         await fulfillment(of: [changed], timeout: 5)
         var readings = try await service.read([lamp.id, sensor.id])
@@ -725,7 +725,7 @@ final class ServiceTests: XCTestCase {
         readings = try await service.read([lamp.id])
         XCTAssertEqual(readings[lamp.id]?.light?["temp"] as? Double ?? 0, 2700, accuracy: 20)
 
-        // The key and the certificate travel to the iPhone together.
+        // La clave y el certificado viajan juntos al iPhone.
         let phone = HueService(vault: MemorySecretStore())
         phone.adopt(service.shareable)
         let onPhone = try await phone.devices()
@@ -735,7 +735,7 @@ final class ServiceTests: XCTestCase {
     }
 }
 
-/// A platform that answers from memory.
+/// Una plataforma que responde de memoria.
 @MainActor
 private final class FakeService: DeviceService, CameraSource {
     let id = "homekit"

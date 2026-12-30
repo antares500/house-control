@@ -12,12 +12,12 @@ final class PlanEditorTests: XCTestCase {
 
     func testItemsAndLinks() {
         let editor = PlanEditor(plan: sample())
-        XCTAssertEqual(editor.rooms.map(\.name), ["Living room"])
+        XCTAssertEqual(editor.rooms.map(\.name), ["Salón"])
         XCTAssertEqual(editor.items.map(\.id), ["living.light", "living.ac"])
         XCTAssertNil(editor.items[0].link)
         XCTAssertEqual(editor.items[1].link, .init(service: "smartlife", id: "old"))
         XCTAssertEqual(editor.items[1].sensor, .init(service: "smartlife", id: "s1"))
-        XCTAssertEqual(editor.items[1].roomName, "Living room")
+        XCTAssertEqual(editor.items[1].roomName, "Salón")
     }
 
     func testLinkingFollowsTheWebEditorsRules() {
@@ -32,7 +32,7 @@ final class PlanEditorTests: XCTestCase {
         XCTAssertNil(light["link"])
         XCTAssertEqual((light["tuya"] as? [String: Any])?["deviceId"] as? String, "t1")
 
-        // An AC moved to Home Assistant loses its Smart Life thermometer and takes the range.
+        // Un aire movido a Home Assistant pierde su termómetro Smart Life y toma el rango.
         editor.link("living.ac", to: ["service": "homeassistant", "id": "climate.x", "kind": "ac", "min": 17.0, "max": 31.0])
         var ac = (editor.plan["acs"] as! [[String: Any]])[0]
         XCTAssertNil(ac["tuya"])
@@ -43,7 +43,7 @@ final class PlanEditorTests: XCTestCase {
         editor.setSensor("living.ac", to: ["service": "hue", "id": "temp1", "kind": "sensor"])
         ac = (editor.plan["acs"] as! [[String: Any]])[0]
         XCTAssertEqual(ac["sensor"] as? [String: String], ["service": "hue", "id": "temp1"])
-        XCTAssertEqual(editor.usedDevices[.init(service: "hue", id: "temp1")], "AC · room")
+        XCTAssertEqual(editor.usedDevices[.init(service: "hue", id: "temp1")], "AC · habitación")
 
         editor.link("living.ac", to: nil)
         editor.setSensor("living.ac", to: nil)
@@ -63,7 +63,7 @@ final class PlanEditorTests: XCTestCase {
         let lights = editor.plan["lights"] as! [[String: Any]]
         XCTAssertEqual(lights[1]["outlet"] as? Bool, true)
         XCTAssertEqual(lights[2]["outlet"] as? Bool, true)
-        XCTAssertNil(lights[3]["outlet"], "a plug named after its lamp stays a lamp")
+        XCTAssertNil(lights[3]["outlet"], "un enchufe con el nombre de su lámpara sigue siendo lámpara")
         XCTAssertEqual(editor.items.filter(\.outlet).count, 2)
     }
 
@@ -81,15 +81,15 @@ final class PlanEditorTests: XCTestCase {
         XCTAssertEqual(lights[2]["type"] as? String, "strip")
         XCTAssertEqual(lights[2]["capabilities"] as? [String], ["color"])
         XCTAssertEqual((lights[1]["tuya"] as? [String: Any])?["deviceId"] as? String, "p1")
-        // Every new lamp stands inside the room, none on another.
+        // Cada lámpara nueva está dentro de la habitación, ninguna sobre otra.
         let spots = lights.map { ($0["pos"] as! [Double]) }
         XCTAssertEqual(Set(spots.map { "\($0)" }).count, spots.count)
         for p in spots { XCTAssertTrue((0...5).contains(p[0]) && (0...4).contains(p[1])) }
         let ac = (editor.plan["acs"] as! [[String: Any]])[1]
-        XCTAssertEqual(ac["wall"] as? String, "south") // the north wall already has one
+        XCTAssertEqual(ac["wall"] as? String, "south") // la pared norte ya tiene uno
         XCTAssertEqual(ac["pos"] as? [Double], [2.5, 4])
         XCTAssertEqual(ac["link"] as? [String: String], ["service": "homeassistant", "id": "climate.y"])
-        // Still a plan the stores accept.
+        // Sigue siendo un plano que las tiendas aceptan.
         _ = try PlanStore.validate(PlanStore.encode(editor.plan))
     }
 
@@ -99,7 +99,7 @@ final class PlanEditorTests: XCTestCase {
         XCTAssertEqual(id, "room")
         XCTAssertEqual(editor.addRoom(named: "Kids' room"), "kids-room")
         let rects = (editor.plan["rooms"] as! [[String: Any]]).map { ($0["rect"] as! [NSNumber]).map(\.doubleValue) }
-        XCTAssertEqual(rects[1][0], 5) // east of the living room
+        XCTAssertEqual(rects[1][0], 5) // al este del salón
         XCTAssertEqual(rects[2][0], 9)
 
         var plan = editor.plan
@@ -114,15 +114,15 @@ final class PlanEditorTests: XCTestCase {
     func testRoomsOnSeveralFloors() {
         var plan = sample()
         XCTAssertTrue(PlanEditor(plan: plan).levels.isEmpty)
-        XCTAssertEqual(PlanEditor(plan: plan).rooms.map(\.title), ["Living room"])
-        plan["levels"] = [["id": "ground", "name": "Ground floor"], ["id": "up", "name": "First floor"]]
+        XCTAssertEqual(PlanEditor(plan: plan).rooms.map(\.title), ["Salón"])
+        plan["levels"] = [["id": "ground", "name": "Planta baja"], ["id": "up", "name": "Primera planta"]]
         var rooms = plan["rooms"] as! [[String: Any]]
         rooms.append(["id": "loft", "name": "Loft", "rect": [0, 0, 9, 6], "floor": "oak", "level": "up"])
         plan["rooms"] = rooms
         var editor = PlanEditor(plan: plan)
-        XCTAssertEqual(editor.rooms.map(\.title), ["Living room · Ground floor", "Loft · First floor"])
-        XCTAssertEqual(editor.items.first?.roomName, "Living room · Ground floor")
-        // A new room goes on the ground floor, east of the rooms there (not of the wider loft above).
+        XCTAssertEqual(editor.rooms.map(\.title), ["Salón · Planta baja", "Loft · Primera planta"])
+        XCTAssertEqual(editor.items.first?.roomName, "Salón · Planta baja")
+        // Una habitación nueva va en la planta baja, al este de las habitaciones de ahí (no del desván más ancho de arriba).
         let id = editor.addRoom(named: "Study")
         let study = (editor.plan["rooms"] as! [[String: Any]]).first { $0["id"] as? String == id }!
         XCTAssertEqual(study["level"] as? String, "ground")

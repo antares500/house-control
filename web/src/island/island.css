@@ -1,5 +1,5 @@
-/* The island lives in a transparent window pinned to the top of the screen; only the
-   black shape is drawn. Its top edge is the screen's edge, so it reads as part of the notch. */
+/* La isla vive en una ventana transparente fijada a lo alto de la pantalla; solo se dibuja la
+   forma negra. Su borde superior es el borde de la pantalla, así que se lee como parte de la muesca. */
 
 html.mode-island, html.mode-island body { background: transparent; }
 html.mode-island #app { display: block; padding: 0; height: 100%; }
@@ -12,8 +12,8 @@ html.mode-island #app { display: block; padding: 0; height: 100%; }
   --w: calc(var(--notch-w) + var(--ear) * 2);
   --h: var(--notch-h);
   --r: 13px;
-  /* Springs sampled from a damped oscillator, the way SwiftUI animates: opening is
-     response 0.5 s with damping 0.74 (overshoots 3 %), closing response 0.34 s, no bounce. */
+  /* Muelles muestreados de un oscilador amortiguado, como anima SwiftUI: abrir es
+     respuesta 0,5 s con amortiguación 0,74 (se pasa un 3 %), cerrar respuesta 0,34 s, sin rebote. */
   --open: cubic-bezier(0.3, 1.32, 0.5, 1);
   --close: cubic-bezier(0.32, 0.72, 0.2, 1);
   --open-ms: 820ms;
@@ -32,8 +32,8 @@ html.mode-island #app { display: block; padding: 0; height: 100%; }
 .isle[data-state='peek'] { --ear: 132px; --r: 16px; }
 .isle[data-state='expanded'] { --w: 664px; --h: calc(var(--notch-h) + 292px); --r: 34px; }
 
-/* Only the size of one plain black box changes while the island moves; everything heavy
-   (the glow, the model) keeps its size and fades, so no frame has to repaint much. */
+/* Solo cambia el tamaño de una caja negra simple mientras la isla se mueve; todo lo pesado
+   (el resplandor, el modelo) mantiene su tamaño y se desvanece, para que ningún fotograma tenga que repintar mucho. */
 .isle-shape {
   position: relative;
   width: var(--w);
@@ -55,7 +55,7 @@ html.mode-island #app { display: block; padding: 0; height: 100%; }
     border-radius var(--open-ms) var(--open);
 }
 
-/* The light that spills out under the open island, tinted by what is on at home. */
+/* La luz que se derrama bajo la isla abierta, teñida por lo que está encendido en casa. */
 .isle-glow {
   position: absolute;
   top: 0;
@@ -79,7 +79,7 @@ html.mode-island #app { display: block; padding: 0; height: 100%; }
   transition: opacity 520ms ease 120ms, transform var(--open-ms) var(--open);
 }
 
-/* ---------- at rest and while peeking ---------- */
+/* ---------- en reposo y al asomar ---------- */
 
 .ear {
   position: absolute;
@@ -107,7 +107,7 @@ html.mode-island #app { display: block; padding: 0; height: 100%; }
 .ear > * { animation: ear-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes ear-in { from { opacity: 0; transform: scale(0.6); filter: blur(4px); } }
 
-/* ---------- open ---------- */
+/* ---------- abierta ---------- */
 
 .isle-body {
   position: absolute;
@@ -153,7 +153,7 @@ html.mode-island #app { display: block; padding: 0; height: 100%; }
 .isle-stage { position: relative; min-height: 0; }
 .isle-stage canvas {
   width: 100%; height: 100%; display: block; outline: none;
-  /* The model floats in the black of the island: no edge of the canvas may show. */
+  /* El modelo flota en el negro de la isla: no debe verse ningún borde del lienzo. */
   -webkit-mask-image: radial-gradient(closest-side, #000 66%, transparent 100%);
   mask-image: radial-gradient(closest-side, #000 66%, transparent 100%);
 }
@@ -243,15 +243,15 @@ html.mode-island #app { display: block; padding: 0; height: 100%; }
 .chip.ac:not(.on) .chip-value { color: var(--faint); }
 .chip-power { border-radius: 50%; margin-left: 2px; background: rgba(255, 255, 255, 0.1); }
 .chip.ac.on .chip-power { background: var(--c); color: #06162c; box-shadow: 0 0 14px -4px var(--c); }
-/* On but not running: outlined in the mode's colour instead of lit with it. */
+/* Encendido pero sin funcionar: contorneado en el color del modo en vez de iluminado con él. */
 .chip.ac.on.idle { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.06); box-shadow: none; }
 .chip.ac.on.idle .chip-bubble, .chip.ac.on.idle .chip-power { background: transparent; color: var(--c); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent); }
 
-/* ---------- arriving ---------- */
+/* ---------- llegada ---------- */
 
-/* Every part of the open island arrives on its own, top to bottom (--d is set per part),
-   and they all leave together. `translate` and `scale` leave `transform` to the parts'
-   own press effects; --own keeps their own transitions running. */
+/* Cada parte de la isla abierta llega por su cuenta, de arriba abajo (--d se pone por parte),
+   y todas se van juntas. `translate` y `scale` dejan `transform` a los efectos de pulsación propios de las partes;
+   --own mantiene en marcha sus propias transiciones. */
 .reveal {
   opacity: 0;
   translate: 0 -10px;
@@ -270,8 +270,8 @@ html.mode-island #app { display: block; padding: 0; height: 100%; }
     var(--own, opacity 320ms ease var(--d, 0ms));
 }
 
-/* With Reduce Motion on, as Apple does it: the island still grows out of the notch, but
-   without the bounce, and its parts fade in where they belong instead of flying in. */
+/* Con Reducir movimiento activado, como lo hace Apple: la isla sigue creciendo desde la muesca, pero
+   sin el rebote, y sus partes aparecen donde pertenecen en vez de entrar volando. */
 @media (prefers-reduced-motion: reduce) {
   .isle { --open: var(--close); --open-ms: 360ms; --close-ms: 280ms; }
   .reveal, .isle-stage.reveal, .isle-scene.reveal { translate: none; scale: none; }

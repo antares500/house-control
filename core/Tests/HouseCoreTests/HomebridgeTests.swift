@@ -1,8 +1,8 @@
 import XCTest
 @testable import HouseCore
 
-/// Homebridge: the UI's accessory list in the panel's terms. `HOUSE_TEST_HOMEBRIDGE_URL`
-/// (with tools/lab/homebridge.sh running) also runs the tests against a real Homebridge.
+/// Homebridge: la lista de accesorios de la interfaz en los términos del panel.
+/// `HOUSE_TEST_HOMEBRIDGE_URL` (con tools/lab/homebridge.sh en marcha) también corre las pruebas contra un Homebridge real.
 @MainActor
 final class HomebridgeTests: XCTestCase {
     private func characteristic(_ short: String, _ type: String, _ value: Any, min: Double? = nil, max: Double? = nil,
@@ -54,7 +54,7 @@ final class HomebridgeTests: XCTestCase {
         XCTAssertEqual(ac.range?.min, 18)
         XCTAssertEqual(ac.range?.max, 30)
 
-        // Services House Control has no use for are left out.
+        // Los servicios para los que House Control no tiene uso se quedan fuera.
         let info: [String: Any] = ["uniqueId": "x", "uuid": "000000A2-0000-1000-8000-0026BB765291", "type": "ProtocolInformation"]
         XCTAssertNil(HomebridgeService.device(from: info))
     }
@@ -66,7 +66,7 @@ final class HomebridgeTests: XCTestCase {
         XCTAssertEqual(light?["brightness"] as? Double ?? 0, 0.4, accuracy: 0.001)
         XCTAssertEqual(light?["color"] as? String, "#00ff00")
         XCTAssertEqual(lamp.types["colorTemperature"], "ColorTemperature")
-        // A white temperature out of the lamp's range is clamped to it.
+        // Una temperatura de blanco fuera del rango de la lámpara se recorta a él.
         let writes = HomeKitMapper.lightWrites(["temp": 1500.0], kind: lamp.kind, has: Set(lamp.types.keys), limits: lamp.limits)
         XCTAssertEqual(writes.first?.0, "colorTemperature")
         XCTAssertEqual(writes.first?.1 as? Int, 500)
@@ -78,14 +78,14 @@ final class HomebridgeTests: XCTestCase {
         XCTAssertEqual(reading.ac?["target"] as? Double, 23)
         XCTAssertEqual(reading.ac?["fan"] as? String, "high")
         XCTAssertEqual(reading.ac?["roomTemp"] as? Double, 25.4)
-        // It only takes heat and cool.
+        // Solo acepta heat y cool.
         XCTAssertEqual(reading.features?["modes"] as? [String], ["cool", "heat"])
     }
 
-    // MARK: - TVs
+    // MARK: - Televisores
 
-    /// A TV as homebridge-lgwebos-tv and the like publish it: a Television service linked to its
-    /// inputs, a Television Speaker (left unlinked, as plugins often do), in the UI's API.
+    /// Un televisor tal como lo publican homebridge-lgwebos-tv y similares: un servicio
+    /// Television enlazado a sus entradas, un Television Speaker (dejado sin enlazar, como suelen hacer los plugins), en la API de la interfaz.
     private func television(volume: Bool = true, activeInput: Int = 2) -> [[String: Any]] {
         let instance: [String: Any] = ["name": "LG", "username": "0E:AA:BB:CC:DD:EE"]
         func service(_ uniqueId: String, _ uuid: String, _ type: String, iid: Int, name: String,
@@ -97,7 +97,7 @@ final class HomebridgeTests: XCTestCase {
             if let linked { s["linked"] = linked }
             return s
         }
-        /// A characteristic by its short HomeKit id ("E6", "11A", "200").
+        /// Una característica por su id HomeKit corto ("E6", "11A", "200").
         func c(_ short: String, _ type: String, _ value: Any, max: Double? = nil) -> [String: Any] {
             var out: [String: Any] = ["uuid": String(repeating: "0", count: 8 - short.count) + short + "-0000-1000-8000-0026BB765291",
                                       "type": type, "value": value]
@@ -121,7 +121,7 @@ final class HomebridgeTests: XCTestCase {
             ], linked: [20, 21, 22, 23]),
             service("spk1", "00000113", "TelevisionSpeaker", iid: 30, name: "LG TV", speaker),
             input(20, 1, "HDMI 1"), input(21, 2, "Netflix"), input(22, 3, "HDMI 3", hidden: 1), input(23, 4, "AV", configured: 0),
-            // Another accessory's input: not this TV's.
+            // La entrada de otro accesorio: no es de este televisor.
             ["uniqueId": "other", "uuid": "000000D9-0000-1000-8000-0026BB765291", "type": "InputSource", "aid": 2, "iid": 20,
              "instance": instance, "serviceCharacteristics": [c("E6", "Identifier", 9)]],
         ]
@@ -129,7 +129,7 @@ final class HomebridgeTests: XCTestCase {
 
     func testTelevisionsAreListedAndRead() throws {
         let list = television()
-        XCTAssertEqual(list.compactMap(HomebridgeService.device(from:)).map(\.id), ["tv1"], "speakers and inputs are not devices")
+        XCTAssertEqual(list.compactMap(HomebridgeService.device(from:)).map(\.id), ["tv1"], "altavoces y entradas no son dispositivos")
         let device = try XCTUnwrap(HomebridgeService.device(from: list[0]))
         XCTAssertEqual(device.kind, .tv)
         XCTAssertEqual(device.name, "Living Room TV")
@@ -145,19 +145,19 @@ final class HomebridgeTests: XCTestCase {
         XCTAssertEqual(features["power"] as? Bool, true)
         XCTAssertEqual(features["volume"] as? String, "level")
         XCTAssertEqual(features["mute"] as? Bool, true)
-        // Hidden and unconfigured inputs are left out.
+        // Las entradas ocultas y sin configurar se quedan fuera.
         XCTAssertEqual(features["sources"] as? [[String: String]], [["id": "1", "name": "HDMI 1"], ["id": "2", "name": "Netflix"]])
         XCTAssertEqual(features["keys"] as? [String], ["up", "down", "left", "right", "ok", "back", "home", "info", "settings",
                                                        "playpause", "next", "previous", "rewind", "forward",
                                                        "volumeUp", "volumeDown", "mute", "power"])
 
-        // Without a Volume characteristic, only steps.
+        // Sin una característica Volume, solo pasos.
         let relative = try XCTUnwrap(HomebridgeService.entries(from: television(volume: false))["tv1"])
         let stepped = HomebridgeService.reading(relative)
         XCTAssertEqual(stepped.tvFeatures?["volume"] as? String, "steps")
         XCTAssertNil(stepped.tv?["volume"])
 
-        // A TV without a speaker or inputs still works.
+        // Un televisor sin altavoz ni entradas sigue funcionando.
         let bare = try XCTUnwrap(HomebridgeService.entries(from: [list[0]])["tv1"])
         let alone = HomebridgeService.reading(bare)
         XCTAssertEqual(alone.tvFeatures?["volume"] as? String, "none")
@@ -176,7 +176,7 @@ final class HomebridgeTests: XCTestCase {
         XCTAssertEqual(writes(["on": true]), ["tv.active=1"])
         XCTAssertEqual(writes(["on": false]), ["tv.active=0"])
         XCTAssertEqual(writes(["source": "1"]), ["tv.activeIdentifier=1"])
-        XCTAssertEqual(writes(["app": "com.netflix.ninja"]), ["tv.activeIdentifier=2"], "an app is the input of its name")
+        XCTAssertEqual(writes(["app": "com.netflix.ninja"]), ["tv.activeIdentifier=2"], "una app es la entrada de su nombre")
         XCTAssertEqual(writes(["volume": 40]), ["speaker.volume=40"])
         XCTAssertEqual(writes(["muted": true]), ["speaker.mute=true"])
         for (key, value) in [("up", 4), ("down", 5), ("left", 6), ("right", 7), ("ok", 8), ("back", 9), ("home", 10),
@@ -188,8 +188,8 @@ final class HomebridgeTests: XCTestCase {
         XCTAssertEqual(writes(["key": "mute"], state: ["muted": false]), ["speaker.mute=true"])
         XCTAssertEqual(writes(["key": "power"], state: ["on": true]), ["tv.active=0"])
         XCTAssertEqual(writes(["key": "settings"]), ["tv.powerModeSelection=0"])
-        XCTAssertEqual(writes(["key": "menu"]), [], "HomeKit has no menu key")
-        // A speaker with only the selector steps towards a level.
+        XCTAssertEqual(writes(["key": "menu"]), [], "HomeKit no tiene tecla de menú")
+        // Un altavoz solo con el selector da pasos hacia un nivel.
         XCTAssertEqual(writes(["volume": 10], state: ["volume": 30], speaker: ["mute", "volumeSelector"]), ["speaker.volumeSelector=1"])
     }
 
@@ -214,35 +214,35 @@ final class HomebridgeTests: XCTestCase {
         XCTAssertFalse(hub.homebridge.isConnected)
     }
 
-    // MARK: - A real Homebridge (opt-in)
+    // MARK: - Un Homebridge real (opt-in)
 
-    /// `HOUSE_TEST_HOMEBRIDGE_NO_CONTROL=http://127.0.0.1:8581` with `HB_INSECURE=0 tools/lab/homebridge.sh`.
+    /// `HOUSE_TEST_HOMEBRIDGE_NO_CONTROL=http://127.0.0.1:8581` con `HB_INSECURE=0 tools/lab/homebridge.sh`.
     func testLiveHomebridgeWithoutAccessoryControl() async throws {
         guard let url = ProcessInfo.processInfo.environment["HOUSE_TEST_HOMEBRIDGE_NO_CONTROL"] else {
-            throw XCTSkip("Set HOUSE_TEST_HOMEBRIDGE_NO_CONTROL and run HB_INSECURE=0 tools/lab/homebridge.sh")
+            throw XCTSkip("Pon HOUSE_TEST_HOMEBRIDGE_NO_CONTROL y ejecuta HB_INSECURE=0 tools/lab/homebridge.sh")
         }
         let service = HomebridgeService(vault: MemorySecretStore())
         do {
             try await service.connect(url: url, username: "lab", password: "lab-lab-lab", code: nil)
-            XCTFail("connecting without accessory control says how to turn it on")
+            XCTFail("conectar sin control de accesorios dice cómo encenderlo")
         } catch {
             XCTAssertTrue(error.localizedDescription.contains("Enable UI Accessory Control"), error.localizedDescription)
         }
         XCTAssertFalse(service.isConnected)
     }
 
-    /// `HOUSE_TEST_HOMEBRIDGE_URL=http://127.0.0.1:8581` with tools/lab/homebridge.sh running.
+    /// `HOUSE_TEST_HOMEBRIDGE_URL=http://127.0.0.1:8581` con tools/lab/homebridge.sh en marcha.
     func testLiveHomebridge() async throws {
         guard let url = ProcessInfo.processInfo.environment["HOUSE_TEST_HOMEBRIDGE_URL"] else {
-            throw XCTSkip("Set HOUSE_TEST_HOMEBRIDGE_URL and run tools/lab/homebridge.sh")
+            throw XCTSkip("Pon HOUSE_TEST_HOMEBRIDGE_URL y ejecuta tools/lab/homebridge.sh")
         }
         let found = await ServiceDiscovery.homebridges()
-        XCTAssertTrue(found.contains { ($0["name"] as? String) == "Homebridge Lab" }, "found on the network: \(found)")
+        XCTAssertTrue(found.contains { ($0["name"] as? String) == "Homebridge Lab" }, "encontrado en la red: \(found)")
 
         let service = HomebridgeService(vault: MemorySecretStore())
         do {
             try await service.connect(url: url, username: "lab", password: "wrong", code: nil)
-            XCTFail("a wrong password is refused")
+            XCTFail("una contraseña incorrecta se rechaza")
         } catch is HomebridgeService.WrongCredentials {}
         try await service.connect(url: url, username: "lab", password: "lab-lab-lab", code: nil)
         XCTAssertEqual(service.info["name"] as? String, "Homebridge Lab")
@@ -254,10 +254,10 @@ final class HomebridgeTests: XCTestCase {
         let ac = try XCTUnwrap(devices.first { $0.name == "Lab AC" })
         let sensor = try XCTUnwrap(devices.first { $0.kind == .sensor })
 
-        let changed = expectation(description: "socket.io update")
+        let changed = expectation(description: "actualización socket.io")
         changed.assertForOverFulfill = false
         service.watch([lamp.id])
-        try await Task.sleep(nanoseconds: 6_000_000_000) // joined, past the first full lists
+        try await Task.sleep(nanoseconds: 6_000_000_000) // unido, pasadas las primeras listas completas
         service.onChange = { changed.fulfill() }
         try await service.send(kind: .light, id: lamp.id, patch: ["on": true, "brightness": 0.3, "color": "#0000ff"], state: [:])
         await fulfillment(of: [changed], timeout: 6)
@@ -275,7 +275,7 @@ final class HomebridgeTests: XCTestCase {
         XCTAssertEqual(readings[ac.id]?.ac?["fan"] as? String, "low")
         try await service.send(kind: .ac, id: ac.id, patch: ["on": false], state: [:])
 
-        // An expired session is renewed with the kept sign-in.
+        // Una sesión caducada se renueva con el inicio guardado.
         var shared = try XCTUnwrap(service.shareable)
         shared["token"] = "expired"
         let phone = HomebridgeService(vault: MemorySecretStore())

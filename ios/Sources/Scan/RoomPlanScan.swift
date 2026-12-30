@@ -3,8 +3,8 @@ import RoomPlan
 import simd
 import HouseCore
 
-// RoomPlan's results in the plain numbers of `RoomScan`, which `ScanLayout` turns into a plan.
-// A surface's or an object's own x axis (the transform's first column) runs along its width.
+// Los resultados de RoomPlan en los números simples de `RoomScan`, que `ScanLayout` convierte en un plano.
+// El eje x propio de una superficie o un objeto (la primera columna de la transformación) va a lo largo de su ancho.
 
 extension RoomScan.Point {
     init(_ v: simd_float3) { self.init(x: Double(v.x), y: Double(v.y), z: Double(v.z)) }
@@ -61,7 +61,7 @@ extension RoomScan.Room {
         }
     }
 
-    /// What kind of table, chair or storage it is, where RoomPlan could tell.
+    /// Qué tipo de mesa, silla o mueble de almacenaje es, donde RoomPlan pudo decirlo.
     private static func kind(of object: CapturedRoom.Object) -> String? {
         if let table = object.attribute(of: TableType.self) {
             switch table {

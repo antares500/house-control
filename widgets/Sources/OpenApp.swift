@@ -2,11 +2,11 @@
 import AppIntents
 import Foundation
 
-// Opening the app from a control (Control Center, the Lock Screen, the Action button) and from
-// Shortcuts. This file is part of the app as well as of the widget extension: an intent that
-// opens the app has to be known to both, and the system runs it in the app.
+// Abrir la app desde un control (Centro de control, pantalla de bloqueo, botón de acción) y desde
+// Atajos. Este archivo forma parte de la app además de la extensión de widgets: un intent que
+// abre la app tiene que ser conocido por ambos, y el sistema lo ejecuta en la app.
 
-/// Where the app opens.
+/// Dónde se abre la app.
 enum AppScreen: String, AppEnum {
     case home, editor, settings
 
@@ -26,9 +26,9 @@ enum AppScreen: String, AppEnum {
     }
 }
 
-/// Hands the screen an intent asks for to the app. The intent runs in the app's own process
-/// (`openAppWhenRun`), so the app's model takes it from here; one that comes before the model
-/// is ready waits in `pending`.
+/// Pasa la pantalla que pide un intent a la app. El intent se ejecuta en el proceso propio de la app
+/// (`openAppWhenRun`), así que el modelo de la app lo toma de aquí; uno que llega antes de que el modelo
+/// esté listo espera en `pending`.
 @MainActor
 enum OpenAppRouter {
     static var handler: ((AppScreen) -> Void)? {

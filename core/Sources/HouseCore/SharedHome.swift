@@ -1,19 +1,19 @@
 import Foundation
 
-/// The folder the app shares with its widgets (an App Group container): the home's
-/// snapshot and the actions widgets made that the app still has to carry out.
+/// La carpeta que la app comparte con sus widgets (un contenedor App Group): la instantánea
+/// de la casa y las acciones que hicieron los widgets y la app aún tiene que ejecutar.
 ///
-/// The app writes `home.json` from what the panel shows; a widget applies its change to
-/// that file at once (so it can redraw) and queues the action in `actions.json`. The app
-/// takes the queue when it is told (a Darwin notification) or when it next comes up, and
-/// runs each action through the panel, which sends it to the devices like a tap would.
-/// Reads and writes of both files happen under one file lock, so the processes never see
-/// half of the other's work.
+/// La app escribe `home.json` desde lo que muestra el panel; un widget aplica su cambio a
+/// ese archivo al momento (para poder redibujarse) y encola la acción en `actions.json`. La app
+/// toma la cola cuando se le avisa (una notificación Darwin) o la próxima vez que arranca, y
+/// ejecuta cada acción a través del panel, que la envía a los dispositivos como haría un toque.
+/// Las lecturas y escrituras de ambos archivos ocurren bajo un mismo bloqueo de archivo, para
+/// que los procesos nunca vean la mitad del trabajo del otro.
 public final class SharedHome: @unchecked Sendable {
-    /// The Info.plist key that holds the App Group id of this build (it carries the
-    /// signing team on the Mac, so it is set at build time).
+    /// La clave de Info.plist que guarda el id del App Group de esta compilación (lleva el
+    /// equipo de firma en el Mac, así que se pone al compilar).
     public static let groupKey = "HouseAppGroup"
-    /// Posted by a widget after it queued an action, and by the app after it wrote a new snapshot.
+    /// Publicada por un widget tras encolar una acción, y por la app tras escribir una instantánea nueva.
     public static let actionsPosted = "io.github.0xprobabillity.HouseControl.widget-action"
     public static let snapshotWritten = "io.github.0xprobabillity.HouseControl.snapshot"
 
@@ -21,11 +21,11 @@ public final class SharedHome: @unchecked Sendable {
         public var id: UUID
         public var action: HomeAction
         public var at: Double
-        /// True when the widget reached the devices itself (the iPhone's Home Assistant, Hue,
-        /// Smart Life): the app then only shows the result instead of sending it again.
+        /// Verdadero cuando el widget llegó él mismo a los dispositivos (Home Assistant, Hue y Smart
+        /// Life del iPhone): la app entonces solo muestra el resultado en vez de enviarlo otra vez.
         public var delivered: Bool
-        /// The home it was made in ("custom", "home"…, plus its name): an app showing another
-        /// home (a test run, another plan picked meanwhile) drops it.
+        /// La casa en la que se hizo («custom», «home»…, más su nombre): una app que muestra otra
+        /// casa (una ejecución de prueba, otro plano elegido entretanto) la descarta.
         public var home: String?
 
         public init(_ action: HomeAction, home: String? = nil, delivered: Bool = false) {
@@ -37,7 +37,7 @@ public final class SharedHome: @unchecked Sendable {
         }
     }
 
-    /// How long a queued action stays worth carrying out, in seconds.
+    /// Cuánto tiempo sigue mereciendo la pena ejecutar una acción encolada, en segundos.
     public static let patience: TimeInterval = 600
 
     public let directory: URL
@@ -50,20 +50,20 @@ public final class SharedHome: @unchecked Sendable {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    /// The container of this build's App Group, or nil when the build has none (or the
-    /// system refuses it, as it does for a Mac build signed without a team).
+    /// El contenedor del App Group de esta compilación, o nil cuando la compilación no tiene
+    /// ninguno (o el sistema lo rechaza, como hace con una compilación Mac firmada sin equipo).
     public convenience init?(bundle: Bundle = .main) {
         guard let url = Self.groupContainer(bundle: bundle) else { return nil }
         self.init(directory: url.appendingPathComponent("Widgets", isDirectory: true))
     }
 
-    /// The App Group container itself, or nil when the build has none.
+    /// El contenedor App Group en sí, o nil cuando la compilación no tiene ninguno.
     public static func groupContainer(bundle: Bundle = .main) -> URL? {
         guard let group = bundle.object(forInfoDictionaryKey: groupKey) as? String, !group.isEmpty else { return nil }
         return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
     }
 
-    // MARK: - Snapshot
+    // MARK: - Instantánea
 
     public func snapshot() -> HomeSnapshot? {
         locked { readSnapshot() }
@@ -81,31 +81,31 @@ public final class SharedHome: @unchecked Sendable {
         try? data.write(to: snapshotURL, options: .atomic)
     }
 
-    /// Stores what the app shows. Skipped while widget actions wait for the app: the
-    /// snapshot already has their result, the app's view of the home does not yet.
+    /// Guarda lo que muestra la app. Se salta mientras acciones de widgets esperan a la app: la
+    /// instantánea ya tiene su resultado, la vista de la casa en la app todavía no.
     @discardableResult
     public func publish(_ snapshot: HomeSnapshot) -> Bool {
         locked {
             if !readQueue().isEmpty { return false }
             if var current = readSnapshot() {
                 current.updated = snapshot.updated
-                if current == snapshot { return false } // nothing a widget would draw differently
+                if current == snapshot { return false } // nada que un widget dibujaría distinto
             }
             writeSnapshot(snapshot)
             return true
         }
     }
 
-    // MARK: - Actions
+    // MARK: - Acciones
 
-    /// Applies `action` to the snapshot and queues it for the app. Returns the snapshot as
-    /// it is now, the queued entry and what each device has to change; nil when there is no
-    /// snapshot yet (the app has never run) or the action changes nothing.
+    /// Aplica `action` a la instantánea y la encola para la app. Devuelve la instantánea tal
+    /// como está ahora, la entrada encolada y lo que cada dispositivo tiene que cambiar; nil cuando
+    /// aún no hay instantánea (la app nunca se ejecutó) o la acción no cambia nada.
     public func perform(_ action: HomeAction) -> (snapshot: HomeSnapshot, entry: Queued, changes: [DeviceChange])? {
         locked {
             guard var home = readSnapshot() else { return nil }
             let (resolved, changes) = home.apply(action)
-            // A scene that is already on still counts: it is applied again (devices may differ).
+            // Una escena que ya está encendida sigue contando: se aplica otra vez (los dispositivos pueden diferir).
             guard !changes.isEmpty || action.kind == .scene else { return nil }
             writeSnapshot(home)
             let entry = Queued(resolved, home: home.identity)
@@ -116,7 +116,7 @@ public final class SharedHome: @unchecked Sendable {
         }
     }
 
-    /// Records that the widget reached the devices for these entries itself.
+    /// Registra que el widget llegó él mismo a los dispositivos para estas entradas.
     public func markDelivered(_ ids: Set<UUID>) {
         locked {
             var queue = readQueue()
@@ -125,7 +125,7 @@ public final class SharedHome: @unchecked Sendable {
         }
     }
 
-    /// The queued actions, oldest first; the queue is empty afterwards.
+    /// Las acciones encoladas, de la más vieja a la más nueva; la cola queda vacía después.
     public func takeActions() -> (actions: [Queued], snapshot: HomeSnapshot?) {
         locked {
             let queue = readQueue()
@@ -136,15 +136,15 @@ public final class SharedHome: @unchecked Sendable {
 
     public var hasPendingActions: Bool { locked { !readQueue().isEmpty } }
 
-    /// True once the app took `id` off the queue.
+    /// Verdadero cuando la app sacó `id` de la cola.
     public func isTaken(_ id: UUID) -> Bool { locked { !readQueue().contains { $0.id == id } } }
 
     private func readQueue() -> [Queued] {
         guard let data = try? Data(contentsOf: queueURL) else { return [] }
-        // A tap the app could not carry out within a few minutes (it was not running) is
-        // dropped: nobody expects a lamp to switch on an hour after they asked.
+        // Un toque que la app no pudo ejecutar en unos minutos (no estaba en marcha) se descarta:
+        // nadie espera que una lámpara se encienda una hora después de pedirlo.
         let horizon = Date().timeIntervalSince1970 - Self.patience
-        // One the widget delivered itself only tells the app what to show: it never goes stale.
+        // Una que el widget entregó él mismo solo dice a la app qué mostrar: nunca caduca.
         return ((try? JSONDecoder().decode([Queued].self, from: data)) ?? []).filter { $0.delivered || $0.at > horizon }
     }
 
@@ -154,7 +154,7 @@ public final class SharedHome: @unchecked Sendable {
         try? data.write(to: queueURL, options: .atomic)
     }
 
-    // MARK: - Locking
+    // MARK: - Bloqueo
 
     private func locked<T>(_ body: () -> T) -> T {
         let fd = open(lockURL.path, O_CREAT | O_RDWR, 0o600)
@@ -165,7 +165,7 @@ public final class SharedHome: @unchecked Sendable {
         return body()
     }
 
-    // MARK: - Darwin notifications (they cross process boundaries, carry no data)
+    // MARK: - Notificaciones Darwin (cruzan procesos, no llevan datos)
 
     public static func post(_ name: String) {
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
@@ -174,7 +174,7 @@ public final class SharedHome: @unchecked Sendable {
 
     @MainActor private static var observers: [String: () -> Void] = [:]
 
-    /// Calls `handler` on the main queue whenever `name` is posted, by any process.
+    /// Llama a `handler` en la cola principal cada vez que se publica `name`, desde cualquier proceso.
     @MainActor
     public static func observe(_ name: String, _ handler: @escaping () -> Void) {
         observers[name] = handler

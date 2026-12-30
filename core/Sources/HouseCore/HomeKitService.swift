@@ -1,27 +1,27 @@
 #if os(iOS) && canImport(HomeKit)
 import HomeKit
 
-/// Apple Home through HomeKit: every lamp, outlet, air conditioner (heater cooler or
-/// thermostat), temperature sensor and TV (a Television service with its speaker and inputs)
-/// in the user's homes, Matter devices included.
-/// HomeKit is only offered to iPhone and iPad apps (and to Mac Catalyst apps from the
-/// App Store), so the Mac reaches it through the iPhone's catalog — see `RemoteCatalogService`.
+/// Apple Home a través de HomeKit: cada lámpara, enchufe, aire acondicionado (heater cooler o
+/// termostato), sensor de temperatura y televisor (un servicio Television con su altavoz y sus
+/// entradas) de las casas del usuario, incluidos los dispositivos Matter.
+/// HomeKit solo se ofrece a apps de iPhone y iPad (y a apps Mac Catalyst de la App Store),
+/// así que el Mac llega a él por el catálogo del iPhone: ver `RemoteCatalogService`.
 ///
-/// Nothing is asked of the user until `enable()` — creating the home manager is what shows
-/// the system's "would like to access your Home Data" prompt.
+/// No se le pide nada al usuario hasta `enable()`: crear el gestor de casas es lo que muestra
+/// el aviso del sistema «quiere acceder a tus datos de Casa».
 @MainActor
 public final class HomeKitService: NSObject, DeviceService {
     public let id = "homekit"
     public let title = "Apple Home"
     public var onChange: (() -> Void)?
-    /// Called whenever the list of homes, accessories or rooms changes.
+    /// Se llama cada vez que cambia la lista de casas, accesorios o habitaciones.
     public var onCatalogChange: (() -> Void)?
 
     private var manager: HMHomeManager?
     private var ready = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private var watched: Set<String> = []
-    /// Lamps last set to a white temperature (true) or a colour (false) from this app.
+    /// Lámparas puestas por última vez en una temperatura de blanco (true) o en un color (false) desde esta app.
     private var whiteMode: [String: Bool] = [:]
     private static let enabledKey = "homekit.enabled"
 
@@ -33,7 +33,7 @@ public final class HomeKitService: NSObject, DeviceService {
     public var isEnabled: Bool { manager != nil }
     public var isConnected: Bool { manager != nil && authorized }
     private var authorized: Bool { manager?.authorizationStatus.contains(.authorized) == true }
-    /// True when the user said no to the system prompt (Settings → Privacy → HomeKit undoes it).
+    /// Verdadero cuando el usuario dijo no al aviso del sistema (Ajustes → Privacidad → HomeKit lo deshace).
     public var isDenied: Bool {
         guard let status = manager?.authorizationStatus else { return false }
         return status.contains(.determined) && !status.contains(.authorized)
@@ -46,7 +46,7 @@ public final class HomeKitService: NSObject, DeviceService {
                 "accessories": manager.homes.reduce(0) { $0 + $1.accessories.count }]
     }
 
-    /// Starts HomeKit (and with it the permission prompt the first time).
+    /// Arranca HomeKit (y con él el aviso de permiso la primera vez).
     public func enable() async {
         UserDefaults.standard.set(true, forKey: Self.enabledKey)
         start()
@@ -89,7 +89,7 @@ public final class HomeKitService: NSObject, DeviceService {
         all.forEach { $0.resume() }
     }
 
-    // MARK: - Catalog
+    // MARK: - Catálogo
 
     private struct Entry {
         let service: HMService
@@ -111,8 +111,8 @@ public final class HomeKitService: NSObject, DeviceService {
         return out
     }
 
-    /// A TV's Television Speaker and Input Sources: the services it links to, or (when it
-    /// links none of a kind) the accessory's own.
+    /// El Television Speaker y los Input Sources de un televisor: los servicios que enlaza o,
+    /// (cuando no enlaza ninguno de un tipo) los del propio accesorio.
     private func parts(of entry: Entry) -> (speaker: HMService?, inputs: [HMService]) {
         func pick(_ type: String) -> [HMService] {
             let linked = (entry.service.linkedServices ?? []).filter { $0.serviceType.uppercased() == type }
@@ -139,9 +139,9 @@ public final class HomeKitService: NSObject, DeviceService {
     }
 
     public func devices() async throws -> [ServiceDevice] {
-        guard manager != nil else { throw ServiceFailure("Turn on Apple Home first") }
+        guard manager != nil else { throw ServiceFailure("Activa Apple Home primero") }
         await untilReady()
-        guard authorized else { throw ServiceFailure("House Control may not use your Home data. Allow it in Settings → Privacy & Security → HomeKit.") }
+        guard authorized else { throw ServiceFailure("House Control no puede usar tus datos de Casa. Permítelo en Ajustes → Privacidad y seguridad → HomeKit.") }
         let several = (manager?.homes.count ?? 0) > 1
         return entries().map { entry in
             let characteristics = Set(names(entry.service).keys)
@@ -205,9 +205,9 @@ public final class HomeKitService: NSObject, DeviceService {
 
     public func send(kind: DeviceKind, id: String, patch: [String: Any], state: [String: Any]) async throws {
         guard let entry = entries().first(where: { $0.service.uniqueIdentifier.uuidString == id }) else {
-            throw ServiceFailure("This device is no longer in Apple Home")
+            throw ServiceFailure("Este dispositivo ya no está en Apple Home")
         }
-        guard entry.accessory.isReachable else { throw ServiceFailure("\(entry.accessory.name) is not responding") }
+        guard entry.accessory.isReachable else { throw ServiceFailure("\(entry.accessory.name) no responde") }
         let characteristics = names(entry.service)
         if entry.kind == .television { return try await sendTV(entry, patch: patch, state: state) }
         var limits: [String: (Double, Double)] = [:]
@@ -248,7 +248,7 @@ public final class HomeKitService: NSObject, DeviceService {
         }
     }
 
-    // MARK: - Live updates
+    // MARK: - Actualizaciones en directo
 
     private func subscribe() {
         for entry in entries() where watched.contains(entry.service.uniqueIdentifier.uuidString) {

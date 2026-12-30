@@ -1,9 +1,9 @@
 import XCTest
 @testable import HouseCore
 
-/// A scan made up the way RoomPlan reports one: three rooms drawn square, then turned 17° and
-/// moved, as the AR session's world rarely lines up with the walls, the floor 1.3 m under
-/// the session's origin, and a wall's thickness between rooms scanned one after the other.
+/// Un escaneo inventado como los informa RoomPlan: tres habitaciones dibujadas a escuadra,
+/// después giradas 17° y movidas, porque el mundo de la sesión AR rara vez se alinea con las
+/// paredes, el suelo 1,3 m bajo el origen de la sesión, y un grosor de pared entre habitaciones escaneadas una tras otra.
 enum SampleScan {
     static let angle = 17.0 * .pi / 180
     static let origin = (x: 3.0, z: -1.5)
@@ -30,7 +30,7 @@ enum SampleScan {
         corners.indices.map { surface(.wall, corners[$0], corners[($0 + 1) % corners.count]) }
     }
 
-    /// `along` is the direction of its width in the square drawing.
+    /// `along` es la dirección de su ancho en el dibujo a escuadra.
     static func object(_ category: String, kind: String? = nil, at x: Double, _ z: Double, along: (Double, Double) = (1, 0),
                        width: Double, height: Double, depth: Double) -> RoomScan.Object {
         let (ax, az) = axis(along.0, along.1)
@@ -86,16 +86,16 @@ final class RoomScanTests: XCTestCase {
         let plan = try build()
         XCTAssertEqual(plan["wallHeight"] as? Double, 2.7)
         let rooms = rooms(plan)
-        XCTAssertEqual(Set(rooms.keys), ["Living room", "Bedroom", "Kitchen", "Kitchen 2"])
-        // Rooms scanned apart meet in the middle of the wall between them.
-        XCTAssertEqual(rooms["Living room"], [0, 0, 5.05, 4.08])
-        XCTAssertEqual(rooms["Bedroom"], [5.05, 0, 3.45, 3.2])
-        // The L-shaped kitchen is two rectangles, open to each other.
-        XCTAssertEqual(rooms["Kitchen"], [0, 4.08, 3, 2.92])
-        XCTAssertEqual(rooms["Kitchen 2"], [3, 4.08, 2.05, 1.42])
+        XCTAssertEqual(Set(rooms.keys), ["Salón", "Dormitorio", "Cocina", "Cocina 2"])
+        // Las habitaciones escaneadas aparte se encuentran en el medio de la pared entre ellas.
+        XCTAssertEqual(rooms["Salón"], [0, 0, 5.05, 4.08])
+        XCTAssertEqual(rooms["Dormitorio"], [5.05, 0, 3.45, 3.2])
+        // La cocina en L son dos rectángulos, abiertos el uno al otro.
+        XCTAssertEqual(rooms["Cocina"], [0, 4.08, 3, 2.92])
+        XCTAssertEqual(rooms["Cocina 2"], [3, 4.08, 2.05, 1.42])
         let floors = Dictionary(uniqueKeysWithValues: (plan["rooms"] as! [[String: Any]]).map { ($0["name"] as! String, $0["floor"] as! String) })
-        XCTAssertEqual(floors["Kitchen"], "stone")
-        XCTAssertEqual(floors["Bedroom"], "walnut")
+        XCTAssertEqual(floors["Cocina"], "stone")
+        XCTAssertEqual(floors["Dormitorio"], "walnut")
     }
 
     func testOpeningsSitOnTheRoomEdges() throws {
@@ -125,7 +125,7 @@ final class RoomScanTests: XCTestCase {
         XCTAssertEqual(try piece("bed")["rot"] as? Double, -90)
         XCTAssertEqual(try piece("bed")["width"] as? Double, 1.6)
         XCTAssertEqual(try piece("fridge")["rot"] as? Double, 90)
-        // The stove and the sink are one run of kitchen along the south wall.
+        // La cocina y el fregadero son una tirada de cocina junto a la pared sur.
         let kitchens = furniture.filter { $0["type"] as? String == "kitchen" }
         XCTAssertEqual(kitchens.count, 1)
         XCTAssertEqual(kitchens[0]["width"] as? Double, 1.4)
@@ -137,7 +137,7 @@ final class RoomScanTests: XCTestCase {
         let plan = try build()
         let lights = plan["lights"] as! [[String: Any]]
         XCTAssertEqual(lights.count, 2)
-        XCTAssertEqual(lights[0]["room"] as? String, "living-room")
+        XCTAssertEqual(lights[0]["room"] as? String, "salon")
         XCTAssertEqual(lights[0]["type"] as? String, "ceiling")
         XCTAssertEqual(lights[0]["link"] as? [String: String], ["service": "hue", "id": "h1"])
         XCTAssertEqual(lights[0]["capabilities"] as? [String], ["brightness", "color"])
@@ -147,7 +147,7 @@ final class RoomScanTests: XCTestCase {
 
         let acs = plan["acs"] as! [[String: Any]]
         XCTAssertEqual(acs.count, 1)
-        XCTAssertEqual(acs[0]["room"] as? String, "bedroom")
+        XCTAssertEqual(acs[0]["room"] as? String, "dormitorio")
         XCTAssertEqual(acs[0]["wall"] as? String, "east")
         XCTAssertEqual(acs[0]["pos"] as? [Double], [8.5, 1.5])
         XCTAssertEqual(acs[0]["y"] as? Double, 2.2)
@@ -156,7 +156,7 @@ final class RoomScanTests: XCTestCase {
 
         let editor = PlanEditor(plan: plan)
         XCTAssertEqual(editor.items.count, 3)
-        XCTAssertEqual(editor.items.first { $0.kind == .ac }?.roomName, "Bedroom")
+        XCTAssertEqual(editor.items.first { $0.kind == .ac }?.roomName, "Dormitorio")
     }
 
     func testAPlanTheStoreAcceptsAndAScanThatRoundTrips() throws {
@@ -172,8 +172,8 @@ final class RoomScanTests: XCTestCase {
         XCTAssertNil(ScanLayout.plan(from: wall, name: "One wall"))
     }
 
-    /// `ROOM_SCAN_SAMPLE=<file> swift test --filter RoomScanTests` saves the sample scan, for
-    /// the iPhone app's review screen in the simulator: `HOUSE_SCAN_FIXTURE=<file> scripts/ios-sim.sh`.
+    /// `ROOM_SCAN_SAMPLE=<archivo> swift test --filter RoomScanTests` guarda el escaneo de ejemplo, para
+    /// la pantalla de revisión de la app iPhone en el simulador: `HOUSE_SCAN_FIXTURE=<archivo> scripts/ios-sim.sh`.
     func testSavingTheSampleForTheSimulator() throws {
         guard let path = ProcessInfo.processInfo.environment["ROOM_SCAN_SAMPLE"] else { return }
         try JSONEncoder().encode(SampleScan.scan).write(to: URL(fileURLWithPath: path))
@@ -191,10 +191,10 @@ final class RoomScanTests: XCTestCase {
         XCTAssertEqual(rooms.count, 5)
         XCTAssertNil(rooms[0]["level"])
         XCTAssertEqual(Set(rooms.dropFirst().compactMap { $0["level"] as? String }), ["floor2"])
-        // A lamp id the home already had gets a number, and keeps its room.
+        // Un id de lámpara que la casa ya tenía recibe un número, y conserva su habitación.
         let lights = plan["lights"] as! [[String: Any]]
         XCTAssertEqual(lights.map { $0["id"] as? String }, ["living-room.light", "living-room.light2", "living-room.light3"])
-        XCTAssertEqual(lights[1]["room"] as? String, "living-room")
+        XCTAssertEqual(lights[1]["room"] as? String, "salon")
         XCTAssertEqual(PlanEditor(plan: plan).levels.count, 2)
     }
 }

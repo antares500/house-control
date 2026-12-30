@@ -6,11 +6,11 @@ private final class FloatingPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// The borderless popover under the menu bar icon. The web content draws the card
-/// (rounded corners, notch, shadow) itself on a fully transparent window.
+/// El desplegable sin borde bajo el icono de la barra de menús. El contenido web dibuja la tarjeta
+/// (esquinas redondeadas, muesca, sombra) él mismo sobre una ventana totalmente transparente.
 final class PanelController: NSObject, NSWindowDelegate {
     private static let card = NSSize(width: 440, height: 800)
-    // Transparent margin around the card, matching `html.native #app` padding in style.css.
+    // Margen transparente alrededor de la tarjeta, a juego con el relleno de `html.native #app` en style.css.
     private static let padTop: CGFloat = 13, padSide: CGFloat = 24, padBottom: CGFloat = 34
 
     let host: WebHost
@@ -19,7 +19,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     private(set) var isVisible = false
     private var lastHide = Date.distantPast
     var onVisibilityChange: ((Bool) -> Void)?
-    /// Keeps the panel open when it loses focus (HOUSE_PIN=1, for UI automation and screenshots).
+    /// Mantiene el panel abierto cuando pierde el foco (HOUSE_PIN=1, para automatización de interfaz y capturas).
     private let pinned = ProcessInfo.processInfo.environment["HOUSE_PIN"] != nil
 
     init(host: WebHost) {
@@ -44,7 +44,7 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     func toggle(below button: NSStatusBarButton) {
         if isVisible { hide(); return }
-        // The click that dismissed the panel (resign key) must not immediately reopen it.
+        // El clic que descartó el panel (perder el foco) no debe reabrirlo inmediatamente.
         if Date().timeIntervalSince(lastHide) < 0.25 { return }
         show(below: button)
     }

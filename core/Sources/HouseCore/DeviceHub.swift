@@ -1,21 +1,21 @@
 import Foundation
 
-/// Everything between the UI and the real devices, shared by the Mac and the iPhone app:
-/// which platforms are connected (Smart Life, Home Assistant, Philips Hue, Homebridge, Apple Home),
-/// which device of the plan is linked to which real device, sending the changes made in
-/// the panel and reading the devices' state back.
+/// Todo lo que hay entre la interfaz y los dispositivos reales, compartido por la app del Mac
+/// y la del iPhone: qué plataformas están conectadas (Smart Life, Home Assistant, Philips Hue,
+/// Homebridge, Apple Home), qué dispositivo del plano se enlaza con qué dispositivo real,
+/// enviar los cambios hechos en el panel y leer de vuelta el estado de los dispositivos.
 @MainActor
 public final class DeviceHub {
     public let log: EventLog
-    /// Smart Life, in the builds that include it (HouseSmartLife); nil elsewhere.
+    /// Smart Life, en las compilaciones que lo incluyen (HouseSmartLife); nil en el resto.
     public let cloud: LinkedCloud?
     public let homeAssistant: HomeAssistantService
     public let hue: HueService
     public let homebridge: HomebridgeService
     public let roborock: RoborockService
-    /// The TVs paired with this device (Android TV, Samsung, LG, Roku, Cast), each spoken to directly.
+    /// Los televisores emparejados con este dispositivo (Android TV, Samsung, LG, Roku, Cast), cada uno hablado directamente.
     public let tvs: TVService
-    /// Apple Home: HomeKit itself on the iPhone, the iPhone's catalog on the Mac.
+    /// Apple Home: HomeKit en el iPhone, el catálogo del iPhone en el Mac.
     public let homeKit: DeviceService
     /// Servicios inyectados por la aplicación (los proveedores directos de
     /// HouseProvidersBridge: Aqara, Tapo, Xiaomi, Ring, SmartThings, 4HEAT,
@@ -29,33 +29,33 @@ public final class DeviceHub {
         [homeAssistant, hue, homebridge, roborock, tvs, homeKit] + serviciosExtra
     }
     private func service(_ id: String) -> DeviceService? { services.first { $0.id == id } }
-    /// Smart Life when it is part of this build and signed in.
+    /// Smart Life cuando forma parte de esta compilación y tiene sesión iniciada.
     private var connectedCloud: LinkedCloud? { cloud?.isConnected == true ? cloud : nil }
-    /// App device id -> its Smart Life link, for the devices of the active plan.
+    /// Id de dispositivo de la app -> su enlace Smart Life, para los dispositivos del plano activo.
     private var links: [String: (kind: String, link: [String: Any])] = [:]
-    /// App device id -> its link to another platform.
+    /// Id de dispositivo de la app -> su enlace a otra plataforma.
     private struct Link {
         var kind: DeviceKind
         var service: String
         var id: String
-        /// A temperature sensor for an AC's room reading, on any platform.
+        /// Un sensor de temperatura para la lectura de habitación de un aire, en cualquier plataforma.
         var sensor: (service: String, id: String)?
     }
     private var serviceLinks: [String: Link] = [:]
-    /// Sensors from other platforms that report the room of a Smart Life AC.
+    /// Sensores de otras plataformas que informan de la habitación de un aire Smart Life.
     private var tuyaSensors: [String: (service: String, id: String)] = [:]
     private var refresh: Task<Void, Never>?
-    /// The command in flight for each real device; the next one waits for it.
+    /// El comando en curso para cada dispositivo real; el siguiente espera a que termine.
     private var commandTails: [String: Task<Void, Never>] = [:]
 
-    /// Called after a command failed in a way that leaves the panel out of step with the
-    /// devices, so the owner can read their state again.
+    /// Se llama después de que un comando falló de un modo que deja el panel descompasado con
+    /// los dispositivos, para que el dueño pueda leer su estado otra vez.
     public var onStale: (() -> Void)?
 
-    /// `secret(name)` is where a platform's credentials are kept ("smartlife", "homeassistant",
-    /// "hue", "homebridge"); by default `<name>.json` in `directory`, readable by its user only. `homeKit`
-    /// is HomeKit on the iPhone; without one, Apple Home is the catalog a paired iPhone sent.
-    /// `cloud` makes the Smart Life client (`SmartLifePlatform.init` where it is built in).
+    /// `secret(name)` es donde se guardan las credenciales de una plataforma («smartlife»,
+    /// «homeassistant», «hue», «homebridge»); por defecto `<name>.json` en `directory`, legible solo
+    /// por su usuario. `homeKit` es HomeKit en el iPhone; sin él, Apple Home es el catálogo que envió un iPhone emparejado.
+    /// `cloud` crea el cliente Smart Life (`SmartLifePlatform.init` donde viene integrado).
     public init(directory: URL, secret: ((String) -> SecretStore)? = nil, homeKit: DeviceService? = nil,
                 cloud: (@MainActor (URL, (String) -> SecretStore) -> LinkedCloud)? = nil,
                 serviciosExtra: [DeviceService] = []) {
@@ -76,7 +76,7 @@ public final class DeviceHub {
         }
     }
 
-    /// Changes reported by a platform arrive in bursts: one read for all of them.
+    /// Los cambios que informa una plataforma llegan en ráfagas: una lectura para todos.
     private func scheduleRefresh() {
         refresh?.cancel()
         refresh = Task { @MainActor [weak self] in
@@ -86,18 +86,18 @@ public final class DeviceHub {
         }
     }
 
-    // MARK: - Links
+    // MARK: - Enlaces
 
     public var isConnected: Bool { connectedCloud != nil || services.contains { $0.isConnected && $0.controlsDevices } }
     public var hasLinks: Bool { !links.isEmpty || !serviceLinks.isEmpty }
-    /// True when there is something to read at all.
+    /// Verdadero cuando hay siquiera algo que leer.
     public var canPoll: Bool {
         (connectedCloud != nil && !links.isEmpty)
             || serviceLinks.values.contains { service($0.service).map { $0.isConnected && $0.controlsDevices } ?? false }
     }
     public var linkedDeviceCount: Int { links.count + serviceLinks.values.filter { !$0.id.isEmpty }.count }
 
-    /// Takes the device links from `plan`; nil (a bundled demo) means everything is simulated.
+    /// Toma los enlaces de dispositivo de `plan`; nil (una demo incluida) significa que todo es simulado.
     public func setLinks(from plan: [String: Any]?) {
         links = [:]
         serviceLinks = [:]
@@ -116,21 +116,21 @@ public final class DeviceHub {
                     links[id] = (kind, link)
                     if let sensor { tuyaSensors[id] = sensor }
                 } else if let sensor, kind == "ac" {
-                    // A simulated AC can still show a real room temperature.
+                    // Un aire simulado aún puede mostrar una temperatura de habitación real.
                     serviceLinks[id] = Link(kind: .ac, service: "", id: "", sensor: sensor)
                 }
             }
         }
     }
 
-    /// `{"service": "hue", "id": "…"}` in a plan.
+    /// `{"service": "hue", "id": "…"}` en un plano.
     private static func sensorLink(_ value: Any?) -> (service: String, id: String)? {
         guard let sensor = value as? [String: Any], let service = sensor["service"] as? String,
               let id = sensor["id"] as? String, !id.isEmpty else { return nil }
         return (service, id)
     }
 
-    /// Tells each platform which of its devices the plan uses, for its live updates.
+    /// Dice a cada plataforma cuáles de sus dispositivos usa el plano, para sus actualizaciones en directo.
     private func watchLinks() {
         var ids: [String: Set<String>] = [:]
         for link in serviceLinks.values {
@@ -141,11 +141,11 @@ public final class DeviceHub {
         for service in services { service.watch(ids[service.id] ?? []) }
     }
 
-    // MARK: - Commands
+    // MARK: - Comandos
 
-    /// Sends a change made in the panel to the real device and tells the panel how it went,
-    /// so a rejected change can be rolled back there. Commands to one device run strictly
-    /// one after another, in the order this is called.
+    /// Envía un cambio hecho en el panel al dispositivo real y cuenta al panel cómo fue, para
+    /// que un cambio rechazado se pueda revertir allí. Los comandos a un dispositivo corren
+    /// estrictamente uno tras otro, en el orden en que se llama a esto.
     public func command(_ message: [String: Any], reply: @escaping ([String: Any]) -> Void) {
         if let id = message["id"] as? String, let link = serviceLinks[id], !link.id.isEmpty {
             commandService(link, appId: id, message, reply: reply)
@@ -153,7 +153,7 @@ public final class DeviceHub {
         }
         guard let cloud = connectedCloud, let id = message["id"] as? String, let entry = links[id],
               let deviceId = entry.link["deviceId"] as? String else {
-            reply(["ok": true]) // simulated device: nothing to send
+            reply(["ok": true]) // dispositivo simulado: nada que enviar
             return
         }
         let patch = message["patch"] as? [String: Any] ?? [:]
@@ -168,7 +168,7 @@ public final class DeviceHub {
                 reply(["error": rejected.message, "failed": rejected.fields])
             } catch {
                 reply(["error": error.localizedDescription])
-                // The panel showed the change optimistically: pull the real state back in.
+                // El panel mostró el cambio de forma optimista: traer de vuelta el estado real.
                 onStale?()
             }
         }
@@ -176,7 +176,7 @@ public final class DeviceHub {
 
     private func commandService(_ link: Link, appId: String, _ message: [String: Any], reply: @escaping ([String: Any]) -> Void) {
         guard let service = service(link.service), service.isConnected, service.controlsDevices else {
-            reply(["ok": true]) // not reachable from here (Apple Home on the Mac): simulated
+            reply(["ok": true]) // no alcanzable desde aquí (Apple Home en el Mac): simulado
             return
         }
         let patch = message["patch"] as? [String: Any] ?? [:]
@@ -198,10 +198,10 @@ public final class DeviceHub {
         }
     }
 
-    // MARK: - State
+    // MARK: - Estado
 
-    /// What the linked devices report right now, in the shape the panel's `applyRemote`
-    /// takes. Nil when nothing is connected or the cloud could not be reached.
+    /// Lo que los dispositivos enlazados informan ahora mismo, con la forma que acepta el
+    /// `applyRemote` del panel. Nil cuando nada está conectado o no se pudo llegar a la nube.
     public func poll() async -> [String: Any]? {
         async let tuyaPart = pollCloud()
         async let servicePart = pollServices()
@@ -223,7 +223,7 @@ public final class DeviceHub {
         return merged
     }
 
-    /// Home Assistant, Hue, Homebridge and Apple Home, each asked once for all of its linked devices.
+    /// Home Assistant, Hue, Homebridge y Apple Home, a cada uno se le pregunta una vez por todos sus dispositivos enlazados.
     private func pollServices() async -> [String: Any]? {
         var wanted: [String: Set<String>] = [:]
         for link in serviceLinks.values {
@@ -281,23 +281,23 @@ public final class DeviceHub {
         return await cloud.poll(links)
     }
 
-    // MARK: - Cameras
+    // MARK: - Cámaras
 
-    /// A still of the plan's camera `appId`, as JPEG, from the platform it is linked to.
+    /// Una foto fija de la cámara `appId` del plano, en JPEG, desde la plataforma a la que está enlazada.
     public func cameraSnapshot(appId: String) async throws -> Data {
         if let link = serviceLinks[appId], link.kind == .camera, !link.id.isEmpty {
             guard let source = service(link.service) as? CameraSource, service(link.service)?.isConnected == true else {
-                throw ServiceFailure("Connect \(service(link.service)?.title ?? link.service) to see this camera")
+                throw ServiceFailure("Conecta \(service(link.service)?.title ?? link.service) para ver esta cámara")
             }
             return try await source.cameraSnapshot(link.id)
         }
         if let cloud = connectedCloud, let entry = links[appId], entry.kind == "camera", let deviceId = entry.link["deviceId"] as? String {
             return try await cloud.cameraSnapshot(deviceId: deviceId)
         }
-        throw ServiceFailure("This camera is not linked to a connected platform")
+        throw ServiceFailure("Esta cámara no está enlazada a una plataforma conectada")
     }
 
-    /// A live stream of the plan's camera `appId`, or nil when its platform has none for it.
+    /// Una emisión en directo de la cámara `appId` del plano, o nil cuando su plataforma no tiene para ella.
     public func cameraStream(appId: String) async throws -> CameraStream? {
         if let link = serviceLinks[appId], link.kind == .camera, !link.id.isEmpty {
             guard let source = service(link.service) as? CameraSource, service(link.service)?.isConnected == true else { return nil }
@@ -309,8 +309,8 @@ public final class DeviceHub {
         return nil
     }
 
-    /// Every device of every connected platform, in the editor's terms, plus what went
-    /// wrong with the platforms that could not be asked.
+    /// Cada dispositivo de cada plataforma conectada, en los términos del editor, más lo que salió
+    /// mal con las plataformas a las que no se pudo preguntar.
     public func allDevices() async -> (devices: [[String: Any]], errors: [String: String]) {
         var devices: [[String: Any]] = []
         var errors: [String: String] = [:]
@@ -331,7 +331,7 @@ public final class DeviceHub {
         return (devices, errors)
     }
 
-    /// What the editor and the settings show for each platform.
+    /// Lo que el editor y los ajustes muestran de cada plataforma.
     public var servicesInfo: [String: Any] {
         var out: [String: Any] = [:]
         if let cloud { out["smartlife"] = cloud.info }
@@ -339,14 +339,14 @@ public final class DeviceHub {
         return out
     }
 
-    // MARK: - Connections shared between the Mac and its iPhones
+    // MARK: - Conexiones compartidas entre el Mac y sus iPhones
 
-    /// The platforms whose connection travels between paired devices. (Apple Home is the
-    /// phone's own; a Smart Life session cannot be shared, Tuya rotates its tokens.)
+    /// Las plataformas cuya conexión viaja entre dispositivos emparejados. (Apple Home es del
+    /// propio móvil; una sesión Smart Life no se puede compartir, Tuya rota sus tokens.)
     public static let shareablePlatforms = ["homeassistant", "hue", "homebridge", "roborock", "tv"]
 
-    /// When each shareable platform was last connected or disconnected on this device, or
-    /// adopted from another one: the newer side wins when two devices disagree.
+    /// Cuándo se conectó o desconectó por última vez cada plataforma compartible en este
+    /// dispositivo, o se adoptó de otro: el lado más nuevo gana cuando dos dispositivos discrepan.
     private var stamps: [String: Double] {
         get {
             guard let data = try? Data(contentsOf: stampsURL),
@@ -368,40 +368,40 @@ public final class DeviceHub {
         }
     }
 
-    /// Connects Home Assistant (checking the address and token first) and remembers when.
+    /// Conecta Home Assistant (comprobando antes la dirección y el token) y recuerda cuándo.
     public func connectHomeAssistant(url: String, token: String) async throws {
         try await homeAssistant.connect(url: url, token: token)
         stamp("homeassistant")
     }
 
-    /// Pairs with a Hue Bridge; throws `HueService.ButtonNotPressed` until its button is pressed.
+    /// Se empareja con un Hue Bridge; lanza `HueService.ButtonNotPressed` hasta que se pulsa su botón.
     public func pairHue(host: String, bridgeId: String?, name: String?) async throws {
         try await hue.pair(host: host, bridgeId: bridgeId, name: name)
         stamp("hue")
     }
 
-    /// Signs in to a Homebridge UI; throws `HomebridgeService.CodeRequired` when the account
-    /// has two-factor sign-in and no code was given.
+    /// Inicia sesión en una interfaz Homebridge; lanza `HomebridgeService.CodeRequired` cuando la
+    /// cuenta tiene inicio en dos pasos y no se dio código.
     public func connectHomebridge(url: String, username: String, password: String, code: String?) async throws {
         try await homebridge.connect(url: url, username: username, password: password, code: code)
         stamp("homebridge")
     }
 
-    /// Asks Roborock to email a sign-in code; `connectRoborock` takes it.
+    /// Pide a Roborock que envíe por correo un código de inicio de sesión; `connectRoborock` lo recibe.
     public func roborockRequestCode(email: String) async throws {
         try await roborock.requestCode(email: email)
     }
 
-    /// Signs in to Roborock with the emailed code.
+    /// Inicia sesión en Roborock con el código enviado por correo.
     public func connectRoborock(email: String, code: String) async throws {
         try await roborock.connect(email: email, code: code)
         stamp("roborock")
     }
 
-    /// The editor's TV messages: "tv.discover" (TVs on this network), "tv.pair" (`kind`, `host`,
-    /// `port`, `name`, `model`, `maker`, `castHost`), "tv.code" (`code`, the one on the TV's
-    /// screen), "tv.cancel" and "tv.remove" (`id`). Answers the services' info (or `found`); nil
-    /// for a message that is not about TVs.
+    /// Los mensajes de televisor del editor: «tv.discover» (televisores en esta red), «tv.pair»
+    /// (`kind`, `host`, `port`, `name`, `model`, `maker`, `castHost`), «tv.code» (`code`, el de la
+    /// pantalla del televisor), «tv.cancel» y «tv.remove» (`id`). Responde la info de los servicios
+    /// (o `found`); nil para un mensaje que no va de televisores.
     public func handleTV(_ name: String, _ m: [String: Any]) async throws -> [String: Any]? {
         let text = { (key: String) -> String? in (m[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
         switch name {
@@ -425,7 +425,7 @@ public final class DeviceHub {
         return servicesInfo
     }
 
-    /// Disconnects a platform; for Home Assistant, Hue and Homebridge the paired devices follow.
+    /// Desconecta una plataforma; con Home Assistant, Hue y Homebridge los dispositivos emparejados la siguen.
     public func disconnect(service id: String) {
         services.first { $0.id == id }?.disconnect()
         if Self.shareablePlatforms.contains(id) { stamp(id) }
@@ -437,8 +437,8 @@ public final class DeviceHub {
         stamps = all
     }
 
-    /// This device's Home Assistant, Hue and Homebridge connections for its paired devices: the
-    /// address and token / bridge key / sign-in plus when they were set, or `removed` after a disconnect.
+    /// Las conexiones de Home Assistant, Hue y Homebridge de este dispositivo para sus
+    /// dispositivos emparejados: la dirección y el token / clave del bridge / inicio de sesión más cuándo se pusieron, o `removed` tras una desconexión.
     public var shareableConnections: [String: Any] {
         let known = stamps
         var out: [String: Any] = [:]
@@ -454,9 +454,9 @@ public final class DeviceHub {
         return out
     }
 
-    /// Takes what another device shared, platform by platform, where it is newer than what
-    /// this device has. A platform missing from `shared` is left alone. Returns true when a
-    /// connection changed here.
+    /// Toma lo que compartió otro dispositivo, plataforma a plataforma, donde es más nuevo que lo
+    /// que tiene este. Una plataforma ausente de `shared` se deja en paz. Devuelve verdadero cuando
+    /// una conexión cambió aquí.
     @discardableResult
     public func adoptConnections(_ shared: [String: Any]) -> Bool {
         var known = stamps
@@ -465,7 +465,7 @@ public final class DeviceHub {
             guard let incoming = shared[id] as? [String: Any] else { continue }
             let theirs = (incoming["updated"] as? NSNumber)?.doubleValue ?? 0
             let ours = known[id]
-            // A peer without stamps (an older version) only fills in what was never set here.
+            // Un par sin marcas (una versión antigua) solo rellena lo que nunca se puso aquí.
             let newer = theirs > 0 ? theirs > (ours ?? 0) : (ours ?? 0) == 0
             guard newer else { continue }
             let before = shareable(id).map { NSDictionary(dictionary: $0) }

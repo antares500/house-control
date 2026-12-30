@@ -1,14 +1,14 @@
-// Cameras in the panel: the picture each one shows (a tile's thumbnail, the sheet's live view,
-// full screen), its tile and its sheet.
+// Cámaras en el panel: la imagen que muestra cada una (la miniatura de una tarjeta, la vista en directo de la hoja,
+// pantalla completa), su tarjeta y su hoja.
 //
-// Where a picture comes from:
-//  - a demo camera (not linked to anything) films the 3D model from where it hangs, through
-//    world.renderFeed, developed like a security camera's picture: night vision when the room
-//    is dark, grain, a time stamp;
-//  - a camera linked by its own address (`stream.url`) is played straight from it: HLS in a
-//    <video>, MJPEG or a JPEG snapshot in an <img>;
-//  - a camera linked to Home Assistant or Smart Life asks the native side for a stream
-//    ('camera.stream', HLS) and otherwise shows its snapshots ('camera.snapshot'), refreshed.
+// De dónde viene una imagen:
+//  - una cámara de demostración (sin vincular a nada) filma el modelo 3D desde donde cuelga, a través de
+//    world.renderFeed, revelada como la imagen de una cámara de seguridad: visión nocturna cuando la habitación
+//    está oscura, grano, una marca de tiempo;
+//  - una cámara vinculada por su propia dirección (`stream.url`) se reproduce directamente desde ella: HLS en un
+//    <video>, MJPEG o una captura JPEG en un <img>;
+//  - una cámara vinculada a Home Assistant o Smart Life pide al lado nativo una emisión
+//    ('camera.stream', HLS) y si no muestra sus capturas ('camera.snapshot'), refrescadas.
 import { h, openMenu } from './dom.js';
 import { icon } from './icons.js';
 import { t, tc, locale } from '../i18n.js';
@@ -18,9 +18,9 @@ import { CAMERA_NIGHT } from '../store.js';
 
 const NIGHT_LABEL = { auto: tc('night vision', 'Auto'), on: tc('night vision', 'On'), off: tc('night vision', 'Off') };
 const canPlayHLS = typeof document !== 'undefined' && Boolean(document.createElement('video').canPlayType('application/vnd.apple.mpegurl'));
-const RECENT = 10 * 60 * 1000; // motion this recent is worth a mention on the tile
+const RECENT = 10 * 60 * 1000; // un movimiento así de reciente merece una mención en la tarjeta
 
-/** How a camera's own address is played: 'hls', 'mjpeg' or 'jpeg' (refreshed). */
+/** Cómo se reproduce la dirección propia de una cámara: 'hls', 'mjpeg' o 'jpeg' (refrescada). */
 export function streamKind(cfg) {
   const url = streamOf(cfg) || '';
   if (['hls', 'mjpeg', 'jpeg'].includes(cfg?.stream?.kind)) return cfg.stream.kind;
@@ -29,7 +29,7 @@ export function streamKind(cfg) {
   return 'jpeg';
 }
 
-/* ---------- developing a demo camera's frame ---------- */
+/* ---------- revelado del fotograma de una cámara de demostración ---------- */
 
 const vignettes = new Map();
 function vignette(w, h) {
@@ -47,7 +47,7 @@ function vignette(w, h) {
   return v;
 }
 
-// Night vision, grain and the lens's vignette, in place. Returns whether it shows the infrared picture.
+// Visión nocturna, grano y la viñeta de la lente, en el sitio. Devuelve si muestra la imagen infrarroja.
 function develop(px, w, h, { night, flip }) {
   let sum = 0;
   let n = 0;
@@ -72,7 +72,7 @@ function develop(px, w, h, { night, flip }) {
       px[i + 2] = (px[i + 2] + grain) * k;
     }
   }
-  // A camera hung upside down shows its picture turned round, unless told to flip it back.
+  // Una cámara colgada del revés muestra su imagen girada, salvo que se le diga que la vuelva a girar.
   if (flip) {
     const u32 = new Uint32Array(px.buffer, px.byteOffset, count);
     u32.reverse();
@@ -87,8 +87,8 @@ const stampFormat = (() => {
 })();
 const stamp = (date) => (stampFormat ? stampFormat.format(date) : date.toISOString().replace('T', ' ').slice(0, 19));
 
-// The camera's name, REC and the time, burnt into the foot of the picture as a camera does
-// (the top is left to the page's own badges and buttons).
+// El nombre de la cámara, REC y la hora, quemados en el pie de la imagen como hace una cámara
+// (lo alto se deja a las insignias y botones propios de la página).
 function overlay(ctx, w, h, { name, recording }) {
   const s = w / 480;
   ctx.save();
@@ -112,14 +112,14 @@ function overlay(ctx, w, h, { name, recording }) {
   ctx.restore();
 }
 
-/* ---------- feeds ---------- */
+/* ---------- emisiones ---------- */
 
-// A native call that may never be answered (a shell that does not know cameras yet) gives up.
+// Una llamada nativa que puede no responderse nunca (una carcasa que aún no conoce cámaras) se rinde.
 const ask = (type, payload, ms = 12000) => Promise.race([call(type, payload),
   new Promise((_, reject) => setTimeout(() => reject(new Error(t('The camera sent no picture. It may be switched off or out of reach.'))), ms))]);
 
 export function createCameraFeeds(store, getWorld) {
-  // Demo pictures are rendered by one ticker for every view that shows one.
+  // Las imágenes de demostración las dibuja un único temporizador para cada vista que muestra una.
   const demo = new Set();
   let ticker = 0;
 
@@ -138,7 +138,7 @@ export function createCameraFeeds(store, getWorld) {
   function addDemo(view) { demo.add(view); if (!ticker) ticker = setTimeout(tick, 0); }
   function removeDemo(view) { demo.delete(view); }
 
-  // What the native side said about a linked camera's stream, for a little while.
+  // Lo que el lado nativo dijo de la emisión de una cámara vinculada, durante un rato.
   const streams = new Map();
   async function nativeStream(id, fresh) {
     const known = streams.get(id);
@@ -150,8 +150,8 @@ export function createCameraFeeds(store, getWorld) {
   }
 
   /**
-   * A view of camera `id`'s picture. `live`: a few frames a second (the sheet), else a fresh
-   * still now and then (a tile). Starts stopped: `start()` once it is on screen.
+   * Una vista de la imagen de la cámara `id`. `live`: unos fotogramas por segundo (la hoja); si no, una imagen fija nueva
+   * de vez en cuando (una tarjeta). Empieza parada: `start()` una vez que está en pantalla.
    */
   function view(id, { live = false } = {}) {
     const cfg = store.cameraCfg.get(id);
@@ -190,7 +190,7 @@ export function createCameraFeeds(store, getWorld) {
       badge.replaceChildren(...parts);
     }
 
-    // The demo camera: a canvas the ticker draws on.
+    // La cámara de demostración: un lienzo en el que dibuja el temporizador.
     function startDemo() {
       const canvas = h('canvas', { width: w, height: hgt });
       const ctx = canvas.getContext('2d');
@@ -237,7 +237,7 @@ export function createCameraFeeds(store, getWorld) {
       return img;
     }
 
-    // Snapshots from the native side, refreshed: the fallback for a linked camera without a stream.
+    // Capturas del lado nativo, refrescadas: la alternativa para una cámara vinculada sin emisión.
     function snapshots(every) {
       const img = h('img', { alt: '', draggable: false });
       box.replaceChildren(img);
@@ -252,7 +252,7 @@ export function createCameraFeeds(store, getWorld) {
           if (mine !== generation) return;
           if (r?.image) { img.src = r.image; lastFrame = Date.now(); setCover(null); badges(); }
         } catch (e) {
-          // The platform's own words are English and technical: say what it most likely means.
+          // Las palabras propias de la plataforma son inglesas y técnicas: di lo que más probablemente significa.
           if (mine === generation && !lastFrame) failed(t('The camera sent no picture. It may be switched off or out of reach.'));
         } finally { busy = false; }
       };
@@ -292,7 +292,7 @@ export function createCameraFeeds(store, getWorld) {
       }
       if (!isNative) { setCover('none', t('Open the app to see this camera')); return; }
       if (!lastFrame) setCover('loading', t('Connecting…'));
-      // A tile shows stills; the sheet asks for the stream first.
+      // Una tarjeta muestra imágenes fijas; la hoja pide primero la emisión.
       if (live) {
         const stream = await nativeStream(id, fresh);
         if (mine !== generation) return;
@@ -329,7 +329,7 @@ export function createCameraFeeds(store, getWorld) {
       begin(fresh);
     }
 
-    // Privacy, back online, flipped…: what decides the source changed.
+    // Privacidad, vuelta en línea, girada…: cambió lo que decide la fuente.
     let shownKey = '';
     const key = () => { const s = state(); const f = store.cameraFeatures(id); return `${s.on}|${s.online}|${f.snapshot}|${f.stream}`; };
     const unsubscribe = store.on((change) => {
@@ -351,7 +351,7 @@ export function createCameraFeeds(store, getWorld) {
       dispose() { running = false; end(); unsubscribe(); },
       retry: () => restart(true),
       get flipped() { return Boolean(state().flip) && source !== 'demo'; },
-      /** A still of what it shows right now, as a JPEG data URL; null when there is none. */
+      /** Una imagen fija de lo que muestra ahora mismo, como URL de datos JPEG; null cuando no hay ninguna. */
       async capture() {
         if (source === 'demo' && media) return media.toDataURL('image/jpeg', 0.92);
         if (media && (source === 'hls' || source === 'mjpeg' || source === 'jpeg' || source === 'snapshot')) {
@@ -361,9 +361,9 @@ export function createCameraFeeds(store, getWorld) {
             if (vw && vh) {
               const c = h('canvas', { width: vw, height: vh });
               c.getContext('2d').drawImage(media, 0, 0, vw, vh);
-              return c.toDataURL('image/jpeg', 0.92); // throws for a picture from another origin
+              return c.toDataURL('image/jpeg', 0.92); // lanza error para una imagen de otro origen
             }
-          } catch { /* another origin: ask the native side */ }
+          } catch { /* otro origen: pregunta al lado nativo */ }
         }
         if (isNative && !store.isDemoCamera(id) && !streamOf(cfg)) {
           try { return (await ask('camera.snapshot', { id }))?.image || null; } catch { return null; }
@@ -376,7 +376,7 @@ export function createCameraFeeds(store, getWorld) {
   return { view };
 }
 
-/** Saves a still: Photos (through the share sheet) on an iPhone, Pictures on a Mac, a download in a browser. */
+/** Guarda una imagen fija: Fotos (a través de la hoja de compartir) en un iPhone, Imágenes en un Mac, una descarga en un navegador. */
 export function saveStill(image, name) {
   const d = new Date();
   const two = (n) => String(n).padStart(2, '0');
@@ -388,7 +388,7 @@ export function saveStill(image, name) {
   a.remove();
 }
 
-/* ---------- words ---------- */
+/* ---------- palabras ---------- */
 
 const relative = (() => {
   try { return new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' }); } catch { return null; }
@@ -408,7 +408,7 @@ export function eventText(e) {
   return t('Motion');
 }
 
-/** The camera's state in a few words, for its tile and its sheet. */
+/** El estado de la cámara en unas palabras, para su tarjeta y su hoja. */
 export function cameraStatus(store, id) {
   const s = store.state.cameras[id];
   if (s.online === false) return t('Offline');
@@ -418,12 +418,12 @@ export function cameraStatus(store, id) {
   return s.record && store.cameraFeatures(id).record ? t('Recording') : tc('camera', 'Live');
 }
 
-/* ---------- the sheet ---------- */
+/* ---------- la hoja ---------- */
 
 /**
- * The camera's sheet: its live picture (with full screen, a still and, for a camera that
- * turns, arrows), its switches and what it saw lately. `head(name, sub, powerButton)` is the
- * panel's sheet header; `clip` is where menus and the full-screen view go.
+ * La hoja de la cámara: su imagen en directo (con pantalla completa, una imagen fija y, para una cámara que
+ * gira, flechas), sus interruptores y lo que vio hace poco. `head(name, sub, powerButton)` es la
+ * cabecera de hoja del panel; `clip` es donde van los menús y la vista a pantalla completa.
  */
 export function cameraSheet({ store, feeds, id, head, clip, roomName, toast }) {
   const cfg = store.cameraCfg.get(id);
@@ -457,7 +457,7 @@ export function cameraSheet({ store, feeds, id, head, clip, roomName, toast }) {
     if (on === full) return;
     full = on;
     haptic('light');
-    // The view moves into a layer over the whole card, and back.
+    // La vista se mueve a una capa sobre toda la tarjeta, y vuelve.
     if (full) { const layer = h('div.cam-full', live.el); clip.append(layer); requestAnimationFrame(() => layer.classList.add('in')); }
     else { stage.append(live.el); clip.querySelector('.cam-full')?.remove(); }
     live.el.classList.toggle('full', full);
@@ -474,7 +474,7 @@ export function cameraSheet({ store, feeds, id, head, clip, roomName, toast }) {
     toast(isPhone ? t('Snapshot taken') : isNative ? t('Snapshot saved to Pictures') : t('Snapshot saved'));
   }
 
-  // The switches a camera has, two to a row; night vision picks one of three.
+  // Los interruptores que tiene una cámara, dos por fila; la visión nocturna elige uno de tres.
   const toggle = (key, glyph, label) => {
     const el = h('button.toggle-chip.cam-switch', { onclick: () => { haptic('light'); set({ [key]: !s()[key] }); } },
       icon(glyph, 17), h('span.cam-switch-label', label), h('span.switch'));
@@ -503,11 +503,11 @@ export function cameraSheet({ store, feeds, id, head, clip, roomName, toast }) {
   const eventsList = h('div.cam-events-list');
   const clear = h('button.pill', { onclick: () => { haptic('light'); store.clearEvents(id); } }, t('Clear'));
   const events = h('div.cam-events', h('div.field-label', h('span', t('Activity')), clear), eventsList);
-  // Where the picture comes from.
+  // De dónde viene la imagen.
   const link = linkOf(cfg);
   const own = streamOf(cfg);
   let host = '';
-  try { host = own ? new URL(own).host : ''; } catch { /* not a URL: say nothing */ }
+  try { host = own ? new URL(own).host : ''; } catch { /* no es una URL: no digas nada */ }
   const note = store.isDemoCamera(id)
     ? h('div.sheet-note', icon('camera', 20), t('A demo camera: it films the 3D model from where it hangs. Link a real camera to it in the editor.'))
     : link ? h('div.sheet-note', icon('link', 20), link.service === 'smartlife' ? SERVICES.smartlife.name : `${SERVICES[link.service]?.name || link.service} · ${link.id}`)
@@ -551,12 +551,12 @@ export function cameraSheet({ store, feeds, id, head, clip, roomName, toast }) {
     update,
     start() { live.start(); },
     dispose() { clearInterval(tickTimer); toggleFull(false); live.dispose(); },
-    /** Esc closes full screen first. */
+    /** Esc cierra primero la pantalla completa. */
     back() { if (!full) return false; toggleFull(false); return true; },
   };
 }
 
-/* ---------- the tile ---------- */
+/* ---------- la tarjeta ---------- */
 
 export function cameraTile({ store, feeds, cfg, open, roomLabel }) {
   const thumb = feeds.view(cfg.id);
@@ -566,7 +566,7 @@ export function cameraTile({ store, feeds, cfg, open, roomLabel }) {
     h('div.tile-text', h('div.tile-name', cfg.name), sub),
     h('div.cam-dot'));
   el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
-  // Only a tile on screen spends anything on its picture.
+  // Solo una tarjeta en pantalla gasta algo en su imagen.
   const seen = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) thumb.start(); else thumb.stop(); });
   seen.observe(el);
   return {

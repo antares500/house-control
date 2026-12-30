@@ -1,7 +1,7 @@
 import SwiftUI
 import HouseCore
 
-/// A device of a connected platform, as `DeviceHub.allDevices` lists it.
+/// Un dispositivo de una plataforma conectada, como lo lista `DeviceHub.allDevices`.
 struct RealDevice: Identifiable, Hashable {
     let raw: [String: Any]
     var service: String { raw["service"] as? String ?? "" }
@@ -18,7 +18,7 @@ struct RealDevice: Identifiable, Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-/// Loads the devices of every connected platform once per screen.
+/// Carga los dispositivos de cada plataforma conectada una vez por pantalla.
 @MainActor
 @Observable
 final class DeviceCatalog {
@@ -42,8 +42,8 @@ final class DeviceCatalog {
     }
 }
 
-/// Every lamp and AC of the plan and the real device it is linked to; tapping one picks
-/// its device from the list of everything the connected platforms have.
+/// Cada lámpara y aire acondicionado del plano y el dispositivo real al que está enlazado; tocar uno elige
+/// su dispositivo de la lista de todo lo que tienen las plataformas conectadas.
 struct DevicesView: View {
     @Environment(AppModel.self) private var model
     @State private var catalog = DeviceCatalog()
@@ -82,7 +82,7 @@ struct DevicesView: View {
                 Footnote(text: model.activePlan != "custom"
                          ? (Device.isPad ? String(localized: "Linking a device turns this demo into your own home, saved on this iPad.")
                                          : String(localized: "Linking a device turns this demo into your own home, saved on this iPhone."))
-                         : model.macName.map { String(localized: "Changes are saved at once and reach \($0).", comment: "Devices: the placeholder is the paired computer's name") }
+                         : model.macName.map { String(localized: "Changes are saved at once and reach \($0).", comment: "Dispositivos: el marcador es el nombre del ordenador enlazado") }
                             ?? String(localized: "Changes are saved at once."))
             }
             .padding(.horizontal, 18)
@@ -110,7 +110,7 @@ struct DevicesView: View {
             .environment(model)
         }
         .sheet(item: $pickingSensor) { item in
-            DevicePicker(title: String(localized: "\(item.name) · room temperature", comment: "Title of the thermometer picker of an air conditioner; the placeholder is the AC's name"), kind: "sensor", current: item.sensor,
+            DevicePicker(title: String(localized: "\(item.name) · room temperature", comment: "Título del selector de termómetro de un aire acondicionado; el marcador es el nombre del aire acondicionado"), kind: "sensor", current: item.sensor,
                          used: editor?.usedDevices ?? [:], catalog: catalog,
                          include: { $0.service != "smartlife" || item.link?.service == "smartlife" }) { device in
                 model.editPlan { $0.setSensor(item.id, to: device?.raw) }
@@ -175,11 +175,11 @@ struct DevicesView: View {
                         Image(systemName: ConnectionLook.symbol(link.service))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(ConnectionLook.tint(link.service))
-                        Text(device?.name ?? (catalog.loaded ? String(localized: "Not found right now", comment: "Devices: the linked device is missing from its platform's list") : ConnectionLook.title(link.service)))
+                        Text(device?.name ?? (catalog.loaded ? String(localized: "Not found right now", comment: "Dispositivos: el dispositivo enlazado falta de la lista de su plataforma") : ConnectionLook.title(link.service)))
                             .foregroundStyle(device == nil && catalog.loaded ? Theme.red : Theme.muted)
-                        if let device, !device.online { Text("· offline", comment: "Devices: after a linked device's name").foregroundStyle(Theme.red) }
+                        if let device, !device.online { Text("· offline", comment: "Dispositivos: tras el nombre de un dispositivo enlazado").foregroundStyle(Theme.red) }
                     } else {
-                        Text("Simulated", comment: "Devices: a lamp or AC not linked to a real device").foregroundStyle(Theme.faint)
+                        Text("Simulated", comment: "Dispositivos: una lámpara o aire acondicionado no enlazado a un dispositivo real").foregroundStyle(Theme.faint)
                     }
                 }
                 .font(.system(size: 13.5))
@@ -199,8 +199,8 @@ struct DevicesView: View {
             Image(systemName: "thermometer.medium").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
             Text("Room temperature").font(.system(size: 14)).foregroundStyle(Theme.muted)
             Spacer(minLength: 8)
-            Text(catalog.device(item.sensor)?.name ?? (item.sensor == nil ? String(localized: "Estimated", comment: "Devices: the room temperature has no thermometer and is estimated")
-                                                      : String(localized: "Not found right now", comment: "Devices: the linked device is missing from its platform's list")))
+            Text(catalog.device(item.sensor)?.name ?? (item.sensor == nil ? String(localized: "Estimated", comment: "Dispositivos: la temperatura de la habitación no tiene termómetro y es estimada")
+                                                      : String(localized: "Not found right now", comment: "Dispositivos: el dispositivo enlazado falta de la lista de su plataforma")))
                 .font(.system(size: 14)).foregroundStyle(Theme.faint).lineLimit(1)
             Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.faint)
         }
@@ -211,7 +211,7 @@ struct DevicesView: View {
     }
 }
 
-/// The list of real devices of one kind to link a lamp, an AC or a thermometer to.
+/// La lista de dispositivos reales de un tipo al que enlazar una lámpara, un aire acondicionado o un termómetro.
 struct DevicePicker: View {
     @Environment(\.dismiss) private var dismiss
     let title: String
@@ -232,8 +232,8 @@ struct DevicePicker: View {
         NavigationStack {
             List {
                 Section {
-                    option(nil, name: kind == "sensor" ? String(localized: "None — estimated", comment: "Thermometer picker: no thermometer, the temperature is estimated")
-                                           : String(localized: "Not linked — simulated", comment: "Device picker: no real device"), detail: nil, symbol: "circle.dashed")
+                    option(nil, name: kind == "sensor" ? String(localized: "None — estimated", comment: "Selector de termómetro: sin termómetro, la temperatura es estimada")
+                                           : String(localized: "Not linked — simulated", comment: "Selector de dispositivos: ningún dispositivo real"), detail: nil, symbol: "circle.dashed")
                 }
                 ForEach(["smartlife", "homeassistant", "hue", "homebridge", "homekit",
                                  "aqara", "tapo", "xiaomi", "ring", "smartThings", "4heat", "aristonNet"], id: \.self) { service in
@@ -249,7 +249,7 @@ struct DevicePicker: View {
                 if catalog.loaded, candidates.isEmpty {
                     Section {
                         Text(search.isEmpty ? String(localized: "None of your connected platforms has a device of this kind.")
-                             : String(localized: "Nothing matches “\(search)”.", comment: "Search found nothing; the placeholder is what was typed"))
+                             : String(localized: "Nothing matches “\(search)”.", comment: "La búsqueda no encontró nada; el marcador es lo que se escribió"))
                             .foregroundStyle(Theme.muted)
                     }
                 }
@@ -271,9 +271,9 @@ struct DevicePicker: View {
 
     private func detailLine(_ device: RealDevice) -> String? {
         var parts = [device.detail]
-        if !device.online { parts.append(String(localized: "offline", comment: "Device picker: a device that does not answer, in a list after its room")) }
+        if !device.online { parts.append(String(localized: "offline", comment: "Selector de dispositivos: un dispositivo que no responde, en una lista tras su habitación")) }
         if let user = used[device.ref], device.ref != current {
-            parts.append(String(localized: "used by \(user)", comment: "Device picker: the device is linked already; the placeholder is the lamp or AC of the plan"))
+            parts.append(String(localized: "used by \(user)", comment: "Selector de dispositivos: el dispositivo ya está enlazado; el marcador es la lámpara o el aire acondicionado del plano"))
         }
         let line = parts.filter { !$0.isEmpty }.joined(separator: " · ")
         return line.isEmpty ? nil : line
@@ -304,7 +304,7 @@ struct DevicePicker: View {
     }
 }
 
-/// Picks real devices that are not in the plan yet and puts them into a room, linked.
+/// Elige dispositivos reales que aún no están en el plano y los pone en una habitación, enlazados.
 struct AddDevicesView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -360,8 +360,8 @@ struct AddDevicesView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(chosen.isEmpty ? String(localized: "Add", comment: "Add devices: button with nothing picked yet")
-                           : String(localized: "Add \(chosen.count)", comment: "Add devices: button; the number of devices picked")) { add() }
+                    Button(chosen.isEmpty ? String(localized: "Add", comment: "Añadir dispositivos: botón sin nada elegido aún")
+                           : String(localized: "Add \(chosen.count)", comment: "Añadir dispositivos: botón; el número de dispositivos elegidos")) { add() }
                         .fontWeight(.semibold)
                         .disabled(chosen.isEmpty || (room == Self.newRoomTag && newRoom.trimmingCharacters(in: .whitespaces).isEmpty))
                 }
@@ -387,8 +387,8 @@ struct AddDevicesView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(device.name).foregroundStyle(Theme.text)
                     Text([ConnectionLook.title(device.service), device.detail,
-                          device.online ? nil : String(localized: "offline", comment: "Device picker: a device that does not answer, in a list after its room"),
-                          used[device.ref].map { String(localized: "in the plan as \($0)", comment: "Add devices: the device is in the plan already; the placeholder is its name there") }]
+                          device.online ? nil : String(localized: "offline", comment: "Selector de dispositivos: un dispositivo que no responde, en una lista tras su habitación"),
+                          used[device.ref].map { String(localized: "in the plan as \($0)", comment: "Añadir dispositivos: el dispositivo ya está en el plano; el marcador es su nombre ahí") }]
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.system(size: 13)).foregroundStyle(Theme.faint).lineLimit(2)
                 }

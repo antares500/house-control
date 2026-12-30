@@ -1,16 +1,16 @@
 #!/bin/zsh
-# Screenshots of one screen of the iPhone/iPad app in every language, for checking translations.
+# Capturas de una pantalla de la app de iPhone/iPad en cada idioma, para revisar traducciones.
 #
-#   tools/l10n/shots.sh <device-udid> <out-dir> <name> [screen]
+#   tools/l10n/shots.sh <udid-dispositivo> <dir-salida> <nombre> [pantalla]
 #
-# Launches House Control on the (booted) simulator once per language, on a throw-away data folder
-# so nothing of a real home is used, opened on `screen` (HOUSE_SCREEN: settings, pairing,
+# Lanza House Control en el simulador (arrancado) una vez por idioma, con una carpeta de datos desechable
+# para no usar nada de una casa real, abierto en `screen` (HOUSE_SCREEN: settings, pairing,
 # smartlife, quickactions, homeassistant, hue, devices, language, editor, welcome, newhome, scan),
-# waits, and saves <out-dir>/<name>-<lang>.png. Use a simulator of your own: other sessions test
-# on the booted ones. The app has to be installed on it (scripts/ios-sim.sh).
-# BUNDLE_ID overrides the app (default: the Smart Life edition's, as in ios/project-smartlife.yml);
-# LANGS the languages ("en ja fr es de it el tr zh-Hant ru"); WAIT the seconds to wait (default 6).
-# Taken from GlassDash.
+# espera, y guarda <dir-salida>/<nombre>-<idioma>.png. Usa un simulador propio: otras sesiones prueban
+# en los arrancados. La app tiene que estar instalada en él (scripts/ios-sim.sh).
+# BUNDLE_ID sustituye la app (por defecto: la de la edición Smart Life, como en ios/project-smartlife.yml);
+# LANGS los idiomas ("en ja fr es de it el tr zh-Hant ru"); WAIT los segundos de espera (por defecto 6).
+# Tomado de GlassDash.
 set -e
 U=$1; OUT=$2; NAME=$3; SCREEN=${4:-home}
 APP=${BUNDLE_ID:-io.github.0xprobabillity.HouseControl}

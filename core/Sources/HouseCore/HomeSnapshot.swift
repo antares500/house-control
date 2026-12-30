@@ -1,21 +1,21 @@
 import Foundation
 
-/// What the widgets and controls know about the home: the plan's rooms, lamps, ACs and
-/// scenes with the state each device was last in. The panel page writes it
-/// (`web/src/widgets.js`) whenever something changes; a widget that changes something
-/// applies the change here first, so it can show the result at once.
+/// Lo que los widgets y controles saben de la casa: las habitaciones, lámparas, aires y
+/// escenas del plano con el estado en que quedó cada dispositivo. La página del panel lo
+/// escribe (`web/src/widgets.js`) cada vez que algo cambia; un widget que cambia algo aplica
+/// el cambio aquí primero, para poder mostrar el resultado al momento.
 public struct HomeSnapshot: Codable, Equatable, Sendable {
     public struct Room: Codable, Equatable, Sendable, Identifiable {
         public var id: String
         public var name: String
-        /// The room's rectangle on the floor plan, in metres.
+        /// El rectángulo de la habitación en el plano, en metros.
         public var x: Double, z: Double, w: Double, d: Double
         public var floor: String?
-        /// The floor (storey) it is on, on a home with several; nil on a home with one.
+        /// La planta en la que está, en una casa con varias; nil en una casa con una.
         public var level: String?
     }
 
-    /// A floor of a home on several, lowest first.
+    /// Una planta de una casa con varias, la más baja primero.
     public struct Level: Codable, Equatable, Sendable, Identifiable {
         public var id: String
         public var name: String
@@ -25,21 +25,21 @@ public struct HomeSnapshot: Codable, Equatable, Sendable {
         public var id: String
         public var name: String
         public var room: String
-        /// "ceiling", "pendant", "spots", "floor", "table", "strip", "outlet" for a plug
-        /// shown as a wall socket, or "tree" / "garland" for Christmas lights.
+        /// "ceiling", "pendant", "spots", "floor", "table", "strip", "outlet" para un enchufe
+        /// mostrado como toma de pared, o "tree" / "garland" para luces de Navidad.
         public var type: String
         public var x: Double, z: Double
-        /// Which of "brightness", "temp", "color" it supports.
+        /// Cuáles de "brightness", "temp", "color" admite.
         public var capabilities: [String]
         public var on: Bool
         public var brightness: Double
-        /// White temperature in kelvin.
+        /// Temperatura de blanco en kelvin.
         public var temp: Double
-        /// "#rrggbb" while it shows a colour instead of white.
+        /// "#rrggbb" mientras muestra un color en vez de blanco.
         public var color: String?
-        /// The platform it is linked to ("smartlife", "homeassistant", "hue", "homebridge", "homekit"); nil when simulated.
+        /// La plataforma a la que está enlazado ("smartlife", "homeassistant", "hue", "homebridge", "homekit"); nil cuando es simulado.
         public var service: String?
-        /// The plan's `tuya` / `link` / `sensor` fields, for sending commands from a widget.
+        /// Los campos `tuya` / `link` / `sensor` del plano, para enviar comandos desde un widget.
         public var links: [String: JSONValue]?
     }
 
@@ -65,16 +65,16 @@ public struct HomeSnapshot: Codable, Equatable, Sendable {
     public struct Scene: Codable, Equatable, Sendable, Identifiable {
         public var id: String
         public var name: String
-        /// The panel's icon name: "sun", "sofa", "film", "moon", "door", "table"…
+        /// El nombre de icono del panel: "sun", "sofa", "film", "moon", "door", "table"…
         public var icon: String
-        /// Device id (or "*" for every device) -> the fields the scene sets.
+        /// Id de dispositivo (o "*" para cada dispositivo) -> los campos que pone la escena.
         public var lights: [String: [String: JSONValue]]
         public var acs: [String: [String: JSONValue]]
-        /// An on/off scene (a room button): applied again while on, it turns its devices off.
+        /// Una escena de encendido/apagado (un botón de habitación): aplicada otra vez encendida, apaga sus dispositivos.
         public var toggle: Bool?
     }
 
-    /// A piece of furniture: its footprint on the plan (`w` × `d` metres, turned by `rot` degrees).
+    /// Un mueble: su huella en el plano (`w` × `d` metros, girado `rot` grados).
     public struct Furniture: Codable, Equatable, Sendable {
         public var type: String
         public var x: Double, z: Double, w: Double, d: Double
@@ -85,21 +85,21 @@ public struct HomeSnapshot: Codable, Equatable, Sendable {
 
     public var version = 1
     public var name: String
-    /// "home" / "studio" / "house" for the bundled demos, "custom" for the user's own plan.
+    /// "home" / "studio" / "house" para las demos incluidas, "custom" para el plano propio del usuario.
     public var plan: String
     public var outdoorTemp: Double?
-    /// The floors of a home on several; nil on a home with one.
+    /// Las plantas de una casa con varias; nil en una casa con una.
     public var levels: [Level]?
-    /// The floor the widgets draw: the one with the most lamps on (the panel picks it).
+    /// La planta que dibujan los widgets: la que tiene más lámparas encendidas (la elige el panel).
     public var shownLevel: String?
     public var rooms: [Room]
     public var lights: [Light]
     public var acs: [AC]
     public var furniture: [Furniture]?
     public var scenes: [Scene]
-    /// The scene the home is in, until something is changed by hand.
+    /// La escena en la que está la casa, hasta que algo se cambia a mano.
     public var scene: String?
-    /// When the state was last written, in seconds since 1970.
+    /// Cuándo se escribió el estado por última vez, en segundos desde 1970.
     public var updated: Double
 
     public init(name: String, plan: String, outdoorTemp: Double? = nil, rooms: [Room], lights: [Light], acs: [AC],
@@ -116,16 +116,16 @@ public struct HomeSnapshot: Codable, Equatable, Sendable {
     }
 
     public var lightsOn: Int { lights.filter(\.on).count }
-    /// Tells homes apart: the plan and its name.
+    /// Distingue casas: el plano y su nombre.
     public var identity: String { "\(plan):\(name)" }
     public var acsOn: [AC] { acs.filter(\.on) }
-    /// True when no device is linked to a real one.
+    /// Verdadero cuando ningún dispositivo está enlazado a uno real.
     public var isSimulated: Bool { lights.allSatisfy { $0.service == nil } && acs.allSatisfy { $0.service == nil } }
 
     public func room(_ id: String) -> Room? { rooms.first { $0.id == id } }
 
-    /// On a home with several floors, the one the widgets draw (`shownLevel`): its rooms, their
-    /// lamps and ACs and its furniture. A home on one floor comes back as it is.
+    /// En una casa con varias plantas, la que dibujan los widgets (`shownLevel`): sus
+    /// habitaciones, sus lámparas y aires y su mobiliario. Una casa de una planta vuelve tal cual.
     public var shownFloor: HomeSnapshot {
         guard let level = shownLevel, let first = levels?.first?.id, (levels?.count ?? 0) > 1 else { return self }
         var copy = self
@@ -141,7 +141,7 @@ public struct HomeSnapshot: Codable, Equatable, Sendable {
     public func ac(_ id: String) -> AC? { acs.first { $0.id == id } }
     public func lights(in room: String) -> [Light] { lights.filter { $0.room == room } }
 
-    /// The plan fragment `DeviceHub.setLinks` reads: each device with its links.
+    /// El fragmento de plano que lee `DeviceHub.setLinks`: cada dispositivo con sus enlaces.
     public var linksPlan: [String: Any] {
         func entry(_ id: String, _ links: [String: JSONValue]?) -> [String: Any] {
             var out: [String: Any] = ["id": id]
@@ -152,26 +152,26 @@ public struct HomeSnapshot: Codable, Equatable, Sendable {
     }
 }
 
-/// Something a widget or a control asks the home to do. Stored with explicit values
-/// (a toggle is resolved to on or off when it is made), so the app replays exactly what
-/// the widget showed.
+/// Algo que un widget o un control pide hacer a la casa. Guardado con valores explícitos
+/// (un conmutador se resuelve a encendido o apagado cuando se hace), para que la app repita
+/// exactamente lo que mostró el widget.
 public struct HomeAction: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
-        /// A lamp on or off.
+        /// Una lámpara encendida o apagada.
         case light
-        /// Every lamp of a room.
+        /// Cada lámpara de una habitación.
         case room
-        /// Every lamp of the home.
+        /// Cada lámpara de la casa.
         case allLights
         case scene
         case acPower
-        /// An AC's set-point, in °C.
+        /// La consigna de un aire, en °C.
         case acTarget
     }
 
     public var kind: Kind
     public var id: String?
-    /// For light, room, allLights and acPower; nil means "the other way round".
+    /// Para light, room, allLights y acPower; nil significa «al revés».
     public var on: Bool?
     public var target: Double?
 
@@ -190,21 +190,21 @@ public struct HomeAction: Codable, Equatable, Sendable {
     public static func acTarget(_ id: String, _ target: Double) -> HomeAction { .init(.acTarget, id: id, target: target) }
 }
 
-/// A change one device has to make, as the hub's `command` takes it.
+/// Un cambio que un dispositivo tiene que hacer, tal como lo acepta el `command` del concentrador.
 public struct DeviceChange: @unchecked Sendable {
     public var kind: DeviceKind
     public var id: String
     public var patch: [String: Any]
-    /// The device's whole new state.
+    /// Todo el estado nuevo del dispositivo.
     public var state: [String: Any]
 
     public var message: [String: Any] { ["kind": kind.rawValue, "id": id, "patch": patch, "state": state] }
 }
 
 public extension HomeSnapshot {
-    /// Applies `action` the way the panel's store does (`web/src/store.js`): the same
-    /// clamping, the same scene rules. Returns the action with every toggle resolved and
-    /// what each device has to change; a no-op returns no changes.
+    /// Aplica `action` como lo hace la tienda del panel (`web/src/store.js`): el mismo recorte a
+    /// límites, las mismas reglas de escena. Devuelve la acción con cada conmutador resuelto y lo
+    /// que cada dispositivo tiene que cambiar; una acción sin efecto no devuelve cambios.
     mutating func apply(_ action: HomeAction) -> (resolved: HomeAction, changes: [DeviceChange]) {
         var resolved = action
         var changes: [DeviceChange] = []
@@ -236,7 +236,7 @@ public extension HomeSnapshot {
             }
             for light in lights {
                 var patch = (definition.lights["*"] ?? [:]).merging(definition.lights[light.id] ?? [:]) { $1 }
-                // A scene that sets a white temperature should not be overridden by a stale colour.
+                // Una escena que pone una temperatura de blanco no debería quedar anulada por un color viejo.
                 if patch["color"] == nil, patch["temp"] != nil { patch["color"] = .null }
                 if let change = writeLight(light.id, patch) { changes.append(change) }
             }
@@ -273,7 +273,7 @@ public extension HomeSnapshot {
         if caps.contains("temp"), let t = patch["temp"]?.number {
             let value = Swift.min(6500, Swift.max(2200, t))
             if value != light.temp { light.temp = value; diff["temp"] = value }
-            // Setting a white temperature drops the colour (store.js does the same).
+            // Poner una temperatura de blanco descarta el color (store.js hace lo mismo).
             if light.color != nil { light.color = nil; diff["color"] = NSNull() }
         }
         if caps.contains("color"), let color = patch["color"] {
@@ -310,7 +310,7 @@ public extension HomeSnapshot {
         return DeviceChange(kind: .ac, id: id, patch: diff, state: state)
     }
 
-    /// The state in the shape the panel's `adopt` takes.
+    /// El estado con la forma que acepta el `adopt` del panel.
     var panelState: [String: Any] {
         var lightsOut: [String: Any] = [:]
         for l in lights { lightsOut[l.id] = ["on": l.on, "brightness": l.brightness, "temp": l.temp, "color": (l.color as Any?) ?? NSNull()] }
@@ -326,7 +326,7 @@ public extension HomeSnapshot {
     }
 }
 
-// SF Symbols for the widgets, the controls and the iPhone's quick actions.
+// SF Symbols para los widgets, los controles y las acciones rápidas del iPhone.
 public extension HomeSnapshot.Light {
     var symbol: String {
         switch type {
@@ -346,7 +346,7 @@ public extension HomeSnapshot.Light {
 }
 
 public extension HomeSnapshot {
-    /// True while `scene` is in force: an on/off scene while any lamp it turns on is lit.
+    /// Verdadero mientras `scene` está en vigor: una escena de encendido/apagado mientras alguna lámpara que enciende está encendida.
     func isActive(_ scene: Scene) -> Bool {
         guard scene.toggle == true else { return self.scene == scene.id }
         let lit = Set(lights.filter(\.on).map(\.id))
@@ -355,7 +355,7 @@ public extension HomeSnapshot {
 }
 
 public extension HomeSnapshot.Scene {
-    /// The devices among `ids` this scene switches on: named ones, or all when "*" does.
+    /// Los dispositivos entre `ids` que esta escena enciende: los nombrados, o todos cuando lo hace "*".
     func targets(_ ids: [String], in rules: KeyPath<Self, [String: [String: JSONValue]]> = \.lights) -> [String] {
         let rules = self[keyPath: rules]
         return ids.filter { (rules[$0]?["on"] ?? rules["*"]?["on"])?.bool == true }

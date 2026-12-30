@@ -5,17 +5,17 @@ import RoomPlan
 import OSLog
 import HouseCore
 
-/// One LiDAR scan of a home, room by room, in one AR session, so every room and every lamp
-/// pointed at shares one world. RoomPlan draws the live outline; the pins of the tagged
-/// devices are an overlay of our own (`ScanOverlayView`). Each finished room is processed in
-/// the background while the next one is scanned, then dropped down to plain numbers
-/// (`RoomScan`), so memory stays flat however many rooms there are.
+/// Un escaneo LiDAR de una casa, habitación a habitación, en una sesión AR, para que cada habitación y cada lámpara
+/// apuntada comparta un mundo. RoomPlan dibuja el contorno en vivo; las chinchetas de los dispositivos
+/// etiquetados son una capa propia (`ScanOverlayView`). Cada habitación terminada se procesa en
+/// segundo plano mientras se escanea la siguiente, luego se reduce a números simples
+/// (`RoomScan`), para que la memoria se mantenga plana haya las habitaciones que haya.
 @MainActor
 @Observable
 final class ScanController {
     enum Phase: Equatable {
         case scanning
-        /// The last rooms are being processed and the plan drawn.
+        /// Se están procesando las últimas habitaciones y dibujando el plano.
         case building
         case review
         case failed(String)
@@ -29,21 +29,21 @@ final class ScanController {
 
     let homeName: String
     private(set) var phase: Phase = .scanning
-    /// Rooms finished and processed.
+    /// Habitaciones terminadas y procesadas.
     private(set) var roomsDone = 0
-    /// True while RoomPlan is capturing a room.
+    /// True mientras RoomPlan captura una habitación.
     private(set) var capturing = false
-    /// Between two rooms: the last is being handed over and the next starts by itself.
+    /// Entre dos habitaciones: la última se está entregando y la siguiente empieza sola.
     private(set) var switching = false
-    /// The capture stopped on its own (the app left the screen, tracking was lost):
-    /// a button carries on with a new room.
+    /// La captura se detuvo sola (la app salió de pantalla, se perdió el seguimiento):
+    /// un botón sigue con una habitación nueva.
     private(set) var interrupted: String?
     private(set) var tags: [RoomScan.Tag] = []
     private(set) var note: Note?
     private(set) var hot = false
-    /// The tag whose device is being chosen.
+    /// La etiqueta cuyo dispositivo se está eligiendo.
     var picking: RoomScan.Tag?
-    /// The plan made from the scan, once `phase` is `.review`.
+    /// El plano hecho desde el escaneo, una vez que `phase` es `.review`.
     private(set) var plan: [String: Any]?
     let catalog = DeviceCatalog()
 
@@ -61,8 +61,8 @@ final class ScanController {
 
     static var isSupported: Bool { RoomCaptureSession.isSupported || previewing }
 
-    /// HOUSE_SCAN_PREVIEW=1 in a debug build: the scanning screen without a camera (the
-    /// simulator has none), to look at its controls and the device picker.
+    /// HOUSE_SCAN_PREVIEW=1 en una compilación de depuración: la pantalla de escaneo sin cámara (el
+    /// simulador no tiene), para mirar sus controles y el selector de dispositivos.
     static var previewing: Bool {
         #if DEBUG
         ProcessInfo.processInfo.environment["HOUSE_SCAN_PREVIEW"] == "1" && !RoomCaptureSession.isSupported
@@ -71,14 +71,14 @@ final class ScanController {
         #endif
     }
 
-    /// `saveURL`: where the raw scan is kept, so a plan can be made from it again.
+    /// `saveURL`: dónde se guarda el escaneo en bruto, para poder hacer un plano desde él otra vez.
     init(homeName: String, saveURL: URL?) {
         self.homeName = homeName
         self.saveURL = saveURL
         delegate.onData = { [weak self] data, error in self?.received(data, error: error) }
     }
 
-    /// A scan read back from a file (`HOUSE_SCAN_FIXTURE`): straight to its review.
+    /// Un escaneo leído de un archivo (`HOUSE_SCAN_FIXTURE`): directo a su revisión.
     init(homeName: String, replaying scan: RoomScan) {
         self.homeName = homeName
         saveURL = nil
@@ -88,9 +88,9 @@ final class ScanController {
         makePlan()
     }
 
-    // MARK: - Capture
+    // MARK: - Captura
 
-    /// The view RoomPlan draws the camera and the outline in, with the pins on top.
+    /// La vista en la que RoomPlan dibuja la cámara y el contorno, con las chinchetas encima.
     func makeView() -> UIView {
         let container = UIView()
         container.backgroundColor = .black
@@ -149,11 +149,11 @@ final class ScanController {
         }
     }
 
-    /// Finishes this room and starts the next in the same session, so they line up.
+    /// Termina esta habitación y empieza la siguiente en la misma sesión, para que queden alineadas.
     func nextRoom() {
         if Self.previewing {
             roomsDone += 1
-            show("checkmark.circle.fill", String(localized: "Room \(roomsDone) saved · scan the next one", comment: "Scan: after a room is done; the placeholder is its number"))
+            show("checkmark.circle.fill", String(localized: "Room \(roomsDone) saved · scan the next one", comment: "Escaneo: tras terminar una habitación; el marcador es su número"))
             return
         }
         guard capturing, !switching else { return }
@@ -163,13 +163,13 @@ final class ScanController {
         Haptics.shared.play("medium")
     }
 
-    /// Carries on after the capture stopped by itself.
+    /// Sigue después de que la captura se detuviera sola.
     func resume() {
         interrupted = nil
         start()
     }
 
-    /// Ends the scan: the last room is processed, then the plan drawn.
+    /// Termina el escaneo: se procesa la última habitación, luego se dibuja el plano.
     func finish() {
         guard phase == .scanning else { return }
         finishing = true
@@ -181,7 +181,7 @@ final class ScanController {
         } else if !switching, processing == 0 {
             makePlan()
         }
-        // A capture that never reports back must not leave the screen spinning.
+        // Una captura que nunca responde no debe dejar la pantalla girando.
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 25_000_000_000)
             guard let self, self.phase == .building, self.plan == nil else { return }
@@ -190,7 +190,7 @@ final class ScanController {
         }
     }
 
-    /// Leaves the scan: the camera and the session stop.
+    /// Sale del escaneo: la cámara y la sesión se detienen.
     func close() {
         if capturing { captureView?.captureSession.stop() }
         capturing = false
@@ -201,17 +201,17 @@ final class ScanController {
         thermal = nil
     }
 
-    /// A room's capture ended: by "Next room", by "Done", or by itself.
+    /// La captura de una habitación terminó: por «Siguiente habitación», por «Hecho», o sola.
     private func received(_ data: CapturedRoomData, error: Error?) {
-        if let error { Self.log.error("capture ended: \(error.localizedDescription, privacy: .public)") }
+        if let error { Self.log.error("captura terminada: \(error.localizedDescription, privacy: .public)") }
         let wasSwitching = switching
         switching = false
         capturing = false
         process(data)
         if finishing { return }
         if wasSwitching {
-            show("checkmark.circle.fill", String(localized: "Room \(rooms.count + processing) saved · scan the next one", comment: "Scan: after a room is done; the placeholder is its number"))
-            // The next room starts once this one has let go of the session.
+            show("checkmark.circle.fill", String(localized: "Room \(rooms.count + processing) saved · scan the next one", comment: "Escaneo: tras terminar una habitación; el marcador es su número"))
+            // La siguiente habitación empieza una vez que esta ha soltado la sesión.
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 self?.start()
@@ -232,19 +232,19 @@ final class ScanController {
                 self.rooms.append(room)
                 self.roomsDone = self.rooms.count
             } else if !self.finishing {
-                self.show("exclamationmark.triangle.fill", String(localized: "Too little of that room was seen to use it", comment: "Scan: a room could not be used"))
+                self.show("exclamationmark.triangle.fill", String(localized: "Too little of that room was seen to use it", comment: "Escaneo: una habitación no se pudo usar"))
             }
             if self.finishing, self.processing == 0, self.phase == .building, self.plan == nil { self.makePlan() }
         }
     }
 
-    /// RoomPlan's own clean-up of a room (square corners, tidy furniture), off the main thread.
+    /// La limpieza propia de RoomPlan de una habitación (esquinas rectas, muebles ordenados), fuera del hilo principal.
     nonisolated private static func build(_ data: CapturedRoomData) async -> RoomScan.Room? {
         do {
             let room = try await RoomBuilder(options: [.beautifyObjects]).capturedRoom(from: data)
             return RoomScan.Room(room)
         } catch {
-            log.error("room not built: \(error.localizedDescription, privacy: .public)")
+            log.error("habitación no construida: \(error.localizedDescription, privacy: .public)")
             return nil
         }
     }
@@ -254,7 +254,7 @@ final class ScanController {
         if let saveURL, let data = try? JSONEncoder().encode(scan) { try? data.write(to: saveURL, options: .atomic) }
         guard let plan = ScanLayout.plan(from: scan, name: homeName) else {
             phase = .failed(rooms.isEmpty
-                ? String(localized: "No room was scanned far enough to draw. Walk along every wall of the room, pointing the camera at it, then tap Done.", comment: "Scan: Done is the scan screen's button")
+                ? String(localized: "No room was scanned far enough to draw. Walk along every wall of the room, pointing the camera at it, then tap Done.", comment: "Escaneo: Hecho es el botón de la pantalla de escaneo")
                 : String(localized: "The rooms scanned are too small to draw. Scan each room wall to wall."))
             return
         }
@@ -268,7 +268,7 @@ final class ScanController {
         case .worldTrackingFailure: String(localized: "The camera lost track of the room.")
         case .deviceTooHot: Device.isPad ? String(localized: "The iPad got too warm to scan. Let it cool down a little.")
             : String(localized: "The iPhone got too warm to scan. Let it cool down a little.")
-        case .exceedSceneSizeLimit: String(localized: "This room is as big as one scan can be. Tap Done, or carry on with the next room.", comment: "Scan: Done is the scan screen's button")
+        case .exceedSceneSizeLimit: String(localized: "This room is as big as one scan can be. Tap Done, or carry on with the next room.", comment: "Escaneo: Hecho es el botón de la pantalla de escaneo")
         default: String(localized: "Scanning paused.")
         }
     }
@@ -276,7 +276,7 @@ final class ScanController {
     private func thermalChanged() {
         let state = ProcessInfo.processInfo.thermalState
         hot = state == .serious || state == .critical
-        // Better a finished home than a scan the system stops halfway.
+        // Mejor una casa terminada que un escaneo que el sistema detiene a medias.
         if state == .critical, phase == .scanning, !rooms.isEmpty || capturing {
             show("thermometer.high", Device.isPad ? String(localized: "The iPad is too warm: finishing the scan")
                                                   : String(localized: "The iPhone is too warm: finishing the scan"))
@@ -284,10 +284,10 @@ final class ScanController {
         }
     }
 
-    // MARK: - Devices
+    // MARK: - Dispositivos
 
-    /// Pins a device where the screen point (the middle, by default) meets the room. Its kind
-    /// is guessed from where it is: high on a wall is an AC, anything else a lamp.
+    /// Pone una chincheta a un dispositivo donde el punto de pantalla (el centro, por defecto) se encuentra con la habitación. Su tipo
+    /// se adivina por dónde está: alto en una pared es un aire acondicionado, cualquier otra cosa una lámpara.
     func tag(at point: CGPoint? = nil) {
         if Self.previewing {
             let tag = RoomScan.Tag(kind: "light", name: Self.genericName("light"), position: RoomScan.Point(x: 0, y: 0, z: -1))
@@ -296,7 +296,7 @@ final class ScanController {
             return
         }
         guard phase == .scanning, capturing || switching, let overlay, let frame = session.currentFrame else {
-            if phase == .scanning { show("hand.point.up.left.fill", String(localized: "Start scanning first", comment: "Scan: pinning a device before the scan has started")) }
+            if phase == .scanning { show("hand.point.up.left.fill", String(localized: "Start scanning first", comment: "Escaneo: poner chincheta a un dispositivo antes de que el escaneo haya empezado")) }
             return
         }
         let size = overlay.bounds.size
@@ -314,7 +314,7 @@ final class ScanController {
             let normal = simd_float3(t.columns.1.x, t.columns.1.y, t.columns.1.z)
             if abs(normal.y) < 0.5, position.y > camera.y + 0.35 { kind = "ac" }
         } else {
-            // Nothing to hit (a bare, dark or far surface): a metre and a half ahead.
+            // Nada que acertar (una superficie desnuda, oscura o lejana): metro y medio por delante.
             let forward = -simd_float3(frame.camera.transform.columns.2.x, frame.camera.transform.columns.2.y,
                                        frame.camera.transform.columns.2.z)
             position = simd_float3(camera.x, camera.y, camera.z) + simd_normalize(forward) * 1.5
@@ -326,13 +326,13 @@ final class ScanController {
         picking = tag
     }
 
-    /// The name a pinned device gets until it is linked (it goes into the plan as its name).
+    /// El nombre que recibe un dispositivo con chincheta hasta que se enlaza (va al plano como su nombre).
     static func genericName(_ kind: String) -> String {
-        kind == "ac" ? String(localized: "Air conditioner", comment: "Name of an air conditioner pinned during a scan, until it is linked")
-            : String(localized: "Lamp", comment: "Name of a lamp pinned during a scan, until it is linked")
+        kind == "ac" ? String(localized: "Air conditioner", comment: "Nombre de un aire acondicionado con chincheta durante un escaneo, hasta que se enlaza")
+            : String(localized: "Lamp", comment: "Nombre de una lámpara con chincheta durante un escaneo, hasta que se enlaza")
     }
 
-    /// Sets what a pin is: a real device, or a lamp or AC to link later.
+    /// Fija qué es una chincheta: un dispositivo real, o una lámpara o aire acondicionado por enlazar luego.
     func assign(_ id: String, kind: String, device: RealDevice?) {
         guard let i = tags.firstIndex(where: { $0.id == id }) else { return }
         tags[i].kind = device?.kind ?? kind
@@ -353,14 +353,14 @@ final class ScanController {
         picking = tags.first { $0.id == id }
     }
 
-    /// Real devices already given to a pin, so the list can say so.
+    /// Dispositivos reales ya dados a una chincheta, para que la lista pueda decirlo.
     var taggedDevices: [PlanEditor.DeviceRef: String] {
         var out: [PlanEditor.DeviceRef: String] = [:]
         for tag in tags { if let d = tag.device { out[.init(service: d.service, id: d.id)] = tag.name } }
         return out
     }
 
-    // MARK: - Notes
+    // MARK: - Notas
 
     func show(_ symbol: String, _ text: String) {
         noteTask?.cancel()
@@ -373,8 +373,8 @@ final class ScanController {
     }
 }
 
-/// RoomCaptureView wants an NSCoding delegate; this one only hands the captured room on.
-/// Returning false keeps RoomPlan's own result screen away: the rooms go to our review.
+/// RoomCaptureView quiere un delegado NSCoding; este solo pasa la habitación capturada.
+/// Devolver false mantiene lejos la pantalla de resultado propia de RoomPlan: las habitaciones van a nuestra revisión.
 @objc(HouseScanCaptureDelegate)
 final class CaptureDelegate: NSObject, RoomCaptureViewDelegate {
     var onData: (@MainActor (CapturedRoomData, Error?) -> Void)?
@@ -393,9 +393,9 @@ final class CaptureDelegate: NSObject, RoomCaptureViewDelegate {
     func captureView(didPresent processedResult: CapturedRoom, error: Error?) {}
 }
 
-/// The pins of the tagged devices, kept over the spot in the room they were put on as the
-/// camera moves. Plain UIKit moved once per frame by a display link: no SwiftUI state changes
-/// per frame, and no AR frame is kept past the tick that reads it.
+/// Las chinchetas de los dispositivos etiquetados, mantenidas sobre el sitio de la habitación donde se pusieron mientras la
+/// cámara se mueve. UIKit simple movido una vez por fotograma por un display link: sin cambios de estado de SwiftUI
+/// por fotograma, y ningún fotograma AR se guarda pasado el tick que lo lee.
 final class ScanOverlayView: UIView {
     var onTap: ((CGPoint) -> Void)?
     var onChoose: ((String) -> Void)?
@@ -465,7 +465,7 @@ final class ScanOverlayView: UIView {
         for (id, pin) in pins {
             guard let p = positions[id] else { continue }
             let local = view * simd_float4(p, 1)
-            // Behind the camera, or right on it.
+            // Detrás de la cámara, o justo sobre ella.
             guard local.z < -0.15 else { pin.isHidden = true; continue }
             let screen = camera.projectPoint(p, orientation: .portrait, viewportSize: size)
             guard screen.x > -80, screen.x < size.width + 80, screen.y > -40, screen.y < size.height + 120 else {
@@ -479,8 +479,8 @@ final class ScanOverlayView: UIView {
     }
 }
 
-/// A capsule with the device's symbol and name over a dot where it is; tapping it offers to
-/// choose the device or to take the pin away.
+/// Una cápsula con el símbolo y el nombre del dispositivo sobre un punto donde está; tocarla ofrece
+/// elegir el dispositivo o quitar la chincheta.
 private final class PinView: UIView {
     private let button = UIButton(configuration: .filled())
     private let dot = UIView()
@@ -533,12 +533,12 @@ private final class PinView: UIView {
         button.configuration = config
         button.titleLabel?.lineBreakMode = .byTruncatingTail
         button.menu = UIMenu(title: tag.name, children: [
-            UIAction(title: tag.device == nil ? String(localized: "Choose the device…", comment: "Scan: menu of a pinned device")
-                                              : String(localized: "Change the device…", comment: "Scan: menu of a pinned device"),
+            UIAction(title: tag.device == nil ? String(localized: "Choose the device…", comment: "Escaneo: menú de un dispositivo con chincheta")
+                                              : String(localized: "Change the device…", comment: "Escaneo: menú de un dispositivo con chincheta"),
                      image: UIImage(systemName: "link")) { _ in choose() },
-            UIAction(title: String(localized: "Remove", comment: "Scan: menu of a pinned device; removes the pin"), image: UIImage(systemName: "trash"), attributes: .destructive) { _ in remove() },
+            UIAction(title: String(localized: "Remove", comment: "Escaneo: menú de un dispositivo con chincheta; quita la chincheta"), image: UIImage(systemName: "trash"), attributes: .destructive) { _ in remove() },
         ])
-        button.accessibilityLabel = String(localized: "\(tag.name), pinned", comment: "VoiceOver: a device pinned during a scan; the placeholder is its name")
+        button.accessibilityLabel = String(localized: "\(tag.name), pinned", comment: "VoiceOver: un dispositivo con chincheta durante un escaneo; el marcador es su nombre")
         dot.layer.borderColor = tint.cgColor
         let fitted = button.systemLayoutSizeFitting(CGSize(width: 220, height: 60))
         let width = min(220, max(60, fitted.width))
@@ -548,7 +548,7 @@ private final class PinView: UIView {
         dot.frame = CGRect(x: width / 2 - 6, y: fitted.height + 16, width: 12, height: 12)
     }
 
-    /// Puts the dot on `point`, fading pins far away.
+    /// Pone el punto en `point`, atenuando las chinchetas lejanas.
     func place(at point: CGPoint, distance: Float) {
         center = CGPoint(x: point.x, y: point.y - bounds.height / 2 + 8)
         alpha = distance > 7 ? 0.55 : 1

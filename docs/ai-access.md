@@ -1,96 +1,96 @@
-# AI Access
+# Acceso para IA
 
-Give ChatGPT, Claude or any other AI assistant a private link to your home. It can then see every room, switch and
-dim the lights, run the air conditioners and scenes — and change the 3D model itself: send it photos of your living
-room and ask it to rebuild the room, or tell it you moved the sofa.
+Dale a ChatGPT, Claude o cualquier otro asistente de IA un enlace privado a tu casa. Podrá ver cada habitación, encender y
+regular las luces, manejar los aires acondicionados y las escenas — y cambiar el propio modelo 3D: envíale fotos de tu
+salón y pídele que reconstruya la habitación, o dile que has movido el sofá.
 
-There is no House Control server and no account. Your Mac answers the assistant itself, through a tunnel that exists
-only while AI Access is on.
+No hay servidor de House Control ni cuenta. Tu Mac responde al asistente directamente, a través de un túnel que existe
+solo mientras el Acceso para IA está activado.
 
 <p align="center">
-  <img src="ai-access.png" width="420" alt="The AI Access window: the private link, ways to connect an assistant, permissions and the live activity feed">
+  <img src="ai-access.png" width="420" alt="La ventana de Acceso para IA: el enlace privado, formas de conectar un asistente, permisos y el registro de actividad en vivo">
 </p>
 
-## Start
+## Empezar
 
-1. Right-click the menu bar icon → **AI Access…** (or the gear in the panel → **AI access…**).
-2. Press **Start AI Access**. A few seconds later the window shows your private link.
-3. Hand it to an assistant — see [Connect an assistant](#connect-an-assistant).
+1. Clic derecho en el icono de la barra de menús → **Acceso para IA…** (o el engranaje del panel → **Acceso para IA…**).
+2. Pulsa **Iniciar Acceso para IA**. Unos segundos después la ventana muestra tu enlace privado.
+3. Entrégaselo a un asistente — ver [Conectar un asistente](#conectar-un-asistente).
 
-While the link is live, sparkles appear next to the house in the menu bar and an **AI** badge in the panel.
-Everything an assistant reads or does shows up in the window's **Activity** feed as it happens, and the panel and
-the island at the notch show each change with sparkles.
+Mientras el enlace está vivo, aparecen destellos junto a la casa en la barra de menús y una insignia **IA** en el panel.
+Todo lo que un asistente lee o hace aparece en el registro de **Actividad** de la ventana según ocurre, y el panel y
+la isla junto al notch muestran cada cambio con destellos.
 
-**Stop AI Access** ends it at once. Each start makes a new link; an old one never works again.
+**Detener Acceso para IA** lo termina al instante. Cada inicio crea un enlace nuevo; uno antiguo nunca vuelve a funcionar.
 
-## How it works
+## Cómo funciona
 
 ```
-assistant ──HTTPS──▶ Cloudflare quick tunnel ──▶ cloudflared on your Mac ──▶ 127.0.0.1 (House Control) ──▶ your devices
+asistente ──HTTPS──▶ túnel rápido de Cloudflare ──▶ cloudflared en tu Mac ──▶ 127.0.0.1 (House Control) ──▶ tus dispositivos
 ```
 
-- House Control listens on the loopback interface only (port 7419, or any free one). Nothing on your network sees it.
-- To be reachable from ChatGPT's or Claude's servers, the Mac opens a free
-  [Cloudflare Quick Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/):
-  a random `https://….trycloudflare.com` address that exists while `cloudflared` runs. No Cloudflare account is needed.
-  If `cloudflared` is not installed (`brew install cloudflared`), the window offers to download it from Cloudflare's
-  GitHub releases and keeps it only if it carries Cloudflare's Developer ID signature.
-- Every address carries a random 128-bit key: `https://….trycloudflare.com/<key>/…`. Without the key, every path
-  answers 404.
-- **This Mac only** skips the tunnel: the link is `http://127.0.0.1:7419/<key>`, for apps running on the Mac
+- House Control escucha solo en la interfaz de loopback (puerto 7419, o cualquier otro libre). Nada en tu red lo ve.
+- Para ser alcanzable desde los servidores de ChatGPT o Claude, el Mac abre un
+  [Cloudflare Quick Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) gratuito:
+  una dirección aleatoria `https://….trycloudflare.com` que existe mientras `cloudflared` corre. No hace falta cuenta de Cloudflare.
+  Si `cloudflared` no está instalado (`brew install cloudflared`), la ventana ofrece descargarlo de las releases de GitHub
+  de Cloudflare y solo lo conserva si lleva la firma Developer ID de Cloudflare.
+- Cada dirección lleva una clave aleatoria de 128 bits: `https://….trycloudflare.com/<key>/…`. Sin la clave, todas las rutas
+  responden 404.
+- **Solo este Mac** se salta el túnel: el enlace es `http://127.0.0.1:7419/<key>`, para apps que corren en el Mac
   (Claude Code, Cursor, VS Code, LM Studio, scripts).
 
-## On iPhone and iPad
+## En iPhone y iPad
 
-AI Access also lives in the iOS app (Settings → **AI Access**, and in the new-home flow), with one honest
-difference: iOS cannot run `cloudflared`, so there is no tunnel and no internet link. The link is local:
+Acceso IA también vive en la app de iOS (Ajustes → **Acceso IA**, y en el flujo de casa nueva), con una
+diferencia honesta: iOS no puede correr `cloudflared`, así que no hay túnel ni enlace de internet. El enlace es local:
 
 ```
-assistant on the same Wi-Fi ──HTTP──▶ this iPhone (private token in the path) ──▶ the panel page
+asistente en la misma Wi-Fi ──HTTP──▶ este iPhone (token privado en la ruta) ──▶ la página del panel
 ```
 
-- It is **off by default**. Turning it on is the consent: the screen says anyone on that Wi-Fi who has the
-  link can do what the switches allow, iOS asks for local-network permission, and the server only listens
-  on the local network (never cellular) while the app is in the foreground. Leaving the foreground stops
-  it, each start makes a new link, and it stops by itself after 1 hour unless you change that.
-- The screen shows the private link, the MCP address and the token (the token is already inside the link).
-  Connect an MCP client running on the same network (Claude Code, Cursor…) with the MCP address, or hand
-  the link to an assistant that can open pages on that network.
-- **Photos work the same way as on the Mac**: show them to your assistant in its own app and ask it to
-  rebuild the room; it edits the plan through the link and checks its work with `render_home`. House
-  Control has no model of its own and never looks at the photos.
-- A cloud chat (ChatGPT or Claude on the web) cannot open an address on your Wi-Fi. For those, use AI
-  Access on the Mac, whose tunnel exists for exactly that.
-- LiDAR scanning is in the main iOS edition too (new home → **Scan with LiDAR**, and Settings): on a device
-  without LiDAR the entry stays visible and says what it needs instead of hiding.
+- Está **apagado por defecto**. Encenderlo es el consentimiento: la pantalla dice que cualquiera en esa Wi-Fi que
+  tenga el enlace puede hacer lo que permitan los interruptores, iOS pide permiso de red local y el servidor solo
+  escucha en la red local (nunca datos móviles) con la app en primer plano. Salir a segundo plano lo para, cada
+  arranque hace un enlace nuevo y se para solo a la hora salvo que lo cambies.
+- La pantalla enseña el enlace privado, la dirección MCP y el token (el token ya va dentro del enlace).
+  Conecta un cliente MCP que corra en la misma red (Claude Code, Cursor…) con la dirección MCP, o pasa el
+  enlace a un asistente que pueda abrir páginas en esa red.
+- **Las fotos funcionan igual que en el Mac**: enséñaselas a tu asistente en su propia app y pídele que
+  reconstruya la habitación; edita el plano por el enlace y comprueba su trabajo con `render_home`. House
+  Control no tiene modelo propio y nunca mira las fotos.
+- Un chat en la nube (ChatGPT o Claude en la web) no puede abrir una dirección de tu Wi-Fi. Para eso, usa
+  Acceso IA en el Mac, cuyo túnel existe justo para eso.
+- El escaneo LiDAR está también en la edición principal de iOS (casa nueva → **Escanear con LiDAR**, y en
+  Ajustes): en un aparato sin LiDAR la entrada queda visible y dice qué hace falta en vez de esconderse.
 
-## Connect an assistant
+## Conectar un asistente
 
-### Any chat (paste the link)
+### Cualquier chat (pega el enlace)
 
-Press **Copy for a chat** and paste it into ChatGPT, Claude, Gemini, Perplexity or Grok together with what you want:
+Pulsa **Copiar para un chat** y pégalo en ChatGPT, Claude, Gemini, Perplexity o Grok junto con lo que quieres:
 
-> You can control my home with House Control. Open this private link and follow its instructions: https://….trycloudflare.com/k3Vb…
-> Dim the living room to 30% and cool the bedroom to 22°.
+> Puedes controlar mi casa con House Control. Abre este enlace privado y sigue sus instrucciones: https://….trycloudflare.com/k3Vb…
+> Regula el salón al 30 % y enfría el dormitorio a 22°.
 
-The link opens a guide written for AI assistants: the rules, the state of every device, and a ready-made **action link**
-for each thing it can do (`…/do/light/living.main/brightness/30`). Opening an action link performs it and answers
-with the new state, so even an assistant that can only browse can run the home.
+El enlace abre una guía escrita para asistentes de IA: las reglas, el estado de cada dispositivo y un **enlace de acción**
+listo para cada cosa que puede hacer (`…/do/light/living.main/brightness/30`). Abrir un enlace de acción la realiza y responde
+con el nuevo estado, así que incluso un asistente que solo puede navegar puede manejar la casa.
 
-Changing the 3D model needs more than opening links. For that, connect House Control as a connector:
+Cambiar el modelo 3D necesita más que abrir enlaces. Para eso, conecta House Control como conector:
 
 ### Claude
 
-**Settings → Connectors → Add custom connector**, name it *House Control*, and paste the **MCP address** from the
-**Claude** tab (`https://….trycloudflare.com/<key>/mcp`). In a chat, enable it from the tools menu. Attach photos and ask
-*"here is my living room — rebuild it in 3D"*.
+**Ajustes → Conectores → Añadir conector personalizado**, llámalo *House Control* y pega la **dirección MCP** de la
+pestaña **Claude** (`https://….trycloudflare.com/<key>/mcp`). En un chat, actívalo desde el menú de herramientas. Adjunta fotos y pide
+*«este es mi salón — reconstrúyelo en 3D»*.
 
 ### ChatGPT
 
-**Settings → Apps & Connectors → Advanced → Developer mode**, then **Create** a connector with the MCP address and
-**No authentication**. In a chat, pick Developer mode and add House Control.
+**Ajustes → Apps y conectores → Avanzado → Modo desarrollador**, luego **Crear** un conector con la dirección MCP y
+**Sin autenticación**. En un chat, elige el modo desarrollador y añade House Control.
 
-### Claude Code, Cursor and other MCP clients
+### Claude Code, Cursor y otros clientes MCP
 
 ```bash
 claude mcp add --transport http house-control https://….trycloudflare.com/<key>/mcp
@@ -100,74 +100,74 @@ claude mcp add --transport http house-control https://….trycloudflare.com/<key
 { "mcpServers": { "house-control": { "url": "https://….trycloudflare.com/<key>/mcp" } } }
 ```
 
-### Your own agent or script
+### Tu propio agente o script
 
-The same tools as plain HTTP with JSON:
+Las mismas herramientas como HTTP simple con JSON:
 
-| Request | Does |
+| Petición | Hace |
 | --- | --- |
-| `GET  /<key>/` | The guide (Markdown), with the current state and every action link |
-| `GET  /<key>/api/tools` | The tools with their JSON schemas |
-| `POST /<key>/api/<tool>` | Runs a tool; the body is its arguments. Answers `{"ok", "result", "data", "image"}` |
-| `GET  /<key>/openapi.json` | OpenAPI 3.1 for the above (Custom GPT actions, agent frameworks) |
-| `GET  /<key>/plan.json` | The floor plan |
-| `GET  /<key>/do/…` | The action links |
-| `POST /<key>/mcp` | Model Context Protocol, Streamable HTTP (JSON responses, no server-sent events) |
+| `GET  /<key>/` | La guía (Markdown), con el estado actual y todos los enlaces de acción |
+| `GET  /<key>/api/tools` | Las herramientas con sus esquemas JSON |
+| `POST /<key>/api/<tool>` | Ejecuta una herramienta; el cuerpo son sus argumentos. Responde `{"ok", "result", "data", "image"}` |
+| `GET  /<key>/openapi.json` | OpenAPI 3.1 para lo anterior (acciones de GPT personalizados, frameworks de agentes) |
+| `GET  /<key>/plan.json` | El plano |
+| `GET  /<key>/do/…` | Los enlaces de acción |
+| `POST /<key>/mcp` | Model Context Protocol, Streamable HTTP (respuestas JSON, sin eventos enviados por el servidor) |
 
 ```bash
 curl -X POST https://….trycloudflare.com/<key>/api/set_lights -d '{"lights": ["living"], "brightness": 40}'
 ```
 
-## What an assistant can do
+## Qué puede hacer un asistente
 
-| Tool | Does |
+| Herramienta | Hace |
 | --- | --- |
-| `get_home` | Every room with its lights and ACs, what each can do and what it is doing, and the scenes |
-| `set_lights` | On, off, toggle, brightness (%), white temperature (K), colour — for ids, whole rooms, names or `all` |
-| `set_air_conditioners` | On, off, target temperature, mode, fan speed, and a timer that switches it off by itself |
-| `activate_scene` | Runs a scene |
-| `get_floor_plan` | The plan behind the 3D model, the coordinate rules and the furniture catalogue |
-| `edit_floor_plan` | A list of operations applied together: `furnish_room` (replace everything in a room — the photo case), add / update / remove rooms, furniture, doors and windows, lights, ACs and scenes |
-| `replace_floor_plan` | A whole new plan, e.g. drawn from a sketch |
-| `undo_floor_plan_edit` | Puts back the plan as it was before the last change |
-| `render_home` | A picture of the 3D model, whole or one room, so the assistant can check its work |
+| `get_home` | Cada habitación con sus luces y aires acondicionados, qué puede hacer cada uno y qué está haciendo, y las escenas |
+| `set_lights` | Encender, apagar, conmutar, brillo (%), temperatura de blanco (K), color — por ids, habitaciones enteras, nombres o `all` |
+| `set_air_conditioners` | Encender, apagar, temperatura objetivo, modo, velocidad del ventilador, y un temporizador que lo apaga solo |
+| `activate_scene` | Ejecuta una escena |
+| `get_floor_plan` | El plano tras el modelo 3D, las reglas de coordenadas y el catálogo de muebles |
+| `edit_floor_plan` | Una lista de operaciones aplicadas juntas: `furnish_room` (sustituir todo en una habitación — el caso de la foto), añadir / actualizar / quitar habitaciones, muebles, puertas y ventanas, luces, aires acondicionados y escenas |
+| `replace_floor_plan` | Un plano completamente nuevo, p. ej. dibujado desde un boceto |
+| `undo_floor_plan_edit` | Restaura el plano tal como estaba antes del último cambio |
+| `render_home` | Una imagen del modelo 3D, entero o una habitación, para que el asistente compruebe su trabajo |
 
-Edits are checked before they are saved (unknown furniture, overlapping ids, rooms that do not add up are refused with
-a reason the assistant can act on). The model on your screen updates at once, paired iPhones receive it, and
-**Undo home edit** in the window — or the assistant itself — reverts it.
+Las ediciones se comprueban antes de guardarse (muebles desconocidos, ids solapados, habitaciones que no cuadran se rechazan con
+un motivo sobre el que el asistente puede actuar). El modelo en tu pantalla se actualiza al instante, los iPhone emparejados lo reciben, y
+**Deshacer edición de la casa** en la ventana — o el propio asistente — lo revierte.
 
-## What it may do
+## Qué puede hacer
 
-The **What it may do** switches take effect immediately, even while the link is live:
+Los interruptores de **Qué puede hacer** surten efecto de inmediato, incluso con el enlace vivo:
 
-- **Lights, climate and scenes** — off makes the link read-only for devices.
-- **Your 3D home** — off hides the editing tools.
-- **Stop the link automatically** after 1 hour, 8 hours (the default) or never.
+- **Luces, clima y escenas** — desactivado, el enlace queda de solo lectura para los dispositivos.
+- **Tu casa 3D** — desactivado, oculta las herramientas de edición.
+- **Detener el enlace automáticamente** tras 1 hora, 8 horas (por defecto) o nunca.
 
-## Privacy and safety
+## Privacidad y seguridad
 
-- Anyone who has the link can do what the switches allow until you stop it. Treat it like a house key; the guide tells
-  assistants never to repeat it. When in doubt, press **New link**.
-- The assistant's provider (OpenAI, Anthropic…) sees what the assistant reads: room and device names and their state,
-  and the floor plan. It never sees your Smart Life sign-in or the IDs of your real devices — those are replaced by
-  `"linked": true`, and a plan the assistant writes keeps them as they were. Devices linked to real hardware cannot be
-  removed through the link.
-- Cloudflare relays the connection: HTTPS from the assistant to Cloudflare, an encrypted tunnel from Cloudflare to your
-  Mac. Like any HTTPS proxy, Cloudflare's edge handles the traffic in between. Use **This Mac only** when the assistant
-  runs on the Mac itself.
-- Nothing about AI Access is stored except your three settings. The link exists only in memory; a `cloudflared` left
-  over after a crash is stopped at the next launch.
-- Requests are rate-limited (240 a minute) and bodies are capped at 4 MB.
+- Cualquiera que tenga el enlace puede hacer lo que permitan los interruptores hasta que lo detengas. Trátalo como una llave de casa; la guía dice a los
+  asistentes que nunca lo repitan. Ante la duda, pulsa **Enlace nuevo**.
+- El proveedor del asistente (OpenAI, Anthropic…) ve lo que el asistente lee: nombres de habitaciones y dispositivos y su estado,
+  y el plano. Nunca ve tu inicio de sesión de Smart Life ni los IDs de tus dispositivos reales — se sustituyen por
+  `"linked": true`, y un plano que escriba el asistente los conserva como estaban. Los dispositivos enlazados a hardware real no se pueden
+  quitar a través del enlace.
+- Cloudflare retransmite la conexión: HTTPS del asistente a Cloudflare, un túnel cifrado de Cloudflare a tu
+  Mac. Como cualquier proxy HTTPS, el borde de Cloudflare maneja el tráfico intermedio. Usa **Solo este Mac** cuando el asistente
+  corre en el propio Mac.
+- Del Acceso para IA no se guarda nada salvo tus tres ajustes. El enlace existe solo en memoria; un `cloudflared` que quede
+  tras un cuelgue se detiene en el siguiente arranque.
+- Las peticiones tienen límite de frecuencia (240 por minuto) y los cuerpos están limitados a 4 MB.
 
-## Troubleshooting
+## Solución de problemas
 
-| Symptom | Cause |
+| Síntoma | Causa |
 | --- | --- |
-| "Cloudflare is limiting new quick tunnels" | Quick tunnels are rate-limited per IP. Wait a minute and start again |
-| The assistant says it cannot open the link | Some chat modes only open pages they found by searching. Paste the link on its own line, ask it to open it, or use a connector |
-| The assistant opened the guide but not the action links | Ask it to open the link for that action — or connect it as an MCP connector |
-| A connector stopped working | The link changed: every start makes a new one. Paste the new MCP address into the connector |
-| "The user is looking at a demo plan" | Your own home is saved but a demo is shown; pick **My home** in the panel's gear menu |
+| «Cloudflare está limitando los túneles rápidos nuevos» | Los túneles rápidos tienen límite de frecuencia por IP. Espera un minuto y empieza de nuevo |
+| El asistente dice que no puede abrir el enlace | Algunos modos de chat solo abren páginas que encontraron buscando. Pega el enlace en su propia línea, pídele que lo abra, o usa un conector |
+| El asistente abrió la guía pero no los enlaces de acción | Pídele que abra el enlace de esa acción — o conéctalo como conector MCP |
+| Un conector dejó de funcionar | El enlace cambió: cada inicio crea uno nuevo. Pega la nueva dirección MCP en el conector |
+| «El usuario está mirando un plano de demostración» | Tu casa está guardada pero se muestra una demostración; elige **Mi casa** en el menú del engranaje del panel |
 
-For testing, `HOUSE_OPEN_AGENT=1` opens the window at launch (`start` also starts it), `HOUSE_AGENT_REACH=local|internet`
-overrides the saved reach for one run, and `HOUSE_AGENT_LINK_FILE=<path>` writes the live link to a file.
+Para probar, `HOUSE_OPEN_AGENT=1` abre la ventana al arrancar (`start` también lo inicia), `HOUSE_AGENT_REACH=local|internet`
+sustituye el alcance guardado para una ejecución, y `HOUSE_AGENT_LINK_FILE=<ruta>` escribe el enlace vivo en un archivo.

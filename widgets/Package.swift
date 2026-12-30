@@ -1,9 +1,9 @@
 // swift-tools-version:5.9
 import PackageDescription
 
-// Draws the widgets as still images, outside WidgetKit: `swift run render-widgets`
-// (README images, the promo video). The widget extensions themselves are built by the
-// iPhone app's Xcode project and by scripts/build-app.sh for the Mac.
+// Dibuja los widgets como imágenes fijas, fuera de WidgetKit: `swift run render-widgets`
+// (imágenes del README, el vídeo promocional). Las extensiones de widget mismas las compilan el proyecto Xcode de la
+// app de iPhone y scripts/build-app.sh para el Mac.
 let package = Package(
     name: "HouseWidgets",
     platforms: [.macOS(.v14)],

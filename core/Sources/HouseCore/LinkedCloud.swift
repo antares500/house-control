@@ -1,27 +1,27 @@
 import Foundation
 
-/// The cloud behind the plan's `tuya` links (Smart Life). It is an optional part of the
-/// apps, the HouseSmartLife module: a build without it keeps such links in the plan but
-/// shows those devices as simulated.
+/// La nube que hay detrás de los enlaces `tuya` del plano (Smart Life). Es una parte opcional
+/// de las apps, el módulo HouseSmartLife: una compilación sin él conserva esos enlaces en el
+/// plano, pero muestra esos dispositivos como simulados.
 @MainActor
 public protocol LinkedCloud: AnyObject {
-    /// True when an account is connected and commands can be sent.
+    /// Verdadero cuando hay una cuenta conectada y se pueden enviar comandos.
     var isConnected: Bool { get }
-    /// What the editor and the settings show for it, under "smartlife".
+    /// Lo que el editor y los ajustes muestran de ella, bajo «smartlife».
     var info: [String: Any] { get }
-    /// Sends the panel's change (`patch`; `state` is the device with it applied) to the
-    /// device a plan's `tuya` link names. Throws `CommandRejection` when part of it did not
-    /// reach the device.
+    /// Envía el cambio del panel (`patch`; `state` es el dispositivo con el cambio aplicado) al
+    /// dispositivo que nombra el enlace `tuya` de un plano. Lanza `CommandRejection` cuando parte
+    /// del cambio no llegó al dispositivo.
     func command(appId: String, kind: String, link: [String: Any], patch: [String: Any],
                  state: [String: Any], log: EventLog) async throws
-    /// What the linked devices report (app device id -> its `tuya` link), in the shape the
-    /// panel's `applyRemote` takes; nil when the cloud could not be reached.
+    /// Lo que informan los dispositivos enlazados (id de dispositivo de la app -> su enlace `tuya`),
+    /// con la forma que acepta `applyRemote` del panel; nil cuando no se pudo llegar a la nube.
     func poll(_ links: [String: (kind: String, link: [String: Any])]) async -> [String: Any]?
-    /// Every device of the account, in the editor's terms.
+    /// Todos los dispositivos de la cuenta, en los términos del editor.
     func devices() async throws -> [[String: Any]]
-    /// A camera's live stream (HLS), or nil when it has none.
+    /// La emisión en directo de una cámara (HLS), o nil cuando no tiene.
     func cameraStream(deviceId: String) async throws -> CameraStream?
-    /// A camera's picture right now, as JPEG.
+    /// La imagen de una cámara ahora mismo, en JPEG.
     func cameraSnapshot(deviceId: String) async throws -> Data
 }
 
@@ -30,13 +30,13 @@ public extension LinkedCloud {
     func cameraSnapshot(deviceId: String) async throws -> Data { throw CameraUnavailable() }
 }
 
-/// A camera that cannot send a still (Smart Life only streams).
+/// Una cámara que no puede enviar una foto fija (Smart Life solo emite vídeo).
 public struct CameraUnavailable: LocalizedError {
     public init() {}
-    public var errorDescription: String? { "This camera only streams video" }
+    public var errorDescription: String? { "Esta cámara solo emite vídeo" }
 }
 
-/// The parts of a change that did not reach the device; the panel rolls back only those.
+/// Las partes de un cambio que no llegaron al dispositivo; el panel solo revierte esas.
 public struct CommandRejection: Error {
     public let message: String
     public let fields: [String]

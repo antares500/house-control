@@ -1,23 +1,23 @@
 import Foundation
 import Network
 
-/// One TV this device knows: how to reach it and what it gave us when it was paired (an Android
-/// TV's client certificate, a Samsung token, an LG client key).
+/// Un televisor que conoce este dispositivo: cómo llegar a él y lo que nos dio al emparejarlo
+/// (el certificado de cliente de un Android TV, un token Samsung, una clave de cliente LG).
 public struct TVRecord: Codable, Equatable {
-    /// Stable id the plan links to (`link: {service: "tv", id}`).
+    /// Id estable al que enlaza el plano (`link: {service: "tv", id}`).
     public var id: String
     public var name: String
-    /// "androidtv", "cast", "samsung", "lg" or "roku".
+    /// "androidtv", "cast", "samsung", "lg" o "roku".
     public var kind: String
     public var host: String
     public var port: Int?
-    /// For Wake-on-LAN, when the TV gave it (Samsung, LG) or the owner typed it.
+    /// Para Wake-on-LAN, cuando el televisor la dio (Samsung, LG) o el dueño la tecleó.
     public var mac: String?
     public var model: String?
     public var maker: String?
-    /// The same TV's Google Cast address, when it has one: what is playing and its volume.
+    /// La dirección Google Cast del mismo televisor, cuando tiene una: qué suena y su volumen.
     public var castHost: String?
-    /// What pairing left: "cert" / "key" (base64 DER), "token", "clientKey"…
+    /// Lo que dejó el emparejamiento: "cert" / "key" (DER base64), "token", "clientKey"…
     public var secrets: [String: String]
 
     public init(id: String, name: String, kind: String, host: String, port: Int? = nil, mac: String? = nil,
@@ -34,7 +34,7 @@ public struct TVRecord: Codable, Equatable {
         self.secrets = secrets
     }
 
-    /// What the editor shows: never a secret.
+    /// Lo que muestra el editor: nunca un secreto.
     public var dictionary: [String: Any] {
         var out: [String: Any] = ["id": id, "name": name, "kind": kind, "host": host, "title": TVService.kindTitle(kind)]
         if let model { out["model"] = model }
@@ -45,18 +45,18 @@ public struct TVRecord: Codable, Equatable {
     }
 }
 
-/// How House Control speaks to one kind of TV. A driver is made for one paired TV and kept for
-/// as long as it stays paired; it may hold a connection open (Android TV, LG) and say when the
-/// TV changed by itself through `onChange`.
+/// Cómo habla House Control con un tipo de televisor. Un controlador se hace para un
+/// televisor emparejado y se conserva mientras siga emparejado; puede mantener una conexión
+/// abierta (Android TV, LG) y decir por `onChange` cuándo el televisor cambió por sí mismo.
 @MainActor
 public protocol TVDriver: AnyObject {
     var onChange: (() -> Void)? { get set }
-    /// The TV's state and what it can do (`DeviceReading.tv`, `.tvFeatures`); throws when the TV
-    /// cannot be reached (it is off without network standby, or gone).
+    /// El estado del televisor y lo que puede hacer (`DeviceReading.tv`, `.tvFeatures`); lanza
+    /// cuando no se puede llegar al televisor (está apagado sin espera de red, o se fue).
     func read() async throws -> DeviceReading
-    /// Applies a panel command (see `TVVocabulary`).
+    /// Aplica un comando del panel (ver `TVVocabulary`).
     func send(_ patch: [String: Any]) async throws
-    /// Keeps a connection open for the TV's own reports while `on` (the plan links it).
+    /// Mantiene una conexión abierta para los informes propios del televisor mientras `on` (el plano lo enlaza).
     func watch(_ on: Bool)
     func close()
 }
@@ -65,10 +65,10 @@ public extension TVDriver {
     func watch(_ on: Bool) {}
 }
 
-/// The TVs in House Control: Android TV / Google TV (TCL, Xiaomi, Sony, Philips, Hisense,
-/// Chromecast with Google TV…), Samsung (Tizen), LG (webOS), Roku and Google Cast, each paired
-/// once and then spoken to directly on the local network. The list, with what pairing gave,
-/// travels to paired iPhones and Macs like the other connections.
+/// Los televisores en House Control: Android TV / Google TV (TCL, Xiaomi, Sony, Philips,
+/// Hisense, Chromecast con Google TV…), Samsung (Tizen), LG (webOS), Roku y Google Cast, cada
+/// uno emparejado una vez y después hablado directamente en la red local. La lista, con lo que
+/// dio el emparejamiento, viaja a iPhones y Macs emparejados como las demás conexiones.
 @MainActor
 public final class TVService: DeviceService {
     public let id = "tv"
@@ -79,9 +79,9 @@ public final class TVService: DeviceService {
     public private(set) var records: [TVRecord] = []
     private var drivers: [String: TVDriver] = [:]
     private var watched: Set<String> = []
-    /// The Android TV pairing under way: the TV is showing a code.
+    /// El emparejamiento Android TV en curso: el televisor muestra un código.
     private var pending: (record: TVRecord, pairing: AndroidTVPairing)?
-    /// What went wrong with each TV the last time it was asked.
+    /// Lo que salió mal con cada televisor la última vez que se le preguntó.
     private var problems: [String: String] = [:]
 
     public init(vault: SecretStore) {
@@ -99,7 +99,7 @@ public final class TVService: DeviceService {
     }
 
     public var isConnected: Bool { !records.isEmpty }
-    /// An Android TV is showing a pairing code.
+    /// Un Android TV muestra un código de emparejamiento.
     public var isPairing: Bool { pending != nil }
 
     public var info: [String: Any] {
@@ -123,7 +123,7 @@ public final class TVService: DeviceService {
         }
     }
 
-    // MARK: - Drivers
+    // MARK: - Controladores
 
     private func driver(_ id: String) -> TVDriver? {
         if let existing = drivers[id] { return existing }
@@ -144,7 +144,7 @@ public final class TVService: DeviceService {
         return made
     }
 
-    /// The same TV's Cast side, which knows what is playing (Android TV says only which app).
+    /// El lado Cast del mismo televisor, que sabe qué suena (Android TV solo dice qué app).
     private var castHelpers: [String: CastTVDriver] = [:]
     private func castHelper(_ record: TVRecord) -> CastTVDriver? {
         guard record.kind != "cast", let host = record.castHost else { return nil }
@@ -154,7 +154,7 @@ public final class TVService: DeviceService {
         return helper
     }
 
-    /// Keeps the record a driver refreshed (a new Samsung token) without restarting the driver.
+    /// Conserva el registro que refrescó un controlador (un token Samsung nuevo) sin reiniciarlo.
     private func update(_ record: TVRecord) {
         guard let i = records.firstIndex(where: { $0.id == record.id }), records[i] != record else { return }
         records[i] = record
@@ -185,7 +185,7 @@ public final class TVService: DeviceService {
                 var reading = try await withTimeout(6) { try await driver.read() }
                 if let cast = castHelper(record), reading.tv?["on"] as? Bool != false,
                    let extra = try? await withTimeout(3, { try await cast.read() }).tv {
-                    // Cast knows what plays and how far; the TV's own protocol knows the rest.
+                    // Cast sabe qué suena y hasta dónde; el protocolo propio del televisor sabe el resto.
                     var tv = reading.tv ?? [:]
                     for key in ["title", "playing"] where tv[key] == nil { tv[key] = extra[key] }
                     if tv["app"] == nil || (tv["app"] as? String)?.isEmpty == true { tv["app"] = extra["app"] }
@@ -203,13 +203,13 @@ public final class TVService: DeviceService {
 
     public func send(kind: DeviceKind, id: String, patch: [String: Any], state: [String: Any]) async throws {
         guard let record = records.first(where: { $0.id == id }), let driver = driver(id) else {
-            throw ServiceFailure("This TV is no longer paired")
+            throw ServiceFailure("Este televisor ya no está emparejado")
         }
-        // A TV that is off and asleep on the network may only wake by Wake-on-LAN.
+        // Un televisor apagado y dormido en la red quizá solo despierte por Wake-on-LAN.
         if patch["on"] as? Bool == true, let mac = record.mac {
             await WakeOnLAN.send(mac: mac, host: record.host)
         }
-        // Media keys reach a Cast-only session (a phone casting) through Cast.
+        // Las teclas de medios llegan a una sesión solo Cast (un móvil emitiendo) por Cast.
         if let cast = castHelper(record), let key = patch["key"] as? String, ["playpause", "play", "pause", "stop"].contains(key),
            (try? await cast.sendMedia(key)) == true {
             return
@@ -217,7 +217,7 @@ public final class TVService: DeviceService {
         do {
             try await withTimeout(8) { try await driver.send(patch) }
         } catch {
-            // A driver whose connection went stale is made again on the next command.
+            // Un controlador cuya conexión se quedó vieja se hace otra vez en el siguiente comando.
             drop(id)
             throw error
         }
@@ -238,10 +238,10 @@ public final class TVService: DeviceService {
         save()
     }
 
-    // MARK: - Pairing
+    // MARK: - Emparejamiento
 
-    /// TVs found on this network (Bonjour, and SSDP where the system allows it), with the ones
-    /// already paired marked.
+    /// Televisores encontrados en esta red (Bonjour, y SSDP donde el sistema lo permite), con los
+    /// ya emparejados marcados.
     public func discover() async -> [[String: Any]] {
         let found = await TVDiscovery.scan()
         return found.map { tv in
@@ -251,13 +251,13 @@ public final class TVService: DeviceService {
         }
     }
 
-    /// Starts pairing the TV at `host`. Android TV answers "code" (the TV now shows a code for
-    /// `finishPairing`); Samsung and LG wait for the owner to allow House Control on the TV;
-    /// Roku and Cast need nothing. Returns the service info, with `pairing` set while a code is due.
+    /// Empieza a emparejar el televisor en `host`. Android TV responde "code" (el televisor ahora
+    /// muestra un código para `finishPairing`); Samsung y LG esperan a que el dueño permita House
+    /// Control en el televisor; Roku y Cast no necesitan nada. Devuelve la info del servicio, con `pairing` puesto mientras debe un código.
     public func pair(kind: String, host: String, port: Int?, name: String?, model: String? = nil,
                      maker: String? = nil, castHost: String? = nil) async throws -> [String: Any] {
         let host = host.trimmingCharacters(in: .whitespaces)
-        guard !host.isEmpty else { throw ServiceFailure("Type the TV's address") }
+        guard !host.isEmpty else { throw ServiceFailure("Escribe la dirección del televisor") }
         let kind = kind.isEmpty ? try await TVDiscovery.probe(host) : kind
         var record = TVRecord(id: Self.newId(kind: kind, host: host), name: name?.isEmpty == false ? name! : Self.kindTitle(kind),
                               kind: kind, host: host, port: port, model: model, maker: maker, castHost: castHost)
@@ -282,19 +282,19 @@ public final class TVService: DeviceService {
         case "cast":
             record = try await CastTVDriver.probe(record)
         default:
-            throw ServiceFailure("House Control cannot pair this kind of TV")
+            throw ServiceFailure("House Control no puede emparejar este tipo de televisor")
         }
         add(record)
         return info
     }
 
-    /// Finishes an Android TV pairing with the code on the TV's screen.
+    /// Termina un emparejamiento Android TV con el código en la pantalla del televisor.
     public func finishPairing(code: String) async throws -> [String: Any] {
-        guard let (record, pairing) = pending else { throw ServiceFailure("Start pairing again: the TV no longer shows a code") }
+        guard let (record, pairing) = pending else { throw ServiceFailure("Empieza el emparejamiento otra vez: el televisor ya no muestra un código") }
         try await pairing.finish(code: code.trimmingCharacters(in: .whitespaces).uppercased())
         pending = nil
         var paired = record
-        // The remote port says who made the TV and what it is.
+        // El puerto de mando dice quién hizo el televisor y qué es.
         let probe = AndroidTVDriver(record: paired)
         if (try? await withTimeout(6, { try await probe.read() })) != nil {
             paired.model = probe.model.flatMap { $0.isEmpty ? nil : $0 } ?? paired.model
@@ -310,7 +310,7 @@ public final class TVService: DeviceService {
         pending = nil
     }
 
-    /// Forgets one TV.
+    /// Olvida un televisor.
     public func remove(_ id: String) {
         drop(id)
         records.removeAll { $0.id == id }
@@ -331,16 +331,16 @@ public final class TVService: DeviceService {
         "\(kind)-" + UUID().uuidString.prefix(8).lowercased()
     }
 
-    // MARK: - Shared with paired devices
+    // MARK: - Compartido con dispositivos emparejados
 
-    /// Every paired TV with what pairing gave, for a paired iPhone or Mac.
+    /// Cada televisor emparejado con lo que dio el emparejamiento, para un iPhone o Mac emparejado.
     public var shareable: [String: Any]? {
         guard !records.isEmpty, let data = try? JSONEncoder().encode(records),
               let list = try? JSONSerialization.jsonObject(with: data) else { return nil }
         return ["tvs": list]
     }
 
-    /// Takes the TVs another device paired.
+    /// Toma los televisores que emparejó otro dispositivo.
     public func adopt(_ shared: [String: Any]) {
         guard let list = shared["tvs"], let data = try? JSONSerialization.data(withJSONObject: list),
               let incoming = try? JSONDecoder().decode([TVRecord].self, from: data) else { return }
@@ -350,16 +350,16 @@ public final class TVService: DeviceService {
     }
 }
 
-/// Runs `work`, giving up after `seconds`.
+/// Ejecuta `work`, rindiéndose tras `seconds` segundos.
 func withTimeout<T>(_ seconds: Double, _ work: @escaping @MainActor () async throws -> T) async throws -> T {
     try await withThrowingTaskGroup(of: T.self) { group in
         group.addTask { @MainActor in try await work() }
         group.addTask {
             try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            throw ServiceFailure("The TV did not answer")
+            throw ServiceFailure("El televisor no respondió")
         }
         defer { group.cancelAll() }
-        guard let first = try await group.next() else { throw ServiceFailure("The TV did not answer") }
+        guard let first = try await group.next() else { throw ServiceFailure("El televisor no respondió") }
         return first
     }
 }

@@ -1,11 +1,11 @@
 import Foundation
 
-/// Wakes a TV that sleeps with its network card listening: the "magic packet", six 0xFF bytes
-/// then the TV's MAC address sixteen times, broadcast over UDP. Nothing answers it, so it is sent
-/// a few times, to the whole network and to the TV's own /24, and never fails loudly: a TV that
-/// does not wake simply stays off.
+/// Despierta un televisor que duerme con la tarjeta de red a la escucha: el «magic packet»,
+/// seis bytes 0xFF y después la dirección MAC del televisor dieciséis veces, difundido por UDP.
+/// Nada lo responde, así que se envía unas cuantas veces, a toda la red y al /24 del propio
+/// televisor, y nunca falla en voz alta: un televisor que no despierta simplemente sigue apagado.
 enum WakeOnLAN {
-    /// The magic packet for `mac` ("aa:bb:cc:dd:ee:ff", with dashes, dots or no separators).
+    /// El magic packet para `mac` («aa:bb:cc:dd:ee:ff», con guiones, puntos o sin separadores).
     static func packet(mac: String) -> Data? {
         let hex = mac.filter { $0.isHexDigit }
         guard hex.count == 12 else { return nil }
@@ -22,7 +22,7 @@ enum WakeOnLAN {
         return out
     }
 
-    /// The broadcast address of `host`'s /24 ("192.168.1.255"), when it is an IPv4 address.
+    /// La dirección de difusión del /24 de `host` («192.168.1.255»), cuando es una dirección IPv4.
     static func broadcast(near host: String?) -> String? {
         guard let host else { return nil }
         let parts = host.split(separator: ".")

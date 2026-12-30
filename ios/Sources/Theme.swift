@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The palette of the 3D panel, so the native screens read as the same app.
+/// La paleta del panel 3D, para que las pantallas nativas se lean como la misma app.
 enum Theme {
     static let background = Color(red: 0.039, green: 0.055, blue: 0.102)
     static let raised = Color(red: 0.075, green: 0.094, blue: 0.157)
@@ -17,14 +17,14 @@ enum Theme {
 }
 
 extension View {
-    /// Keeps a screen's content at a hand's width, centred, where the screen is wider than a
-    /// phone's (iPhone Duo open): settings rows stretched across 900 points read badly.
+    /// Mantiene el contenido de una pantalla a un ancho de mano, centrado, cuando la pantalla es más ancha que
+    /// un teléfono (iPhone Duo abierto): las filas de ajustes estiradas a 900 puntos se leen mal.
     func readableWidth(_ width: CGFloat = 620) -> some View {
         frame(maxWidth: width).frame(maxWidth: .infinity)
     }
 }
 
-/// A rounded glass panel: the container of every settings group.
+/// Un panel de cristal redondeado: el contenedor de cada grupo de ajustes.
 struct Card<Content: View>: View {
     var padding: CGFloat = 0
     @ViewBuilder var content: Content
@@ -38,22 +38,22 @@ struct Card<Content: View>: View {
     }
 }
 
-/// What the app runs on, for the sentences that name it ("this iPhone", "this iPad"): each has
-/// a key of its own, so a translation never glues the device's name into a sentence.
+/// En qué se ejecuta la app, para las frases que lo nombran («este iPhone», «este iPad»): cada una tiene
+/// su propia clave, para que una traducción nunca pegue el nombre del dispositivo dentro de una frase.
 enum Device {
     static let isPad = UIDevice.current.userInterfaceIdiom == .pad
 }
 
-/// The small caps title over a group of rows.
+/// El título en versalitas sobre un grupo de filas.
 struct SectionTitle: View {
     let text: Text
-    /// A title written in the code: it comes from the String Catalog.
+    /// Un título escrito en el código: viene del catálogo de cadenas.
     init(_ key: LocalizedStringKey) { text = Text(key) }
-    /// A name from the user's data (a room), shown as it is.
+    /// Un nombre de los datos del usuario (una habitación), tal cual.
     init(verbatim name: String) { text = Text(verbatim: name) }
 
     var body: some View {
-        // In capitals the way the language writes them (Greek drops its accents).
+        // En mayúsculas como las escribe el idioma (el griego pierde los acentos).
         text
             .textCase(.uppercase)
             .font(.system(size: 12, weight: .bold))
@@ -65,7 +65,7 @@ struct SectionTitle: View {
     }
 }
 
-/// The rounded square with a symbol that starts a row.
+/// El cuadrado redondeado con un símbolo que abre una fila.
 struct IconBadge: View {
     let symbol: String
     var tint: Color = Theme.accent
@@ -104,7 +104,7 @@ struct RowDivider: View {
     }
 }
 
-/// The blue call to action.
+/// La llamada a la acción azul.
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
@@ -139,7 +139,7 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
-/// Rows highlight while pressed, like a list cell.
+/// Las filas se iluminan al pulsarlas, como una celda de lista.
 struct RowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -148,7 +148,7 @@ struct RowButtonStyle: ButtonStyle {
     }
 }
 
-/// A small capsule button at the end of a row ("Connect", "Turn off").
+/// Un botón cápsula pequeño al final de una fila («Conectar», «Apagar»).
 struct PillButtonStyle: ButtonStyle {
     var tint: Color = Theme.accent
 

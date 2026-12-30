@@ -1,7 +1,7 @@
-// Home editor (a window on the Mac, full screen on the iPhone): a top-down plan you can drag
-// things around on, an inspector for the selected item, a live 3D preview and the links to
-// real devices. On a phone the same pieces are laid out for a finger: the plan fills the
-// screen, the inspector is a sheet from the bottom, pinch zooms and drag pans.
+// Editor de la casa (una ventana en el Mac, pantalla completa en el iPhone): un plano desde arriba en el que puedes arrastrar
+// cosas, un inspector para el elemento seleccionado, una vista previa 3D en directo y los vínculos a
+// dispositivos reales. En un teléfono las mismas piezas se disponen para un dedo: el plano llena la
+// pantalla, el inspector es una hoja desde abajo, pellizcar amplía y arrastrar desplaza.
 import './editor.css';
 import {
   normalize, loadRawConfig, LIGHT_KINDS, FLOOR_KINDS, isLinked, levelsOf,
@@ -28,17 +28,17 @@ const TITLES = { room: t('Rooms'), light: t('Lights'), ac: t('Air conditioners')
 const ADD_TITLES = { room: t('Add a room'), light: t('Add a lamp'), ac: t('Add an air conditioner'), camera: t('Add a camera'), vacuum: t('Add a robot vacuum'), tv: t('Add a TV'), furniture: t('Add furniture'), opening: t('Add a door'), scene: t('Add a scene') };
 const FLOOR_FILL = { oak: '#4a3d2e', walnut: '#3c2f28', tile: '#39424b', stone: '#30353c' };
 const WALLS = ['north', 'east', 'south', 'west'];
-// Names a new floor gets (written into the plan, in the language of the person adding it).
+// Nombres que recibe una planta nueva (escritos en el plano, en el idioma de la persona que la añade).
 const LEVEL_NAMES = [t('Ground floor'), t('First floor'), t('Second floor'), t('Third floor'), t('Fourth floor'), t('Fifth floor')];
 const HANDLES = { nw: [0, 0], n: [0.5, 0], ne: [1, 0], e: [1, 0.5], se: [1, 1], s: [0.5, 1], sw: [0, 1], w: [0, 0.5] };
-const MIN_ROOM = 0.6; // metres, either way
+const MIN_ROOM = 0.6; // metros, en cualquier sentido
 const SCENE_ICONS = ['sun', 'sofa', 'film', 'moon', 'door', 'table', 'bed', 'tv', 'power', 'sparkles'];
 const REGIONS = [
   ['eu', t('Central Europe')], ['eu-w', t('Western Europe')], ['us', t('Western America')], ['us-e', t('Eastern America')],
   ['cn', t('China')], ['in', t('India')], ['sg', t('Singapore')],
 ];
-// What the plan's own words (fixture types, walls, floorings…) are called on screen; the plan
-// itself keeps the English ids.
+// Cómo se llaman en pantalla las palabras propias del plano (tipos de luminaria, paredes, suelos…); el plano
+// mismo mantiene los ids en inglés.
 const LIGHT_LABEL = { ceiling: t('Ceiling light'), pendant: t('Pendant'), spots: t('Spots'), floor: t('Floor lamp'), table: t('Table lamp'), strip: t('Light strip') };
 const WALL_LABEL = { north: t('North wall'), east: t('East wall'), south: t('South wall'), west: t('West wall') };
 const FLOOR_LABEL = { oak: t('Oak'), walnut: t('Walnut'), tile: t('Tiles'), stone: t('Stone') };
@@ -53,7 +53,7 @@ const ICON_LABEL = {
   sun: tc('icon', 'Sun'), sofa: tc('icon', 'Sofa'), film: tc('icon', 'Film'), moon: tc('icon', 'Moon'), door: tc('icon', 'Door'),
   table: tc('icon', 'Table'), bed: tc('icon', 'Bed'), tv: tc('icon', 'TV'), power: tc('icon', 'Power'), sparkles: tc('icon', 'Sparkles'),
 };
-// Christmas trees and garlands.
+// Árboles de Navidad y guirnaldas.
 const TREE_STYLE_LABEL = { classic: tc('tree', 'Classic'), slim: tc('tree', 'Slim'), full: tc('tree', 'Full'), spiral: tc('tree', 'Spiral of lights') };
 const TREE_COLOR_LABEL = { green: tc('tree', 'Green'), blue: tc('tree', 'Blue spruce'), frosted: tc('tree', 'Snowy'), white: tc('tree', 'White'), silver: tc('tree', 'Silver'), gold: tc('tree', 'Gold') };
 const ORNAMENT_LABEL = { classic: tc('baubles', 'Red and gold'), silver: tc('baubles', 'Silver and blue'), candy: tc('baubles', 'Candy cane'), rainbow: tc('baubles', 'Rainbow'), none: tc('baubles', 'None') };
@@ -71,9 +71,9 @@ const round = (v, step = 0.05) => Math.round(v / step) * step;
 const fix = (v) => Math.round(v * 1000) / 1000;
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item';
 
-// A TV on a stand leaves a plain TV cabinet in the plan's furniture too (`device` names it), so
-// apps that do not know TVs still show it. The editor works without those and puts them back
-// whenever it hands the plan over (withCabinets).
+// Una tele en un mueble deja también un mueble de tele simple en los muebles del plano (`device` la nombra), para que
+// las apps que no conocen teles sigan mostrándolo. El editor trabaja sin ellos y los vuelve a poner
+// cada vez que entrega el plano (withCabinets).
 function prepareDoc(doc) {
   for (const key of Object.values(KEYS)) doc[key] ||= [];
   const tvIds = new Set(doc.tvs.map((v) => v.id));
@@ -96,9 +96,9 @@ function withCabinets(doc) {
 export async function bootEditor(root) {
   let doc = prepareDoc(structuredClone(await loadRawConfig()));
 
-  // "connections", "service:smartlife|homeassistant|hue|homekit": where the editor opens
-  // (HOUSE_OPEN_EDITOR, or the Mac's Settings window through incoming.openSection);
-  // "light:<id>", "vacuum:<id>"…: that device, selected (the panel's "Change the look").
+  // "connections", "service:smartlife|homeassistant|hue|homekit": dónde se abre el editor
+  // (HOUSE_OPEN_EDITOR, o la ventana de Ajustes del Mac a través de incoming.openSection);
+  // "light:<id>", "vacuum:<id>"…: ese dispositivo, seleccionado (el "Cambiar el aspecto" del panel).
   const sectionSel = (at) => {
     if (at === 'connections') return { kind: 'connections' };
     if (at.startsWith('service:')) return { kind: 'service', service: at.slice(8) };
@@ -108,15 +108,15 @@ export async function bootEditor(root) {
     return index >= 0 ? { kind, index } : { kind: 'home' };
   };
   let sel = sectionSel(window.__HOUSE_BOOT__?.section || new URLSearchParams(location.search).get('section') || '');
-  // "Unsaved changes": the plan differs from the one last loaded or saved (`saved`, as JSON), so
-  // undoing back to it clears the mark and redo sets it again. Set through setDirty().
+  // "Cambios sin guardar": el plano difiere del último cargado o guardado (`saved`, como JSON), así que
+  // deshacer hasta él borra la marca y rehacer la vuelve a poner. Se pone a través de setDirty().
   let dirty = false;
   let saved = '';
   let world = null;
-  let phone = null; // the iPhone's layout and gestures, set up by buildPhoneLayout()
+  let phone = null; // el diseño y gestos del iPhone, preparados por buildPhoneLayout()
   let previewLights = true;
-  let level = levelsOf(doc)[0].id; // the floor being edited
-  let view = null; // the part of the plan on show, a box in metres, or null to fit the floor
+  let level = levelsOf(doc)[0].id; // la planta que se edita
+  let view = null; // la parte del plano en muestra, una caja en metros, o null para encajar la planta
   const undo = [];
   const redo = [];
   const tuya = {
@@ -132,14 +132,14 @@ export async function bootEditor(root) {
     },
     toast,
     usedBy: () => links.usedMap(doc),
-    // On the iPhone the connection screens are native ones, shown over the editor.
+    // En el iPhone las pantallas de conexión son nativas, mostradas sobre el editor.
     onOpen: (service) => (isPhone && service ? post('openConnection', { service })
       : select(service ? { kind: 'service', service } : { kind: 'connections' })),
   });
-  // Smart Life signed in or out on its own screen: the overview and the pickers follow.
+  // Smart Life inició o cerró sesión en su propia pantalla: el resumen y los selectores lo siguen.
   const smartLifeChanged = () => links.refreshInfo().then(() => links.load({ quiet: true }));
 
-  /* ---------- layout ---------- */
+  /* ---------- diseño ---------- */
 
   const nameInput = h('input.title-input', { value: doc.name || t('Home'), spellcheck: 'false', 'aria-label': t('Home name') });
   nameInput.addEventListener('input', () => { snapshot('name'); doc.name = nameInput.value; touch({ inspector: sel.kind === 'home' }); });
@@ -147,7 +147,7 @@ export async function bootEditor(root) {
   const saveBtn = h('button.btn.primary', { onclick: save }, icon('check', 15, 2.4), t('Save & apply'));
   const hint = h('div.hint', t('Tap to select · drag what is selected · pinch to zoom'));
   const levelBar = h('div.levels', { role: 'tablist', 'aria-label': t('Floors') });
-  // An empty floor says how to start it.
+  // Una planta vacía dice cómo empezarla.
   const emptyCard = h('div.empty-card');
   const toastEl = h('div.toast');
 
@@ -173,11 +173,11 @@ export async function bootEditor(root) {
     h('footer.foot', status),
     toastEl));
 
-  /* ---------- history ---------- */
+  /* ---------- historial ---------- */
 
   let lastSnapshotKey = null;
   function snapshot(key = null) {
-    if (key && key === lastSnapshotKey) return; // coalesce a drag or a burst of typing into one step
+    if (key && key === lastSnapshotKey) return; // fusiona un arrastre o una ráfaga de escritura en un paso
     lastSnapshotKey = key;
     undo.push(JSON.stringify(doc));
     if (undo.length > 100) undo.shift();
@@ -196,7 +196,7 @@ export async function bootEditor(root) {
     touch();
   }
 
-  // The Mac shell is told, so closing the window or quitting can ask about unsaved changes.
+  // Se avisa a la carcasa del Mac, para que cerrar la ventana o salir pueda preguntar por los cambios sin guardar.
   function setDirty(next) {
     if (next === dirty) return;
     dirty = next;
@@ -213,7 +213,7 @@ export async function bootEditor(root) {
   }
 
   function select(next) {
-    // Something on another floor (picked in the list or a scene's rules): that floor comes up.
+    // Algo en otra planta (elegido en la lista o en las reglas de una escena): esa planta sube.
     const item = next.index != null ? doc[KEYS[next.kind]]?.[next.index] : null;
     const on = item && levelOf(next.kind, item);
     if (on && on !== level) { level = on; view = null; world?.setLevel(level); }
@@ -232,23 +232,23 @@ export async function bootEditor(root) {
     toast.timer = setTimeout(() => { toastEl.className = 'toast'; }, 2600);
   }
 
-  /* ---------- floors ---------- */
+  /* ---------- plantas ---------- */
 
   const levelList = () => levelsOf(doc);
   const firstLevel = () => levelList()[0].id;
   const levelName = (id) => levelList().find((l) => l.id === id)?.name || id;
   const roomLevel = (id) => doc.rooms.find((r) => r.id === id)?.level ?? firstLevel();
   const levelRooms = (id = level) => doc.rooms.filter((r) => (r.level ?? firstLevel()) === id);
-  // The floor an item is on; null for a scene, which is for the whole home.
+  // La planta en la que está un elemento; null para una escena, que es para toda la casa.
   function levelOf(kind, item) {
     if (kind === 'light' || kind === 'ac' || kind === 'camera' || kind === 'vacuum' || kind === 'tv') return roomLevel(item.room);
     if (kind === 'room' || kind === 'furniture' || kind === 'opening') return item.level ?? firstLevel();
     return null;
   }
   const here = (kind, item) => { const l = levelOf(kind, item); return l == null || l === level; };
-  // New things on a home with floors say which one they are on.
+  // Las cosas nuevas en una casa con plantas dicen en cuál están.
   const stamp = (item) => (Array.isArray(doc.levels) && doc.levels.length ? { ...item, level } : item);
-  // The floor right under the one being edited, drawn faintly to line things up with.
+  // La planta justo bajo la que se edita, dibujada tenue para alinear cosas con ella.
   function below(id = level) {
     const list = levelList();
     const i = list.findIndex((l) => l.id === id);
@@ -278,14 +278,14 @@ export async function bootEditor(root) {
     haptic('tick');
   }
 
-  // Before the floors change, everything says which one it is on (without "levels" in the
-  // plan, or "level" on an item, it is on the first floor, and the first may be about to change).
+  // Antes de que las plantas cambien, todo dice en cuál está (sin "levels" en el
+  // plano, o "level" en un elemento, está en la primera planta, y la primera puede estar a punto de cambiar).
   function pinLevels() {
     const first = firstLevel();
     for (const key of ['rooms', 'furniture', 'openings']) for (const item of doc[key]) item.level ??= first;
   }
 
-  // Back to a home on one floor: the plan looks as if it never had floors.
+  // De vuelta a una casa de una planta: el plano parece como si nunca hubiera tenido plantas.
   function unpinLevels() {
     delete doc.levels;
     for (const key of ['rooms', 'furniture', 'openings']) for (const item of doc[key]) delete item.level;
@@ -344,7 +344,7 @@ export async function bootEditor(root) {
     touch();
   }
 
-  // An opening on a wall only one room of the floor has (an outside wall).
+  // Una abertura en una pared que solo tiene una habitación de la planta (una pared exterior).
   function outside(o, rooms) {
     const mid = [(o.from[0] + o.to[0]) / 2, (o.from[1] + o.to[1]) / 2];
     const on = (r) => {
@@ -357,7 +357,7 @@ export async function bootEditor(root) {
     return rooms.filter(on).length < 2;
   }
 
-  // The rooms of the floor below, copied up: the same walls, windows and inner doors.
+  // Las habitaciones de la planta de abajo, copiadas arriba: las mismas paredes, ventanas y puertas interiores.
   function copyRoomsFromBelow(id = level) {
     const from = below(id);
     if (!from) return;
@@ -368,7 +368,7 @@ export async function bootEditor(root) {
       doc.rooms.push({ id: uniqueId(`${r.id}.${id}`.replace(/[^a-z0-9.]+/gi, '')), name: r.name, rect: [...r.rect], floor: r.floor, level: id });
     }
     for (const o of doc.openings.filter((x) => x.level === from.id)) {
-      if (o.type === 'door' && outside(o, rooms)) continue; // the front door stays downstairs
+      if (o.type === 'door' && outside(o, rooms)) continue; // la puerta de entrada se queda abajo
       doc.openings.push({ ...structuredClone(o), level: id });
     }
     view = null;
@@ -376,7 +376,7 @@ export async function bootEditor(root) {
     toast(tn(rooms.length, '{n} room copied from {floor}', '{n} rooms copied from {floor}', { floor: from.name }));
   }
 
-  // One room as big as the floor below (or the whole home), to divide up.
+  // Una habitación tan grande como la planta de abajo (o toda la casa), para dividirla.
   function fillLevel(id = level) {
     snapshot();
     pinLevels();
@@ -413,20 +413,20 @@ export async function bootEditor(root) {
     }
   }
 
-  /* ---------- view: what part of the plan is on show ---------- */
+  /* ---------- vista: qué parte del plano se muestra ---------- */
 
   function bounds() {
     const b = outline(levelRooms()) || outline(below() ? levelRooms(below().id) : []) || outline(doc.rooms);
     return b || { minX: 0, minZ: 0, maxX: 6, maxZ: 4 };
   }
 
-  // The floor fitted into the plan's box, clear of the bars over it.
+  // La planta encajada en la caja del plano, libre de las barras sobre ella.
   function fitBox() {
     const b = bounds();
     const rect = plan.getBoundingClientRect();
     const W = rect.width || 390;
     const H = rect.height || 600;
-    // On a phone the sides stay clear of the system's back gesture, so the handles there can be grabbed.
+    // En un teléfono los lados se mantienen libres del gesto de volver del sistema, para poder agarrar los tiradores de ahí.
     const pad = isPhone ? { top: 64, side: 34, bottom: 24 } : { top: 64, side: 56, bottom: 84 };
     const scale = Math.max(1, Math.min((W - pad.side * 2) / (b.maxX - b.minX), (H - pad.top - pad.bottom) / (b.maxZ - b.minZ)));
     const w = W / scale;
@@ -439,7 +439,7 @@ export async function bootEditor(root) {
 
   function applyView() {
     if (view) {
-      // The plan's box changed shape (a sheet came up, the window was resized): keep the middle and the zoom.
+      // La caja del plano cambió de forma (subió una hoja, se redimensionó la ventana): mantén el centro y el zoom.
       const rect = plan.getBoundingClientRect();
       const hh = rect.width ? view.w * rect.height / rect.width : view.h;
       view = { ...view, y: view.y + (view.h - hh) / 2, h: hh };
@@ -449,7 +449,7 @@ export async function bootEditor(root) {
   }
   new ResizeObserver(() => applyView()).observe(plan);
 
-  // Zooms by `factor` (above 1 is closer) keeping the plan point under (cx, cy) where it is.
+  // Amplía por `factor` (más de 1 es más cerca) manteniendo donde está el punto del plano bajo (cx, cy).
   function zoomAt(factor, cx, cy) {
     const rect = plan.getBoundingClientRect();
     const v = box();
@@ -465,10 +465,10 @@ export async function bootEditor(root) {
     const rect = plan.getBoundingClientRect();
     zoomAt(factor, rect.left + rect.width / 2, rect.top + rect.height / 2);
   }
-  // Shows the whole floor again.
+  // Muestra otra vez toda la planta.
   function reveal() { view = null; applyView(); }
 
-  // How many metres a few screen pixels are: snapping reaches as far.
+  // Cuántos metros son unos píxeles de pantalla: el ajuste llega hasta ahí.
   const pixels = (px) => px / (plan.getScreenCTM()?.a || 60);
 
   function zoomBar() {
@@ -478,8 +478,8 @@ export async function bootEditor(root) {
       h('button', { title: t('Show the whole floor (⌘0)'), 'aria-label': t('Show the whole floor'), onclick: reveal }, icon('fit', 16, 2)));
   }
 
-  // What can be added, for the bar under the plan (Mac) and the Add sheet (phone):
-  // [key, icon, label, run, the button's tooltip].
+  // Lo que se puede añadir, para la barra bajo el plano (Mac) y la hoja Añadir (teléfono):
+  // [clave, icono, etiqueta, ejecutar, la información emergente del botón].
   function addable() {
     return [
       ['room', 'room', t('Room'), () => add('room'), t('Add a room')],
@@ -504,7 +504,7 @@ export async function bootEditor(root) {
     }, icon(name, 18, 1.9), h('span', key === 'ac' ? t('AC') : text))));
   }
 
-  /* ---------- validation + preview ---------- */
+  /* ---------- validación + vista previa ---------- */
 
   let valid = null;
   function validate() {
@@ -577,7 +577,7 @@ export async function bootEditor(root) {
     }
   }
 
-  /* ---------- sidebar ---------- */
+  /* ---------- barra lateral ---------- */
 
   function rowLabel(kind, item) {
     if (kind === 'room') return [item.name || item.id, t('{width} × {depth} m', { width: formatNumber(fix(item.rect[2])), depth: formatNumber(fix(item.rect[3])) })];
@@ -640,7 +640,7 @@ export async function bootEditor(root) {
   }
 
   function add(kind, { type, outlet = false, festive = null, from = null } = {}) {
-    // On an empty floor the first room is as big as the floor below, ready to be divided.
+    // En una planta vacía la primera habitación es tan grande como la planta de abajo, lista para dividirse.
     if (kind === 'room' && !levelRooms().length && below()) { fillLevel(); return; }
     snapshot();
     const rooms = levelRooms();
@@ -655,19 +655,19 @@ export async function bootEditor(root) {
     } else if (kind === 'light') {
       if (!room) return toast(t('Add a room first'), true);
       if (festive === 'tree') {
-        // In a corner of the room, away from the middle where people walk. Older apps show it as a floor lamp.
+        // En una esquina de la habitación, lejos del centro por donde camina la gente. Las apps antiguas la muestran como lámpara de pie.
         const [x, z, w, d] = room.rect;
         list.push({ id: uniqueId(`${room.id}.tree`), name: t('Christmas tree'), room: room.id, type: 'floor',
           pos: [fix(x + w - 0.75), fix(z + d - 0.75)], capabilities: [],
           tree: { style: 'classic', height: 1.8, color: 'green', ornaments: 'classic', topper: 'star', lights: 'multi', effect: 'twinkle' } });
       } else if (festive === 'garland') {
-        // Along the room's north wall, under the ceiling. Older apps show it as a light strip.
+        // A lo largo de la pared norte de la habitación, bajo el techo. Las apps antiguas la muestran como tira de luz.
         const [x, z, w] = room.rect;
         list.push({ id: uniqueId(`${room.id}.garland`), name: t('Garland'), room: room.id, type: 'strip',
           pos: [fix(x + w / 2), fix(z + 0.15)], length: fix(Math.min(3, Math.max(0.8, w - 0.6))), capabilities: [],
           garland: { style: 'swag', lights: 'warm', effect: 'steady' } });
       } else if (outlet) {
-        // On the room's north wall, away from the outlets already there.
+        // En la pared norte de la habitación, lejos de los enchufes que ya hay ahí.
         const [x, z, w] = room.rect;
         const taken = doc.lights.filter((l) => l.outlet && l.room === room.id).length;
         const along = fix(x + Math.min(w - 0.3, 0.6 + taken * 0.5));
@@ -680,20 +680,20 @@ export async function bootEditor(root) {
       list.push({ id: uniqueId(`${room.id}.ac`), name: t('{room} AC', { room: room.name }), room: room.id, wall: 'north', pos: [center[0], room.rect[1]], y: 2.2 });
     } else if (kind === 'camera') {
       if (!room) return toast(t('Add a room first'), true);
-      // In a corner of the north wall, looking across the room: a demo camera until it is linked.
+      // En una esquina de la pared norte, mirando a través de la habitación: una cámara de demostración hasta que se vincula.
       const [x, z, w] = room.rect;
       const right = doc.cameras.some((c) => c.room === room.id && c.pos[0] > x + w / 2);
       list.push({ id: uniqueId(`${room.id}.camera`), name: t('{room} camera', { room: room.name || room.id }), room: room.id, wall: 'north',
         pos: [fix(right ? x + 0.35 : x + w - 0.35), z], aim: right ? 38 : -38, tilt: 30 });
     } else if (kind === 'vacuum') {
       if (!room) return toast(t('Add a room first'), true);
-      // Its dock against the room's north wall, near a corner: a demo vacuum until it is linked.
+      // Su base contra la pared norte de la habitación, cerca de una esquina: un aspirador de demostración hasta que se vincula.
       const [x, z, w] = room.rect;
       list.push({ id: uniqueId(`${room.id}.vacuum`), name: t('Robot vacuum'), room: room.id, pos: [fix(x + Math.min(w / 2, 0.8)), fix(z + 0.15)] });
     } else if (kind === 'tv') {
       const home = (from && roomAt(from.pos)) || room;
       if (!home) return toast(t('Add a room first'), true);
-      // A furniture TV made smart keeps its place; a new one stands against the room's west wall.
+      // Una tele de mueble hecha inteligente mantiene su sitio; una nueva se apoya contra la pared oeste de la habitación.
       const [x, z, , d] = home.rect;
       list.push({ id: uniqueId(`${home.id}.tv`), name: t('TV'), room: home.id,
         pos: from ? [...from.pos] : [fix(x + 0.32), fix(z + d / 2)], rot: from ? from.rot || 0 : 90,
@@ -702,7 +702,7 @@ export async function bootEditor(root) {
       list.push(stamp(type === 'stairs' ? { type, pos: center, rot: 0, width: 1, depth: 2.8 } : { type: type || 'sofa', pos: center, rot: 0 }));
     } else if (kind === 'opening') {
       if (!room) return toast(t('Add a room first'), true);
-      // A door on the near (south) wall; a window on the far (north) one, where the 3D model shows it.
+      // Una puerta en la pared cercana (sur); una ventana en la lejana (norte), donde la muestra el modelo 3D.
       const half = type === 'window' ? 0.6 : 0.45;
       const z = type === 'window' ? room.rect[1] : room.rect[1] + room.rect[3];
       list.push(stamp({ type: type || 'door', from: [fix(center[0] - half), fix(z)], to: [fix(center[0] + half), fix(z)] }));
@@ -715,14 +715,14 @@ export async function bootEditor(root) {
     if (isPhone) phone.selected(sel);
   }
 
-  // Whether an item's middle is in the part of the plan on show.
+  // Si el centro de un elemento está en la parte del plano en muestra.
   function inView(item) {
     const p = item.pos || item.from || (item.rect && [item.rect[0] + item.rect[2] / 2, item.rect[1] + item.rect[3] / 2]);
     if (!p || !view) return true;
     return p[0] > view.x && p[0] < view.x + view.w && p[1] > view.y && p[1] < view.y + view.h;
   }
 
-  // A copy of what is selected, beside it. A copied lamp or AC is not linked to the same device.
+  // Una copia de lo seleccionado, junto a ello. Una lámpara o aire copiado no está vinculado al mismo dispositivo.
   function duplicate() {
     const kind = sel.kind;
     const item = sel.index != null ? doc[KEYS[kind]]?.[sel.index] : null;
@@ -758,7 +758,7 @@ export async function bootEditor(root) {
     toast(t('Duplicated'));
   }
 
-  // Turns furniture or a lamp a quarter (or, with `step`, a little).
+  // Gira un mueble o una lámpara un cuarto (o, con `step`, un poco).
   function rotate(step = 90) {
     const item = sel.index != null ? doc[KEYS[sel.kind]]?.[sel.index] : null;
     if (!item || !['furniture', 'light', 'tv'].includes(sel.kind)) return;
@@ -767,7 +767,7 @@ export async function bootEditor(root) {
     touch();
   }
 
-  // Splits a room across its longer side, with a door between the two halves.
+  // Divide una habitación por su lado más largo, con una puerta entre las dos mitades.
   function splitRoom(index) {
     const room = doc.rooms[index];
     if (!room) return;
@@ -797,7 +797,7 @@ export async function bootEditor(root) {
     toast(t('Split in two, with a door between'));
   }
 
-  // Moves a room, and what stands in it, to another floor.
+  // Mueve una habitación, y lo que está en ella, a otra planta.
   function moveRoomToLevel(index, id) {
     const room = doc.rooms[index];
     if (!room || id === (room.level ?? firstLevel())) return;
@@ -812,7 +812,7 @@ export async function bootEditor(root) {
     world?.setLevel(id);
   }
 
-  // The middle of the room, or the nearest place around it no other lamp stands on.
+  // El centro de la habitación, o el lugar más cercano a su alrededor en el que no esté ninguna otra lámpara.
   function freeSpot(room, center) {
     const [x, z, w, d] = room.rect;
     const taken = (p) => doc.lights.some((l) => here('light', l) && Math.hypot(l.pos[0] - p[0], l.pos[1] - p[1]) < 0.45);
@@ -835,7 +835,7 @@ export async function bootEditor(root) {
     touch();
   }
 
-  // Devices cannot outlive their room.
+  // Los dispositivos no pueden sobrevivir a su habitación.
   function dropRooms(ids) {
     doc.rooms = doc.rooms.filter((r) => !ids.has(r.id));
     doc.lights = doc.lights.filter((l) => !ids.has(l.room));
@@ -846,7 +846,7 @@ export async function bootEditor(root) {
     forgetDevices();
   }
 
-  // Scenes let go of devices that are gone.
+  // Las escenas sueltan los dispositivos que ya no están.
   function forgetDevices() {
     const ids = new Set([...doc.lights, ...doc.acs].map((d) => d.id));
     for (const sc of doc.scenes) {
@@ -854,12 +854,12 @@ export async function bootEditor(root) {
     }
   }
 
-  /* ---------- plan (SVG) ---------- */
+  /* ---------- plano (SVG) ---------- */
 
   const isSel = (kind, index) => sel.kind === kind && sel.index === index;
   const svText = (attrs, value) => sv('text', attrs, document.createTextNode(value));
 
-  // A flight of stairs on the plan: its treads, and an arrow up from where you step on.
+  // Un tramo de escaleras en el plano: sus peldaños, y una flecha hacia arriba desde donde subes.
   function stairsMarks(w, d, cls) {
     const steps = Math.max(3, Math.round(d / 0.28));
     const marks = [];
@@ -874,7 +874,7 @@ export async function bootEditor(root) {
   function renderPlan() {
     applyView();
     renderLevels();
-    // Fingers are bigger than a mouse pointer: on a phone small things get a wider target.
+    // Los dedos son más grandes que un puntero de ratón: en un teléfono las cosas pequeñas tienen un objetivo más ancho.
     const big = isPhone;
     const kids = [
       sv('defs', {}, sv('pattern', { id: 'grid', width: 1, height: 1, patternUnits: 'userSpaceOnUse' },
@@ -883,7 +883,7 @@ export async function bootEditor(root) {
       sv('rect', { x: -500, y: -500, width: 1000, height: 1000, fill: 'url(#grid)', 'data-kind': 'none' }),
     ];
 
-    // The floor below, faintly, to line the walls (and the stairs coming up) up with.
+    // La planta de abajo, tenue, para alinear las paredes (y las escaleras que suben) con ella.
     const under = below();
     const ghostStairs = sv('g', { class: 'p-ghost' });
     if (under) {
@@ -893,7 +893,7 @@ export async function bootEditor(root) {
         ghost.append(sv('rect', { x, y: z, width: w, height: d }), svText({ x: x + w / 2, y: z + d / 2, class: 'p-ghost-label' }, r.name || r.id));
       }
       kids.push(ghost);
-      // The stairs coming up from below show over this floor's rooms: that is where the landing goes.
+      // Las escaleras que suben desde abajo se muestran sobre las habitaciones de esta planta: ahí va el rellano.
       for (const f of doc.furniture) {
         if (f.type !== 'stairs' || (f.level ?? firstLevel()) !== under.id || !Array.isArray(f.pos)) continue;
         const [w, d] = footprint(f);
@@ -923,7 +923,7 @@ export async function bootEditor(root) {
       },
         sv('rect', { x: -w / 2, y: -d / 2, width: w, height: d, rx: stairs ? 0.02 : 0.06 }),
         ...(stairs ? stairsMarks(w, d, 'p-stairs')
-          // a tick marks the front of the piece
+          // una marca señala el frente de la pieza
           : [sv('path', { d: `M${-w / 4} ${d / 2}H${w / 4}`, class: 'front' })])));
     });
 
@@ -947,7 +947,7 @@ export async function bootEditor(root) {
         sv('path', { d: 'M-0.3 0.42v0.22M0 0.42v0.3M0.3 0.42v0.22', class: 'flow' })));
     });
 
-    // A camera: a small body on its wall and a wedge for where it looks.
+    // Una cámara: un cuerpo pequeño en su pared y una cuña para donde mira.
     doc.cameras.forEach((c, i) => {
       if (!here('camera', c)) return;
       const rot = ({ north: 0, east: 90, south: 180, west: 270 }[c.wall] || 0) - (c.aim || 0);
@@ -964,7 +964,7 @@ export async function bootEditor(root) {
         sv('circle', { cx: 0, cy: 0.22, r: 0.05, class: 'lens' })));
     });
 
-    // A TV from above: its cabinet (or a thin panel on the wall) and the screen's front edge.
+    // Una tele desde arriba: su mueble (o un panel fino en la pared) y el borde delantero de la pantalla.
     doc.tvs.forEach((v, i) => {
       if (!here('tv', v)) return;
       const w = v.wall ? (v.width || 1.22) : (v.width || 1.22) / 0.84;
@@ -977,7 +977,7 @@ export async function bootEditor(root) {
         sv('path', { d: `M${-(v.width || 1.22) / 2} ${d / 2 - 0.03}H${(v.width || 1.22) / 2}`, class: 'screen' })));
     });
 
-    // A robot vacuum: its dock (a square) with the robot in front of it.
+    // Un robot aspirador: su base (un cuadrado) con el robot delante de ella.
     doc.vacuums.forEach((v, i) => {
       if (!here('vacuum', v)) return;
       kids.push(sv('g', {
@@ -995,12 +995,12 @@ export async function bootEditor(root) {
       });
       if (big) g.append(sv('circle', { r: 0.58, class: 'hit' }));
       if (l.tree) {
-        // A tree from above: its round crown, a star of branches and its height's worth of shadow.
+        // Un árbol desde arriba: su copa redonda, una estrella de ramas y la sombra de su altura.
         const r = Math.max(0.2, (l.tree.width ?? (l.tree.height ?? 1.8) * 0.6) / 2);
         const spokes = Array.from({ length: 8 }, (_, k) => { const a = (k * Math.PI) / 4; return `M0 0L${(Math.cos(a) * r * 0.85).toFixed(3)} ${(Math.sin(a) * r * 0.85).toFixed(3)}`; }).join('');
         g.append(sv('circle', { r, class: 'crown' }), sv('path', { d: spokes, class: 'branches' }), sv('circle', { r: 0.07, class: 'star' }));
       } else if (l.garland) {
-        // Along the wall it hangs on: dots on a line, turned to run along that wall.
+        // A lo largo de la pared de la que cuelga: puntos en una línea, girados para correr a lo largo de esa pared.
         const room = doc.rooms.find((r) => r.id === l.room);
         let along = true;
         if (room) {
@@ -1027,7 +1027,7 @@ export async function bootEditor(root) {
       kids.push(g);
     });
 
-    // Handles of what is selected, sized in screen pixels so they stay easy to grab at any zoom.
+    // Tiradores de lo seleccionado, dimensionados en píxeles de pantalla para que sigan fáciles de agarrar a cualquier zoom.
     const r = pixels(big ? 9 : 5.5);
     const reach = pixels(big ? 22 : 9);
     const room = sel.kind === 'room' && doc.rooms[sel.index];
@@ -1052,7 +1052,7 @@ export async function bootEditor(root) {
       }
     }
 
-    // Lines something being dragged has snapped to.
+    // Líneas a las que se ha ajustado algo que se arrastra.
     for (const g of drag?.guides || []) {
       kids.push(g.axis === 'x'
         ? sv('line', { x1: g.c, x2: g.c, y1: -500, y2: 500, class: 'p-guide' })
@@ -1069,8 +1069,8 @@ export async function bootEditor(root) {
     return [p.x, p.y];
   }
 
-  // Puts an AC (or a camera) on the nearest wall of the room under (or nearest to) the pointer,
-  // `margin` metres clear of the corners.
+  // Pone un aire (o una cámara) en la pared más cercana de la habitación bajo (o más cercana a) el puntero,
+  // a `margin` metros de las esquinas.
   function snapAC(ac, [x, z], margin = 0.6) {
     const room = roomAt([x, z]) || doc.rooms.find((r) => r.id === ac.room);
     if (!room) return;
@@ -1087,7 +1087,7 @@ export async function bootEditor(root) {
     ac.pos = wall === 'north' ? [cx, rz] : wall === 'south' ? [cx, fix(rz + rd)] : wall === 'west' ? [rx, cz] : [fix(rx + rw), cz];
   }
 
-  // Every room edge on this floor: a wall running along `axis` at `c`, from `a` to `b`.
+  // Cada borde de habitación de esta planta: una pared que corre a lo largo de `axis` en `c`, de `a` a `b`.
   function walls() {
     const out = [];
     for (const r of levelRooms()) {
@@ -1098,7 +1098,7 @@ export async function bootEditor(root) {
     return out;
   }
 
-  // Lays a door or a window of length `len` on the wall nearest to the point, centred there.
+  // Pone una puerta o ventana de longitud `len` en la pared más cercana al punto, centrada ahí.
   function placeOpening(o, [px, pz], len) {
     let best = null;
     for (const wall of walls()) {
@@ -1117,7 +1117,7 @@ export async function bootEditor(root) {
     if (wall.axis === 'x') { o.from = [a, c]; o.to = [b, c]; } else { o.from = [c, a]; o.to = [c, b]; }
   }
 
-  // The room edges (on this floor, and the one under it) a moving edge can snap to.
+  // Los bordes de habitación (en esta planta, y la de bajo ella) a los que un borde en movimiento puede ajustarse.
   function edgeLines(skip) {
     const xs = [];
     const zs = [];
@@ -1130,7 +1130,7 @@ export async function bootEditor(root) {
     return { xs, zs };
   }
 
-  // The nearest line to any of `values` within reach: how far to move to sit on it, and where it is.
+  // La línea más cercana a cualquiera de `values` al alcance: cuánto moverse para sentarse en ella, y dónde está.
   function snapTo(values, lines) {
     let best = null;
     const reach = pixels(9);
@@ -1142,14 +1142,14 @@ export async function bootEditor(root) {
   }
 
   let drag = null;
-  let pan = null; // dragging the plan itself around (Mac)
+  let pan = null; // arrastrando el propio plano (Mac)
   plan.addEventListener('pointerdown', (ev) => {
     if (isPhone) return;
     plan.focus({ preventScroll: true });
     const el = ev.target.closest('[data-kind]');
     const kind = el?.dataset.kind;
     plan.setPointerCapture(ev.pointerId);
-    // The empty plan, the middle button or the space bar held: the plan moves.
+    // El plano vacío, el botón central o la barra espaciadora pulsada: el plano se mueve.
     if (!kind || kind === 'none' || ev.button === 1 || spaceHeld) {
       pan = { x: ev.clientX, y: ev.clientY, v0: box(), moved: false, empty: !kind || kind === 'none' };
       plan.classList.add('panning');
@@ -1158,7 +1158,7 @@ export async function bootEditor(root) {
     startDrag(kind, Number(el.dataset.index), ev, el.dataset.handle);
   });
 
-  // Picks up an item (or a handle of one) under the pointer.
+  // Recoge un elemento (o un tirador de uno) bajo el puntero.
   function startDrag(kind, index, ev, handle) {
     const start = planPoint(ev);
     if (kind === 'resize') {
@@ -1177,7 +1177,7 @@ export async function bootEditor(root) {
       const [x, z, w, d] = item.rect;
       const inside = ([px, pz]) => px >= x - 1e-6 && px <= x + w + 1e-6 && pz >= z - 1e-6 && pz <= z + d + 1e-6;
       drag.rect = [...item.rect];
-      // Everything standing in the room travels with it.
+      // Todo lo que está en la habitación viaja con ella.
       drag.riders = [
         ...doc.lights.filter((l) => l.room === item.id).map((o) => ({ o, pos: [...o.pos] })),
         ...doc.acs.filter((a) => a.room === item.id).map((o) => ({ o, pos: [...o.pos] })),
@@ -1218,7 +1218,7 @@ export async function bootEditor(root) {
     const dz = round(pz - drag.start[1]);
     if (!drag.moved && !dx && !dz) return;
     if (!drag.moved) { drag.moved = true; snapshot(); haptic('tick'); }
-    const free = ev.altKey; // ⌥ held: no snapping to other rooms
+    const free = ev.altKey; // ⌥ pulsado: sin ajuste a otras habitaciones
     drag.guides = [];
 
     if (drag.kind === 'resize') {
@@ -1272,7 +1272,7 @@ export async function bootEditor(root) {
       if (free) {
         item.from = [fix(drag.from[0] + dx), fix(drag.from[1] + dz)];
         item.to = [fix(drag.to[0] + dx), fix(drag.to[1] + dz)];
-      } else placeOpening(item, mid, len); // doors and windows slide along the walls, and jump to the nearest one
+      } else placeOpening(item, mid, len); // las puertas y ventanas se deslizan a lo largo de las paredes, y saltan a la más cercana
     } else if (drag.kind === 'ac') {
       snapAC(doc.acs[drag.index], [px, pz]);
     } else if (drag.kind === 'camera') {
@@ -1306,7 +1306,7 @@ export async function bootEditor(root) {
   plan.addEventListener('pointerup', endPointer);
   plan.addEventListener('pointercancel', endPointer);
 
-  // Two fingers on a trackpad scroll the plan; a pinch (or ⌘ / Ctrl and the wheel) zooms.
+  // Dos dedos en un trackpad desplazan el plano; un pellizco (o ⌘ / Ctrl y la rueda) amplía.
   plan.addEventListener('wheel', (ev) => {
     ev.preventDefault();
     if (ev.ctrlKey || ev.metaKey) {
@@ -1324,7 +1324,7 @@ export async function bootEditor(root) {
 
   /* ---------- inspector ---------- */
 
-  // A labelled input bound to a getter/setter; edits redraw everything except the form itself.
+  // Una entrada etiquetada ligada a un getter/setter; las ediciones redibujan todo menos el propio formulario.
   function bind(label, input, { get, set, parse = (v) => v, event = 'input' }) {
     const v = get();
     if (input.type === 'checkbox') input.checked = Boolean(v);
@@ -1335,7 +1335,7 @@ export async function bootEditor(root) {
       if (next === undefined) return;
       snapshot(label + sel.kind + sel.index);
       set(next);
-      // Pickers and checkboxes can change which fields exist; typing must keep its focus.
+      // Los selectores y casillas pueden cambiar qué campos existen; escribir debe mantener su foco.
       touch({ inspector: event === 'change' });
     });
     return h('label.field', h('span', label), input);
@@ -1356,7 +1356,7 @@ export async function bootEditor(root) {
 
   const row = (...fields) => h('div.fields', fields);
   const section = (title, ...nodes) => h('section.block', h('h3', title), nodes);
-  // A button that asks once more before it does something big.
+  // Un botón que pregunta una vez más antes de hacer algo grande.
   function confirmButton(label, run) {
     const b = h('button.btn.wide.danger', {
       onclick: () => {
@@ -1370,7 +1370,7 @@ export async function bootEditor(root) {
     return b;
   }
 
-  // Linking to a real device: links.deviceSection / links.sensorSection (connections.js).
+  // Vincular a un dispositivo real: links.deviceSection / links.sensorSection (connections.js).
   const linkHooks = { snapshot: () => snapshot(), changed: (note) => { touch(); if (note) toast(note); } };
 
   function renderInspector() {
@@ -1414,7 +1414,7 @@ export async function bootEditor(root) {
       const under = below(l.id);
       head(l.name, `${tn(rooms.length, '{n} room', '{n} rooms')} · ${t('floor {n} of {total}', { n: i + 1, total: list.length })}`);
       const own = Array.isArray(doc.levels) ? doc.levels.find((x) => x.id === l.id) : null;
-      // A home without "levels" gets them as soon as its one floor is named or given a height.
+      // Una casa sin "levels" los recibe en cuanto su única planta se nombra o recibe una altura.
       const editable = () => {
         if (!Array.isArray(doc.levels) || !doc.levels.length) {
           doc.levels = [{ id: 'ground', name: l.name }];
@@ -1479,9 +1479,9 @@ export async function bootEditor(root) {
         get: () => item.capabilities.includes(name),
         set: (on) => { item.capabilities = item.capabilities.filter((c) => c !== name); if (on) item.capabilities.push(name); },
       });
-      // A lamp or an outlet: the same device to the panel, shown as one or the other.
-      // A lamp, an outlet, a Christmas tree or a garland: the same device to the panel, shown as
-      // one or another. The lamp type is kept for older apps, which show a tree as a floor lamp.
+      // Una lámpara o un enchufe: el mismo dispositivo para el panel, mostrado como uno u otro.
+      // Una lámpara, un enchufe, un árbol de Navidad o una guirnalda: el mismo dispositivo para el panel, mostrado como
+      // uno u otro. El tipo de lámpara se mantiene para las apps antiguas, que muestran un árbol como lámpara de pie.
       const look = {
         get: () => (item.tree ? 'tree' : item.garland ? 'garland' : item.outlet ? 'outlet' : 'lamp'),
         set: (v) => {
@@ -1493,7 +1493,7 @@ export async function bootEditor(root) {
         },
       };
       const showAs = bind(t('Shown as'), choice([['lamp', t('Lamp')], ['outlet', t('Outlet')], ['tree', t('Christmas tree')], ['garland', t('Garland')]]), { ...look, event: 'change' });
-      // A field of the tree's or garland's own settings (`obj` is item.tree or item.garland).
+      // Un campo de los ajustes propios del árbol o la guirnalda (`obj` es item.tree o item.garland).
       const sub = (obj, key, fallback) => ({ get: () => obj[key] ?? fallback, set: (v) => { obj[key] = v; } });
       const optSub = (obj, key) => ({ get: () => obj[key] ?? '', set: (v) => { if (v === '' || v == null) delete obj[key]; else obj[key] = v; } });
       if (item.tree) {
@@ -1686,7 +1686,7 @@ export async function bootEditor(root) {
     const key = `${sel.kind}:${sel.index ?? sel.service ?? sel.id ?? ''}`;
     const same = key === inspector.dataset.key;
     const top = same ? inspector.scrollTop : 0;
-    // A refresh of the same screen (devices arriving) keeps the field being typed in.
+    // Un refresco de la misma pantalla (dispositivos que llegan) mantiene el campo en el que se escribe.
     const fields = () => [...inspector.querySelectorAll('input, select, textarea')];
     const focused = same ? fields().indexOf(document.activeElement) : -1;
     const caret = focused >= 0 ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
@@ -1696,7 +1696,7 @@ export async function bootEditor(root) {
     if (focused >= 0) {
       const el = fields()[focused];
       el?.focus();
-      try { if (caret?.[0] != null) el.setSelectionRange(caret[0], caret[1]); } catch { /* not a text field */ }
+      try { if (caret?.[0] != null) el.setSelectionRange(caret[0], caret[1]); } catch { /* no es un campo de texto */ }
     }
   }
 
@@ -1735,8 +1735,8 @@ export async function bootEditor(root) {
     const nodes = [];
     if (!isNative) nodes.push(h('p.note.bad', t('Connecting works inside the House Control app (this is the browser preview).')));
 
-    // Smart Life stopped taking the stored sign-in: nothing reaches the devices until a new
-    // QR login, which keeps the plan and its links (the User Code is already filled in).
+    // Smart Life dejó de aceptar el inicio de sesión guardado: nada llega a los dispositivos hasta un nuevo
+    // inicio de sesión QR, que mantiene el plano y sus vínculos (el código de usuario ya está rellenado).
     const expired = tuya.account.connected && tuya.account.expired;
     if (expired) {
       nodes.push(h('div.notice.bad',
@@ -1802,7 +1802,7 @@ export async function bootEditor(root) {
         h('p.note', t('Free and needs no Tuya developer account: this is the same sign-in the Home Assistant integration uses. The session is stored only on this Mac.'))));
     }
 
-    // The developer-project route stays available for those who already have one.
+    // La vía del proyecto de desarrollador sigue disponible para quienes ya tienen uno.
     const idInput = text();
     idInput.value = tuya.info.accessId || '';
     idInput.placeholder = t('Access ID / Client ID');
@@ -1828,7 +1828,7 @@ export async function bootEditor(root) {
     return nodes;
   }
 
-  /* ---------- file actions ---------- */
+  /* ---------- acciones de archivo ---------- */
 
   async function save() {
     if (!valid) return;
@@ -1895,7 +1895,7 @@ export async function bootEditor(root) {
     input.click();
   }
 
-  /* ---------- keyboard ---------- */
+  /* ---------- teclado ---------- */
 
   window.addEventListener('keydown', (ev) => {
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
@@ -1908,7 +1908,7 @@ export async function bootEditor(root) {
       ev.preventDefault();
       save();
     } else if (typing) {
-      // the field gets the key
+      // el campo recibe la tecla
     } else if (cmd && key === 'd') {
       ev.preventDefault();
       duplicate();
@@ -1950,8 +1950,8 @@ export async function bootEditor(root) {
 
   /* ---------- iPhone ---------- */
 
-  // The plan fills the screen; a bar on top (close, name, undo, save), tools at the bottom
-  // (add, items, 3D, home) and the inspector as a sheet that rises when something is picked.
+  // El plano llena la pantalla; una barra arriba (cerrar, nombre, deshacer, guardar), herramientas abajo
+  // (añadir, elementos, 3D, casa) y el inspector como hoja que sube cuando se elige algo.
   function buildPhoneLayout() {
     const canvas = h('main.canvas');
     const sheet = h('section.p-sheet', { 'aria-label': t('Details') });
@@ -2001,7 +2001,7 @@ export async function bootEditor(root) {
       canvas, tools, scrim, sheet, listSheet, addSheet, confirmSheet, toastEl);
     root.replaceChildren(shell);
 
-    /* sheet: closed, peek (the bottom part of the screen) or full */
+    /* hoja: cerrada, asomada (la parte inferior de la pantalla) o completa */
     function setSheet(next) {
       ui.sheet = next;
       sheet.dataset.state = next;
@@ -2010,7 +2010,7 @@ export async function bootEditor(root) {
       document.activeElement?.blur?.();
     }
     let gripDrag = null;
-    // Docked beside the plan on a wide screen (editor.css), the details have no height to drag.
+    // Acoplados junto al plano en una pantalla ancha (editor.css), los detalles no tienen altura que arrastrar.
     const docked = matchMedia('(min-width: 720px) and (min-aspect-ratio: 23/20)');
     const startGrip = (ev) => {
       if (docked.matches || ev.target.closest('button, input, select, textarea, a')) return;
@@ -2071,15 +2071,15 @@ export async function bootEditor(root) {
       haptic('light');
     }
 
-    // One finger on what is selected drags it; anywhere else it pans, and a tap picks.
-    // Two fingers pinch to zoom.
+    // Un dedo en lo seleccionado lo arrastra; en cualquier otro sitio desplaza, y una pulsación elige.
+    // Dos dedos pellizcan para ampliar.
     const fingers = new Map();
     let gesture = null;
     const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
     const middle = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
 
     plan.addEventListener('pointerdown', (ev) => {
-      // A first finger starts afresh: a gesture the system took over (a back swipe) never ended here.
+      // Un primer dedo empieza de nuevo: un gesto que el sistema se llevó (un deslizamiento de volver) nunca terminó aquí.
       if (ev.isPrimary && (fingers.size || gesture)) {
         fingers.clear();
         gesture = null;
@@ -2099,14 +2099,14 @@ export async function bootEditor(root) {
       const el = ev.target.closest('[data-kind]');
       const kind = el?.dataset.kind;
       const index = Number(el?.dataset.index);
-      // A selected room is grabbed anywhere inside it, even over its furniture and lamps.
+      // Una habitación seleccionada se agarra en cualquier sitio dentro de ella, incluso sobre sus muebles y lámparas.
       const room = sel.kind === 'room' && doc.rooms[sel.index];
       const [px, pz] = planPoint(ev);
       const inRoom = room && px >= room.rect[0] && px <= room.rect[0] + room.rect[2] && pz >= room.rect[1] && pz <= room.rect[1] + room.rect[3];
       const handle = kind === 'resize' || kind === 'oend';
       if (handle || (kind && kind !== 'none' && isSel(kind, index)) || (inRoom && kind !== 'light' && kind !== 'ac')) {
         const what = handle || isSel(kind, index) ? [kind, index] : ['room', sel.index];
-        // The view holds still while something is dragged past the plan's edge.
+        // La vista se queda quieta mientras algo se arrastra más allá del borde del plano.
         if (!view) view = fitBox();
         startDrag(what[0], what[1], ev, el?.dataset.handle);
         gesture = { type: 'drag' };
@@ -2143,7 +2143,7 @@ export async function bootEditor(root) {
       if (!fingers.delete(ev.pointerId)) return;
       if (!gesture) return;
       if (gesture.type === 'drag') {
-        // A tap on what is already selected (just added, say) brings up its details.
+        // Una pulsación en lo ya seleccionado (recién añadido, por ejemplo) trae sus detalles.
         const tapped = ev.type === 'pointerup' && drag && !drag.moved && drag.kind !== 'resize' && drag.kind !== 'oend';
         endDrag();
         gesture = null;
@@ -2151,7 +2151,7 @@ export async function bootEditor(root) {
         return;
       }
       if (gesture.type === 'pinch') {
-        // One finger stays down: it carries on panning from here.
+        // Un dedo se queda abajo: sigue desplazando desde aquí.
         const [rest] = [...fingers.values()];
         gesture = rest ? { type: 'pan', x: rest.x, y: rest.y, v0: box(), moved: true } : null;
         return;
@@ -2169,7 +2169,7 @@ export async function bootEditor(root) {
     const ui = {
       sheet: 'closed',
       show3D: false,
-      // Something was picked (on the plan, in the list, in 3D): its details come up.
+      // Se eligió algo (en el plano, en la lista, en 3D): suben sus detalles.
       selected(next) {
         closeModals();
         if (next.kind === 'connections' || next.kind === 'service' || next.kind === 'level') setSheet('full');
@@ -2212,13 +2212,13 @@ export async function bootEditor(root) {
   validate();
   schedulePreview(0);
   incoming.openSection = (at) => select(sectionSel(at));
-  // The Mac's Smart Life sign-in expired, or works again after a new login.
+  // El inicio de sesión de Smart Life del Mac caducó, o funciona otra vez tras un nuevo inicio de sesión.
   incoming.smartLifeChanged = (account) => {
     tuya.account = account;
     renderSidebar();
     if (sel.kind === 'service') renderInspector();
   };
-  // A plan saved on the other device (the Mac, or the paired iPhone) while this editor is open.
+  // Un plano guardado en el otro dispositivo (el Mac, o el iPhone enlazado) mientras este editor está abierto.
   incoming.planArrived = (config, from) => {
     if (dirty) {
       toast(from ? t('{device} saved a newer plan. Saving here replaces it.', { device: from })
@@ -2235,7 +2235,7 @@ export async function bootEditor(root) {
     toast(from ? t('Updated from {device}', { device: from }) : t('Updated from your other device'));
   };
 
-  // The Mac's "Save" in its unsaved-changes alert: the same as “Save & apply”; true once saved.
+  // El "Guardar" del Mac en su alerta de cambios sin guardar: lo mismo que «Guardar y aplicar»; true una vez guardado.
   incoming.saveForClose = async () => {
     if (!valid) toast(status.textContent, true);
     await save();

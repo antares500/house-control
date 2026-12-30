@@ -2,10 +2,10 @@ import CommonCrypto
 import CryptoKit
 import Foundation
 
-/// The pieces of Roborock's cloud protocol that are pure computation: the account API's
-/// signatures, the MQTT credentials, and the "1.0" frames the robots speak, encrypted with
-/// each robot's own key. Kept apart from `RoborockService` so each piece can be checked
-/// against known values without an account.
+/// Las piezas del protocolo en la nube de Roborock que son cálculo puro: las firmas de la
+/// API de cuenta, las credenciales MQTT y las tramas «1.0» que hablan los robots, cifradas
+/// con la clave propia de cada robot. Apartado de `RoborockService` para poder comprobar
+/// cada pieza contra valores conocidos sin una cuenta.
 enum RoborockProtocol {
     // MARK: - Hashes
 
@@ -26,7 +26,7 @@ enum RoborockProtocol {
         return out
     }
 
-    /// Random letters and digits: the sign key `ks` the login asks for.
+    /// Letras y dígitos aleatorios: la clave de firma `ks` que pide el inicio de sesión.
     static func randomAlphanumeric(_ count: Int) -> String {
         let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
         return String((0..<count).map { _ in alphabet.randomElement()! })
@@ -43,18 +43,18 @@ enum RoborockProtocol {
             .replacingOccurrences(of: "=", with: "")
     }
 
-    // MARK: - Account API
+    // MARK: - API de cuenta
 
-    /// What the account API calls this installation: a random token made once and kept, so
-    /// Roborock sees one phone signing in again rather than a new one every time.
+    /// Cómo llama la API de cuenta a esta instalación: un token aleatorio hecho una vez y
+    /// guardado, para que Roborock vea un móvil que vuelve a entrar y no uno nuevo cada vez.
     static func newDeviceIdentifier() -> String { base64URL(randomBytes(16)) }
 
-    /// `header_clientid`: base64 of md5(email + device identifier).
+    /// `header_clientid`: base64 de md5(correo + identificador de dispositivo).
     static func clientId(email: String, deviceIdentifier: String) -> String {
         md5(Data(email.utf8) + Data(deviceIdentifier.utf8)).base64EncodedString()
     }
 
-    /// The Hawk `Authorization` header the IoT API (home data) takes, signed with `rriot.h`.
+    /// La cabecera `Authorization` Hawk que acepta la API IoT (datos de casa), firmada con `rriot.h`.
     static func hawk(id u: String, session s: String, key h: String, path: String,
                      params: [String: String] = [:], timestamp: Int, nonce: String) -> String {
         let paramsHash = params.isEmpty ? "" : md5Hex(params.keys.sorted().map { "\($0)=\(params[$0]!)" }.joined(separator: "&"))
@@ -63,33 +63,33 @@ enum RoborockProtocol {
         return "Hawk id=\"\(u)\",s=\"\(s)\",ts=\"\(timestamp)\",nonce=\"\(nonce)\",mac=\"\(mac.base64EncodedString())\""
     }
 
-    /// Six random bytes, as the Hawk nonce wants them (eight characters).
+    /// Seis bytes aleatorios, como los quiere el nonce de Hawk (ocho caracteres).
     static func hawkNonce() -> String { base64URL(randomBytes(6)) }
 
     // MARK: - MQTT
 
-    /// The broker's user name and password, both derived from the account's `rriot` keys.
+    /// El usuario y la contraseña del broker, ambos derivados de las claves `rriot` de la cuenta.
     static func mqttCredentials(u: String, s: String, k: String) -> (username: String, password: String) {
         let user = md5Hex(u + ":" + k), pass = md5Hex(s + ":" + k)
         return (String(user.dropFirst(2).prefix(8)), String(pass.suffix(16)))
     }
 
-    /// The `security.endpoint` every request carries: six bytes of md5(rriot.k).
+    /// El `security.endpoint` que lleva cada petición: seis bytes de md5(rriot.k).
     static func endpoint(k: String) -> String {
         md5(k).subdata(in: 8..<14).base64EncodedString()
     }
 
-    // MARK: - Frames
+    // MARK: - Tramas
 
     static let salt = "TXdfu$jyZ#TZHsg4"
 
-    /// The timestamp's hex digits, shuffled: part of every frame's key.
+    /// Los dígitos hexadecimales de la marca de tiempo, barajados: parte de la clave de cada trama.
     static func encodeTimestamp(_ timestamp: UInt32) -> String {
         let hex = Array(String(format: "%08x", timestamp))
         return String([5, 6, 3, 7, 1, 2, 0, 4].map { hex[$0] })
     }
 
-    /// The AES key of one frame: md5(shuffled timestamp + the robot's local key + salt).
+    /// La clave AES de una trama: md5(marca barajada + clave local del robot + sal).
     static func frameKey(localKey: String, timestamp: UInt32) -> Data {
         md5(encodeTimestamp(timestamp) + localKey + salt)
     }
@@ -98,15 +98,15 @@ enum RoborockProtocol {
         var seq: UInt32
         var random: UInt32
         var timestamp: UInt32
-        /// 101 a request, 102 a reply (or a pushed change), 300/301 map data.
+        /// 101 una petición, 102 una respuesta (o un cambio empujado), 300/301 datos de mapa.
         var proto: UInt16
-        /// The decrypted payload.
+        /// La carga descifrada.
         var payload: Data
     }
 
     enum FrameError: Error { case short, version, checksum, decrypt }
 
-    /// "1.0" | seq | random | timestamp | protocol | length | AES-128-ECB payload | CRC32, big-endian.
+    /// "1.0" | seq | aleatorio | marca de tiempo | protocolo | longitud | carga AES-128-ECB | CRC32, big-endian.
     static func encode(_ frame: Frame, localKey: String) throws -> Data {
         let cipher = try aesECB(frame.payload, key: frameKey(localKey: localKey, timestamp: frame.timestamp), encrypt: true)
         var out = Data("1.0".utf8)
@@ -137,7 +137,7 @@ enum RoborockProtocol {
         return Frame(seq: be(3, 4), random: be(7, 4), timestamp: timestamp, proto: UInt16(be(15, 2)), payload: plain)
     }
 
-    /// AES-128-ECB with PKCS#7 padding, which CryptoKit does not offer.
+    /// AES-128-ECB con relleno PKCS#7, que CryptoKit no ofrece.
     static func aesECB(_ input: Data, key: Data, encrypt: Bool) throws -> Data {
         var out = Data(count: input.count + kCCBlockSizeAES128)
         let capacity = out.count
@@ -156,7 +156,7 @@ enum RoborockProtocol {
         return out.prefix(moved)
     }
 
-    /// zlib's CRC-32 (IEEE), which the frames end with.
+    /// El CRC-32 de zlib (IEEE), con el que terminan las tramas.
     static func crc32(_ data: Data) -> UInt32 {
         var crc: UInt32 = 0xFFFF_FFFF
         for byte in data {
@@ -166,7 +166,7 @@ enum RoborockProtocol {
         return ~crc
     }
 
-    /// The plaintext of an RPC request: the method call as a JSON string under dps 101.
+    /// El texto plano de una petición RPC: la llamada al método como cadena JSON bajo dps 101.
     static func requestPayload(id: Int, method: String, params: Any, timestamp: UInt32,
                                security: (endpoint: String, nonce: String)?) -> Data {
         var inner: [String: Any] = ["id": id, "method": method, "params": params]
@@ -184,11 +184,11 @@ extension Data {
     }
 }
 
-// MARK: - The robot's words in the panel's terms
+// MARK: - Las palabras del robot en los términos del panel
 
-/// How a V1 Roborock vacuum's `get_status` reads in the panel's vocabulary (`VacuumVocabulary`).
+/// Cómo se lee el `get_status` de una aspiradora Roborock V1 en el vocabulario del panel (`VacuumVocabulary`).
 enum RoborockStatus {
-    /// The panel's status for a state code; nil for "offline" (101).
+    /// El estado del panel para un código de estado; nil para "offline" (101).
     static func panelStatus(state: Int, battery: Int) -> String? {
         switch state {
         case 4, 5, 7, 11, 16, 17, 18, 29, 6301...6310: return "cleaning"
@@ -198,11 +198,11 @@ enum RoborockStatus {
         case 10: return "paused"
         case 9, 12: return "error"
         case 101: return nil
-        default: return "idle" // 1, 2, 3, 13, 103 (locked) and codes newer than this table
+        default: return "idle" // 1, 2, 3, 13, 103 (bloqueada) y códigos más nuevos que esta tabla
         }
     }
 
-    /// Newer models take a mode code (101…104); older ones a percentage.
+    /// Los modelos nuevos aceptan un código de modo (101…104); los viejos, un porcentaje.
     static func isPercentFan(_ value: Int) -> Bool { !(101...110).contains(value) }
 
     static func fan(_ value: Int) -> String? {
@@ -211,7 +211,7 @@ enum RoborockStatus {
         case 102: return "balanced"
         case 103: return "turbo"
         case 104, 108: return "max"
-        case 105, 106, 109, 110: return nil // off (mop only), custom, smart
+        case 105, 106, 109, 110: return nil // off (solo fregona), custom, smart
         case ...40: return "quiet"
         case ...65: return "balanced"
         case ...80: return "turbo"
@@ -240,21 +240,21 @@ enum RoborockStatus {
 
     static func errorText(_ code: Int) -> String {
         let table: [Int: String] = [
-            1: "Lidar blocked", 2: "Bumper stuck", 3: "Wheels suspended", 4: "Cliff sensor dirty",
-            5: "Main brush jammed", 6: "Side brush jammed", 7: "Wheels jammed", 8: "Robot trapped",
-            9: "No dustbin", 10: "Filter blocked", 11: "Magnetic strip detected", 12: "Low battery",
-            13: "Charging error", 14: "Battery error", 15: "Wall sensor dirty", 16: "Robot tilted",
-            17: "Side brush error", 18: "Fan error", 19: "Dock has no power", 20: "Optical sensor dirty",
-            21: "Bumper error", 22: "Cannot find the dock", 23: "Could not return to the dock",
-            24: "In a no-go zone", 25: "Camera error", 26: "Wall sensor error", 27: "Mop lift jammed",
-            28: "On carpet", 29: "Filter blocked", 30: "Invisible wall", 31: "Cannot cross carpet",
-            32: "Internal error", 38: "Water tank problem", 39: "Water tank problem",
-            40: "Water tank problem", 41: "Clean water tank empty",
+            1: "LiDAR bloqueado", 2: "Parachoques atascado", 3: "Ruedas suspendidas", 4: "Sensor de precipicio sucio",
+            5: "Cepillo principal atascado", 6: "Cepillo lateral atascado", 7: "Ruedas atascadas", 8: "Robot atrapado",
+            9: "Sin depósito de polvo", 10: "Filtro bloqueado", 11: "Tira magnética detectada", 12: "Batería baja",
+            13: "Error de carga", 14: "Error de batería", 15: "Sensor de pared sucio", 16: "Robot inclinado",
+            17: "Error del cepillo lateral", 18: "Error del ventilador", 19: "La base no tiene corriente", 20: "Sensor óptico sucio",
+            21: "Error del parachoques", 22: "No encuentra la base", 23: "No pudo volver a la base",
+            24: "En una zona prohibida", 25: "Error de cámara", 26: "Error del sensor de pared", 27: "Elevación de la fregona atascada",
+            28: "Sobre alfombra", 29: "Filtro bloqueado", 30: "Pared invisible", 31: "No puede cruzar la alfombra",
+            32: "Error interno", 38: "Problema con el depósito de agua", 39: "Problema con el depósito de agua",
+            40: "Problema con el depósito de agua", 41: "Depósito de agua limpia vacío",
         ]
         return table[code] ?? "Error \(code)"
     }
 
-    /// The panel's state from one `get_status` answer, and whether the robot is online.
+    /// El estado del panel desde una respuesta `get_status`, y si el robot está en línea.
     static func reading(_ status: [String: Any]) -> (state: [String: Any], online: Bool) {
         func int(_ key: String) -> Int? { status.double(key).map { Int($0) } }
         let code = int("state") ?? 0
@@ -271,7 +271,7 @@ enum RoborockStatus {
         return (state, code != 101)
     }
 
-    /// What the vacuum can do, given its status (a mop only when it reports a water level).
+    /// Lo que la aspiradora puede hacer, dado su estado (fregona solo cuando informa de un nivel de agua).
     static func features(_ status: [String: Any], rooms: [[String: String]]) -> [String: Any] {
         ["fans": VacuumVocabulary.fans,
          "mops": status["water_box_mode"] == nil ? [] : VacuumVocabulary.mops,

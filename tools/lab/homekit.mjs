@@ -1,12 +1,12 @@
-// A pretend HomeKit home for testing House Control's Apple Home support without any hardware:
-// a bridge with dimmable, white-tunable and colour lamps, a plug, two air conditioners
-// (HomeKit "heater coolers") and a temperature sensor. Add it in the Home app — or in the
-// iOS Simulator — like a real accessory, using the setup code it prints.
+// Una casa HomeKit de mentira para probar el soporte de Apple Home de House Control sin hardware:
+// un bridge con lámparas regulables, de blanco ajustable y de color, un enchufe, dos aires acondicionados
+// («heater coolers» de HomeKit) y un sensor de temperatura. Añádela en la app Casa — o en el
+// simulador de iOS — como un accesorio real, con el código de configuración que imprime.
 //
 //   cd tools/lab && npm install && npm run homekit
 //
-// Every change an app makes is printed, and the sensor's reading drifts, so you can watch both
-// directions. State is kept in tools/lab/.homekit (delete it to unpair and start over).
+// Cada cambio que hace una app se imprime, y la lectura del sensor deriva, para observar ambas
+// direcciones. El estado se guarda en tools/lab/.homekit (bórralo para desemparejar y empezar de nuevo).
 import { Accessory, Bridge, Categories, Characteristic, HAPStorage, MDNSAdvertiser, Service, uuid } from 'hap-nodejs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -21,14 +21,14 @@ const NAME = process.env.NAME || 'House Control Lab';
 const bridge = new Bridge(NAME, uuid.generate(`house-control-lab:${NAME}`));
 bridge.getService(Service.AccessoryInformation)
   .setCharacteristic(Characteristic.Manufacturer, 'House Control')
-  .setCharacteristic(Characteristic.Model, 'Lab bridge')
+  .setCharacteristic(Characteristic.Model, 'Bridge del lab')
   .setCharacteristic(Characteristic.SerialNumber, 'HC-LAB-1');
 
 const log = (who, what, value) => console.log(`${new Date().toLocaleTimeString()}  ${who.padEnd(18)} ${what} → ${JSON.stringify(value)}`);
 
-// Characteristics keep their own value; a setter just has to accept it.
+// Las características guardan su propio valor; un setter solo tiene que aceptarlo.
 function watch(name, service, characteristic) {
-  service.getCharacteristic(characteristic).on('set', (value, done) => { log(name, characteristic.name || 'value', value); done(); });
+  service.getCharacteristic(characteristic).on('set', (value, done) => { log(name, characteristic.name || 'valor', value); done(); });
 }
 
 function accessory(name, category) {
@@ -75,7 +75,7 @@ function airConditioner(name, roomTemp) {
   s.getCharacteristic(Characteristic.SwingMode).updateValue(0);
   for (const c of [Characteristic.Active, Characteristic.TargetHeaterCoolerState, Characteristic.CoolingThresholdTemperature,
     Characteristic.HeatingThresholdTemperature, Characteristic.RotationSpeed, Characteristic.SwingMode]) watch(name, s, c);
-  // The unit reports what it is doing from what it was asked to do.
+  // La unidad reporta lo que está haciendo a partir de lo que se le pidió.
   const current = () => {
     const active = s.getCharacteristic(Characteristic.Active).value === 1;
     const target = s.getCharacteristic(Characteristic.TargetHeaterCoolerState).value;
@@ -104,7 +104,7 @@ const livingAC = airConditioner('Living AC', 26.5);
 airConditioner('Bedroom AC', 25);
 const thermometer = sensor('Living Thermometer', 26.5);
 
-// The room cools while the living room AC runs, and warms again when it stops.
+// La habitación se enfría mientras funciona el aire acondicionado del salón, y se calienta de nuevo cuando para.
 setInterval(() => {
   const t = thermometer.getCharacteristic(Characteristic.CurrentTemperature);
   const on = livingAC.getCharacteristic(Characteristic.Active).value === 1;
@@ -121,6 +121,6 @@ bridge.publish({
   advertiser: MDNSAdvertiser.CIAO,
 });
 
-console.log(`\n${NAME} is on the network (port ${PORT}).`);
-console.log(`Add it in the Home app: + → Add Accessory → More options… → ${NAME}, setup code ${PIN}`);
-console.log(`Setup URI (for a QR code): ${bridge.setupURI()}\n`);
+console.log(`\n${NAME} está en la red (puerto ${PORT}).`);
+console.log(`Añádelo en la app Casa: + → Añadir accesorio → Más opciones… → ${NAME}, código de configuración ${PIN}`);
+console.log(`URI de configuración (para un código QR): ${bridge.setupURI()}\n`);

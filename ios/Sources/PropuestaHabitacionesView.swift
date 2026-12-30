@@ -15,7 +15,7 @@ struct PropuestaHabitacionesView: View {
     @State private var marcadas: Set<String> = []
     /// Nombre editado de cada habitación, por su clave; sin entrada manda el propuesto.
     @State private var nombres: [String: String] = [:]
-    @State private var nombreCasa = String(localized: "My home", comment: "Name of the user's own home while it has none")
+    @State private var nombreCasa = String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno")
     @State private var confirmarSustitucion = false
     @FocusState private var escribiendo: Bool
 
@@ -81,7 +81,7 @@ struct PropuestaHabitacionesView: View {
                     }
                 }
                 Footnote(text: String(localized: "These are the rooms your connected accounts know. Untick the ones you don't want and rename any of them; the home is created only when you confirm.",
-                                      comment: "Suggested rooms: under the rooms list"))
+                                      comment: "Habitaciones sugeridas: bajo la lista de habitaciones"))
             }
         }
         if !propuesta.sinAsignar.isEmpty {
@@ -97,7 +97,7 @@ struct PropuestaHabitacionesView: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(!propuesta.habitaciones.contains { marcadas.contains($0.id) && !nombreDe($0).isEmpty }
                           || nombreCasa.trimmingCharacters(in: .whitespaces).isEmpty)
-                .confirmationDialog(model.customPlanName.map { String(localized: "Replace \($0)?", comment: "New home: replace the user's own home; the placeholder is its name") }
+                .confirmationDialog(model.customPlanName.map { String(localized: "Replace \($0)?", comment: "Casa nueva: sustituir la casa propia del usuario; el marcador es su nombre") }
                                     ?? String(localized: "Replace your home?"),
                                     isPresented: $confirmarSustitucion, titleVisibility: .visible) {
                     Button("Replace", role: .destructive) { crear() }
@@ -105,7 +105,7 @@ struct PropuestaHabitacionesView: View {
                     Text(mensajeSustitucion)
                 }
                 Footnote(text: String(localized: "Lights and air conditioners of the ticked rooms are placed already linked. Sensors, cameras, TVs and robot vacuums are not placed yet; add them from the editor.",
-                                      comment: "Suggested rooms: under the create button"))
+                                      comment: "Habitaciones sugeridas: bajo el botón de crear"))
             }
         }
     }
@@ -122,7 +122,7 @@ struct PropuestaHabitacionesView: View {
             }
             .buttonStyle(SecondaryButtonStyle())
             Footnote(text: String(localized: "Ask your robot vacuum for its current map and create the home with the rooms where they really are.",
-                                  comment: "Suggested rooms: under the Roborock floor plan button"))
+                                  comment: "Habitaciones sugeridas: bajo el botón del plano de Roborock"))
         }
     }
 
@@ -130,8 +130,8 @@ struct PropuestaHabitacionesView: View {
         VStack(spacing: 10) {
             SectionTitle("Name")
             Card(padding: 16) {
-                InputField(title: String(localized: "What do you call it?", comment: "New home: label of the name field"), text: $nombreCasa,
-                           prompt: String(localized: "My home", comment: "Name of the user's own home while it has none"), focused: escribiendo) {
+                InputField(title: String(localized: "What do you call it?", comment: "Casa nueva: etiqueta del campo del nombre"), text: $nombreCasa,
+                           prompt: String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"), focused: escribiendo) {
                     TextField("", text: $nombreCasa)
                         .textInputAutocapitalization(.words)
                         .focused($escribiendo)
@@ -159,7 +159,7 @@ struct PropuestaHabitacionesView: View {
             .accessibilityLabel(Text(verbatim: nombreDe(habitacion)))
             .accessibilityAddTraits(marcada ? .isSelected : [])
             VStack(alignment: .leading, spacing: 3) {
-                TextField(String(localized: "Room name", comment: "Suggested rooms: placeholder of a room's name field"),
+                TextField(String(localized: "Room name", comment: "Habitaciones sugeridas: marcador del campo del nombre de una habitación"),
                           text: Binding(get: { nombres[habitacion.id] ?? habitacion.nombre },
                                         set: { nombres[habitacion.id] = $0 }))
                     .font(.system(size: 16.5, weight: .semibold))
@@ -178,8 +178,8 @@ struct PropuestaHabitacionesView: View {
 
     private func detalle(_ habitacion: PropuestaHabitaciones.Habitacion) -> String {
         let cuantos = habitacion.dispositivos.isEmpty
-            ? String(localized: "No devices yet", comment: "Suggested rooms: a room a robot vacuum knows but no device is in yet")
-            : String(localized: "\(habitacion.dispositivos.count) devices", comment: "Earlier homes menu: how many devices a kept home has")
+            ? String(localized: "No devices yet", comment: "Habitaciones sugeridas: una habitación que un robot aspirador conoce pero en la que aún no hay dispositivo")
+            : String(localized: "\(habitacion.dispositivos.count) devices", comment: "Menú de casas anteriores: cuántos dispositivos tiene una casa guardada")
         let servicios = habitacion.servicios.map(nombreServicio).joined(separator: ", ")
         return servicios.isEmpty ? cuantos : "\(cuantos) · \(servicios)"
     }
@@ -206,7 +206,7 @@ struct PropuestaHabitacionesView: View {
                 }
             }
             Footnote(text: String(localized: "These devices don't say which room they are in, so they are not placed. You can link them later, in Settings → Devices or in the editor.",
-                                  comment: "Suggested rooms: under the unassigned devices"))
+                                  comment: "Habitaciones sugeridas: bajo los dispositivos sin asignar"))
         }
     }
 
@@ -244,8 +244,8 @@ struct PropuestaHabitacionesView: View {
                 : String(localized: "This iPhone keeps one home of your own. Export the current one from the editor first if you want to keep it.")
         }
         return Device.isPad
-            ? String(localized: "This iPad keeps one home of your own, and \(mac) gets the new one too.", comment: "The placeholder is the paired computer's name")
-            : String(localized: "This iPhone keeps one home of your own, and \(mac) gets the new one too.", comment: "The placeholder is the paired computer's name")
+            ? String(localized: "This iPad keeps one home of your own, and \(mac) gets the new one too.", comment: "El marcador es el nombre del ordenador enlazado")
+            : String(localized: "This iPhone keeps one home of your own, and \(mac) gets the new one too.", comment: "El marcador es el nombre del ordenador enlazado")
     }
 
     private func nombreDe(_ habitacion: PropuestaHabitaciones.Habitacion) -> String {
@@ -288,7 +288,7 @@ struct PropuestaHabitacionesView: View {
         case "smartlife", "homeassistant", "hue", "homebridge", "roborock", "homekit":
             return ConnectionLook.title(servicio)
         case "tv":
-            return String(localized: "TVs", comment: "Settings: the TV connection's title")
+            return String(localized: "TVs", comment: "Ajustes: el título de la conexión de televisores")
         default:
             return servicio
         }
@@ -376,7 +376,7 @@ struct RoborockPlanoView: View {
                 SectionTitle("Layout")
                 Card(padding: 14) { plano(importado) }
                 Footnote(text: String(localized: "The outline is the segmented floor your robot has cleaned, not the walls or doors of the house. Only the robot's current map is imported (protocol 1.0), and each room's rectangle is the box around its outline, which you can adjust in the editor.",
-                                      comment: "Roborock floor plan: what the outline is and is not"))
+                                      comment: "Plano de Roborock: qué es el contorno y qué no es"))
             }
             nombreDeLaCasa
             VStack(spacing: 10) {
@@ -388,7 +388,7 @@ struct RoborockPlanoView: View {
                     }
                 }
                 Footnote(text: String(localized: "Untick the rooms you don't want and rename any of them; the home is created only when you confirm.",
-                                      comment: "Roborock floor plan: under the rooms list"))
+                                      comment: "Plano de Roborock: bajo la lista de habitaciones"))
             }
             VStack(spacing: 10) {
                 Button {
@@ -399,7 +399,7 @@ struct RoborockPlanoView: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(!importado.mapa.segmentos.contains { marcadas.contains($0.id) && !nombreDe($0, de: importado).isEmpty }
                           || nombreCasa.trimmingCharacters(in: .whitespaces).isEmpty)
-                .confirmationDialog(model.customPlanName.map { String(localized: "Replace \($0)?", comment: "New home: replace the user's own home; the placeholder is its name") }
+                .confirmationDialog(model.customPlanName.map { String(localized: "Replace \($0)?", comment: "Casa nueva: sustituir la casa propia del usuario; el marcador es su nombre") }
                                     ?? String(localized: "Replace your home?"),
                                     isPresented: $confirmarSustitucion, titleVisibility: .visible) {
                     Button("Replace", role: .destructive) { crear(importado) }
@@ -407,7 +407,7 @@ struct RoborockPlanoView: View {
                     Text(mensajeSustitucion)
                 }
                 Footnote(text: String(localized: "Lights and air conditioners of the ticked rooms are placed already linked. Sensors, cameras, TVs and robot vacuums are not placed yet; add them from the editor.",
-                                      comment: "Suggested rooms: under the create button"))
+                                      comment: "Habitaciones sugeridas: bajo el botón de crear"))
             }
         }
     }
@@ -483,8 +483,8 @@ struct RoborockPlanoView: View {
         VStack(spacing: 10) {
             SectionTitle("Name")
             Card(padding: 16) {
-                InputField(title: String(localized: "What do you call it?", comment: "New home: label of the name field"), text: $nombreCasa,
-                           prompt: String(localized: "My home", comment: "Name of the user's own home while it has none"), focused: escribiendo) {
+                InputField(title: String(localized: "What do you call it?", comment: "Casa nueva: etiqueta del campo del nombre"), text: $nombreCasa,
+                           prompt: String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"), focused: escribiendo) {
                     TextField("", text: $nombreCasa)
                         .textInputAutocapitalization(.words)
                         .focused($escribiendo)
@@ -513,7 +513,7 @@ struct RoborockPlanoView: View {
             .accessibilityLabel(Text(verbatim: nombreDe(segmento, de: importado)))
             .accessibilityAddTraits(marcada ? .isSelected : [])
             VStack(alignment: .leading, spacing: 3) {
-                TextField(String(localized: "Room name", comment: "Suggested rooms: placeholder of a room's name field"),
+                TextField(String(localized: "Room name", comment: "Habitaciones sugeridas: marcador del campo del nombre de una habitación"),
                           text: Binding(get: { nombres[segmento.id] ?? nombreOriginal(segmento, de: importado) },
                                         set: { nombres[segmento.id] = $0 }))
                     .font(.system(size: 16.5, weight: .semibold))
@@ -521,7 +521,7 @@ struct RoborockPlanoView: View {
                     .textInputAutocapitalization(.words)
                     .submitLabel(.done)
                 Text(verbatim: String(localized: "\(segmento.area.formatted(.number.precision(.fractionLength(1)))) m²",
-                                      comment: "Roborock floor plan: a room's segmented floor area"))
+                                      comment: "Plano de Roborock: superficie de suelo segmentado de una habitación"))
                     .font(.system(size: 13.5)).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -582,8 +582,8 @@ struct RoborockPlanoView: View {
                 : String(localized: "This iPhone keeps one home of your own. Export the current one from the editor first if you want to keep it.")
         }
         return Device.isPad
-            ? String(localized: "This iPad keeps one home of your own, and \(mac) gets the new one too.", comment: "The placeholder is the paired computer's name")
-            : String(localized: "This iPhone keeps one home of your own, and \(mac) gets the new one too.", comment: "The placeholder is the paired computer's name")
+            ? String(localized: "This iPad keeps one home of your own, and \(mac) gets the new one too.", comment: "El marcador es el nombre del ordenador enlazado")
+            : String(localized: "This iPhone keeps one home of your own, and \(mac) gets the new one too.", comment: "El marcador es el nombre del ordenador enlazado")
     }
 
     /// El nombre que la cuenta da al segmento; sin nombre en la cuenta, uno neutro
@@ -591,7 +591,7 @@ struct RoborockPlanoView: View {
     private func nombreOriginal(_ segmento: RoborockMapa.Segmento,
                                 de importado: RoborockService.MapaImportado) -> String {
         importado.nombres[segmento.id]
-            ?? String(localized: "Room \(segmento.id)", comment: "Roborock floor plan: a segmented room the account has not named; the placeholder is its segment number")
+            ?? String(localized: "Room \(segmento.id)", comment: "Plano de Roborock: una habitación segmentada que la cuenta no ha nombrado; el marcador es su número de segmento")
     }
 
     private func nombreDe(_ segmento: RoborockMapa.Segmento,

@@ -26,14 +26,14 @@ final class AndroidTVTests: XCTestCase {
         #endif
     }
 
-    /// Pairs with a real Android TV: HOUSE_TEST_ATV_HOST=<address>, HOUSE_TEST_ATV_DIR=<folder>.
-    /// The test waits for the code on the TV's screen in <folder>/code.txt, then keeps the
-    /// identity in <folder>/identity.json for testRemote.
+    /// Se empareja con un Android TV real: HOUSE_TEST_ATV_HOST=<dirección>, HOUSE_TEST_ATV_DIR=<carpeta>.
+    /// La prueba espera el código en la pantalla del televisor en <carpeta>/code.txt, después guarda la
+    /// identidad en <carpeta>/identity.json para testRemote.
     @MainActor
     func testPairLive() async throws {
         guard let host = ProcessInfo.processInfo.environment["HOUSE_TEST_ATV_HOST"],
               let dir = ProcessInfo.processInfo.environment["HOUSE_TEST_ATV_DIR"],
-              ProcessInfo.processInfo.environment["HOUSE_TEST_ATV_PAIR"] != nil else { throw XCTSkip("no TV") }
+              ProcessInfo.processInfo.environment["HOUSE_TEST_ATV_PAIR"] != nil else { throw XCTSkip("sin televisor") }
         let codeURL = URL(fileURLWithPath: dir).appendingPathComponent("code.txt")
         try? FileManager.default.removeItem(at: codeURL)
         let identity = try AndroidTVIdentity.make()
@@ -54,13 +54,13 @@ final class AndroidTVTests: XCTestCase {
         print("PAIRED")
     }
 
-    /// Reads a paired TV's state (and with HOUSE_TEST_ATV_KEYS, presses those keys).
+    /// Lee el estado de un televisor emparejado (y con HOUSE_TEST_ATV_KEYS, pulsa esas teclas).
     @MainActor
     func testRemoteLive() async throws {
         guard let host = ProcessInfo.processInfo.environment["HOUSE_TEST_ATV_HOST"],
               let dir = ProcessInfo.processInfo.environment["HOUSE_TEST_ATV_DIR"],
               let data = try? Data(contentsOf: URL(fileURLWithPath: dir).appendingPathComponent("identity.json")),
-              let secrets = try JSONSerialization.jsonObject(with: data) as? [String: String] else { throw XCTSkip("not paired") }
+              let secrets = try JSONSerialization.jsonObject(with: data) as? [String: String] else { throw XCTSkip("sin emparejar") }
         let driver = AndroidTVDriver(record: TVRecord(id: "t", name: "TV", kind: "androidtv", host: host, secrets: secrets))
         var changes = 0
         driver.onChange = { changes += 1 }

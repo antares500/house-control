@@ -2,7 +2,7 @@
   "sourceLanguage" : "en",
   "strings" : {
     "NSLocalNetworkUsageDescription" : {
-      "comment" : "Privacy - Local Network Usage Description",
+      "comment" : "Privacidad - Descripción de uso de la red local",
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {

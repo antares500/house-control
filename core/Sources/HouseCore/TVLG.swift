@@ -1,28 +1,28 @@
 import Foundation
 
-/// One SSAP connection to an LG webOS TV: JSON requests and answers over a WebSocket on port
-/// 3001 (TLS with the TV's self-signed certificate) or 3000 on older sets, matched by `id`.
-/// Subscriptions answer again and again under the id they were made with.
+/// Una conexión SSAP a un televisor LG webOS: peticiones y respuestas JSON sobre un
+/// WebSocket en el puerto 3001 (TLS con el certificado autofirmado del televisor) o 3000 en aparatos viejos, emparejadas por `id`.
+/// Las suscripciones responden una y otra vez bajo el id con el que se hicieron.
 @MainActor
 final class LGConnection {
     private let socket: TVWebSocket
     private var reader: Task<Void, Never>?
     private var waiters: [String: CheckedContinuation<[String: Any], Error>] = [:]
-    /// Messages that came before anyone waited for them (a second answer to `register`).
+    /// Mensajes que llegaron antes de que nadie los esperara (una segunda respuesta a `register`).
     private var early: [String: [String: Any]] = [:]
     private var listeners: [String: ([String: Any]) -> Void] = [:]
     private var nextId = 1
     private(set) var isOpen = true
-    /// After the socket ended, for any reason but `close()`.
+    /// Después de que el socket terminó, por cualquier razón salvo `close()`.
     var onClose: (() -> Void)?
 
     private init(socket: TVWebSocket) {
         self.socket = socket
     }
 
-    /// Connects to the TV, by TLS first.
+    /// Conecta al televisor, primero por TLS.
     static func open(host: String) async throws -> LGConnection {
-        var failure: Error = ServiceFailure("The LG TV did not answer")
+        var failure: Error = ServiceFailure("El televisor LG no respondió")
         for base in [TVNet.base(host, 3001, scheme: "wss"), TVNet.base(host, 3000, scheme: "ws")] {
             guard let url = URL(string: base) else { continue }
             do {
@@ -80,7 +80,7 @@ final class LGConnection {
     private func failWaiters() {
         let waiting = waiters
         waiters = [:]
-        for (_, waiter) in waiting { waiter.resume(throwing: ServiceFailure("The connection to the LG TV closed")) }
+        for (_, waiter) in waiting { waiter.resume(throwing: ServiceFailure("La conexión con el televisor LG se cerró")) }
     }
 
     private func makeId(_ prefix: String) -> String {
@@ -88,14 +88,14 @@ final class LGConnection {
         return "\(prefix)_\(nextId)"
     }
 
-    /// Sends `message` (when given) and waits for the next message with `id`, whatever its type.
+    /// Envía `message` (cuando se da) y espera el siguiente mensaje con `id`, sea del tipo que sea.
     private func next(_ id: String, sending message: [String: Any]?, timeout: TimeInterval) async throws -> [String: Any] {
-        guard isOpen else { throw ServiceFailure("The connection to the LG TV closed") }
+        guard isOpen else { throw ServiceFailure("La conexión con el televisor LG se cerró") }
         if message == nil, let ready = early.removeValue(forKey: id) { return ready }
         let timer = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
             guard !Task.isCancelled, let waiter = self?.waiters.removeValue(forKey: id) else { return }
-            waiter.resume(throwing: ServiceFailure("The LG TV did not answer"))
+            waiter.resume(throwing: ServiceFailure("El televisor LG no respondió"))
         }
         defer { timer.cancel() }
         return try await withTaskCancellationHandler {
@@ -116,26 +116,26 @@ final class LGConnection {
         }
     }
 
-    /// One SSAP request; its payload, or the TV's error.
+    /// Una petición SSAP; su carga, o el error del televisor.
     func request(_ uri: String, _ payload: [String: Any] = [:], timeout: TimeInterval = 4) async throws -> [String: Any] {
         let id = makeId("request")
         let answer = try await next(id, sending: ["type": "request", "id": id, "uri": uri, "payload": payload], timeout: timeout)
         return try Self.payload(answer)
     }
 
-    /// The payload of an answer; throws the TV's error ("401 insufficient permissions"…).
+    /// La carga de una respuesta; lanza el error del televisor ("401 insufficient permissions"…).
     static func payload(_ answer: [String: Any]) throws -> [String: Any] {
         let payload = answer["payload"] as? [String: Any] ?? [:]
         if answer["type"] as? String == "error" {
-            throw ServiceFailure("The LG TV said: \(answer["error"] as? String ?? "error")")
+            throw ServiceFailure("El televisor LG dijo: \(answer["error"] as? String ?? "error")")
         }
         if payload["returnValue"] as? Bool == false {
-            throw ServiceFailure("The LG TV said: \(payload["errorText"] as? String ?? "it could not")")
+            throw ServiceFailure("El televisor LG dijo: \(payload["errorText"] as? String ?? "no pudo")")
         }
         return payload
     }
 
-    /// Asks for `uri`'s answers whenever it changes; `handler` hears each one, the first included.
+    /// Pide las respuestas de `uri` cada vez que cambia; `handler` oye cada una, la primera incluida.
     func subscribe(_ uri: String, id: String, _ handler: @escaping ([String: Any]) -> Void) async throws {
         listeners[id] = handler
         try await socket.send(TVNet.text(["type": "subscribe", "id": id, "uri": uri, "payload": [:] as [String: Any]]))
@@ -147,14 +147,14 @@ final class LGConnection {
         Task { @MainActor in try? await socket.send(TVNet.text(["type": "unsubscribe", "id": id, "uri": uri])) }
     }
 
-    /// Registers House Control. With a `clientKey` the TV lets it straight in; without one (or
-    /// with a key it forgot) it asks the owner, and the answer may take up to `promptTimeout`.
-    /// Returns the key to keep.
+    /// Registra House Control. Con una `clientKey` el televisor lo deja entrar directamente; sin
+    /// una (o con una que olvidó) pregunta al dueño, y la respuesta puede tardar hasta `promptTimeout`.
+    /// Devuelve la clave que guardar.
     func register(clientKey: String?, promptTimeout: TimeInterval) async throws -> String {
-        // Newer webOS wants to be asked this before registering; older ones may refuse it.
+        // webOS nuevo quiere que se le pregunte esto antes de registrar; los viejos pueden rechazarlo.
         _ = try? await request("ssap://system/getSystemInfo", timeout: 2)
-        var failure = "The LG TV turned House Control down"
-        // Newer firmware turns the signed manifest down; the unsigned one is tried next.
+        var failure = "El televisor LG rechazó House Control"
+        // El firmware nuevo rechaza el manifiesto firmado; el no firmado se prueba después.
         for signed in [true, false] {
             let id = makeId("register")
             var answer = try await next(id, sending: ["type": "register", "id": id,
@@ -164,31 +164,31 @@ final class LGConnection {
                 do {
                     answer = try await next(id, sending: nil, timeout: promptTimeout)
                 } catch {
-                    throw ServiceFailure(clientKey == nil ? "Nobody allowed House Control on the TV in time"
-                                                          : "The LG TV no longer knows House Control: pair it again")
+                    throw ServiceFailure(clientKey == nil ? "Nadie permitió House Control en el televisor a tiempo"
+                                                          : "El televisor LG ya no conoce House Control: emparéjalo otra vez")
                 }
             }
             switch answer["type"] as? String {
             case "registered":
                 let key = (answer["payload"] as? [String: Any])?["client-key"] as? String ?? clientKey
-                guard let key, !key.isEmpty else { throw ServiceFailure("The LG TV gave no key") }
+                guard let key, !key.isEmpty else { throw ServiceFailure("El televisor LG no dio ninguna clave") }
                 return key
             case "error":
-                failure = "The LG TV said: \(answer["error"] as? String ?? "no")"
+                failure = "El televisor LG dijo: \(answer["error"] as? String ?? "no")"
                 continue
             default:
-                failure = "The LG TV answered something unexpected"
+                failure = "El televisor LG respondió algo inesperado"
             }
         }
         throw ServiceFailure(failure)
     }
 }
 
-/// LG's webOS TVs, over SSAP (the protocol of LG's own remote app). Pairing asks the owner to
-/// allow House Control on the TV and leaves a client key. Volume, mute, apps, inputs, power off
-/// and typed text are requests; navigation keys go through a second "pointer" socket the TV
-/// opens on request, as LG's remote app does. While the plan watches it, the TV reports volume
-/// and app changes by itself.
+/// Televisores LG webOS, sobre SSAP (el protocolo de la app de mando de LG). El
+/// emparejamiento pide al dueño que permita House Control en el televisor y deja una clave de
+/// cliente. Volumen, silencio, apps, entradas, apagar y texto tecleado son peticiones; las
+/// teclas de navegación van por un segundo socket «puntero» que el televisor abre a petición,
+/// como hace la app de mando de LG. Mientras el plano lo mira, el televisor informa por sí mismo de cambios de volumen y de app.
 @MainActor
 final class LGTVDriver: TVDriver {
     var onChange: (() -> Void)?
@@ -197,13 +197,13 @@ final class LGTVDriver: TVDriver {
     private var connection: LGConnection?
     private var pointer: TVWebSocket?
     private var pointerReader: Task<Void, Never>?
-    /// The TV's apps and inputs, read once per driver.
+    /// Las apps y entradas del televisor, leídas una vez por controlador.
     private var launchPoints: [[String: String]]?
     private var inputs: [(id: String, name: String, appId: String?)]?
     private var watching = false
     private var reconnecting: Task<Void, Never>?
     private var loadingLists: Task<Void, Never>?
-    /// webOS has separate play and pause; this is which one "playpause" sends next.
+    /// webOS tiene reproducir y pausar separados; esto es cuál envía «playpause» la próxima vez.
     private var paused = false
 
     init(record: TVRecord, save: @escaping (TVRecord) -> Void) {
@@ -211,16 +211,16 @@ final class LGTVDriver: TVDriver {
         self.save = save
     }
 
-    // MARK: - What LG understands
+    // MARK: - Lo que entiende LG
 
-    /// Keys sent as buttons through the pointer socket.
+    /// Teclas enviadas como botones por el socket puntero.
     static let buttons: [String: String] = [
         "up": "UP", "down": "DOWN", "left": "LEFT", "right": "RIGHT", "ok": "ENTER", "back": "BACK",
         "home": "HOME", "menu": "MENU", "info": "INFO", "guide": "GUIDE", "settings": "QMENU", "mute": "MUTE",
         "0": "0", "1": "1", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6", "7": "7", "8": "8", "9": "9",
     ]
 
-    /// Keys sent as SSAP requests.
+    /// Teclas enviadas como peticiones SSAP.
     static let requests: [String: String] = [
         "play": "ssap://media.controls/play", "pause": "ssap://media.controls/pause",
         "stop": "ssap://media.controls/stop", "rewind": "ssap://media.controls/rewind",
@@ -235,8 +235,8 @@ final class LGTVDriver: TVDriver {
 
     static func buttonMessage(_ name: String) -> String { "type:button\nname:\(name)\n\n" }
 
-    /// The volume and mute in a `getVolume` answer: newer webOS nests them under "volumeStatus"
-    /// (with "muteStatus"), older webOS has "volume" and "muted" at the top.
+    /// El volumen y el silencio en una respuesta `getVolume`: webOS nuevo los anida bajo
+    /// "volumeStatus" (con "muteStatus"), webOS viejo tiene "volume" y "muted" arriba.
     static func volume(_ payload: [String: Any]) -> (volume: Int?, muted: Bool?) {
         let status = payload["volumeStatus"] as? [String: Any] ?? payload
         let volume = TVNet.number(status["volume"]).map { Int(max(0, min(100, $0)).rounded()) }
@@ -244,12 +244,12 @@ final class LGTVDriver: TVDriver {
         return (volume, muted)
     }
 
-    /// Whether a `getPowerState` state means the TV is on (its screen may still be off).
+    /// Si un estado `getPowerState` significa que el televisor está encendido (su pantalla aún puede estar apagada).
     static func isOn(powerState state: String) -> Bool {
         !["Power Off", "Suspend", "Active Standby"].contains(state)
     }
 
-    /// The MAC address of the interface the TV is using, from `connectionmanager/getinfo`.
+    /// La dirección MAC de la interfaz que usa el televisor, de `connectionmanager/getinfo`.
     static func macAddress(_ payload: [String: Any]) -> String? {
         let wired = payload["wiredInfo"] as? [String: Any], wifi = payload["wifiInfo"] as? [String: Any]
         let ordered = [wired, wifi].compactMap { $0 }
@@ -262,7 +262,7 @@ final class LGTVDriver: TVDriver {
         return nil
     }
 
-    /// `listLaunchPoints` as the panel's apps.
+    /// `listLaunchPoints` como las apps del panel.
     static func launchPoints(_ payload: [String: Any]) -> [[String: String]] {
         (payload["launchPoints"] as? [[String: Any]] ?? []).compactMap { point in
             guard let id = point["id"] as? String else { return nil }
@@ -270,7 +270,7 @@ final class LGTVDriver: TVDriver {
         }
     }
 
-    /// `getExternalInputList` as inputs, with the app each one shows as.
+    /// `getExternalInputList` como entradas, con la app como la que se muestra cada una.
     static func inputs(_ payload: [String: Any]) -> [(id: String, name: String, appId: String?)] {
         (payload["devices"] as? [[String: Any]] ?? []).compactMap { device in
             guard let id = device["id"] as? String else { return nil }
@@ -278,8 +278,8 @@ final class LGTVDriver: TVDriver {
         }
     }
 
-    /// The registration request's payload, with LG's own signed manifest for its remote app
-    /// (the one every SSAP client sends); unsigned, its permissions are merged into one list.
+    /// La carga de la petición de registro, con el manifiesto firmado propio de LG para su app
+    /// de mando (el que envía cada cliente SSAP); sin firmar, sus permisos se fusionan en una lista.
     static func registration(clientKey: String?, signed: Bool) -> [String: Any] {
         let signature = "eyJhbGdvcml0aG0iOiJSU0EtU0hBMjU2Iiwia2V5SWQiOiJ0ZXN0LXNpZ25pbmctY2VydCIsInNpZ25hdHVyZVZlcnNpb24iOjF9"
             + ".hrVRgjCwXVvE2OOSpDZ58hR+59aFNwYDyjQgKk3auukd7pcegmE2CzPCa0bJ0ZsRAcKkCTJrWo5iDzNhMBWRyaMOv5zWSrthlf7G128q"
@@ -321,7 +321,7 @@ final class LGTVDriver: TVDriver {
         return payload
     }
 
-    // MARK: - Pairing
+    // MARK: - Emparejamiento
 
     static func pair(_ record: TVRecord) async throws -> TVRecord {
         var out = record
@@ -345,13 +345,13 @@ final class LGTVDriver: TVDriver {
         return out
     }
 
-    // MARK: - Connection
+    // MARK: - Conexión
 
     private func open() async throws -> LGConnection {
         if let connection, connection.isOpen { return connection }
         connection?.close()
         connection = nil
-        guard let key = record.secrets["clientKey"] else { throw ServiceFailure("Pair this LG TV again") }
+        guard let key = record.secrets["clientKey"] else { throw ServiceFailure("Empareja este televisor LG otra vez") }
         let fresh = try await LGConnection.open(host: record.host)
         do {
             let kept = try await fresh.register(clientKey: key, promptTimeout: 8)
@@ -374,7 +374,7 @@ final class LGTVDriver: TVDriver {
         return fresh
     }
 
-    /// Runs `work` on the connection, once more on a fresh one if the kept one went stale.
+    /// Ejecuta `work` en la conexión, una vez más en una nueva si la conservada se quedó vieja.
     private func withConnection<T>(_ work: (LGConnection) async throws -> T) async throws -> T {
         let reused = connection?.isOpen == true
         do {
@@ -386,7 +386,7 @@ final class LGTVDriver: TVDriver {
     }
 
     private func subscribe(_ connection: LGConnection) async {
-        // The first answer of each is the state as it is; only later ones are changes.
+        // La primera respuesta de cada una es el estado tal cual; solo las posteriores son cambios.
         var heard: Set<String> = []
         for (uri, id) in [("ssap://audio/getVolume", "watch_volume"),
                           ("ssap://com.webos.applicationManager/getForegroundAppInfo", "watch_app")] {
@@ -411,7 +411,7 @@ final class LGTVDriver: TVDriver {
         dropPointer()
         let answer = try await withConnection { try await $0.request("ssap://com.webos.service.networkinput/getPointerInputSocket") }
         guard let path = answer["socketPath"] as? String, let url = URL(string: path) else {
-            throw ServiceFailure("The LG TV gave no remote-control socket")
+            throw ServiceFailure("El televisor LG no dio socket de mando")
         }
         let socket = try await TVWebSocket.open(url, timeout: 4)
         pointer = socket
@@ -470,8 +470,8 @@ final class LGTVDriver: TVDriver {
         }
     }
 
-    /// Reads the apps and inputs once, beside the first reading rather than in it (the list of
-    /// apps is long and slow), and says so when they are in.
+    /// Lee las apps y entradas una vez, junto a la primera lectura y no dentro de ella (la lista
+    /// de apps es larga y lenta), y avisa cuando están.
     private func loadLists(_ connection: LGConnection) {
         guard launchPoints == nil || inputs == nil, loadingLists == nil else { return }
         loadingLists = Task { @MainActor [weak self] in
@@ -496,7 +496,7 @@ final class LGTVDriver: TVDriver {
     func send(_ patch: [String: Any]) async throws {
         if let on = patch["on"] as? Bool {
             if on {
-                // Wake-on-LAN went out already; a TV that answers with its screen off gets it back.
+                // Wake-on-LAN ya salió; un televisor que responde con la pantalla apagada la recupera.
                 if let power = try? await withConnection({ try await $0.request("ssap://com.webos.service.tvpower/power/getPowerState", timeout: 2) }),
                    power["state"] as? String == "Screen Off" {
                     _ = try await withConnection { try await $0.request("ssap://com.webos.service.tvpower/power/turnOnScreen") }
@@ -538,7 +538,7 @@ final class LGTVDriver: TVDriver {
         } else if let name = Self.buttons[key] {
             try await button(name)
         } else {
-            throw ServiceFailure("An LG TV has no \(key) key")
+            throw ServiceFailure("Un televisor LG no tiene tecla \(key)")
         }
     }
 

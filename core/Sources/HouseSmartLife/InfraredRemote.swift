@@ -1,34 +1,34 @@
 import Foundation
 import HouseCore
 
-/// Drives air conditioners that are a remote control learned by an infrared blaster.
+/// Controla aires acondicionados que son un mando aprendido por un emisor infrarrojo.
 ///
-/// Such an AC is not a device with a state of its own. Tuya keeps a virtual remote in
-/// the cloud; every change is one key press (`PowerOn`, `PowerOff`, `M`, `T`, `F`) that
-/// the blaster transmits, and the cloud works out the infrared code from the state it
-/// remembers for that remote. Three things follow:
-///  - keys go out one at a time, a second apart (several in one request are refused);
-///  - nothing is transmitted while the AC is off: what changed is sent when it is switched on;
-///  - when a key is refused (code 2008) the cloud's idea of the remote usually differs
-///    from ours, e.g. it is in a mode with a fixed temperature. The rest of our state is
-///    replayed once and the key retried.
+/// Ese aire no es un dispositivo con estado propio. Tuya guarda un mando virtual en la nube;
+/// cada cambio es una pulsación (`PowerOn`, `PowerOff`, `M`, `T`, `F`) que el emisor
+/// transmite, y la nube calcula el código infrarrojo desde el estado que recuerda para ese
+/// mando. De ahí salen tres cosas:
+/// - las teclas salen de una en una, con un segundo entre ellas (varias en una petición se rechazan);
+/// - nada se transmite mientras el aire está apagado: lo que cambió se envía cuando se enciende;
+/// - cuando una tecla se rechaza (código 2008) la idea que la nube tiene del mando suele
+/// diferir de la nuestra, p. ej. está en un modo con temperatura fija. El resto de nuestro
+/// estado se repite una vez y la tecla se reintenta.
 @MainActor
 final class InfraredRemote {
     struct Rejection: Error {
         let message: String
-        /// The parts of the change that did not reach the AC.
+        /// Las partes del cambio que no llegaron al aire.
         let fields: [String]
     }
 
-    /// Seconds between two key presses of the same remote.
+    /// Segundos entre dos pulsaciones del mismo mando.
     var spacing: TimeInterval = 1.0
     private static let fields = ["on", "mode", "target", "fan"]
     private var lastKey: [String: Date] = [:]
-    /// Settings changed while the AC was off, to be sent along when it is switched on.
+    /// Ajustes cambiados mientras el aire estaba apagado, para enviarlos cuando se encienda.
     private var deferred: [String: Set<String>] = [:]
 
-    /// Brings the remote `deviceId` from where it was to `state` (the app's state with
-    /// `patch` already applied). `send` transmits one command; `note` receives log lines.
+    /// Lleva el mando `deviceId` desde donde estaba hasta `state` (el estado de la app con
+    /// `patch` ya aplicado). `send` transmite un comando; `note` recibe líneas de registro.
     func apply(patch: [String: Any], state: [String: Any], to deviceId: String,
                send: ([String: Any]) async throws -> Void, note: (String) -> Void) async throws {
         let isOn = state["on"] as? Bool ?? false
@@ -36,7 +36,7 @@ final class InfraredRemote {
         if !isOn, wanted["on"] == nil {
             guard !wanted.isEmpty else { return }
             deferred[deviceId, default: []].formUnion(wanted.keys)
-            note("off: \(wanted.keys.sorted().joined(separator: ", ")) kept for the next switch-on")
+            note("off: \(wanted.keys.sorted().joined(separator: ", ")) guardado para el próximo encendido")
             return
         }
         if wanted["on"] as? Bool == true, let kept = deferred.removeValue(forKey: deviceId) {
@@ -58,12 +58,12 @@ final class InfraredRemote {
                     replayed = true
                     var rest = state.filter { Self.fields.contains($0.key) }
                     for field in pending + keys[..<index].map(\.field) { rest[field] = nil }
-                    note("\(key.field) refused (2008): replaying \(rest.keys.sorted().joined(separator: ", "))")
+                    note("\(key.field) rechazada (2008): repitiendo \(rest.keys.sorted().joined(separator: ", "))")
                     for other in TuyaMapper.infraredKeys(patch: rest) { try? await press(other, on: deviceId, send) }
                     continue
                 }
                 let reason = tuyaCode(of: error) == "2008"
-                    ? "this remote has no infrared code for that setting (Tuya code 2008)"
+                    ? "este mando no tiene código infrarrojo para ese ajuste (código Tuya 2008)"
                     : error.localizedDescription
                 throw Rejection(message: reason, fields: pending)
             }

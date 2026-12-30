@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Settings › Language: the device's languages, or one of House Control's translations.
-/// iOS sets an app's language as it starts, so a change takes effect when the app opens again.
-/// Taken from GlassDash (`UI/LanguagePage.swift`), in the look of the settings here.
+/// Ajustes › Idioma: los idiomas del dispositivo, o una de las traducciones de House Control.
+/// iOS fija el idioma de una app al arrancar, así que un cambio surte efecto cuando la app se abre otra vez.
+/// Tomado de GlassDash (`UI/LanguagePage.swift`), con el aspecto de los ajustes de aquí.
 struct LanguagePage: View {
     @State private var chosen = AppLanguage.chosen
     @State private var askReopen = false
@@ -13,9 +13,9 @@ struct LanguagePage: View {
                 Card { row(nil) }
                 footnote(Device.isPad
                     ? String(localized: "House Control uses the first of your iPad's languages that it speaks, else English.",
-                             comment: "Language settings: under the choice that follows the device's languages")
+                             comment: "Ajustes de idioma: bajo la elección que sigue los idiomas del dispositivo")
                     : String(localized: "House Control uses the first of your iPhone's languages that it speaks, else English.",
-                             comment: "Language settings: under the choice that follows the device's languages"))
+                             comment: "Ajustes de idioma: bajo la elección que sigue los idiomas del dispositivo"))
                 Card {
                     ForEach(Array(AppLanguage.all.enumerated()), id: \.element) { index, language in
                         if index > 0 { RowDivider().padding(.leading, -52) }
@@ -30,7 +30,7 @@ struct LanguagePage: View {
             .readableWidth()
         }
         .background(Theme.background)
-        .navigationTitle(String(localized: "Language", comment: "Settings: the app's language"))
+        .navigationTitle(String(localized: "Language", comment: "Ajustes: el idioma de la app"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.background, for: .navigationBar)
         .languageReopenAlert(isPresented: $askReopen)
@@ -65,7 +65,7 @@ struct LanguagePage: View {
         .accessibilityAddTraits(language == chosen ? .isSelected : [])
     }
 
-    /// Under a language its name in the app's own language; under the device's choice, what that is now.
+    /// Bajo un idioma su nombre en el idioma propio de la app; bajo la elección del dispositivo, qué es eso ahora.
     private func detail(_ language: String?) -> String? {
         guard let language else { return AppLanguage.ownName(AppLanguage.device) }
         let name = AppLanguage.name(language)
@@ -82,8 +82,8 @@ struct LanguagePage: View {
     }
 }
 
-/// The Language row of Settings: hands its label what the app is set to, read again whenever
-/// the row comes back on screen (after the language page).
+/// La fila Idioma de Ajustes: le pasa a su etiqueta en qué está puesta la app, leído otra vez cada vez que
+/// la fila vuelve a pantalla (después de la página de idioma).
 struct LanguageRow<Label: View>: View {
     @ViewBuilder var label: (String) -> Label
     @State private var detail = LanguageChoice.current
@@ -94,28 +94,28 @@ struct LanguageRow<Label: View>: View {
 }
 
 enum LanguageChoice {
-    /// The chosen language's own name, or "Same as iPhone".
+    /// El nombre propio del idioma elegido, o «Igual que el iPhone».
     static var current: String { AppLanguage.chosen.map(AppLanguage.ownName) ?? sameAsDevice }
 
     static var sameAsDevice: String {
         Device.isPad
-            ? String(localized: "Same as iPad", comment: "Language settings: follow the device's languages")
-            : String(localized: "Same as iPhone", comment: "Language settings: follow the device's languages")
+            ? String(localized: "Same as iPad", comment: "Ajustes de idioma: seguir los idiomas del dispositivo")
+            : String(localized: "Same as iPhone", comment: "Ajustes de idioma: seguir los idiomas del dispositivo")
     }
 }
 
 extension View {
-    /// After the language changes: House Control takes it when it opens again, so offer to close it now.
+    /// Después de que cambia el idioma: House Control lo toma cuando se abre otra vez, así que ofrece cerrarla ahora.
     func languageReopenAlert(isPresented: Binding<Bool>) -> some View {
-        alert(String(localized: "Reopen House Control", comment: "Alert title after choosing another language"), isPresented: isPresented) {
-            Button(String(localized: "Close House Control", comment: "Alert button: quits the app so it opens in the new language")) {
-                // iOS gives an app its language only as it starts.
+        alert(String(localized: "Reopen House Control", comment: "Título de alerta tras elegir otro idioma"), isPresented: isPresented) {
+            Button(String(localized: "Close House Control", comment: "Botón de alerta: sale de la app para que se abra en el idioma nuevo")) {
+                // iOS solo da a una app su idioma al arrancar.
                 exit(0)
             }
-            Button(String(localized: "Later", comment: "Alert button: keep using the app in the current language for now"), role: .cancel) {}
+            Button(String(localized: "Later", comment: "Botón de alerta: seguir usando la app en el idioma actual por ahora"), role: .cancel) {}
         } message: {
             Text("House Control will be in \(AppLanguage.ownName(AppLanguage.next)) the next time it opens.",
-                 comment: "Alert after choosing another language; the placeholder is the language's own name, e.g. Deutsch")
+                 comment: "Alerta tras elegir otro idioma; el marcador es el nombre propio del idioma, p. ej. Deutsch")
         }
     }
 }

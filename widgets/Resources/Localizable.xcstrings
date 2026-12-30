@@ -5,7 +5,7 @@
       "shouldTranslate" : false
     },
     "%@ scene" : {
-      "comment" : "VoiceOver: a scene button; the placeholder is its name",
+      "comment" : "VoiceOver: un botón de ambiente; el marcador es su nombre",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -64,7 +64,7 @@
       }
     },
     "%@ scene, active" : {
-      "comment" : "VoiceOver: the scene now applied; the placeholder is its name",
+      "comment" : "VoiceOver: el ambiente ahora aplicado; el marcador es su nombre",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -123,7 +123,7 @@
       }
     },
     "%@ to %@" : {
-      "comment" : "Widget: an AC's mode and set-point, e.g. “Cool to 23°”",
+      "comment" : "Widget: el modo y la consigna de un aire acondicionado, p. ej. «Frío a 23°»",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -188,7 +188,7 @@
       }
     },
     "%@, off" : {
-      "comment" : "VoiceOver: a lamp that is off; the placeholder is its name",
+      "comment" : "VoiceOver: una lámpara que está apagada; el marcador es su nombre",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -247,7 +247,7 @@
       }
     },
     "%@, on" : {
-      "comment" : "VoiceOver: a lamp that is on; the placeholder is its name",
+      "comment" : "VoiceOver: una lámpara que está encendida; el marcador es su nombre",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -306,7 +306,7 @@
       }
     },
     "%@: lights off" : {
-      "comment" : "VoiceOver: a room whose lamps are all off; the placeholder is its name",
+      "comment" : "VoiceOver: una habitación cuyas lámparas están todas apagadas; el marcador es su nombre",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -365,7 +365,7 @@
       }
     },
     "%lld lights on" : {
-      "comment" : "Control Center: how many lamps are on; short",
+      "comment" : "Centro de control: cuántas lámparas están encendidas; corto",
       "localizations" : {
         "de" : {
           "variations" : {
@@ -550,7 +550,7 @@
       }
     },
     "%lld of %lld lights on" : {
-      "comment" : "Widget: how many of the home's lamps are on, e.g. “6 of 11 lights on”",
+      "comment" : "Widget: cuántas lámparas de la casa están encendidas, p. ej. «6 de 11 luces encendidas»",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -615,7 +615,7 @@
       }
     },
     "%lld of %lld on" : {
-      "comment" : "Room widget: how many of the room's lamps are on, e.g. “2 of 3 on”",
+      "comment" : "Widget de habitación: cuántas lámparas de la habitación están encendidas, p. ej. «2 de 3 encendidas»",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -680,7 +680,7 @@
       }
     },
     "%lld on" : {
-      "comment" : "Control Center: how many lamps are on, before the AC's set-point (“6 on · AC 23°”); very short",
+      "comment" : "Centro de control: cuántas lámparas están encendidas, antes de la consigna del aire acondicionado («6 encendidas · AA 23°»); muy corto",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -763,7 +763,7 @@
       }
     },
     "AC %@" : {
-      "comment" : "Control Center: the air conditioner's set-point, e.g. “AC 23°”; very short",
+      "comment" : "Centro de control: la consigna del aire acondicionado, p. ej. «AA 23°»; muy corto",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -822,7 +822,7 @@
       }
     },
     "AC off" : {
-      "comment" : "Widget: the air conditioner is off; short",
+      "comment" : "Widget: el aire acondicionado está apagado; corto",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -939,7 +939,7 @@
       }
     },
     "All Lights" : {
-      "comment" : "Name of the Control Center control that switches every lamp",
+      "comment" : "Nombre del control del Centro de control que conmuta cada lámpara",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -998,7 +998,7 @@
       }
     },
     "All lights off" : {
-      "comment" : "Widget: every lamp of the home is off",
+      "comment" : "Widget: cada lámpara de la casa está apagada",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1057,7 +1057,7 @@
       }
     },
     "All off" : {
-      "comment" : "Room widget: every lamp of the room is off",
+      "comment" : "Widget de habitación: cada lámpara de la habitación está apagada",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1116,7 +1116,7 @@
       }
     },
     "All on" : {
-      "comment" : "Room widget: button that switches every lamp of the room on",
+      "comment" : "Widget de habitación: botón que enciende cada lámpara de la habitación",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1639,7 +1639,7 @@
       }
     },
     "Climate" : {
-      "comment" : "Name of the widget for one air conditioner",
+      "comment" : "Nombre del widget para un aire acondicionado",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1756,7 +1756,7 @@
       }
     },
     "Cooler" : {
-      "comment" : "VoiceOver: lowers the AC's set-point by a degree",
+      "comment" : "VoiceOver: baja la consigna del aire acondicionado un grado",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1989,7 +1989,7 @@
       }
     },
     "Fan %@" : {
-      "comment" : "Climate widget: the fan speed, e.g. “Fan Auto”",
+      "comment" : "Widget de clima: la velocidad del ventilador, p. ej. «Ventilador automático»",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2048,7 +2048,7 @@
       }
     },
     "Floor Plan" : {
-      "comment" : "The floor plan editor",
+      "comment" : "El editor de planos",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2107,7 +2107,7 @@
       }
     },
     "Home" : {
-      "comment" : "Name of a home that has none",
+      "comment" : "Nombre de una casa que no tiene ninguno",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2285,7 +2285,7 @@
       }
     },
     "Light" : {
-      "comment" : "A lamp (noun)",
+      "comment" : "Una lámpara (sustantivo)",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2344,7 +2344,7 @@
       }
     },
     "Lights off" : {
-      "comment" : "Control Center: every lamp is off; short",
+      "comment" : "Centro de control: cada lámpara está apagada; corto",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2403,7 +2403,7 @@
       }
     },
     "No air conditioner in this home" : {
-      "comment" : "Widget without anything to show",
+      "comment" : "Widget sin nada que mostrar",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2462,7 +2462,7 @@
       }
     },
     "No lamps in this home yet" : {
-      "comment" : "Widget without anything to show",
+      "comment" : "Widget sin nada que mostrar",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2521,7 +2521,7 @@
       }
     },
     "No room with lamps yet" : {
-      "comment" : "Widget without anything to show",
+      "comment" : "Widget sin nada que mostrar",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2580,7 +2580,7 @@
       }
     },
     "On" : {
-      "comment" : "Shortcuts: name of an action's on/off parameter (whether to switch on)",
+      "comment" : "Atajos: nombre del parámetro encendido/apagado de una acción (si encender)",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2697,7 +2697,7 @@
       }
     },
     "Open" : {
-      "comment" : "Control Center: under House Control before the app has run; opens it",
+      "comment" : "Centro de control: bajo House Control antes de que la app se haya ejecutado; la abre",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2988,7 +2988,7 @@
       }
     },
     "Room" : {
-      "comment" : "A room of the home (widget and Shortcuts)",
+      "comment" : "Una habitación de la casa (widget y Atajos)",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3047,7 +3047,7 @@
       }
     },
     "Room %@" : {
-      "comment" : "Widget: the room's temperature, e.g. “Room 24.5°”",
+      "comment" : "Widget: la temperatura de la habitación, p. ej. «Habitación 24,5°»",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3106,7 +3106,7 @@
       }
     },
     "Rooms" : {
-      "comment" : "Widget: small caps caption over the rooms",
+      "comment" : "Widget: rótulo en versalitas sobre las habitaciones",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3165,7 +3165,7 @@
       }
     },
     "Scene" : {
-      "comment" : "A lighting scene (noun)",
+      "comment" : "Un ambiente de iluminación (sustantivo)",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3224,7 +3224,7 @@
       }
     },
     "Scene: %@" : {
-      "comment" : "Widget: the scene now applied",
+      "comment" : "Widget: el ambiente ahora aplicado",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3283,7 +3283,7 @@
       }
     },
     "Scenes" : {
-      "comment" : "Widget: small caps caption over the scene buttons; also the widget's name",
+      "comment" : "Widget: rótulo en versalitas sobre los botones de ambiente; también el nombre del widget",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3342,7 +3342,7 @@
       }
     },
     "Screen" : {
-      "comment" : "Shortcuts: the screen House Control opens on",
+      "comment" : "Atajos: la pantalla en la que se abre House Control",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3459,7 +3459,7 @@
       }
     },
     "Settings" : {
-      "comment" : "House Control's own settings",
+      "comment" : "Los ajustes propios de House Control",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3518,7 +3518,7 @@
       }
     },
     "Step" : {
-      "comment" : "Shortcuts: degrees an action changes the AC's set-point by",
+      "comment" : "Atajos: grados en que una acción cambia la consigna del aire acondicionado",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4215,7 +4215,7 @@
       }
     },
     "Turn %@ off" : {
-      "comment" : "VoiceOver: power button of an air conditioner; the placeholder is its name",
+      "comment" : "VoiceOver: botón de encendido de un aire acondicionado; el marcador es su nombre",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4274,7 +4274,7 @@
       }
     },
     "Turn %@ on" : {
-      "comment" : "VoiceOver: power button of an air conditioner; the placeholder is its name",
+      "comment" : "VoiceOver: botón de encendido de un aire acondicionado; el marcador es su nombre",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4623,7 +4623,7 @@
       }
     },
     "Warmer" : {
-      "comment" : "VoiceOver: raises the AC's set-point by a degree",
+      "comment" : "VoiceOver: sube la consigna del aire acondicionado un grado",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4740,7 +4740,7 @@
       }
     },
     "ac.fan.auto" : {
-      "comment" : "Air conditioner fan speed: automatic",
+      "comment" : "Velocidad del ventilador del aire acondicionado: automática",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -4806,7 +4806,7 @@
       }
     },
     "ac.fan.high" : {
-      "comment" : "Air conditioner fan speed",
+      "comment" : "Velocidad del ventilador del aire acondicionado",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -4872,7 +4872,7 @@
       }
     },
     "ac.fan.low" : {
-      "comment" : "Air conditioner fan speed",
+      "comment" : "Velocidad del ventilador del aire acondicionado",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -4938,7 +4938,7 @@
       }
     },
     "ac.fan.medium" : {
-      "comment" : "Air conditioner fan speed",
+      "comment" : "Velocidad del ventilador del aire acondicionado",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -5004,7 +5004,7 @@
       }
     },
     "ac.fan.turbo" : {
-      "comment" : "Air conditioner fan speed: the strongest",
+      "comment" : "Velocidad del ventilador del aire acondicionado: la más fuerte",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -5070,7 +5070,7 @@
       }
     },
     "ac.mode.auto" : {
-      "comment" : "Air conditioner mode: automatic",
+      "comment" : "Modo del aire acondicionado: automático",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -5136,7 +5136,7 @@
       }
     },
     "ac.mode.cool" : {
-      "comment" : "Air conditioner mode: cooling",
+      "comment" : "Modo del aire acondicionado: frío",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -5202,7 +5202,7 @@
       }
     },
     "ac.mode.dry" : {
-      "comment" : "Air conditioner mode: dehumidifying",
+      "comment" : "Modo del aire acondicionado: deshumidificar",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -5268,7 +5268,7 @@
       }
     },
     "ac.mode.fan" : {
-      "comment" : "Air conditioner mode: fan only, no cooling or heating",
+      "comment" : "Modo del aire acondicionado: solo ventilador, sin frío ni calor",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -5334,7 +5334,7 @@
       }
     },
     "ac.mode.heat" : {
-      "comment" : "Air conditioner mode: heating",
+      "comment" : "Modo del aire acondicionado: calor",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -5400,7 +5400,7 @@
       }
     },
     "ac.off" : {
-      "comment" : "An air conditioner's state: switched off",
+      "comment" : "Estado de un aire acondicionado: apagado",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -5466,7 +5466,7 @@
       }
     },
     "light.off" : {
-      "comment" : "A lamp's state: switched off",
+      "comment" : "Estado de una lámpara: apagada",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -5532,7 +5532,7 @@
       }
     },
     "light.on" : {
-      "comment" : "A lamp's state: switched on",
+      "comment" : "Estado de una lámpara: encendida",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -5598,7 +5598,7 @@
       }
     },
     "lights.off" : {
-      "comment" : "Every lamp of the home: switched off (plural)",
+      "comment" : "Cada lámpara de la casa: apagada (plural)",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -5664,7 +5664,7 @@
       }
     },
     "lights.on" : {
-      "comment" : "Every lamp of the home: switched on (plural)",
+      "comment" : "Cada lámpara de la casa: encendida (plural)",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -5730,7 +5730,7 @@
       }
     },
     "room %@" : {
-      "comment" : "Widget: the room's temperature after the AC's set-point, e.g. “Cool 23° · room 24.5°”",
+      "comment" : "Widget: la temperatura de la habitación tras la consigna del aire acondicionado, p. ej. «Frío 23° · habitación 24,5°»",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5789,7 +5789,7 @@
       }
     },
     "room.allOff.button" : {
-      "comment" : "Room widget: button that switches every lamp of the room off",
+      "comment" : "Widget de habitación: botón que apaga cada lámpara de la habitación",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -5855,7 +5855,7 @@
       }
     },
     "target" : {
-      "comment" : "Climate widget: under the AC's set-point temperature; small, lowercase",
+      "comment" : "Widget de clima: bajo la temperatura de consigna del aire acondicionado; pequeño, en minúsculas",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5914,7 +5914,7 @@
       }
     },
     "· %@ inside" : {
-      "comment" : "Widget: the room's temperature after the AC's state, e.g. “· 24.5° inside”",
+      "comment" : "Widget: la temperatura de la habitación tras el estado del aire acondicionado, p. ej. «· 24,5° dentro»",
       "localizations" : {
         "de" : {
           "stringUnit" : {

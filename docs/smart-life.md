@@ -1,78 +1,78 @@
-# Smart Life / Tuya devices
+# Dispositivos Smart Life / Tuya
 
-House Control controls the devices of a **Smart Life** or **Tuya Smart** account. Until you connect one,
-every device in the plan is simulated.
+House Control controla los dispositivos de una cuenta de **Smart Life** o **Tuya Smart**. Hasta que conectes una,
+todos los dispositivos del plano están simulados.
 
-## Signing in
+## Iniciar sesión
 
-You need the phone app with your devices already added to it. No Tuya developer account is required.
+Necesitas la app del teléfono con tus dispositivos ya añadidos. No hace falta cuenta de desarrollador de Tuya.
 
-1. In the phone app: **Me → ⚙ Settings → Account and Security**. Copy the **User Code** at the bottom of the screen.
-2. In House Control: right-click the menu bar icon → **Edit Home… → Connections → Smart Life**. Enter the User Code and press **Show QR code**.
-3. Scan the code with the phone app (the scanner icon on its Home tab) and confirm.
-4. The editor lists the devices of the account.
+1. En la app del teléfono: **Yo → ⚙ Ajustes → Cuenta y seguridad**. Copia el **código de usuario** al final de la pantalla.
+2. En House Control: clic derecho en el icono de la barra de menús → **Editar casa… → Conexiones → Smart Life**. Introduce el código de usuario y pulsa **Mostrar código QR**.
+3. Escanea el código con la app del teléfono (el icono del escáner en su pestaña de inicio) y confirma.
+4. El editor lista los dispositivos de la cuenta.
 
-This is the sign-in the Tuya integration of Home Assistant uses. `SmartLifeService.swift` is a Swift port of
-Tuya's open-source [`tuya-device-sharing-sdk`](https://github.com/tuya/tuya-device-sharing-sdk) and presents
-the same client identifier to Tuya. Requests are AES-GCM encrypted and HMAC-SHA256 signed.
+Es el inicio de sesión que usa la integración de Tuya de Home Assistant. `SmartLifeService.swift` es un port a Swift del
+[`tuya-device-sharing-sdk`](https://github.com/tuya/tuya-device-sharing-sdk) de código abierto de Tuya y presenta
+el mismo identificador de cliente a Tuya. Las peticiones van cifradas con AES-GCM y firmadas con HMAC-SHA256.
 
-The session is stored in `~/Library/Application Support/HouseControl/smartlife.json`, readable only by your
-user, and is refreshed automatically. **Sign out** in the editor deletes it.
+La sesión se guarda en `~/Library/Application Support/HouseControl/smartlife.json`, legible solo por tu
+usuario, y se refresca automáticamente. **Cerrar sesión** en el editor la borra.
 
-## Linking devices to the plan
+## Enlazar dispositivos al plano
 
-Select a lamp or an AC in the editor, choose its device under **Real device**, and press **Save & apply**.
+Selecciona una lámpara o un aire acondicionado en el editor, elige su dispositivo en **Dispositivo real** y pulsa **Guardar y aplicar**.
 
-- A lamp's sliders follow the plan: picking a device sets the capabilities it reports (`brightness`, `temp`,
-  `color`); adjust them under **What it can do** if the device reports less than it can do. A smart plug has
-  none and only switches.
-- For an AC you can also pick a **thermometer** in the same room. The sheet then shows the measured room
-  temperature instead of an estimate.
+- Los controles deslizantes de una lámpara siguen el plano: al elegir un dispositivo se ponen las capacidades que reporta (`brightness`, `temp`,
+  `color`); ajústalas en **Qué puede hacer** si el dispositivo reporta menos de lo que puede hacer. Un enchufe inteligente no tiene
+  ninguna y solo conmuta.
+- Para un aire acondicionado también puedes elegir un **termómetro** en la misma habitación. La ficha muestra entonces la temperatura
+  medida de la habitación en vez de una estimación.
 
-While the panel is open, the app reads the state of all linked devices every 12 seconds, so changes made in
-the phone app or on a wall switch show up.
+Mientras el panel está abierto, la app lee el estado de todos los dispositivos enlazados cada 12 segundos, así que se ven los cambios hechos en
+la app del teléfono o en un interruptor de pared.
 
-## What is supported
+## Qué está soportado
 
-| Device | Works | How |
+| Dispositivo | Funciona | Cómo |
 | --- | --- | --- |
-| Smart plugs, switches | On / off | `switch_1`, `switch`, or the code named in `codes.switch` |
-| Bulbs, LED strips | On / off, brightness, white temperature, colour | `switch_led`, `bright_value(_v2)`, `temp_value(_v2)`, `colour_data(_v2)` |
-| Wi-Fi air conditioners | Power, temperature, mode, fan speed, sleep, eco | `switch`, `temp_set`, `mode`, `fan_speed_enum` / `windspeed`, `sleep`, `eco` |
-| Infrared air conditioners | Power, temperature, mode, fan speed | `PowerOn`, `PowerOff`, `T`, `M`, `F` — see below |
-| Temperature sensors | Room temperature for an AC | `temp_current`, `va_temperature` |
+| Enchufes inteligentes, interruptores | Encendido / apagado | `switch_1`, `switch`, o el código nombrado en `codes.switch` |
+| Bombillas, tiras LED | Encendido / apagado, brillo, temperatura de blanco, color | `switch_led`, `bright_value(_v2)`, `temp_value(_v2)`, `colour_data(_v2)` |
+| Aires acondicionados Wi-Fi | Encendido, temperatura, modo, velocidad del ventilador, sueño, eco | `switch`, `temp_set`, `mode`, `fan_speed_enum` / `windspeed`, `sleep`, `eco` |
+| Aires acondicionados por infrarrojos | Encendido, temperatura, modo, velocidad del ventilador | `PowerOn`, `PowerOff`, `T`, `M`, `F` — ver abajo |
+| Sensores de temperatura | Temperatura de la habitación para un aire acondicionado | `temp_current`, `va_temperature` |
 
-Value ranges come from each device's own specification, so bulbs with a 0–255 scale and bulbs with a
-10–1000 scale behave the same.
+Los rangos de valores vienen de la especificación de cada dispositivo, así que las bombillas con escala 0–255 y las de
+10–1000 se comportan igual.
 
-An AC only shows the controls its device has a function for. Airflow direction, Sleep and Eco are simulated
-extras of the demo; on a real AC they appear only when the device offers them.
+Un aire acondicionado solo muestra los controles para los que su dispositivo tiene función. La dirección del flujo de aire, el sueño y el eco son extras
+simulados de la demostración; en un aire real solo aparecen cuando el dispositivo los ofrece.
 
-## Infrared air conditioners
+## Aires acondicionados por infrarrojos
 
-An AC driven by an infrared blaster ("universal remote") is not a device with a state of its own. Tuya keeps
-a *virtual remote* in the cloud; every change is a key press that the blaster transmits, and the cloud works
-out the infrared code from the state it remembers for that remote. That shapes how the app behaves:
+Un aire acondicionado controlado por un emisor de infrarrojos («mando universal») no es un dispositivo con estado propio. Tuya guarda
+un *mando virtual* en la nube; cada cambio es una pulsación de tecla que el emisor transmite, y la nube calcula
+el código infrarrojo a partir del estado que recuerda para ese mando. Eso condiciona cómo se comporta la app:
 
-- **One key at a time.** A change of mode and temperature is two transmissions, a second apart. Expect one
-  beep per key.
-- **Nothing is sent while the AC is off.** Change the fan speed of an AC that is off and it is sent along
-  when you switch it on.
-- **The state is assumed.** Infrared is one-way. The panel shows what was last sent from this app; it does
-  not notice the physical remote, and it does not see changes made in the phone app.
-- **A refused key is replayed.** If the cloud answers `2008` ("command or value not support") the state it
-  remembers usually differs from the app's — for example it is in Auto or Dry mode, where many units have a
-  fixed temperature. The app then re-sends its whole state (power, mode, temperature, fan) and tries once
-  more. If the key is refused again, that remote really has no infrared code for the setting; the panel
-  says so and returns to the previous value.
-- **The numbering is the common one:** modes `0` cool, `1` heat, `2` auto, `3` fan, `4` dry; fan speeds
-  `0` auto, `1` low, `2` medium, `3` high. A unit that lacks one of them refuses it.
-- **No airflow, sleep or eco.** Tuya's infrared key set has no such keys, so the sheet does not show them.
+- **Una tecla cada vez.** Un cambio de modo y temperatura son dos transmisiones, con un segundo de diferencia. Espera un
+  pitido por tecla.
+- **No se envía nada con el aire apagado.** Cambia la velocidad del ventilador de un aire apagado y se enviará
+  cuando lo enciendas.
+- **El estado se supone.** El infrarrojo es unidireccional. El panel muestra lo último enviado desde esta app; no
+  se entera del mando físico, ni ve los cambios hechos en la app del teléfono.
+- **Una tecla rechazada se repite.** Si la nube responde `2008` («command or value not support») el estado que
+  recuerda suele diferir del de la app — por ejemplo está en modo Auto o Dry, donde muchas unidades tienen una
+  temperatura fija. La app reenvía entonces todo su estado (encendido, modo, temperatura, ventilador) y lo intenta una vez
+  más. Si la tecla se rechaza de nuevo, ese mando realmente no tiene código infrarrojo para ese ajuste; el panel
+  lo dice y vuelve al valor anterior.
+- **La numeración es la común:** modos `0` frío, `1` calor, `2` auto, `3` ventilador, `4` seco; velocidades de ventilador
+  `0` auto, `1` baja, `2` media, `3` alta. Una unidad a la que le falte una la rechaza.
+- **Sin flujo de aire, sueño ni eco.** El juego de teclas infrarrojas de Tuya no tiene esas teclas, así que la ficha no las muestra.
 
-## When a device does not react
+## Cuando un dispositivo no reacciona
 
-**Reveal Device Log** in the menu bar icon's right-click menu opens `events.log`: every command sent to a
-real device and what the cloud answered. That is the first place to look.
+**Mostrar registro de dispositivos** en el menú de clic derecho del icono de la barra de menús abre `events.log`: cada comando enviado a un
+dispositivo real y lo que respondió la nube. Es el primer sitio donde mirar.
 
 ```
 2026-01-12T21:14:03+02:00 kitchen.ac T=25 → command or value not support (code 2008)
@@ -83,36 +83,36 @@ real device and what the cloud answered. That is the first place to look.
 2026-01-12T21:14:07+02:00 kitchen.ac T=25 → ok
 ```
 
-| Code | Meaning | What to do |
+| Código | Significado | Qué hacer |
 | --- | --- | --- |
-| `2001` | The device is offline | Check its power and Wi-Fi in the phone app. A device paired only over Bluetooth cannot be reached through the cloud |
-| `2008` | The device does not accept that command or value | For a lamp: remove the capability it does not have. For an infrared AC: see above |
-| `1109` | Invalid parameter | Usually several infrared keys in one request; should not happen with this app |
+| `2001` | El dispositivo está sin conexión | Comprueba su alimentación y Wi-Fi en la app del teléfono. Un dispositivo emparejado solo por Bluetooth no se puede alcanzar a través de la nube |
+| `2008` | El dispositivo no acepta ese comando o valor | Para una lámpara: quita la capacidad que no tiene. Para un aire por infrarrojos: ver arriba |
+| `1109` | Parámetro no válido | Normalmente varias teclas infrarrojas en una petición; no debería pasar con esta app |
 
-To see exactly what the cloud knows about a device — its category, its functions and their ranges, its
-current status — run the read-only diagnostic with its device ID (shown in the editor):
+Para ver exactamente qué sabe la nube de un dispositivo — su categoría, sus funciones y sus rangos, su
+estado actual — ejecuta el diagnóstico de solo lectura con su ID de dispositivo (mostrado en el editor):
 
 ```bash
 build/HouseControl.app/Contents/MacOS/HouseControl --diagnose <device id>
 ```
 
-It sends nothing to the device.
+No envía nada al dispositivo.
 
-## Alternative: a Tuya Cloud project
+## Alternativa: un proyecto Tuya Cloud
 
-If you have a cloud project on [platform.tuya.com](https://platform.tuya.com) with your app account linked
-to it (**Devices → Link App Account**), you can use its credentials instead: **Edit Home… → Smart Life →
-Advanced**. Enter the Access ID, the Access Secret and the data center of the project.
+Si tienes un proyecto en la nube en [platform.tuya.com](https://platform.tuya.com) con tu cuenta de la app enlazada
+a él (**Devices → Link App Account**), puedes usar sus credenciales en su lugar: **Editar casa… → Smart Life →
+Avanzado**. Introduce el Access ID, el Access Secret y el centro de datos del proyecto.
 
-The QR sign-in takes precedence when both are set. The cloud-project client (`TuyaService.swift`) covers the
-same devices but has seen far less real-world use than the QR route.
+El inicio de sesión con QR tiene precedencia cuando ambos están puestos. El cliente del proyecto en la nube (`TuyaService.swift`) cubre los
+mismos dispositivos pero ha tenido mucho menos uso real que la vía del QR.
 
-## How it is put together
+## Cómo está montado
 
-| File | Role |
+| Archivo | Papel |
 | --- | --- |
-| `SmartLifeService.swift` | QR login, token refresh, the encrypted request envelope, device list / status / specification / commands |
-| `TuyaService.swift` | The Tuya Cloud project client, and `TuyaMapper`, which translates between the app's state and Tuya data points |
-| `InfraredRemote.swift` | Key sequencing for infrared ACs |
-| `AppDelegate.swift` | Queues commands per device, polls state, reports results to the panel |
-| `web/src/store.js` | Coalesces changes into few commands and rolls back the ones a device refuses |
+| `SmartLifeService.swift` | Inicio de sesión con QR, refresco de token, la envoltura cifrada de peticiones, lista / estado / especificación / comandos de dispositivos |
+| `TuyaService.swift` | El cliente del proyecto Tuya Cloud, y `TuyaMapper`, que traduce entre el estado de la app y los puntos de datos de Tuya |
+| `InfraredRemote.swift` | Secuenciación de teclas para aires por infrarrojos |
+| `AppDelegate.swift` | Encola comandos por dispositivo, sondea el estado, reporta resultados al panel |
+| `web/src/store.js` | Fusiona cambios en pocos comandos y revierte los que un dispositivo rechaza |

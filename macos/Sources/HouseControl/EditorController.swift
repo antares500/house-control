@@ -15,7 +15,7 @@ final class EditorController: NSObject, NSWindowDelegate {
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         super.init()
-        window.title = cadena("House Control — Edit Home", comment: "Editor window title")
+        window.title = cadena("House Control — Edit Home", comment: "Título de la ventana del editor")
         window.titlebarAppearsTransparent = true
         window.backgroundColor = NSColor(calibratedRed: 0.04, green: 0.055, blue: 0.1, alpha: 1)
         window.appearance = NSAppearance(named: .darkAqua)
@@ -34,7 +34,7 @@ final class EditorController: NSObject, NSWindowDelegate {
 
     func setDirty(_ dirty: Bool) {
         isDirty = dirty
-        window.isDocumentEdited = dirty // the dot in the close button
+        window.isDocumentEdited = dirty // el punto en el botón de cerrar
     }
 
     /// El botón de cerrar y ⌘W preguntan antes si hay cambios sin guardar.
@@ -62,7 +62,7 @@ final class EditorController: NSObject, NSWindowDelegate {
         alert.informativeText = cadena("Your edits to the plan are not saved yet. If you don’t save them, they are lost.")
         alert.addButton(withTitle: cadena("Save"))
         alert.addButton(withTitle: cadena("Cancel"))
-        let discard = alert.addButton(withTitle: cadena("Discard", comment: "Button: throw away the unsaved changes"))
+        let discard = alert.addButton(withTitle: cadena("Discard", comment: "Botón: tirar los cambios sin guardar"))
         discard.keyEquivalent = "d"
         discard.keyEquivalentModifierMask = .command
         if #available(macOS 11.0, *) { discard.hasDestructiveAction = true }

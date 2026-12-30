@@ -15,20 +15,20 @@ const DEMO_PLANS = [
   { id: 'studio', name: t('Demo · Studio') },
   { id: 'house', name: t('Demo · House on two floors') },
 ];
-const STAGE_INSETS = [62, 50]; // header above, panel overlap below
+const STAGE_INSETS = [62, 50]; // cabecera arriba, solape del panel abajo
 
 const app = document.getElementById('app');
 if (isNative) document.documentElement.classList.add('native');
 if (isPhone) document.documentElement.classList.add('ios');
 if (isPad) document.documentElement.classList.add('ipad');
 
-// ?safeTop=62&safeBottom=34 stands in for a phone's safe areas when its layout is looked at in a browser.
+// ?safeTop=62&safeBottom=34 sustituye a las áreas seguras de un teléfono al mirar su diseño en un navegador.
 for (const edge of ['top', 'bottom']) {
   const px = Number(new URLSearchParams(location.search).get(edge === 'top' ? 'safeTop' : 'safeBottom'));
   if (isPhone && px) document.documentElement.style.setProperty(`--safe-${edge}-preview`, `${px}px`);
 }
 
-// Height of the status bar / Dynamic Island on a phone; 0 everywhere else.
+// Altura de la barra de estado / Dynamic Island en un teléfono; 0 en cualquier otro sitio.
 function safeAreaTop() {
   const probe = document.body.appendChild(h('div', { style: { position: 'fixed', paddingTop: 'var(--safe-top-preview, env(safe-area-inset-top, 0px))' } }));
   const top = parseFloat(getComputedStyle(probe).paddingTop) || 0;
@@ -57,9 +57,9 @@ async function boot() {
 
   const store = createStore(config);
   const linked = [...config.lights, ...config.acs, ...config.vacuums, ...config.tvs].some(isLinked);
-  // Never invent a starting state for real hardware: it reports its own.
+  // Nunca inventes un estado inicial para hardware real: él informa del suyo.
   if (!store.restored && !linked) {
-    // First launch: start with something worth looking at.
+    // Primer arranque: empieza con algo que merezca la pena mirar.
     const first = config.scenes.find((s) => s.id === 'cozy') || config.scenes[1] || config.scenes[0];
     if (first) store.applyScene(first.id);
     if (config.acs[0]) store.setAC(config.acs[0].id, { on: true, target: 23 });
@@ -71,7 +71,7 @@ async function boot() {
     onMenu: (anchor, reason) => {
       if (reason === 'escape') post('close');
       else if (reason === 'agent') post('openAgent');
-      else if (isPhone) post('openSettings'); // plans, sync and sign-in are native screens there
+      else if (isPhone) post('openSettings'); // los planos, la sincronización y el inicio de sesión son pantallas nativas ahí
       else planMenu(anchor);
     },
   });
@@ -81,7 +81,7 @@ async function boot() {
       level: savedLevel(config),
       onLevel(id) {
         panel.levelShown(id);
-        try { localStorage.setItem(levelKey(config), id); } catch { /* private mode */ }
+        try { localStorage.setItem(levelKey(config), id); } catch { /* modo privado */ }
       },
       onHover: panel.showTooltip,
       onView: panel.viewMoved,
@@ -99,11 +99,11 @@ async function boot() {
 
   panel.attach(world);
 
-  // A phone stacks the stage over the controls; a wide or folded one (iPhone Duo) may put
-  // them side by side or break them at the fold (ui/layout.js). The native app reports
-  // the fold whenever the hinge moves.
+  // Un teléfono apila el escenario sobre los controles; uno ancho o plegado (iPhone Duo) puede ponerlos
+  // uno junto al otro o separarlos por el pliegue (ui/layout.js). La app nativa informa de
+  // el pliegue cada vez que se mueve la bisagra.
   const root = document.documentElement;
-  // ?fold=455,0,40,669 stands in for a half-folded iPhone Duo's fold (x,y,width,height) in a browser.
+  // ?fold=455,0,40,669 sustituye al pliegue de un iPhone Duo medio plegado (x,y,ancho,alto) en un navegador.
   const [fx, fy, fw, fh] = (new URLSearchParams(location.search).get('fold') || '').split(',').map(Number);
   let fold = window.__HOUSE_BOOT__?.fold || (fh ? { x: fx, y: fy, width: fw, height: fh } : null);
   let layout = null;
@@ -112,7 +112,7 @@ async function boot() {
     if (!isPhone) return;
     const next = phoneLayout(innerWidth, innerHeight, fold, { pad: isPad });
     const wide = innerWidth >= 600;
-    // Opening a Duo replays the sweep the panel plays when it appears.
+    // Abrir un Duo repite el barrido que el panel reproduce al aparecer.
     if (layout && wide && !wasWide) world.intro();
     wasWide = wide;
     if (sameLayout(layout, next)) return;
@@ -130,9 +130,9 @@ async function boot() {
   window.addEventListener('resize', applyLayout);
   applyLayout();
 
-  // On a phone the header sits lower (status bar) but is closer to the model; with the
-  // stage to itself (beside the controls, or above the fold) nothing covers its foot.
-  // The floor buttons of a home on several floors sit under the model: it moves up clear of them.
+  // En un teléfono la cabecera está más baja (barra de estado) pero más cerca del modelo; con el
+  // escenario para él solo (junto a los controles, o sobre el pliegue) nada tapa su pie.
+  // Los botones de planta de una casa de varias plantas van bajo el modelo: este sube para dejarlos libres.
   const floorsInset = config.levels.length > 1 ? 44 : 0;
   function applyInsets() {
     if (isPhone) world.setInsets(50 + safeAreaTop(), (layout?.kind === 'stack' ? 36 : 0) + floorsInset);
@@ -147,8 +147,8 @@ async function boot() {
   incoming.hidden = () => { hide(); panel.closeSheet(); if (panel.room !== 'all') panel.selectRoom('all'); };
   incoming.setNotch = (x) => panel.setNotch(x);
   if (isPhone) {
-    // Swiping in from the left edge goes back from a device sheet, as it does everywhere on iOS
-    // (beside the 3D stage, from the sheet's own left edge).
+    // Deslizar desde el borde izquierdo vuelve atrás desde una hoja de dispositivo, como en todo iOS
+    // (junto al escenario 3D, desde el propio borde izquierdo de la hoja).
     let edge = null;
     window.addEventListener('pointerdown', (ev) => {
       const left = layout?.kind === 'split' ? layout.end : 0;
@@ -164,8 +164,8 @@ async function boot() {
   incoming.applyRemote = (update) => store.applyRemote(update);
   incoming.adopt = (state) => store.adopt(state);
   incoming.share = () => store.share();
-  // Widgets and controls: what they changed while the app was away is run here, where it
-  // reaches the devices; a widget's tap on a lamp or a scene opens that in the panel.
+  // Widgets y controles: lo que cambiaron mientras la app no estaba se ejecuta aquí, donde
+  // llega a los dispositivos; la pulsación de un widget en una lámpara o una escena abre eso en el panel.
   incoming.widget = (actions) => {
     store.source = 'Widget';
     try {
@@ -182,14 +182,14 @@ async function boot() {
     else if (store.lightCfg.has(id)) panel.openSheet({ kind: 'light', id });
     else if (config.rooms.some((r) => r.id === id)) { panel.closeSheet(); panel.selectRoom(id); }
   };
-  // AI Access: an AI assistant's requests are run here, where the state of every device lives.
+  // Acceso IA: las peticiones de un asistente de IA se ejecutan aquí, donde vive el estado de cada dispositivo.
   const agent = createAgent({
     store, config, raw,
     render: (room) => renderShot(config, store, room),
     onAction: ({ client, summary }) => { if (summary) panel.toast(summary, client || t('AI')); },
   });
   incoming.agent = async (request) => {
-    store.source = request.client || 'AI'; // the other views say who made the change
+    store.source = request.client || 'AI'; // las demás vistas dicen quién hizo el cambio
     try {
       return JSON.stringify(await agent.handle(request));
     } finally {
@@ -198,7 +198,7 @@ async function boot() {
   };
   incoming.agentLive = (live) => panel.setAgentLive(Boolean(live));
   panel.setAgentLive(Boolean(window.__HOUSE_BOOT__?.agentLive));
-  // 'on', 'off' or 'needsApproval' (switched on, waiting to be allowed in System Settings).
+  // 'on', 'off' o 'needsApproval' (encendido, esperando permiso en Ajustes del Sistema).
   let openAtLogin = window.__HOUSE_BOOT__?.openAtLogin || 'off';
   incoming.openAtLogin = (state) => { openAtLogin = state; };
 
@@ -211,7 +211,7 @@ async function boot() {
     panel.toast(t('{name}: {message}', { name, message }));
     haptic('error');
   };
-  // The loop pauses whenever the page is hidden; any sign of life resumes it.
+  // El bucle se pausa cada vez que la página se oculta; cualquier señal de vida lo reanuda.
   const resume = () => { if (!document.hidden) world.setRunning(true); };
   document.addEventListener('visibilitychange', () => (document.hidden ? hide() : resume()));
   for (const type of ['focus', 'pageshow', 'pointermove', 'pointerdown']) window.addEventListener(type, resume, { passive: true });
@@ -253,7 +253,7 @@ async function boot() {
     openMenu(panel.anchorMenu, anchor, items);
   }
 
-  // ⌘, opens the Mac's Settings window, as in every Mac app (the panel has no menu bar of its own).
+  // ⌘, abre la ventana de Ajustes del Mac, como en toda app de Mac (el panel no tiene barra de menús propia).
   if (isNative && !isPhone) {
     window.addEventListener('keydown', (ev) => {
       if (ev.metaKey && ev.key === ',') { ev.preventDefault(); post('openSettings'); }
@@ -272,17 +272,17 @@ async function boot() {
   post('ready', { summary: store.summary() });
   post('timers', { timers: store.timers() });
   if (isNative) publishWidgets(config, store);
-  window.__house = { store, world, panel, config }; // handy in the dev console
+  window.__house = { store, world, panel, config }; // útil en la consola de desarrollo
 }
 
-// The floor a home on several floors was last looked at, kept per home.
+// La planta de una casa de varias plantas que se miró por última vez, guardada por casa.
 const levelKey = (config) => `house.level:${config.name}`;
 function savedLevel(config) {
   try { return localStorage.getItem(levelKey(config)); } catch { return null; }
 }
 
-// A still of the 3D model for an AI checking its own edit: a second, off-screen world
-// rendered once and thrown away, so the panel's own view is left as it is.
+// Una imagen fija del modelo 3D para una IA que comprueba su propia edición: un segundo mundo fuera de pantalla
+// dibujado una vez y desechado, para que la vista propia del panel quede como está.
 async function renderShot(config, store, room) {
   const canvas = h('canvas', { style: { width: '100%', height: '100%', display: 'block' } });
   const holder = h('div', { style: { position: 'fixed', left: '-4000px', top: '0', width: '880px', height: '660px', pointerEvents: 'none' } }, canvas);

@@ -1,7 +1,7 @@
-// The AI Access window: start and stop the private link, hand it to an assistant, choose
-// what the assistant may do, and watch what it does. The native shell owns the link
-// (AgentController.swift) and sends its status here; in a plain browser a stand-in
-// plays the same states so the page can be worked on with `vite dev`.
+// La ventana de Acceso IA: arranca y para el enlace privado, pásalo a un asistente, elige
+// lo que el asistente puede hacer, y mira lo que hace. La carcasa nativa es dueña del enlace
+// (AgentController.swift) y envía su estado aquí; en un navegador normal un sustituto
+// reproduce los mismos estados para poder trabajar la página con `vite dev`.
 import { h, richText } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { isNative, post, incoming } from '../bridge.js';
@@ -27,10 +27,10 @@ export function bootConsole(root) {
   let tab = 'chat';
   const send = isNative ? post : fakeNative((s) => { status = s; render(); });
 
-  /* ---------- skeleton ---------- */
+  /* ---------- esqueleto ---------- */
 
-  // The ring is four still gradients stacked under the core; their opacities drift, so the colours
-  // seem to flow around it. Only opacity animates: WebKit composites it without repainting.
+  // El anillo son cuatro degradados quietos apilados bajo el núcleo; sus opacidades derivan, así que los colores
+  // parecen fluir a su alrededor. Solo se anima la opacidad: WebKit lo compone sin repintar.
   const orb = h('div.orb', h('div.orb-glow'),
     h('div.orb-ring', h('i.c1'), h('i.c2'), h('i.c3'), h('i.dim')),
     h('div.orb-core', icon('sparkles', 30, 1.8)));
@@ -83,7 +83,7 @@ export function bootConsole(root) {
   const page = h('div.agent', hero, linkCard, connectCard, permsCard, activityCard, footer);
   root.replaceChildren(page);
 
-  /* ---------- pieces ---------- */
+  /* ---------- piezas ---------- */
 
   function row(iconName, title, text, control) {
     return h('div.row', h('div.row-icon', icon(iconName, 16)), h('div.row-text', h('div.row-title', title), h('div.row-sub', text)), control);
@@ -127,7 +127,7 @@ export function bootConsole(root) {
   }
 
   function chatPrompt() {
-    // Pasted by the person as their own message, so in their language.
+    // Pegado por la persona como su propio mensaje, así que en su idioma.
     return `${t('You can control my home with House Control. Open this private link and follow its instructions: {link}', { link: status.link })}\n\n`;
   }
 
@@ -204,7 +204,7 @@ export function bootConsole(root) {
   let shownLocal = null;
   function renderFeed() {
     const entries = (status.activity || []).slice().reverse();
-    // Reads ("Looked at the home") are folded into the action that follows them.
+    // Las lecturas ("Miró la casa") se pliegan en la acción que las sigue.
     const visible = entries.filter((e, i) => !e.quiet || i === 0 || !entries[i - 1] || entries[i - 1].client !== e.client).slice(0, 40);
     if (!visible.length) {
       feed.replaceChildren(h('li.empty', icon('sparkles', 16), h('span', status.state === 'live'
@@ -223,7 +223,7 @@ export function bootConsole(root) {
     }));
   }
 
-  /* ---------- state ---------- */
+  /* ---------- estado ---------- */
 
   function render() {
     const s = status.state;
@@ -262,7 +262,7 @@ export function bootConsole(root) {
     linkCard.classList.toggle('hidden', s !== 'live');
     const local = status.reach === 'local';
     if (local !== shownLocal) {
-      // Assistants in the cloud cannot reach 127.0.0.1: on this Mac only, apps on the Mac are the audience.
+      // Los asistentes en la nube no pueden llegar a 127.0.0.1: solo en este Mac, el público son las apps del Mac.
       shownLocal = local;
       if (local && tab === 'chat') tab = 'code';
       if (!local && tab === 'code' && s !== 'live') tab = 'chat';
@@ -293,7 +293,7 @@ export function bootConsole(root) {
   window.__agent = { get status() { return status; }, set status(s) { status = s; render(); }, render };
 }
 
-// In a browser there is no native side: play its part, so the page can be designed and filmed.
+// En un navegador no hay lado nativo: haz su papel, para poder diseñar y filmar la página.
 function fakeNative(update) {
   let s = { state: 'off', reach: 'internet', autoStop: '8h', control: true, edit: true, activity: [], canUndo: false, tunnel: { installed: true } };
   const set = (patch) => { s = { ...s, ...patch }; update(s); };
@@ -305,15 +305,15 @@ function fakeNative(update) {
         const base = s.reach === 'local' ? 'http://127.0.0.1:7419' : 'https://quiet-harbor-lamp-meadow.trycloudflare.com';
         const link = `${base}/k3VbQ9mX2pLr8tNw4yHc0A`;
         set({ state: 'live', link, mcp: `${link}/mcp`, startedAt: Date.now(), stopsAt: s.autoStop === 'never' ? null : Date.now() + (s.autoStop === '1h' ? 1 : 8) * 3600e3 });
-        log('House Control', 'Link is live');
+        log('House Control', t('Link is live'));
       }, 1600);
     } else if (type === 'agent.stop') {
-      if (s.state === 'live') log('House Control', 'Stopped — the link no longer works');
+      if (s.state === 'live') log('House Control', t('Stopped — the link no longer works'));
       set({ state: 'off', link: null, mcp: null });
     } else if (type === 'agent.settings') {
       set(Object.fromEntries(Object.entries(payload).filter(([, v]) => v != null)));
     } else if (type === 'agent.undo') {
-      log('House Control', 'Undid the last floor plan change');
+      log('House Control', t('Undid the last floor plan change'));
       set({ canUndo: false });
     } else if (type === 'agent.open') {
       window.open(payload.url, '_blank');

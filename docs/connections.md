@@ -1,244 +1,244 @@
-# Connecting real devices
+# Conectar dispositivos reales
 
-House Control links the lamps, plugs and air conditioners of your floor plan to real devices on five platforms.
-One home can mix them: Hue lamps, a Home Assistant air conditioner, a Smart Life plug and a Homebridge accessory side
-by side.
-Everything you do not link stays simulated.
+House Control enlaza las lámparas, enchufes y aires acondicionados de tu plano a dispositivos reales en cinco plataformas.
+Una casa puede mezclarlas: lámparas Hue, un aire acondicionado de Home Assistant, un enchufe Smart Life y un accesorio Homebridge lado
+a lado.
+Todo lo que no enlazas sigue simulado.
 
-| Platform | Mac | iPhone | How it connects | What you need |
+| Plataforma | Mac | iPhone | Cómo se conecta | Qué necesitas |
 | --- | --- | --- | --- | --- |
-| **Smart Life / Tuya** | ✓ | ✓ | Tuya's cloud, signed in with a QR code | The Smart Life or Tuya Smart app — see [smart-life.md](smart-life.md) |
-| **Home Assistant** | ✓ | ✓ (from the Mac) | Your server's API, on your network | A long-lived access token |
-| **Philips Hue** | ✓ | ✓ (from the Mac) | The Hue Bridge's own API, on your network | Press the bridge's button once |
-| **Homebridge** | ✓ | ✓ (from the Mac) | The Homebridge UI's API, on your network | The user name and password of its web page |
-| **Roborock** | ✓ | ✓ | Roborock's cloud, like the Roborock app | The Roborock app account's email, and a code it gets |
-| **Apple Home** | Linking only | ✓ | HomeKit, on the iPhone | Allow access to your Home data |
+| **Smart Life / Tuya** | ✓ | ✓ | La nube de Tuya, con inicio de sesión mediante código QR | La app Smart Life o Tuya Smart — ver [smart-life.md](smart-life.md) |
+| **Home Assistant** | ✓ | ✓ (desde el Mac) | La API de tu servidor, en tu red | Un token de acceso de larga duración |
+| **Philips Hue** | ✓ | ✓ (desde el Mac) | La propia API del Hue Bridge, en tu red | Pulsar el botón del bridge una vez |
+| **Homebridge** | ✓ | ✓ (desde el Mac) | La API de la interfaz de Homebridge, en tu red | El usuario y la contraseña de su página web |
+| **Roborock** | ✓ | ✓ | La nube de Roborock, como la app Roborock | El correo de la cuenta de la app Roborock, y un código que recibe |
+| **Apple Home** | Solo enlazar | ✓ | HomeKit, en el iPhone | Permitir el acceso a los datos de tu casa |
 
-On the Mac all five are set up in the editor: right-click the menu bar icon → **Edit Home… → Connections**. Then
-select a lamp or an AC on the plan, choose its device under **Real device**, and press **Save & apply**. Picking a
-lamp fills in what it can do (dimming, white temperature, colour); picking an AC takes over its temperature range.
+En el Mac las cinco se configuran en el editor: clic derecho en el icono de la barra de menús → **Editar casa… → Conexiones**. Luego
+selecciona una lámpara o un aire acondicionado en el plano, elige su dispositivo en **Dispositivo real** y pulsa **Guardar y aplicar**. Al elegir una
+lámpara se rellena lo que puede hacer (regulación, temperatura de blanco, color); al elegir un aire acondicionado se toma su rango de temperatura.
 
-On the iPhone they are in **Settings**: Smart Life, Home Assistant, Philips Hue and Homebridge each have their own screen, and
-**Settings → Devices** links the plan's lamps and ACs (or adds your devices to a room, already linked). No Mac is
-needed. When a Mac is paired, the Home Assistant, Hue and Homebridge connections travel between the two over their encrypted
-link, in whichever direction they were set up, so there is nothing to set up twice. Smart Life signs in on each
-device separately: its session cannot be shared; Tuya renews it as it is used.
+En el iPhone están en **Ajustes**: Smart Life, Home Assistant, Philips Hue y Homebridge tienen cada uno su pantalla, y
+**Ajustes → Dispositivos** enlaza las lámparas y aires acondicionados del plano (o añade tus dispositivos a una habitación, ya enlazados). No hace falta
+Mac. Cuando un Mac está emparejado, las conexiones de Home Assistant, Hue y Homebridge viajan entre ambos por su enlace
+cifrado, en la dirección en que se configuraron, así que no hay nada que configurar dos veces. Smart Life inicia sesión en cada
+dispositivo por separado: su sesión no se puede compartir; Tuya la renueva según se usa.
 
 ## Home Assistant
 
-[Home Assistant](https://www.home-assistant.io) runs your home locally and speaks to thousands of brands —
-Zigbee and Z-Wave sticks, Matter, Google Nest, Xiaomi, Aqara, IKEA, Sonoff, SmartThings, Daikin, Mitsubishi,
-Tuya — so connecting it brings all of them in at once.
+[Home Assistant](https://www.home-assistant.io) maneja tu casa localmente y habla con miles de marcas —
+sticks Zigbee y Z-Wave, Matter, Google Nest, Xiaomi, Aqara, IKEA, Sonoff, SmartThings, Daikin, Mitsubishi,
+Tuya — así que conectarlo los trae todos a la vez.
 
-1. In Home Assistant, open your profile (your name at the bottom left) → **Security** → **Long-lived access
-   tokens** → **Create token**. Name it "House Control" and copy it.
-2. In House Control: **Connections → Home Assistant**. Servers on your network are found by themselves — press
-   **Use**, or type the address (`http://homeassistant.local:8123`). Paste the token and press **Connect**.
+1. En Home Assistant, abre tu perfil (tu nombre abajo a la izquierda) → **Seguridad** → **Tokens de acceso de larga
+   duración** → **Crear token**. Llámalo «House Control» y cópialo.
+2. En House Control: **Conexiones → Home Assistant**. Los servidores de tu red se encuentran solos — pulsa
+   **Usar**, o escribe la dirección (`http://homeassistant.local:8123`). Pega el token y pulsa **Conectar**.
 
-| Home Assistant | In House Control |
+| Home Assistant | En House Control |
 | --- | --- |
-| `light.*` | A lamp: on/off, brightness, white temperature and colour as its colour modes allow |
-| `switch.*` | A lamp on a plug: on/off |
-| `climate.*` | An air conditioner: power, target, the modes it has (`cool`, `heat`, `dry`, `fan_only`, `auto`/`heat_cool`), its fan speeds, swing, `eco` and `sleep` presets |
-| `sensor.*` with `device_class: temperature` | A thermometer for an AC's room |
+| `light.*` | Una lámpara: encendido/apagado, brillo, temperatura de blanco y color según permitan sus modos de color |
+| `switch.*` | Una lámpara en un enchufe: encendido/apagado |
+| `climate.*` | Un aire acondicionado: encendido, objetivo, los modos que tenga (`cool`, `heat`, `dry`, `fan_only`, `auto`/`heat_cool`), sus velocidades de ventilador, oscilación, presets `eco` y `sleep` |
+| `sensor.*` con `device_class: temperature` | Un termómetro para la habitación de un aire acondicionado |
 
-Areas become the room shown next to each device. House Control subscribes to Home Assistant's events, so a
-lamp switched from a wall switch or an automation shows up in the panel within a second.
+Las áreas se convierten en la habitación mostrada junto a cada dispositivo. House Control se suscribe a los eventos de Home Assistant, así que una
+lámpara conmutada desde un interruptor de pared o una automatización aparece en el panel en menos de un segundo.
 
-**Bring your Tuya devices in without a developer account:** in Home Assistant, **Settings → Devices & services →
-Add integration → Tuya**, and sign in with the User Code and QR code from the Smart Life app — the same sign-in
-House Control uses.
+**Trae tus dispositivos Tuya sin cuenta de desarrollador:** en Home Assistant, **Ajustes → Dispositivos y servicios →
+Añadir integración → Tuya**, e inicia sesión con el código de usuario y el código QR de la app Smart Life — el mismo inicio de sesión
+que usa House Control.
 
 ## Philips Hue
 
-1. In House Control: **Connections → Philips Hue**. Bridges on your network are found by themselves (or type the
-   address shown in the Hue app under **Settings → My Hue system**).
-2. Press **Pair**, then the round button on top of the bridge within a minute.
+1. En House Control: **Conexiones → Philips Hue**. Los bridges de tu red se encuentran solos (o escribe la
+   dirección mostrada en la app Hue en **Ajustes → Mi sistema Hue**).
+2. Pulsa **Emparejar**, luego el botón redondo de encima del bridge en menos de un minuto.
 
-Lamps, Hue Play bars, light strips and smart plugs appear with what each can do; the thermometers inside Hue
-motion sensors can serve as an AC's room temperature. The bridge's event stream makes changes from the Hue app
-show up at once. No Hue account or internet connection is involved.
+Lámparas, barras Hue Play, tiras de luz y enchufes inteligentes aparecen con lo que cada uno puede hacer; los termómetros dentro de los
+sensores de movimiento Hue pueden servir como temperatura de la habitación de un aire acondicionado. El flujo de eventos del bridge hace que los cambios desde la app Hue
+aparezcan al instante. No interviene ninguna cuenta Hue ni conexión a internet.
 
-The bridge's certificate is self-signed. House Control trusts it the first time and remembers its fingerprint,
-so a different device answering at that address later is refused.
+El certificado del bridge es autofirmado. House Control confía en él la primera vez y recuerda su huella,
+así que un dispositivo distinto que responda luego en esa dirección es rechazado.
 
 ## Homebridge
 
-[Homebridge](https://homebridge.io) brings devices that have no HomeKit support of their own into HomeKit, through
-hundreds of plugins — Govee, Xiaomi, Nest, Sonoff, TP-Link, Tuya, Ring, Broadlink and many more. House Control
-talks to the **Homebridge UI** (the web page you manage Homebridge with), so every accessory your plugins bring
-can be linked, without adding it to Apple Home first, and the Mac switches them too.
+[Homebridge](https://homebridge.io) trae a HomeKit dispositivos que no tienen soporte HomeKit propio, a través de
+cientos de plugins — Govee, Xiaomi, Nest, Sonoff, TP-Link, Tuya, Ring, Broadlink y muchos más. House Control
+habla con la **interfaz de Homebridge** (la página web con la que gestionas Homebridge), así que cada accesorio que traen tus plugins
+se puede enlazar, sin añadirlo antes a Apple Home, y el Mac también los conmuta.
 
-1. In House Control: **Connections → Homebridge**. Homebridge servers on your network are found by themselves
-   (their HomeKit bridge announces them) — press **Use**, or type the address of its web page
-   (`homebridge.local:8581`; the port is 8581 unless you changed it).
-2. Enter the user name and password you sign in to that web page with and press **Connect**. If the account has
-   two-factor sign-in, House Control asks for the code.
+1. En House Control: **Conexiones → Homebridge**. Los servidores Homebridge de tu red se encuentran solos
+   (su bridge HomeKit los anuncia) — pulsa **Usar**, o escribe la dirección de su página web
+   (`homebridge.local:8581`; el puerto es 8581 salvo que lo cambiaras).
+2. Introduce el usuario y la contraseña con los que inicias sesión en esa página web y pulsa **Conectar**. Si la cuenta tiene
+   inicio de sesión en dos pasos, House Control pide el código.
 
-Homebridge has to allow controlling accessories from its UI. Installs made with `hb-service` (the Raspberry Pi
-image, the macOS and Linux installers, Docker) do by default; if it was switched off, House Control says so: in the
-Homebridge UI open **Settings → Startup & Environment**, turn on **Enable UI Accessory Control (-I)** and restart
+Homebridge tiene que permitir controlar accesorios desde su interfaz. Las instalaciones hechas con `hb-service` (la imagen de
+Raspberry Pi, los instaladores de macOS y Linux, Docker) lo hacen por defecto; si se desactivó, House Control lo dice: en la
+interfaz de Homebridge abre **Ajustes → Arranque y entorno**, activa **Enable UI Accessory Control (-I)** y reinicia
 Homebridge.
 
-| HomeKit service in Homebridge | In House Control |
+| Servicio HomeKit en Homebridge | En House Control |
 | --- | --- |
-| Lightbulb | A lamp: on/off, brightness, colour temperature, hue and saturation |
-| Outlet, Switch | A lamp on a plug (show it as an outlet if you like, see below) |
-| Heater Cooler | An AC: active, cool / heat / auto, the matching threshold, rotation speed as low / medium / high, swing |
-| Thermostat | An AC: off / heat / cool / auto, target temperature |
-| Temperature Sensor | A thermometer for an AC's room |
+| Lightbulb | Una lámpara: encendido/apagado, brillo, temperatura de color, tono y saturación |
+| Outlet, Switch | Una lámpara en un enchufe (muéstrala como enchufe si quieres, ver abajo) |
+| Heater Cooler | Un aire acondicionado: activo, frío / calor / auto, el umbral correspondiente, velocidad de rotación como baja / media / alta, oscilación |
+| Thermostat | Un aire acondicionado: apagado / calor / frío / auto, temperatura objetivo |
+| Temperature Sensor | Un termómetro para la habitación de un aire acondicionado |
 
-Homebridge's sessions last eight hours by default, so House Control keeps the user name and password and signs in
-again when one runs out. An account with two-factor sign-in cannot be renewed without you: Settings and the editor
-then say **Sign in again**. A separate Homebridge user without two-factor sign-in for House Control avoids that.
-Changes made in the Homebridge UI, in Apple Home or by an automation arrive at once over the UI's live channel.
+Las sesiones de Homebridge duran ocho horas por defecto, así que House Control guarda el usuario y la contraseña e inicia sesión
+de nuevo cuando una se agota. Una cuenta con inicio de sesión en dos pasos no se puede renovar sin ti: Ajustes y el editor
+dicen entonces **Iniciar sesión de nuevo**. Un usuario de Homebridge aparte, sin dos pasos, para House Control lo evita.
+Los cambios hechos en la interfaz de Homebridge, en Apple Home o por una automatización llegan al instante por el canal en vivo de la interfaz.
 
 ## Roborock
 
-Roborock robot vacuums connect through the same account and cloud the Roborock app uses. Each robot then
-appears among the devices of kind *vacuum*: link it to a robot vacuum on the plan like a lamp to a lamp.
+Los robots aspiradores Roborock se conectan a través de la misma cuenta y nube que usa la app Roborock. Cada robot aparece entonces
+entre los dispositivos de tipo *aspirador*: enlázalo a un robot aspirador del plano como una lámpara a una lámpara.
 
-1. In House Control: **Connections → Roborock** (on the iPhone: **Settings → Roborock**).
-2. Type the email address of the account you use in the **Roborock app** and press **Send code**.
-3. Roborock emails a 6-digit code (look in the spam folder if it does not arrive within a minute). Type it and
-   press **Connect**.
+1. En House Control: **Conexiones → Roborock** (en el iPhone: **Ajustes → Roborock**).
+2. Escribe la dirección de correo de la cuenta que usas en la **app Roborock** y pulsa **Enviar código**.
+3. Roborock envía por correo un código de 6 dígitos (mira en la carpeta de spam si no llega en un minuto). Escríbelo y
+   pulsa **Conectar**.
 
-No password is involved, and the session does not run out by itself; if Roborock ends it anyway, Settings and the
-editor say **Sign in again**. Like Home Assistant, Hue and Homebridge, the connection travels between a Mac and
-its paired iPhones, so it is set up once.
+No interviene ninguna contraseña, y la sesión no se agota por sí sola; si Roborock la termina de todos modos, Ajustes y el
+editor dicen **Iniciar sesión de nuevo**. Como Home Assistant, Hue y Homebridge, la conexión viaja entre un Mac y
+sus iPhone emparejados, así que se configura una vez.
 
-Good to know:
+Conviene saber:
 
-- **Mi Home / Xiaomi Home accounts are not supported**, only accounts of the Roborock app.
-- When Roborock asks you to **accept its user agreement**, or says the account lives in **another region**,
-  open the Roborock app once, accept or sign in there, and try again.
-- Roborock sends only a few codes to an address; when it says it has sent too many, wait an hour.
-- Robots that speak Roborock's original protocol (the S, Q and Qrevo lines) are supported. Robots on the newer
-  protocols — the **Q10**, the **new Q7 ("B01")**, and the **Dyad** and **Zeo** ("A01") — are listed with
-  *not supported yet* and cannot be controlled for now.
+- **Las cuentas Mi Home / Xiaomi Home no están soportadas**, solo las cuentas de la app Roborock.
+- Cuando Roborock te pida **aceptar su acuerdo de usuario**, o diga que la cuenta vive en **otra región**,
+  abre la app Roborock una vez, acepta o inicia sesión allí, e inténtalo de nuevo.
+- Roborock envía solo unos pocos códigos a una dirección; cuando diga que ha enviado demasiados, espera una hora.
+- Los robots que hablan el protocolo original de Roborock (las líneas S, Q y Qrevo) están soportados. Los robots con los protocolos
+  más nuevos — el **Q10**, el **nuevo Q7 («B01»)**, y los **Dyad** y **Zeo** («A01») — aparecen con
+  *aún no soportado* y no se pueden controlar por ahora.
 
-## TVs
+## Televisores
 
-TVs are paired straight over your Wi-Fi, each one once: no account and no cloud. Open **Connections → TVs** in the
-editor (on the iPhone: **Settings → TVs**). TVs switched on and on the same network are listed by themselves;
-press **Pair**. One that is not listed can be paired by its address (the TV's **Settings → Network**).
+Los televisores se emparejan directamente por tu Wi-Fi, cada uno una vez: sin cuenta y sin nube. Abre **Conexiones → Televisores** en el
+editor (en el iPhone: **Ajustes → Televisores**). Los televisores encendidos y en la misma red se listan solos;
+pulsa **Emparejar**. Uno que no aparezca se puede emparejar por su dirección (**Ajustes → Red** del televisor).
 
-| TV | Pairing | What works |
+| Televisor | Emparejamiento | Qué funciona |
 | --- | --- | --- |
-| **Android TV and Google TV** (TCL, Xiaomi Mi TV and TV Stick, Sony, Philips, Hisense, Sharp, Chromecast with Google TV, Nvidia Shield…) | The TV shows a six-character code; type it in House Control | Power (on and off), volume and mute, the app on screen, every remote key (arrows, OK, back, home, menu, media, channels, numbers), opening an app, typing into a search field |
-| **Samsung** (Tizen, 2016 and newer) | The TV asks to allow House Control: say yes with its remote | Power (on through Wake-on-LAN), volume and mute, remote keys, opening apps |
-| **LG** (webOS) | The TV asks to allow House Control: say yes with its remote | Power (on through Wake-on-LAN), volume and mute, the app on screen, remote keys, apps, inputs, typing |
-| **Roku** and Roku TVs | Nothing to confirm | Power, remote keys, the app on screen, apps, inputs, volume up and down |
-| **Google Cast** (Chromecast, TVs with Chromecast built in) | Nothing to confirm | What is playing and in which app, volume and mute, play / pause / stop |
+| **Android TV y Google TV** (TCL, Xiaomi Mi TV y TV Stick, Sony, Philips, Hisense, Sharp, Chromecast con Google TV, Nvidia Shield…) | El televisor muestra un código de seis caracteres; escríbelo en House Control | Encendido (encender y apagar), volumen y silencio, la app en pantalla, todas las teclas del mando (flechas, OK, atrás, inicio, menú, multimedia, canales, números), abrir una app, escribir en un campo de búsqueda |
+| **Samsung** (Tizen, 2016 y posteriores) | El televisor pide permitir House Control: di que sí con su mando | Encendido (encender por Wake-on-LAN), volumen y silencio, teclas del mando, abrir apps |
+| **LG** (webOS) | El televisor pide permitir House Control: di que sí con su mando | Encendido (encender por Wake-on-LAN), volumen y silencio, la app en pantalla, teclas del mando, apps, entradas, escribir |
+| **Roku** y televisores Roku | Nada que confirmar | Encendido, teclas del mando, la app en pantalla, apps, entradas, subir y bajar el volumen |
+| **Google Cast** (Chromecast, televisores con Chromecast integrado) | Nada que confirmar | Qué se está reproduciendo y en qué app, volumen y silencio, reproducir / pausar / detener |
 
-An Android TV that also has Chromecast built in (most do) is paired once: House Control uses the Cast side to show
-the title of what is playing. Like Home Assistant, Hue and Homebridge, the paired TVs travel between a Mac and its
-paired iPhones, so each TV is paired once.
+Un Android TV que también tiene Chromecast integrado (la mayoría) se empareja una vez: House Control usa el lado Cast para mostrar
+el título de lo que se reproduce. Como Home Assistant, Hue y Homebridge, los televisores emparejados viajan entre un Mac y sus
+iPhone emparejados, así que cada televisor se empareja una vez.
 
-TVs that Home Assistant (`media_player.*`, with the keys of a matching `remote.*`) or Homebridge (any plugin that
-publishes a HomeKit *Television*: LG, Samsung, Sony, Android TV and many more) already control are listed under
-those connections too, and can be linked the same way.
+Los televisores que ya controlan Home Assistant (`media_player.*`, con las teclas de un `remote.*` coincidente) o Homebridge (cualquier plugin que
+publique un *Television* de HomeKit: LG, Samsung, Sony, Android TV y muchos más) también aparecen bajo
+esas conexiones, y se pueden enlazar igual.
 
-### TVs through a Smart Life IR blaster
+### Televisores a través de un emisor IR Smart Life
 
-A TV with no network (or one you would rather not pair) can still be switched from House Control when a Smart Life
-IR blaster ("Smart IR", "universal remote") sees it. Connect Smart Life first, then:
+Un televisor sin red (o uno que prefieras no emparejar) aún se puede conmutar desde House Control cuando un emisor IR Smart Life
+(«Smart IR», «mando universal») lo ve. Conecta Smart Life primero, luego:
 
-- **A remote from Smart Life's library.** In the Smart Life app, open the blaster, **Add remote → TV** (or Set-top
-  box, TV box, Projector), pick the brand and test a key. It shows up under **Real device** of a TV in the editor.
-  Power, volume up and down, mute, channels, the channel number (typed on the remote's **123** pad and sent as one
-  number), arrows, OK, back, home, menu, input and info work as the library's remote has them.
-- **A remote whose keys the blaster learned (DIY).** Learned keys are not commands Smart Life lets other apps send,
-  but a Tap-to-Run can send one. In Smart Life make a Tap-to-Run per key ("TV Power", "TV Volume Up"…) whose action
-  is that learned key, then link the DIY remote to the TV and pick each key's Tap-to-Run under **Learned keys**. The
-  scenes that send keys of this remote are listed first. A library remote can take learned keys too, for the ones
-  it lacks.
+- **Un mando de la biblioteca de Smart Life.** En la app Smart Life, abre el emisor, **Añadir mando → TV** (o decodificador,
+  TV box, proyector), elige la marca y prueba una tecla. Aparece en **Dispositivo real** de un televisor en el editor.
+  Encendido, subir y bajar volumen, silencio, canales, el número de canal (escrito en el teclado **123** del mando y enviado como un solo
+  número), flechas, OK, atrás, inicio, menú, entrada e info funcionan según los tenga el mando de la biblioteca.
+- **Un mando cuyas teclas aprendió el emisor (DIY).** Las teclas aprendidas no son comandos que Smart Life deje enviar a otras apps,
+  pero un Tap-to-Run puede enviar una. En Smart Life crea un Tap-to-Run por tecla («TV Power», «TV Volume Up»…) cuya acción
+  sea esa tecla aprendida, luego enlaza el mando DIY al televisor y elige el Tap-to-Run de cada tecla en **Teclas aprendidas**. Las
+  escenas que envían teclas de este mando se listan primero. Un mando de biblioteca también puede tomar teclas aprendidas, para las que
+  le falten.
 
-Infrared goes one way: the TV never says whether it is on or how loud it is. The panel keeps its own guess and
-says so on the remote. A remote with a single power key toggles, so if the guess is wrong (someone used the real
-remote), press power twice. Commands go through the Smart Life cloud, a third of a second apart.
+El infrarrojo va en una dirección: el televisor nunca dice si está encendido ni a qué volumen. El panel mantiene su propia estimación y
+lo dice en el mando. Un mando con una sola tecla de encendido conmuta, así que si la estimación es errónea (alguien usó el mando
+real), pulsa encendido dos veces. Los comandos van por la nube de Smart Life, con un tercio de segundo de diferencia.
 
-To put a TV on the plan, select the TV standing on its cabinet (if your plan has one) and press **Make it a smart
-TV**, or add one with **+ TV**, then choose it under **Real device**.
+Para poner un televisor en el plano, selecciona el televisor apoyado en su mueble (si tu plano tiene uno) y pulsa **Convertirlo en televisor
+inteligente**, o añade uno con **+ TV**, luego elígelo en **Dispositivo real**.
 
-Good to know:
+Conviene saber:
 
-- A TV that is off may sleep too deeply to be woken over the network. Android TV and Google TV usually wake (turn
-  on **Settings → System → Power → Network standby** or similar if it does not); Samsung and LG wake by Wake-on-LAN,
-  which needs the TV connected by cable on some models.
-- An Android TV keeps the certificate House Control made when it was paired. If it stops answering after a reset,
-  **Forget** it and pair it again.
-- Android TV says which app is on screen but has no list of its apps, so the panel offers the common ones (YouTube,
-  Netflix, Prime Video, Disney+…); one that is not installed opens its page in the store.
+- Un televisor apagado puede dormir demasiado profundo para despertarlo por la red. Android TV y Google TV suelen despertar (activa
+  **Ajustes → Sistema → Encendido → Espera de red** o similar si no lo hace); Samsung y LG despiertan por Wake-on-LAN,
+  que en algunos modelos necesita el televisor conectado por cable.
+- Un Android TV conserva el certificado que House Control creó al emparejarlo. Si deja de responder tras un restablecimiento,
+  **Olvídalo** y emparéjalo de nuevo.
+- Android TV dice qué app hay en pantalla pero no tiene lista de sus apps, así que el panel ofrece las comunes (YouTube,
+  Netflix, Prime Video, Disney+…); una que no esté instalada abre su página en la tienda.
 
-## Lamps and outlets
+## Lámparas y enchufes
 
-Most smart plugs power a lamp, so a plug is linked as a lamp that switches on and off, and looks like one. When it
-powers something else — a kettle, a fan, a heater — select it in the editor and set **Shown as** to **Outlet**: it
-then shows a socket in the panel, the widgets and the island, and sits on the nearest wall of its room in the 3D
-model, with a ring that glows while it is on. **+ Outlet** in the editor's toolbar adds one directly. Devices whose
-name says they are a socket ("Kettle plug", "Розетка") are added to a room as outlets by themselves.
+La mayoría de los enchufes inteligentes alimentan una lámpara, así que un enchufe se enlaza como una lámpara que se enciende y apaga, y se ve como tal. Cuando
+alimenta otra cosa — una tetera, un ventilador, un calefactor — selecciónalo en el editor y pon **Mostrado como** en **Enchufe**: entonces
+muestra una toma en el panel, los widgets y la isla, y se sienta en la pared más cercana de su habitación en el modelo 3D,
+con un anillo que brilla mientras está encendido. **+ Enchufe** en la barra de herramientas del editor añade uno directamente. Los dispositivos cuyo
+nombre dice que son una toma («Kettle plug», «Розетка») se añaden a una habitación como enchufes por sí solos.
 
 ## Apple Home
 
-Apple offers HomeKit to iPhone and iPad apps, and to Mac apps only through the Mac App Store. House Control is a
-download, so on the Mac it can list Apple Home devices but not switch them:
+Apple ofrece HomeKit a las apps de iPhone y iPad, y a las de Mac solo a través de la Mac App Store. House Control es una
+descarga, así que en el Mac puede listar dispositivos de Apple Home pero no conmutarlos:
 
-1. Pair your iPhone with the Mac (right-click the menu bar icon → **Pair Phone…**).
-2. On the iPhone: **Settings → More connections → Apple Home → Connect**, and allow access to your Home data.
-3. The iPhone sends the list of your lamps, outlets, air conditioners (heater-coolers and thermostats) and
-   thermometers to the Mac. Link them in the editor like any other device.
+1. Empareja tu iPhone con el Mac (clic derecho en el icono de la barra de menús → **Emparejar teléfono…**).
+2. En el iPhone: **Ajustes → Más conexiones → Apple Home → Conectar**, y permite el acceso a los datos de tu casa.
+3. El iPhone envía al Mac la lista de tus lámparas, enchufes, aires acondicionados (heater-coolers y termostatos) y
+   termómetros. Enlázalos en el editor como cualquier otro dispositivo.
 
-The iPhone app then switches them, including Matter accessories added to Apple Home. On the Mac they show what
-you set but stay simulated.
+La app de iPhone los conmuta entonces, incluidos los accesorios Matter añadidos a Apple Home. En el Mac muestran lo que
+pones pero siguen simulados.
 
-| HomeKit service | In House Control |
+| Servicio HomeKit | En House Control |
 | --- | --- |
-| Lightbulb | A lamp: on/off, brightness, colour temperature, hue and saturation |
-| Outlet, Switch | A lamp on a plug |
-| Heater Cooler | An AC: active, cool / heat / auto, the matching threshold, rotation speed as low / medium / high, swing |
-| Thermostat | An AC: off / heat / cool / auto, target temperature |
-| Temperature Sensor | A thermometer for an AC's room |
+| Lightbulb | Una lámpara: encendido/apagado, brillo, temperatura de color, tono y saturación |
+| Outlet, Switch | Una lámpara en un enchufe |
+| Heater Cooler | Un aire acondicionado: activo, frío / calor / auto, el umbral correspondiente, velocidad de rotación como baja / media / alta, oscilación |
+| Thermostat | Un aire acondicionado: apagado / calor / frío / auto, temperatura objetivo |
+| Temperature Sensor | Un termómetro para la habitación de un aire acondicionado |
 
-### Your Tuya devices in Apple Home
+### Tus dispositivos Tuya en Apple Home
 
-Smart Life devices are not HomeKit accessories, but there are three free ways to put them there:
+Los dispositivos Smart Life no son accesorios HomeKit, pero hay tres formas gratuitas de ponerlos ahí:
 
-- **Home Assistant's HomeKit Bridge** (recommended): add the Tuya integration as above, then
-  **Add integration → HomeKit Bridge**, choose the domains (lights, switches, climate) and scan the code it
-  shows with the Home app. Every Tuya device appears in Apple Home — and in House Control's iPhone app.
-- **Homebridge** with a Tuya plugin, if you already run Homebridge (House Control can also link those devices
-  straight from Homebridge, see above).
-- **Matter**: newer Tuya devices and hubs that support Matter can be added to Apple Home directly
-  (**+ → Add Accessory** and scan their Matter code), and shared with other apps at the same time.
+- **HomeKit Bridge de Home Assistant** (recomendado): añade la integración Tuya como arriba, luego
+  **Añadir integración → HomeKit Bridge**, elige los dominios (luces, interruptores, clima) y escanea el código que
+  muestra con la app Casa. Cada dispositivo Tuya aparece en Apple Home — y en la app de iPhone de House Control.
+- **Homebridge** con un plugin Tuya, si ya ejecutas Homebridge (House Control también puede enlazar esos dispositivos
+  directamente desde Homebridge, ver arriba).
+- **Matter**: los dispositivos y hubs Tuya más nuevos que soportan Matter se pueden añadir a Apple Home directamente
+  (**+ → Añadir accesorio** y escanear su código Matter), y compartirse con otras apps a la vez.
 
-## Why not Google Home, Amazon Alexa or SmartThings — yet
+## Por qué no Google Home, Amazon Alexa o SmartThings — todavía
 
-- **Amazon Alexa** has no interface that lets another app switch the devices in your Alexa account; it only goes
-  the other way (devices exposed *to* Alexa).
-- **Google Home** offers its Home APIs to iPhone and Android apps only, behind a Google Cloud project, a Google
-  sign-in and App Attest (which cannot run in the iOS Simulator), and an SDK that is downloaded after signing in to
-  Google's developer site. Its new Home MCP server needs Google Home Premium Advanced and is US-only for now.
-- **Samsung SmartThings** needs an OAuth app registered with Samsung; its personal tokens expire after 24 hours.
+- **Amazon Alexa** no tiene interfaz que deje a otra app conmutar los dispositivos de tu cuenta de Alexa; solo va
+  en la otra dirección (dispositivos expuestos *a* Alexa).
+- **Google Home** ofrece sus Home APIs solo a apps de iPhone y Android, tras un proyecto de Google Cloud, un inicio de sesión de
+  Google y App Attest (que no puede correr en el simulador de iOS), y un SDK que se descarga tras iniciar sesión en el
+  sitio de desarrolladores de Google. Su nuevo servidor Home MCP necesita Google Home Premium Advanced y por ahora es solo para EE. UU.
+- **Samsung SmartThings** necesita una app OAuth registrada con Samsung; sus tokens personales caducan a las 24 horas.
 
-Until then, the practical route for any of them is Home Assistant: it has integrations for SmartThings and Google
-Nest, and Matter devices from a Google or Amazon ecosystem can be shared with Home Assistant or Apple Home
-(Matter "multi-admin": in the Google Home or Alexa app, open the device → **Linked Matter apps & services**).
+Hasta entonces, la vía práctica para cualquiera de ellos es Home Assistant: tiene integraciones para SmartThings y Google
+Nest, y los dispositivos Matter de un ecosistema Google o Amazon se pueden compartir con Home Assistant o Apple Home
+(«multi-admin» de Matter: en la app Google Home o Alexa, abre el dispositivo → **Apps y servicios Matter enlazados**).
 
-## Trying it without hardware
+## Probarlo sin hardware
 
-`tools/lab` has pretend versions of the platforms — a Home Assistant full of demo devices, a Hue Bridge emulator,
-a real Homebridge with pretend lamps, plugs and ACs, and a HomeKit bridge you can add to the Home app.
-See [tools/lab/README.md](../tools/lab/README.md).
+`tools/lab` tiene versiones de mentira de las plataformas — un Home Assistant lleno de dispositivos de demostración, un emulador de Hue Bridge,
+un Homebridge real con lámparas, enchufes y aires acondicionados de mentira, y un bridge HomeKit que puedes añadir a la app Casa.
+Ver [tools/lab/README.md](../tools/lab/README.md).
 
-## Privacy
+## Privacidad
 
-Credentials stay on your devices. On the Mac they are in `~/Library/Application Support/HouseControl/` (readable only by you):
-`homeassistant.json` (address and token), `hue.json` (bridge address, key and certificate fingerprint), `homebridge.json` (the Homebridge UI's address, user
-name, password and session token), `roborock.json` (the Roborock account's email and session), `tvs.json` (each paired TV's address and what
-pairing gave: an Android TV's client certificate, a Samsung token, an LG key) and
-`homekit-devices.json` (the device list your iPhone sent: names and HomeKit ids, no credentials).
-On the iPhone they are in the Keychain. **Disconnect** deletes them, on both when they are paired. A Mac and its
-paired iPhones exchange the Home Assistant, Hue, Homebridge, Roborock and TV connections over their encrypted link. Nothing goes through a server of ours — there is none.
+Las credenciales se quedan en tus dispositivos. En el Mac están en `~/Library/Application Support/HouseControl/` (legibles solo por ti):
+`homeassistant.json` (dirección y token), `hue.json` (dirección del bridge, clave y huella del certificado), `homebridge.json` (la dirección de la interfaz de Homebridge, usuario,
+contraseña y token de sesión), `roborock.json` (el correo y la sesión de la cuenta Roborock), `tvs.json` (la dirección de cada televisor emparejado y lo que
+dio el emparejamiento: el certificado de cliente de un Android TV, un token Samsung, una clave LG) y
+`homekit-devices.json` (la lista de dispositivos que envió tu iPhone: nombres e ids HomeKit, sin credenciales).
+En el iPhone están en el llavero. **Desconectar** las borra, en ambos cuando están emparejados. Un Mac y sus
+iPhone emparejados intercambian las conexiones de Home Assistant, Hue, Homebridge, Roborock y televisores por su enlace cifrado. Nada pasa por un servidor nuestro — no hay ninguno.
 
-When something does not react, **Reveal Device Log** in the menu bar icon's menu shows each command and the answer.
+Cuando algo no reacciona, **Mostrar registro de dispositivos** en el menú del icono de la barra de menús muestra cada comando y la respuesta.

@@ -2,8 +2,8 @@
 import SwiftUI
 import HouseCore
 
-/// The floor plan the scan made, drawn from above, with its rooms to name and its pinned
-/// devices; saved as the home (or as another floor of it), ready to fine-tune in the editor.
+/// El plano que hizo el escaneo, dibujado desde arriba, con sus habitaciones por nombrar y sus dispositivos
+/// con chincheta; guardado como la casa (o como otra planta de ella), listo para afinar en el editor.
 struct ScanReviewView: View {
     @Environment(AppModel.self) private var model
     let controller: ScanController
@@ -30,7 +30,7 @@ struct ScanReviewView: View {
 
     private var editor: PlanEditor { PlanEditor(plan: named) }
 
-    /// The plan with the names typed here.
+    /// El plano con los nombres escritos aquí.
     private var named: [String: Any] {
         var out = plan
         out["name"] = name.trimmingCharacters(in: .whitespaces).isEmpty ? controller.homeName : name.trimmingCharacters(in: .whitespaces)
@@ -58,7 +58,7 @@ struct ScanReviewView: View {
                     VStack(spacing: 10) {
                         SectionTitle("Name")
                         Card(padding: 16) {
-                            InputField(title: String(localized: "What do you call it?", comment: "New home: label of the name field"), text: $name, prompt: controller.homeName, focused: false) {
+                            InputField(title: String(localized: "What do you call it?", comment: "Casa nueva: etiqueta del campo del nombre"), text: $name, prompt: controller.homeName, focused: false) {
                                 TextField("", text: $name).textInputAutocapitalization(.words).submitLabel(.done)
                             }
                         }
@@ -86,8 +86,8 @@ struct ScanReviewView: View {
                     if !editor.items.isEmpty { devicesSection }
                     if model.hasCustomPlan { destinationSection }
                     VStack(spacing: 10) {
-                        Button { save(edit: false) } label: { Label(asFloor ? String(localized: "Add the floor", comment: "Scan review: saves the scan as another floor of the home")
-                                                                             : String(localized: "Save the home", comment: "Scan review: saves the scan as the home"), systemImage: "checkmark") }
+                        Button { save(edit: false) } label: { Label(asFloor ? String(localized: "Add the floor", comment: "Revisión del escaneo: guarda el escaneo como otra planta de la casa")
+                                                                             : String(localized: "Save the home", comment: "Revisión del escaneo: guarda el escaneo como la casa"), systemImage: "checkmark") }
                             .buttonStyle(PrimaryButtonStyle())
                         Button { save(edit: true) } label: { Label("Save and fine-tune in the editor", systemImage: "pencil.and.ruler.fill") }
                             .buttonStyle(SecondaryButtonStyle())
@@ -118,7 +118,7 @@ struct ScanReviewView: View {
             .confirmationDialog("Discard this scan?", isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button("Discard", role: .destructive) { model.showScan = false }
             }
-            .confirmationDialog(model.customPlanName.map { String(localized: "Replace \($0)?", comment: "New home: replace the user's own home; the placeholder is its name") }
+            .confirmationDialog(model.customPlanName.map { String(localized: "Replace \($0)?", comment: "Casa nueva: sustituir la casa propia del usuario; el marcador es su nombre") }
                                     ?? String(localized: "Replace your home?"), isPresented: $confirmReplace, titleVisibility: .visible) {
                 Button("Replace", role: .destructive) { commit() }
             } message: {
@@ -128,8 +128,8 @@ struct ScanReviewView: View {
         .presentationBackground(Theme.background)
     }
 
-    /// The name a new floor gets unless one is typed.
-    static var upstairs: String { String(localized: "Upstairs", comment: "Scan review: default name of a floor added on top of the home") }
+    /// El nombre que recibe una planta nueva salvo que se escriba uno.
+    static var upstairs: String { String(localized: "Upstairs", comment: "Revisión del escaneo: nombre por defecto de una planta añadida encima de la casa") }
 
     private var replaceMessage: String {
         guard let mac = model.macName else {
@@ -138,16 +138,16 @@ struct ScanReviewView: View {
                 : String(localized: "The scan becomes this iPhone's home in place of the one there now. That one is kept: Settings → Home → Earlier homes brings it back.")
         }
         return Device.isPad
-            ? String(localized: "The scan becomes this iPad's home, and \(mac)'s too. The one there now is kept: Settings → Home → Earlier homes brings it back.", comment: "The placeholder is the paired computer's name")
-            : String(localized: "The scan becomes this iPhone's home, and \(mac)'s too. The one there now is kept: Settings → Home → Earlier homes brings it back.", comment: "The placeholder is the paired computer's name")
+            ? String(localized: "The scan becomes this iPad's home, and \(mac)'s too. The one there now is kept: Settings → Home → Earlier homes brings it back.", comment: "El marcador es el nombre del ordenador enlazado")
+            : String(localized: "The scan becomes this iPhone's home, and \(mac)'s too. The one there now is kept: Settings → Home → Earlier homes brings it back.", comment: "El marcador es el nombre del ordenador enlazado")
     }
 
     private var summary: String {
         let furniture = (plan["furniture"] as? [Any])?.count ?? 0
         let devices = editor.items.count
-        var parts = [String(localized: "\(rooms.count) rooms", comment: "Scan review: how many rooms the scan has")]
-        if furniture > 0 { parts.append(String(localized: "\(furniture) pieces of furniture", comment: "Scan review: how much furniture the scan found")) }
-        if devices > 0 { parts.append(String(localized: "\(devices) devices", comment: "Scan review: how many devices were pinned")) }
+        var parts = [String(localized: "\(rooms.count) rooms", comment: "Revisión del escaneo: cuántas habitaciones tiene el escaneo")]
+        if furniture > 0 { parts.append(String(localized: "\(furniture) pieces of furniture", comment: "Revisión del escaneo: cuánto mobiliario encontró el escaneo")) }
+        if devices > 0 { parts.append(String(localized: "\(devices) devices", comment: "Revisión del escaneo: cuántos dispositivos recibieron chincheta")) }
         return parts.joined(separator: " · ")
     }
 
@@ -163,7 +163,7 @@ struct ScanReviewView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                             Text([roomNames[item.room] ?? item.roomName,
-                                  item.link.map { ConnectionLook.title($0.service) } ?? String(localized: "Simulated, link it later", comment: "Scan review: a pinned device not linked yet")]
+                                  item.link.map { ConnectionLook.title($0.service) } ?? String(localized: "Simulated, link it later", comment: "Revisión del escaneo: un dispositivo con chincheta aún sin enlazar")]
                                 .joined(separator: " · "))
                                 .font(.system(size: 13.5)).foregroundStyle(Theme.muted).lineLimit(1)
                         }
@@ -189,12 +189,12 @@ struct ScanReviewView: View {
         VStack(spacing: 10) {
             SectionTitle("Save as")
             Card {
-                choice(false, title: String(localized: "A new home", comment: "Scan review: save the scan as a new home"),
-                       detail: model.customPlanName.map { String(localized: "In place of \($0)", comment: "Scan review: under A new home; the placeholder is the current home's name") }
+                choice(false, title: String(localized: "A new home", comment: "Revisión del escaneo: guardar el escaneo como casa nueva"),
+                       detail: model.customPlanName.map { String(localized: "In place of \($0)", comment: "Revisión del escaneo: bajo Una casa nueva; el marcador es el nombre de la casa actual") }
                            ?? String(localized: "In place of your home"), symbol: "house.fill")
                 RowDivider()
-                choice(true, title: String(localized: "Another floor", comment: "Scan review: save the scan as a floor of the home"),
-                       detail: model.customPlanName.map { String(localized: "Added on top of \($0)", comment: "Scan review: under Another floor; the placeholder is the current home's name") }
+                choice(true, title: String(localized: "Another floor", comment: "Revisión del escaneo: guardar el escaneo como planta de la casa"),
+                       detail: model.customPlanName.map { String(localized: "Added on top of \($0)", comment: "Revisión del escaneo: bajo Otra planta; el marcador es el nombre de la casa actual") }
                            ?? String(localized: "Added on top of your home"), symbol: "square.stack.3d.up.fill")
                 if asFloor {
                     RowDivider()
@@ -253,8 +253,8 @@ struct ScanReviewView: View {
     }
 }
 
-/// The plan from above: floors, walls with their doors and windows, furniture outlines, lamps
-/// and air conditioners.
+/// El plano desde arriba: suelos, paredes con sus puertas y ventanas, contornos de muebles, lámparas
+/// y aires acondicionados.
 struct ScanPlanPreview: View {
     let plan: [String: Any]
 
@@ -280,7 +280,7 @@ struct ScanPlanPreview: View {
             for room in rooms {
                 context.fill(Path(rect(room.rect)), with: .color(Self.floorColor(room.floor)))
             }
-            // Furniture outlines.
+            // Contornos de muebles.
             for item in plan["furniture"] as? [[String: Any]] ?? [] {
                 guard let pos = Self.numbers(item["pos"]), pos.count == 2 else { continue }
                 let (w, d) = Self.footprint(item)
@@ -293,17 +293,17 @@ struct ScanPlanPreview: View {
                 context.fill(path, with: .color(.white.opacity(0.1)))
                 context.stroke(path, with: .color(.white.opacity(0.28)), lineWidth: 1)
             }
-            // Walls.
+            // Paredes.
             for room in rooms {
                 context.stroke(Path(rect(room.rect)), with: .color(Color(red: 0.91, green: 0.89, blue: 0.86)), lineWidth: 2.5)
             }
-            // Doors, windows, openings over the walls.
+            // Puertas, ventanas, huecos sobre las paredes.
             for opening in plan["openings"] as? [[String: Any]] ?? [] {
                 guard let from = Self.numbers(opening["from"]), let to = Self.numbers(opening["to"]), from.count == 2, to.count == 2 else { continue }
                 var line = Path()
                 line.move(to: point(from[0], from[1]))
                 line.addLine(to: point(to[0], to[1]))
-                // The gap in the wall shows the floor underneath, layered as the card and the floor are.
+                // El hueco en la pared muestra el suelo de debajo, en capas como la tarjeta y el suelo.
                 let mid = CGPoint(x: (from[0] + to[0]) / 2, y: (from[1] + to[1]) / 2)
                 let under = rooms.first { $0.rect.insetBy(dx: -0.01, dy: -0.01).contains(mid) }
                 context.stroke(line, with: .color(Theme.background), lineWidth: 5)
@@ -315,13 +315,13 @@ struct ScanPlanPreview: View {
                 default: break
                 }
             }
-            // Room names.
+            // Nombres de habitaciones.
             for room in rooms {
                 let c = point(room.rect.midX, room.rect.midY)
                 context.draw(Text(room.name).font(.system(size: 11.5, weight: .semibold)).foregroundColor(Theme.text.opacity(0.75)),
                              at: c)
             }
-            // Lamps and ACs.
+            // Lámparas y aires acondicionados.
             for light in plan["lights"] as? [[String: Any]] ?? [] {
                 guard let pos = Self.numbers(light["pos"]), pos.count == 2 else { continue }
                 let c = point(pos[0], pos[1])
@@ -354,7 +354,7 @@ struct ScanPlanPreview: View {
         }
     }
 
-    /// Width and depth on the floor, as `web/src/three/furniture.js` builds each piece.
+    /// Ancho y fondo en el suelo, como `web/src/three/furniture.js` construye cada pieza.
     static func footprint(_ item: [String: Any]) -> (Double, Double) {
         let w = (item["width"] as? NSNumber)?.doubleValue
         switch item["type"] as? String ?? "" {

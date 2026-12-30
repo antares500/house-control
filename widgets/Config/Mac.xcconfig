@@ -1,6 +1,6 @@
-// Versions follow the iPhone app; the signing identity and team come from scripts/build-app.sh.
+// Las versiones siguen a la app de iPhone; la identidad de firma y el equipo vienen de scripts/build-app.sh.
 #include "../../ios/Config/Base.xcconfig"
 CODE_SIGN_STYLE = Manual
-// The App Group the app and its widgets share. On the Mac it is prefixed with the signing
-// team (no provisioning profile needed); a build signed without a team has none.
+// El grupo de app que comparten la app y sus widgets. En el Mac lleva prefijo del equipo de firma
+// (sin perfil de aprovisionamiento necesario); una compilación firmada sin equipo no tiene ninguno.
 HOUSE_APP_GROUP = $(TeamIdentifierPrefix)io.github.0xprobabillity.HouseControl
