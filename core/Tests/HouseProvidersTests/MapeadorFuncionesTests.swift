@@ -116,13 +116,18 @@ final class MapeadorFuncionesTests: XCTestCase {
             descriptor("motion_switch", .boolean, value: .bool(true)),
             descriptor("ptz_control", .string, value: .string("0")),
         ])
-        XCTAssertEqual(camera, [.camera(
+        // ptz_control da dos capacidades: la cámara agregada y su
+        // control PTZ propio (capacidades ampliadas).
+        XCTAssertEqual(camera.count, 2)
+        XCTAssertTrue(camera.contains(.camera(
             privacy: false,
             nightVision: true,
             motionDetection: true,
             recording: nil,
             panTilt: true
-        )])
+        )))
+        XCTAssertTrue(camera.contains(.cameraControl(
+            CameraControlState(code: "ptz_control", ptz: PTZState()))))
 
         let thermostat = ProviderCapabilityMapper.capabilities(from: [
             descriptor("temp_current", .integer, writable: false, scale: 1, value: .number(215)),

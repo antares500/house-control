@@ -953,6 +953,43 @@ public final class GestorProveedoresDirectos: ObservableObject {
         return try await adoptar(proveedor, marca: .smartThings)
     }
 
+    /// Vuelta de la autorización en el navegador: la página oficial de
+    /// Aqara o Samsung redirige a `housecontrol://aqara?code=…&state=…`
+    /// o `housecontrol://smartthings?code=…&state=…` y el sistema abre
+    /// House Control con esa URL. Aquí se completa el paso sin que la
+    /// persona tenga que copiar ni pegar el código; pegar la URL en la
+    /// pantalla sigue como alternativa si la URI registrada es otra.
+    /// Devuelve true si la URL era un retorno OAuth (aunque falle, el
+    /// estado de la marca dice qué pasó); false si no es para nosotros.
+    @discardableResult
+    public func procesarRetornoOAuth(_ url: URL) async -> Bool {
+        guard url.scheme == "housecontrol" else { return false }
+        switch url.host {
+        case "aqara":
+            do {
+                _ = try await confirmarCodigoAqara(url.absoluteString)
+            } catch {
+                await marcarEstado(
+                    .error((error as? LocalizedError)?.errorDescription
+                        ?? "La autorización de Aqara no se pudo completar."),
+                    marca: .aqara)
+            }
+            return true
+        case "smartthings":
+            do {
+                _ = try await confirmarAutorizacionSmartThings(url.absoluteString)
+            } catch {
+                await marcarEstado(
+                    .error((error as? LocalizedError)?.errorDescription
+                        ?? "La autorización de SmartThings no se pudo completar."),
+                    marca: .smartThings)
+            }
+            return true
+        default:
+            return false
+        }
+    }
+
     /// 4HEAT: usuario y contraseña, como la app oficial. El identificador
     /// de la estufa y su PIN son opcionales, solo si no aparece al conectar.
     /// Contraseña o PIN vacíos conservan los ya guardados.

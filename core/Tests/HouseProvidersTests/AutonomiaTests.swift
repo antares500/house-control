@@ -167,6 +167,60 @@ final class AutonomiaTests: XCTestCase {
         XCTAssertEqual(estados[.tapo], .desconectado)
     }
 
+    /// Marca en error al arrancar (corte de red): el sondeo la reconecta
+    /// sola cuando pasa el backoff, sin reiniciar la aplicación. Antes
+    /// quedaba muerta hasta el siguiente arranque.
+    func testMarcaEnErrorSeReconectaSola() async throws {
+        actor ProveedorInestable: DeviceProvider {
+            var providerID: ProviderID { .tapo }
+            private(set) var intentos = 0
+            func connect() async throws {
+                intentos += 1
+                if intentos == 1 {
+                    throw URLError(.notConnectedToInternet)
+                }
+            }
+            func discoverDevices() async throws -> [ProviderDevice] {
+                [ProviderDevice(provider: .tapo, id: "disp-1", name: "Enchufe")]
+            }
+            func refresh(deviceIDs: [String]) async throws -> [ProviderDevice] {
+                try await discoverDevices()
+            }
+            func perform(_ action: DeviceAction, on deviceID: String) async throws {}
+            func disconnect() async {}
+        }
+        final class Reloj: @unchecked Sendable {
+            var ahora = Date(timeIntervalSince1970: 1_000_000)
+        }
+        let reloj = Reloj()
+        let proveedor = ProveedorInestable()
+        let coordinador = CoordinadorAutoconexion(
+            fuentes: [
+                FuenteMarca(marca: .tapo, intervaloSondeo: 60) { _ in proveedor }
+            ],
+            almacen: AlmacenSeguroEnMemoria(),
+            sleep: { _ in },
+            now: { reloj.ahora }
+        )
+        var estados = await coordinador.arrancar()
+        guard case .error = estados[.tapo] else {
+            return XCTFail("debía quedar en error, quedó \(String(describing: estados[.tapo]))")
+        }
+        // Sin que pase el backoff no se reintenta.
+        await coordinador.sondearSiToca()
+        var intentos = await proveedor.intentos
+        XCTAssertEqual(intentos, 1)
+        // Pasado el backoff (60 s × 2 por el fallo), reconecta sola.
+        reloj.ahora.addTimeInterval(121)
+        await coordinador.sondearSiToca()
+        intentos = await proveedor.intentos
+        XCTAssertEqual(intentos, 2)
+        estados = await coordinador.estados
+        XCTAssertEqual(estados[.tapo], .conectado)
+        let dispositivos = await coordinador.dispositivos
+        XCTAssertEqual(dispositivos[.tapo]?.count, 1)
+    }
+
     /// Reintento de lecturas acotado con espera; al tercer intento entra.
     func testReintentoLecturaAcotado() async throws {
         final class Contador: @unchecked Sendable {

@@ -190,6 +190,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// `housecontrol://open[?device=…]`: un clic en un widget abre el panel (en esa lámpara, aire o habitación).
     func application(_ application: NSApplication, open urls: [URL]) {
+        // Vuelta de la autorización de Aqara o SmartThings en el
+        // navegador: se completa sola, sin copiar el código.
+        if let retorno = urls.first(where: {
+            $0.scheme == SyncPairing.scheme
+                && ($0.host == "aqara" || $0.host == "smartthings")
+        }) {
+            Task { @MainActor in
+                await gestorProveedores.procesarRetornoOAuth(retorno)
+            }
+            return
+        }
         guard let url = urls.first, url.scheme == SyncPairing.scheme, url.host == "open" else { return }
         if !panel.isVisible { togglePanel() }
         if let device = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "device" })?.value {

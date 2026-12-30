@@ -302,14 +302,16 @@ struct VistaMarcaProveedora: View {
                         Text(verbatim: marca == .aqara
                             ? "Abre la página oficial de Aqara, entra con tu "
                                 + "usuario y contraseña y autoriza. Aqara "
-                                + "redirigirá a la URI registrada con un "
-                                + "código: pega aquí ese código o la URL "
+                                + "volverá sola a House Control para "
+                                + "terminar; si tu URI registrada es "
+                                + "otra, pega aquí el código o la URL "
                                 + "completa de redirección. Tu contraseña "
                                 + "no pasa por House Control."
                             : "Abre la autorización, entra en tu "
                                 + "cuenta SmartThings y acepta. Samsung "
-                                + "redirigirá a tu URI registrada con un "
-                                + "código: pega aquí ese código o la URL "
+                                + "volverá sola a House Control para "
+                                + "terminar; si tu URI registrada es "
+                                + "otra, pega aquí el código o la URL "
                                 + "completa de redirección.")
                             .font(.system(size: 14)).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)

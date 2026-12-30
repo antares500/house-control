@@ -306,11 +306,15 @@ public actor CoordinadorAutoconexion {
                 if let proveedor {
                     proveedores[marca] = proveedor
                 }
+                // El intento cuenta aunque falle: el reintento de las
+                // marcas en error se espacia desde aquí, con backoff.
+                ultimoSondeo[marca] = now()
                 if estado == .conectado {
                     self.dispositivos[marca] = dispositivos
-                    ultimoSondeo[marca] = now()
                     ultimoExito[marca] = now()
                     fallosSeguidos[marca] = 0
+                } else if Self.esReintentable(estado) {
+                    fallosSeguidos[marca] = (fallosSeguidos[marca] ?? 0) + 1
                 }
             }
         }
@@ -346,20 +350,74 @@ public actor CoordinadorAutoconexion {
         proveedores[marca] = proveedor
     }
 
-    /// Sondeo adaptativo: refresca solo las marcas a las que les toca según
-    /// su intervalo y sus fallos seguidos (backoff), en paralelo.
+    /// Estados que se reintentan solos: error de red/servidor o bloqueo
+    /// ya vencido. Lo que pide código, QR o claves espera a la persona;
+    /// reintentarlo solo gastaría cuota y podría bloquear la cuenta.
+    private static func esReintentable(_ estado: EstadoMarca) -> Bool {
+        switch estado {
+        case .error, .bloqueadoHasta:
+            return true
+        case .conectado, .necesitaCodigo, .necesitaQR, .necesitaClaves,
+             .desconectado:
+            return false
+        }
+    }
+
+    /// Sondeo adaptativo: refresca las marcas conectadas a las que les
+    /// toca según su intervalo y sus fallos seguidos (backoff), en
+    /// paralelo. Las que quedaron en error o bloqueadas se reconectan
+    /// solas cuando toca (bloqueo vencido y backoff cumplido): sin esto
+    /// un corte de red al arrancar dejaba la marca muerta hasta reiniciar.
     public func sondearSiToca() async {
         let ahora = now()
         var debidas: [(FuenteMarca, any DeviceProvider)] = []
-        for fuente in fuentes where estados[fuente.marca] == .conectado {
-            guard let proveedor = proveedores[fuente.marca] else { continue }
+        var reconectar: [FuenteMarca] = []
+        for fuente in fuentes {
             let fallos = fallosSeguidos[fuente.marca] ?? 0
             let intervalo = fuente.intervaloSondeo * pow(2, Double(min(fallos, 4)))
-            if let ultimo = ultimoSondeo[fuente.marca],
-               ahora.timeIntervalSince(ultimo) < intervalo {
+            let toca = ultimoSondeo[fuente.marca].map {
+                ahora.timeIntervalSince($0) >= intervalo
+            } ?? true
+            guard toca else { continue }
+            switch estados[fuente.marca] {
+            case .conectado:
+                if let proveedor = proveedores[fuente.marca] {
+                    debidas.append((fuente, proveedor))
+                }
+            case .error:
+                reconectar.append(fuente)
+            case .bloqueadoHasta(let hasta) where hasta <= ahora:
+                reconectar.append(fuente)
+            default:
                 continue
             }
-            debidas.append((fuente, proveedor))
+        }
+        if !reconectar.isEmpty {
+            await withTaskGroup(
+                of: (ProviderID, EstadoMarca, [ProviderDevice], (any DeviceProvider)?).self
+            ) { grupo in
+                for fuente in reconectar {
+                    grupo.addTask { [almacen, sleep, now] in
+                        await Self.conectar(
+                            fuente: fuente, almacen: almacen,
+                            sleep: sleep, now: now)
+                    }
+                }
+                for await (marca, estado, dispositivos, proveedor) in grupo {
+                    estados[marca] = estado
+                    ultimoSondeo[marca] = now()
+                    if let proveedor {
+                        proveedores[marca] = proveedor
+                    }
+                    if estado == .conectado {
+                        self.dispositivos[marca] = dispositivos
+                        ultimoExito[marca] = now()
+                        fallosSeguidos[marca] = 0
+                    } else if Self.esReintentable(estado) {
+                        fallosSeguidos[marca] = (fallosSeguidos[marca] ?? 0) + 1
+                    }
+                }
+            }
         }
         await withTaskGroup(
             of: (ProviderID, EstadoMarca, [ProviderDevice]?).self

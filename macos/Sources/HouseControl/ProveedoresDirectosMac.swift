@@ -375,14 +375,16 @@ struct VistaMarcaProveedoraMac: View {
                 Text(verbatim: marca == .aqara ? "Entra en tu cuenta Aqara" : "Autoriza en Samsung").font(.headline)
                 Text(verbatim: marca == .aqara
                     ? "Abre la página oficial de Aqara, entra con tu usuario "
-                        + "y contraseña y autoriza. Aqara redirigirá a la "
-                        + "URI registrada con un código: pega aquí ese "
-                        + "código o la URL completa de redirección. Tu "
+                        + "y contraseña y autoriza. Aqara volverá sola "
+                        + "a House Control para terminar; si tu URI "
+                        + "registrada es otra, pega aquí el código o la "
+                        + "URL completa de redirección. Tu "
                         + "contraseña no pasa por House Control."
                     : "Abre la autorización, entra en tu cuenta "
-                        + "SmartThings y acepta. Samsung redirigirá a tu "
-                        + "URI registrada con un código: pega aquí ese "
-                        + "código o la URL completa de redirección.")
+                        + "SmartThings y acepta. Samsung volverá sola "
+                        + "a House Control para terminar; si tu URI "
+                        + "registrada es otra, pega aquí el código o la "
+                        + "URL completa de redirección.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {

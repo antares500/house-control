@@ -925,6 +925,13 @@ final class AppModel {
     /// desde un enlace (el propio control House Control ejecuta `OpenHouseControlIntent`).
     @discardableResult
     func open(_ url: URL) -> Bool {
+        // Vuelta de la autorización de Aqara o SmartThings en el
+        // navegador: se completa sola, sin copiar el código.
+        if url.scheme == SyncPairing.scheme,
+           url.host == "aqara" || url.host == "smartthings" {
+            Task { await gestorProveedores.procesarRetornoOAuth(url) }
+            return true
+        }
         if url.scheme == SyncPairing.scheme, url.host == "open" {
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             if let screen = query.first(where: { $0.name == "screen" })?.value.flatMap(AppScreen.init(rawValue:)),
