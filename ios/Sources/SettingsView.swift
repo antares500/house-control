@@ -36,7 +36,6 @@ struct SettingsView: View {
             ScrollView {
                 VStack(spacing: 30) {
                     casasSection
-                    casaSection
                     connectionsSection
                     macSection
                     #if SMART_LIFE
@@ -372,53 +371,6 @@ struct SettingsView: View {
         let devices = model.linkedDevices == 0 ? String(localized: "No real devices linked", comment: "Ajustes: bajo la casa propia del usuario")
             : String(localized: "\(model.linkedDevices) real devices linked", comment: "Ajustes: bajo la casa propia del usuario")
         return model.activePlan == "custom" ? devices : String(localized: "Your home", comment: "Ajustes: bajo la casa propia del usuario mientras se muestra una demostración")
-    }
-
-    // MARK: - Tu casa
-
-    /// Qué hacer con la casa en pantalla: filas tranquilas en un
-    /// solo contenedor, como en el diseño original.
-    private var casaSection: some View {
-        VStack(spacing: 10) {
-            SectionTitle(verbatim: "Tu casa")
-            Card {
-                NavigationLink(value: SettingsRoute.casaCompleta) {
-                    filaTranquila(symbol: "map.fill", tint: Theme.green,
-                                  title: "Casa completa",
-                                  detail: "Parcela y edificio del Catastro, con calles y árboles")
-                }
-                .buttonStyle(RowButtonStyle())
-                RowDivider()
-                Button { model.openEditor() } label: {
-                    filaTranquila(symbol: "pencil.and.ruler.fill", tint: Theme.accent,
-                                  title: String(localized: "Edit floor plan"),
-                                  detail: String(localized: "Rooms, lamps, air conditioners, furniture", comment: "Ajustes: bajo Editar plano"))
-                }
-                .buttonStyle(RowButtonStyle())
-                RowDivider()
-                NavigationLink(value: SettingsRoute.devices) {
-                    filaTranquila(symbol: "link", tint: Theme.green,
-                                  title: String(localized: "Devices", comment: "Fila de ajustes: enlaza las lámparas y aires acondicionados del plano a dispositivos reales"),
-                                  detail: model.linkedDevices == 0 ? String(localized: "Link the plan to your real devices")
-                                      : String(localized: "\(model.linkedDevices) linked to real devices", comment: "Ajustes: bajo Dispositivos; el número de lámparas y aires acondicionados del plano enlazados a un dispositivo real"))
-                }
-                .buttonStyle(RowButtonStyle())
-                #if ROOM_SCAN
-                RowDivider()
-                Button { model.openScan() } label: {
-                    filaTranquila(symbol: "cube.transparent.fill", tint: Theme.warm,
-                                  title: String(localized: "Scan with LiDAR"),
-                                  detail: model.canScan ? String(localized: "Walk through your home, pin lamps and ACs as you go", comment: "Ajustes: bajo Escanear con LiDAR")
-                                      : Device.isPad ? String(localized: "Needs an iPad with a LiDAR camera")
-                                      : String(localized: "Needs an iPhone with a LiDAR camera"),
-                                  badge: "Beta")
-                }
-                .buttonStyle(RowButtonStyle())
-                .disabled(!model.canScan)
-                .opacity(model.canScan ? 1 : 0.55)
-                #endif
-            }
-        }
     }
 
     /// La fila tranquila de un contenedor: icono, título y detalle,
