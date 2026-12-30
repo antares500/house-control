@@ -18,10 +18,44 @@ cd "$ROOT"
 ABRIR=1
 [ "${1:-}" = "--sin-abrir" ] && ABRIR=0
 
-# No pisar trabajo local: si hay cambios sin guardar en git, parar antes de bajar nada.
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+# El bit ejecutable de este script no es trabajo local: la subida por API no
+# lo conserva, hay que darlo con chmod +x, y eso no debe bloquear la bajada.
+git config core.fileMode false
+
+# No pisar trabajo local: si hay cambios sin guardar en git, parar antes de
+# bajar nada. Excepciones que no son trabajo: el modo de este script y el
+# Localizable.xcstrings reescrito por Xcode con el mismo contenido JSON
+# (solo formato); esos se descartan para poder bajar la tanda.
+BLOQUEAN=""
+while IFS= read -r linea; do
+  [ -n "$linea" ] || continue
+  f="${linea:3}"
+  if [ "$f" = "scripts/actualizar.sh" ] \
+     && [ -z "$(git diff --numstat -- "$f")" ]; then
+    continue # solo cambió el modo (chmod +x)
+  fi
+  if [ "$f" = "ios/Resources/Localizable.xcstrings" ] \
+     && python3 -c '
+import json, subprocess, sys
+try:
+    antes = json.loads(subprocess.check_output(
+        ["git", "show", "HEAD:ios/Resources/Localizable.xcstrings"]))
+    ahora = json.load(open("ios/Resources/Localizable.xcstrings"))
+except Exception:
+    sys.exit(1)
+sys.exit(0 if antes == ahora else 1)
+' 2>/dev/null; then
+    git checkout -- "$f" # mismo contenido, solo formato de Xcode
+    continue
+  fi
+  BLOQUEAN="${BLOQUEAN}${linea}
+"
+done <<EOF
+$(git status --porcelain --untracked-files=no)
+EOF
+if [ -n "$BLOQUEAN" ]; then
   echo "✗ Tienes cambios locales sin commitear; no bajo nada para no pisarlos:"
-  git status --short --untracked-files=no
+  printf '%s' "$BLOQUEAN"
   echo "Guárdalos (commit o stash) y vuelve a ejecutar ./scripts/actualizar.sh"
   exit 1
 fi
@@ -30,6 +64,7 @@ command -v xcodegen >/dev/null || { echo "✗ Falta XcodeGen: brew install xcode
 
 echo "▸ Bajando la última tanda (rama $(git branch --show-current))"
 git pull --ff-only
+chmod +x scripts/actualizar.sh # para la próxima vez; fileMode ya lo ignora
 
 # Edición: la que ya tenías generada, para no cambiártela al regenerar.
 if [ -z "${EDITION:-}" ]; then
