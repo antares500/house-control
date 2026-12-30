@@ -316,8 +316,7 @@ public enum FabricaProveedores {
             throw ProveedorNoConfigurado.faltanClaves(
                 marca: .fourHeat,
                 detalle: "4HEAT necesita el usuario y la contraseña de tu "
-                    + "cuenta, y el identificador de la estufa con su PIN "
-                    + "de emparejamiento.")
+                    + "cuenta, como en la aplicación oficial.")
         }
         let sesion = try almacen.leerCodable(
             FourHeatSession.self, marca: .fourHeat,

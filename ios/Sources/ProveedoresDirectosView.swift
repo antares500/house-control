@@ -86,6 +86,8 @@ struct VistaMarcaProveedora: View {
     @State private var ocupado = false
     @State private var confirmarDesconexion = false
     @State private var mostrarIdentidadTapo = false
+    // Campos que la app oficial no pide: plegados y opcionales.
+    @State private var mostrarAvanzado = false
     @State private var nubeIdentidadTapo = TapoCloud.tapo
     @State private var regionXiaomi = XiaomiRegion.europa
     @State private var buscarTodasXiaomi = false
@@ -342,9 +344,17 @@ struct VistaMarcaProveedora: View {
                         campo("cuenta", titulo: "Cuenta Aqara (correo o teléfono)",
                               prompt: "tu@correo.es", secreto: false,
                               teclado: .emailAddress)
-                        campo("urlBase", titulo: "Base de la API (vacía: Europa)",
-                              prompt: "https://open-ger.aqara.com/v3.0/open/api",
-                              secreto: false, teclado: .URL)
+                        DisclosureGroup(isExpanded: $mostrarAvanzado) {
+                            campo("urlBase", titulo: "Base de la API (vacía: Europa)",
+                                  prompt: "https://open-ger.aqara.com/v3.0/open/api",
+                                  secreto: false, teclado: .URL)
+                                .padding(.top, 10)
+                        } label: {
+                            Text(verbatim: "Avanzado (opcional)")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Theme.text)
+                        }
+                        .tint(Theme.accent)
                     case .tapo:
                         campo("correo", titulo: "Correo de tu cuenta TP-Link",
                               prompt: "tu@correo.es", secreto: false,
@@ -410,19 +420,44 @@ struct VistaMarcaProveedora: View {
                               prompt: "clientId", secreto: false)
                         campoSecreto("secretoCliente", titulo: "clientSecret",
                                      prompt: secretoGuardado)
-                        campo("urlRedireccion", titulo: "URI de redirección registrada",
-                              prompt: "housecontrol://smartthings",
-                              secreto: false, teclado: .URL)
+                        DisclosureGroup(isExpanded: $mostrarAvanzado) {
+                            campo("urlRedireccion", titulo: "URI de redirección registrada",
+                                  prompt: "housecontrol://smartthings",
+                                  secreto: false, teclado: .URL)
+                                .padding(.top, 10)
+                        } label: {
+                            Text(verbatim: "Avanzado (opcional)")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Theme.text)
+                        }
+                        .tint(Theme.accent)
                     case .fourHeat:
                         campo("usuario", titulo: "Usuario 4HEAT",
                               prompt: "tu@correo.es", secreto: false,
                               teclado: .emailAddress)
                         campoSecreto("contrasena", titulo: "Contraseña 4HEAT",
                                      prompt: secretoGuardado)
-                        campo("idDispositivo", titulo: "Identificador de la estufa",
-                              prompt: "ID del dispositivo", secreto: false)
-                        campoSecreto("pin", titulo: "PIN de emparejamiento",
-                                     prompt: secretoGuardado, teclado: .numberPad)
+                        // Como en la app oficial: usuario y contraseña.
+                        // El ID y el PIN solo hacen falta si tu estufa no
+                        // aparece al conectar.
+                        DisclosureGroup(isExpanded: $mostrarAvanzado) {
+                            VStack(alignment: .leading, spacing: 14) {
+                                campo("idDispositivo",
+                                      titulo: "Identificador de la estufa (opcional)",
+                                      prompt: "Solo si no aparece tu estufa",
+                                      secreto: false)
+                                campoSecreto("pin",
+                                             titulo: "PIN de emparejamiento (opcional)",
+                                             prompt: secretoGuardado,
+                                             teclado: .numberPad)
+                            }
+                            .padding(.top, 10)
+                        } label: {
+                            Text(verbatim: "Si no aparece tu estufa (opcional)")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Theme.text)
+                        }
+                        .tint(Theme.accent)
                     case .aristonNet:
                         campo("usuario", titulo: "Usuario Ariston NET",
                               prompt: "tu@correo.es", secreto: false,

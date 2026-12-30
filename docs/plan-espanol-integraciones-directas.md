@@ -174,3 +174,25 @@ Huecos documentados, no fingidos:
 - Las cámaras pueden exigir protocolos de vídeo distintos por marca y modelo.
 - SmartThings puede exigir un plan de API de pago.
 - 4HEAT y Aqara dependen especialmente del modelo y del concentrador o placa instalada.
+
+
+## Regla: ninguna cuenta pide más que su app oficial
+
+Conectar una cuenta pide como mucho lo que pide la aplicación oficial de la
+marca: usuario y contraseña, y código solo si la oficial también lo pide.
+Nada de claves de desarrollador, identificadores pegados, PIN extra ni QR en
+el mismo móvil como vía principal. Lo técnico que aún no se puede evitar va
+plegado en «avanzado (opcional)» o documentado como límite, nunca como
+requisito visible por defecto.
+
+| Marca | Antes pedía | Ahora pide | Límite que queda |
+|---|---|---|---|
+| Aqara | appId, keyId, appKey, cuenta, base de API y código | Claves y cuenta; base de API plegada opcional | La Open API oficial exige claves de desarrollador; sin acuerdo con Aqara o identidad propia no hay login solo con usuario y contraseña |
+| Tuya / Smart Life | Código de usuario y QR escaneado con Smart Life | Igual, en su pantalla | Tuya no ofrece login de cuenta a terceros; la vía actual es la de Home Assistant. Pendiente investigar login tipo app oficial |
+| Tapo / TP-Link | Correo, contraseña e identidad de aplicación | Correo y contraseña; identidad plegada avanzada | Sin identidad de aplicación válida (acuerdo TP-Link o compatibilidad no oficial) la nube no acepta el login |
+| 4HEAT | Usuario, contraseña, ID de estufa y PIN | Usuario y contraseña; ID/PIN plegados opcionales solo si la estufa no aparece | Sin listado automático verificado puede tocar el ID una vez |
+| SmartThings | clientId, clientSecret, URI de redirección y código pegado | clientId y clientSecret; URI plegada opcional | Samsung exige aplicación OAuth registrada; sin acuerdo no hay login solo con cuenta Samsung |
+| Ariston NET | Usuario y contraseña | Usuario y contraseña | Ninguno conocido |
+| Ring | Correo, contraseña y código 2FA si Ring lo exige | Igual que la app oficial | Ninguno en el login |
+| Xiaomi Mi Home | QR con Mi Home | Usuario y contraseña, QR solo alternativa en Mac | Identidad de cliente no oficial o acuerdo con Xiaomi |
+| Roborock | Correo y código por correo | Igual; la oficial también ofrece código | Ninguno conocido |

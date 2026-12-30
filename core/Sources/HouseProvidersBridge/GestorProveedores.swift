@@ -741,7 +741,8 @@ public final class GestorProveedoresDirectos: ObservableObject {
         return try await adoptar(proveedor, marca: .smartThings)
     }
 
-    /// 4HEAT: usuario, contraseña, identificador de la estufa y su PIN.
+    /// 4HEAT: usuario y contraseña, como la app oficial. El identificador
+    /// de la estufa y su PIN son opcionales, solo si no aparece al conectar.
     /// Contraseña o PIN vacíos conservan los ya guardados.
     public func conectarCuatroHeat(
         usuario: String, contrasena: String,
