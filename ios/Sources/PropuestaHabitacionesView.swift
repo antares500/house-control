@@ -444,7 +444,7 @@ struct RoborockPlanoView: View {
                             let rect = segmento.rect(altoRejilla: importado.mapa.alto)
                             camino.addRect(CGRect(origin: punto(rect[0], rect[1] + rect[3]),
                                                   size: CGSize(width: CGFloat(rect[2] * escala),
-                                                               height: CGFloat(rect[3] * escala)))
+                                                               height: CGFloat(rect[3] * escala))))
                         }
                     }
                     .fill(Theme.accent.opacity(marcada ? 0.28 : 0.08))
@@ -460,7 +460,7 @@ struct RoborockPlanoView: View {
                                 let rect = segmento.rect(altoRejilla: importado.mapa.alto)
                                 camino.addRect(CGRect(origin: punto(rect[0], rect[1] + rect[3]),
                                                       size: CGSize(width: CGFloat(rect[2] * escala),
-                                                                   height: CGFloat(rect[3] * escala)))
+                                                                   height: CGFloat(rect[3] * escala))))
                             }
                         }
                         .stroke(Theme.accent.opacity(marcada ? 0.9 : 0.35), lineWidth: 1.5)

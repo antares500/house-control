@@ -27,8 +27,9 @@ public extension AlmacenSeguro {
     }
 
     /// La misma clave desde una instancia: el estático no se puede llamar
-    /// sobre el metatipo del protocolo (`any AlmacenSeguro`).
-    func clave(marca: ProviderID, nombre: String) -> String {
+    /// sobre el metatipo del protocolo (`any AlmacenSeguro`), y con el mismo
+    /// nombre Swift lo resuelve como el estático también en la instancia.
+    func claveDe(marca: ProviderID, nombre: String) -> String {
         Self.clave(marca: marca, nombre: nombre)
     }
 

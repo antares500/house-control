@@ -69,7 +69,7 @@ public enum FabricaProveedores {
                 nombre: GuardadoProveedor.credenciales))?.estaCompleta == true
         case .fourHeat, .aristonNet:
             return (try? almacen.leer(
-                clave: almacen.clave(
+                clave: almacen.claveDe(
                     marca: marca, nombre: GuardadoProveedor.credenciales))) != nil
         case .tuya:
             // La sesión de Tuya vive en HouseSmartLife, no en este almacén.
@@ -219,7 +219,7 @@ public enum FabricaProveedores {
             sessions: sesiones,
             onSessionsUpdated: { nuevas in
                 if nuevas.isEmpty {
-                    try? almacen.borrar(clave: almacen.clave(
+                    try? almacen.borrar(clave: almacen.claveDe(
                         marca: .xiaomi, nombre: GuardadoProveedor.sesiones))
                 } else {
                     try? almacen.guardarCodable(
@@ -367,7 +367,7 @@ public enum FabricaProveedores {
             try? almacen.guardarCodable(
                 sesion, marca: marca, nombre: GuardadoProveedor.sesion)
         } else {
-            try? almacen.borrar(clave: almacen.clave(
+            try? almacen.borrar(clave: almacen.claveDe(
                 marca: marca, nombre: GuardadoProveedor.sesion))
         }
     }
