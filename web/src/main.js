@@ -57,7 +57,7 @@ async function boot() {
   }
 
   const store = createStore(config);
-  const linked = [...config.lights, ...config.acs, ...config.vacuums, ...config.tvs].some(isLinked);
+  const linked = [...config.lights, ...config.acs, ...(config.boilers || []), ...config.vacuums, ...config.tvs].some(isLinked);
   // Nunca inventes un estado inicial para hardware real: él informa del suyo.
   if (!store.restored && !linked) {
     // Primer arranque: empieza con algo que merezca la pena mirar.
@@ -110,7 +110,7 @@ async function boot() {
       onPick(target) {
         if (!target) return;
         if (target.kind === 'light') { haptic('light'); panel.reveal(); store.toggleLight(target.id); }
-        else if (['ac', 'camera', 'vacuum', 'tv'].includes(target.kind)) panel.openSheet(target);
+        else if (['ac', 'boiler', 'camera', 'vacuum', 'tv'].includes(target.kind)) panel.openSheet(target);
         else if (target.kind === 'room') panel.selectRoom(target.id);
       },
     });
@@ -198,6 +198,7 @@ async function boot() {
   };
   incoming.openDevice = (id) => {
     if (store.acCfg.has(id)) panel.openSheet({ kind: 'ac', id });
+    else if (store.boilerCfg.has(id)) panel.openSheet({ kind: 'boiler', id });
     else if (store.cameraCfg.has(id)) panel.openSheet({ kind: 'camera', id });
     else if (store.vacuumCfg.has(id)) panel.openSheet({ kind: 'vacuum', id });
     else if (store.tvCfg.has(id)) panel.openSheet({ kind: 'tv', id });
@@ -343,6 +344,7 @@ async function boot() {
 
   const opened = window.__HOUSE_BOOT__?.openDevice || new URLSearchParams(location.search).get('device');
   if (store.acCfg.has(opened)) panel.openSheet({ kind: 'ac', id: opened });
+  else if (store.boilerCfg.has(opened)) panel.openSheet({ kind: 'boiler', id: opened });
   else if (store.cameraCfg.has(opened)) panel.openSheet({ kind: 'camera', id: opened });
   else if (store.vacuumCfg.has(opened)) panel.openSheet({ kind: 'vacuum', id: opened });
   else if (store.tvCfg.has(opened)) panel.openSheet({ kind: 'tv', id: opened });

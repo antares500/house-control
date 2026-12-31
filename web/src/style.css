@@ -699,6 +699,11 @@ html.native .card { width: auto; height: auto; box-shadow:
 @media (hover: hover) { .mini-power:hover { background: rgba(255, 255, 255, 0.16); color: var(--text); } }
 .mini-power:active { transform: scale(0.88); }
 .tile.ac.on .mini-power { background: var(--c); color: #06162c; box-shadow: 0 6px 18px -8px var(--c); }
+.tile.boiler.on .mini-power { background: var(--c); color: #2a1400; box-shadow: 0 6px 18px -8px var(--c); }
+.tile.boiler.on .bubble { color: #2a1400; }
+/* Encender la caldera pide un segundo toque: el botón armado se tiñe y late. */
+.mini-power.armed, .round.power.armed { background: #ff8c3a; color: #2a1400; box-shadow: 0 0 0 2px rgba(255, 140, 58, 0.55), 0 6px 18px -8px #ff8c3a; animation: boiler-armed 0.9s ease-in-out infinite alternate; }
+@keyframes boiler-armed { from { transform: scale(1); } to { transform: scale(1.12); } }
 /* Encendido pero sin funcionar: contorneado en el color del modo en vez de iluminado con él. */
 .tile.ac.on.idle { background: var(--glass); box-shadow: var(--highlight); }
 .tile.ac.on.idle .bubble, .tile.ac.on.idle .mini-power { background: transparent; color: var(--c); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent); }

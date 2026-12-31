@@ -205,7 +205,7 @@ function translateDemo(raw) {
   const plan = structuredClone(raw);
   const name = (item) => { if (item && typeof item.name === 'string') item.name = tc('demo', item.name); }; // l10n-dynamic
   name(plan);
-  for (const key of ['levels', 'rooms', 'lights', 'acs', 'cameras', 'vacuums', 'tvs', 'scenes']) if (Array.isArray(plan[key])) plan[key].forEach(name);
+  for (const key of ['levels', 'rooms', 'lights', 'acs', 'boilers', 'cameras', 'vacuums', 'tvs', 'scenes']) if (Array.isArray(plan[key])) plan[key].forEach(name);
   return plan;
 }
 
@@ -456,6 +456,17 @@ export function normalize(raw) {
     return { ...a, name: a.name || a.id, y: a.y ?? 2.2, min: a.min ?? 16, max: a.max ?? 30, level: roomLevel.get(a.room) };
   });
 
+  // Una caldera cuelga de una pared de su habitación, como un aire pero a media altura y en
+  // vertical: `y` es el centro de su cuerpo. Vinculada como un aire (`link`, `tuya`); una que
+  // no lo está es de demostración. `min`/`max` acotan su consigna en °C.
+  const boilers = (raw.boilers || []).map((b) => {
+    unique(b.id, t('A boiler is missing an "id"'));
+    need(roomIds.has(b.room), t('Boiler "{id}" refers to unknown room "{room}"', { id: b.id, room: b.room }));
+    need(isPoint(b.pos), t('Boiler "{id}" needs "pos": [x, z]', { id: b.id }));
+    need(WALLS.includes(b.wall), t('Boiler "{id}" needs "wall": one of {walls}', { id: b.id, walls: WALLS.join(', ') }));
+    return { ...b, name: b.name || b.id, y: b.y ?? 1.45, min: b.min ?? 5, max: b.max ?? 35, level: roomLevel.get(b.room) };
+  });
+
   // Una cámara cuelga alta en una pared de su habitación, mirando hacia dentro: `aim` la gira a la izquierda (+) o
   // a la derecha (−) de mirar de frente, `tilt` es cuánto mira hacia abajo, ambos en grados. Una que
   // no está vinculada a una cámara real es una cámara de demostración: muestra el modelo 3D desde donde cuelga.
@@ -552,6 +563,7 @@ export function normalize(raw) {
     furniture,
     lights,
     acs,
+    boilers,
     cameras,
     vacuums,
     tvs,

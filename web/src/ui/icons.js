@@ -52,6 +52,13 @@ const Ribbon = [
   ['path', { d: 'M12 10 6 4a3 3 0 1 0 4 5l2 1 2-1a3 3 0 1 0 4-5l-6 6Z' }],
   ['path', { d: 'm10 12-2 8 3-2 1 2 1-2 3 2-2-8' }],
 ];
+// Una caldera mural: cuerpo vertical, mirilla con llama y tubos por abajo.
+const Boiler = [
+  ['rect', { x: 6, y: 2.5, width: 12, height: 15, rx: 2.5 }],
+  ['circle', { cx: 12, cy: 9, r: 3 }],
+  ['path', { d: 'M12 6.8c.9 1 .9 2.2 0 3.4-.9-1.2-.9-2.4 0-3.4Z' }],
+  ['path', { d: 'M8.5 20.5v-3M12 20.5v-3M15.5 20.5v-3' }],
+];
 const Vacuum = [
   ['circle', { cx: 12, cy: 12, r: 9 }],
   ['circle', { cx: 12, cy: 9.5, r: 2.6 }],
@@ -77,7 +84,7 @@ const ICONS = {
   motion: PersonStanding, record: CircleDot, flip: FlipVertical2, cctv: Cctv,
   homebridge: Waypoints, split: SquareSplitHorizontal, duplicate: CopyPlus, window: AppWindow, room: SquareDashed,
   tree: TreePine, garland: Garland, fog: Fog, lantern: Lantern, mask: Mask, rainbow: Rainbow, ribbon: Ribbon, sparkle: Sparkle, waves: Waves, gift: Gift, star: Star, snowflake: Snowflake,
-  vacuum: Vacuum, play: Play, pause: Pause, locate: Locate, dock: HousePlug, droplet: Droplet, edit: Pencil,
+  vacuum: Vacuum, boiler: Boiler, play: Play, pause: Pause, locate: Locate, dock: HousePlug, droplet: Droplet, edit: Pencil,
   volume: Volume2, volumeLow: Volume1, mute: VolumeX, arrowBack: ArrowLeft, menu: Menu, rewind: Rewind, forward: FastForward,
   previous: SkipBack, skip: SkipForward, keyboard: Keyboard, info: Info, input: HdmiPort, apps: LayoutGrid,
   batteryCharging: BatteryCharging, batteryFull: BatteryFull, batteryMedium: BatteryMedium, batteryLow: BatteryLow, batteryWarning: BatteryWarning,

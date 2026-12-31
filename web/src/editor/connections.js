@@ -19,7 +19,7 @@ const LOOK = {
   homekit: { icon: 'home', tint: '#ffb340', blurb: t('HomeKit and Matter accessories, through your iPhone') },
 };
 const KIND_TITLES = {
-  light: t('Lights and plugs'), ac: t('Air conditioners'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'),
+  light: t('Lights and plugs'), ac: t('Air conditioners'), boiler: t('Boilers'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'),
 };
 // Lo que puede hacer una lámpara, tal como lo nombra la nota tras vincular una.
 const CAPABILITY_LABEL = { brightness: t('brightness'), temp: t('white temperature'), color: t('colour') };
@@ -124,7 +124,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
         : t('Connected, but no lamps, air conditioners or temperature sensors were found.'));
     }
     const used = usedBy();
-    const groups = ['light', 'ac', 'camera', 'vacuum', 'tv', 'sensor'].map((kind) => [kind, list.filter((d) => d.kind === kind)]).filter(([, l]) => l.length);
+    const groups = ['light', 'ac', 'boiler', 'camera', 'vacuum', 'tv', 'sensor'].map((kind) => [kind, list.filter((d) => d.kind === kind)]).filter(([, l]) => l.length);
     return h('div.devices-list', groups.map(([kind, items]) => [
       h('h3', `${KIND_TITLES[kind]} · ${items.length}`),
       items.map((d) => h('div.device',
@@ -601,6 +601,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       return section(t('Real device'),
         h('p.note', kind === 'tv' ? t('A demo TV. Pair your TV under Connections → TVs, or connect Smart Life (for an IR remote), Home Assistant or Homebridge to control the real one.')
           : kind === 'vacuum' ? t('Simulated. Connect Roborock, Home Assistant or Smart Life to control the real robot.')
+          : kind === 'boiler' ? t('Simulated. Connect your boiler account (4HEAT) or Home Assistant to control the real boiler.')
           : t('Simulated. Connect Smart Life, Home Assistant, Philips Hue, Homebridge or Apple Home to control the real one.')),
         h('button.btn.wide', { onclick: () => onOpen(null) }, icon('link', 14), t('Open Connections')));
     }
@@ -630,7 +631,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
           ? t('Matched what it can do: {capabilities}', { capabilities: device.capabilities.map((c) => CAPABILITY_LABEL[c] || c).join(', ') })
           : t('Matched: an on/off switch');
       }
-      if (device && kind === 'ac' && device.min != null) { item.min = Math.round(device.min); item.max = Math.round(device.max); }
+      if (device && (kind === 'ac' || kind === 'boiler') && device.min != null) { item.min = Math.round(device.min); item.max = Math.round(device.max); }
       changed(note);
     });
     const device = find(current);
@@ -780,7 +781,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
   /** "id → nombre del elemento del plano" para cada dispositivo que vincula el plano, para marcarlos en las listas. */
   function usedMap(doc) {
     const out = new Map();
-    for (const d of [...doc.lights, ...doc.acs, ...(doc.cameras || []), ...(doc.vacuums || []), ...(doc.tvs || [])]) {
+    for (const d of [...doc.lights, ...doc.acs, ...(doc.boilers || []), ...(doc.cameras || []), ...(doc.vacuums || []), ...(doc.tvs || [])]) {
       const l = linkOf(d);
       if (l) out.set(`${l.service}|${l.id}`, d.name || d.id);
       if (d.sensor?.id) out.set(`${d.sensor.service}|${d.sensor.id}`, t('{name} · room', { name: d.name || d.id }));

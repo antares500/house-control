@@ -8,6 +8,7 @@ import { buildHouse } from './house.js';
 import { buildFurniture } from './furniture.js';
 import { LightUnit } from './lights.js';
 import { ACUnit } from './ac.js';
+import { BoilerUnit } from './boiler.js';
 import { CameraUnit, verticalFov } from './camera.js';
 import { festiveUnit } from './festive.js';
 import { createChristmas } from './christmas.js';
@@ -123,6 +124,12 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   for (const cfg of config.acs) {
     const unit = new ACUnit(cfg);
     acs.set(cfg.id, unit);
+    floors.get(cfg.level).group.add(unit.group);
+  }
+  const boilers = new Map();
+  for (const cfg of config.boilers || []) {
+    const unit = new BoilerUnit(cfg);
+    boilers.set(cfg.id, unit);
     floors.get(cfg.level).group.add(unit.group);
   }
   const cameras = new Map();
@@ -249,12 +256,13 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   // Las plantas sobre la que se muestra se retiran; las de bajo ella se quedan, sin iluminar, como su base.
   function showLevel() {
     for (const [id, { group }] of floors) group.visible = levelById.get(id).elevation <= level.elevation;
-    for (const unit of [...lights.values(), ...acs.values(), ...cameras.values(), ...vacuums.values(), ...tvs.values()]) unit.group.visible = unit.cfg.level === level.id;
+    for (const unit of [...lights.values(), ...acs.values(), ...boilers.values(), ...cameras.values(), ...vacuums.values(), ...tvs.values()]) unit.group.visible = unit.cfg.level === level.id;
     hitTargets = [
       ...[...tvs.values()].filter((u) => u.group.visible).map((u) => u.hit),
       ...[...vacuums.values()].filter((u) => u.group.visible).map((u) => u.hit),
       ...[...lights.values()].filter((u) => u.group.visible).map((u) => u.hit),
       ...[...acs.values()].filter((u) => u.group.visible).map((u) => u.hit),
+      ...[...boilers.values()].filter((u) => u.group.visible).map((u) => u.hit),
       ...[...cameras.values()].filter((u) => u.group.visible).map((u) => u.hit),
       ...floors.get(level.id).house.floors,
     ];
@@ -408,6 +416,14 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       const h = tree ? unit.cfg.festive.height + 0.2 : H;
       box = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(c.x, y + h / 2, c.z), new THREE.Vector3(size, h, size));
       fill = 0.86;
+    } else if (f?.kind === 'boiler') {
+      // La caldera y un poco de la habitación frente a ella, como un aire.
+      const unit = boilers.get(f.id);
+      const p = unit.group.getWorldPosition(new THREE.Vector3());
+      const out = new THREE.Vector3(0, 0, 1).applyQuaternion(unit.group.quaternion);
+      box = new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(p.x + out.x * 1.1, y + 1.1, p.z + out.z * 1.1), new THREE.Vector3(3.2, 2.4, 3.2));
+      fill = 0.92;
     } else if (f?.kind === 'ac') {
       const unit = acs.get(f.id);
       const p = unit.group.getWorldPosition(new THREE.Vector3());
@@ -455,7 +471,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
 
   // La persona movió la cámara: recuérdalo, para que siga ahí tras una habitación o un dispositivo.
   function userMoved() {
-    if (!['ac', 'camera', 'light', 'tv'].includes(rig.focus?.kind)) { home.az = rig.goal.az; home.el = rig.goal.el; }
+    if (!['ac', 'boiler', 'camera', 'light', 'tv'].includes(rig.focus?.kind)) { home.az = rig.goal.az; home.el = rig.goal.el; }
     if (!rig.focus) { home.zoom = rig.zoom; home.pan.copy(rig.pan); }
     reportView();
   }
@@ -516,6 +532,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       unit.apply(store.state.lights[id], { ...opts, delay: opts.stagger ? 0.25 + i++ * 0.06 : 0 });
     }
     for (const [id, unit] of acs) unit.apply(store.state.acs[id], opts);
+    for (const [id, unit] of boilers) unit.apply(store.state.boilers[id], opts);
     for (const [id, unit] of cameras) unit.apply(store.state.cameras[id], opts);
     for (const [id, unit] of vacuums) unit.apply(vacuumState(id), opts);
     for (const [id, unit] of tvs) unit.apply(store.state.tvs[id], opts);
@@ -539,6 +556,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     }
     else if (change.type === 'light') lights.get(change.id).apply(store.state.lights[change.id]);
     else if (change.type === 'ac') acs.get(change.id).apply(store.state.acs[change.id]);
+    else if (change.type === 'boiler') boilers.get(change.id)?.apply(store.state.boilers[change.id]);
     else syncAll();
     wake();
   });
@@ -562,7 +580,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   }
 
   function unitOf(t) {
-    return t?.kind === 'light' ? lights.get(t.id) : t?.kind === 'ac' ? acs.get(t.id) : t?.kind === 'camera' ? cameras.get(t.id)
+    return t?.kind === 'light' ? lights.get(t.id) : t?.kind === 'ac' ? acs.get(t.id) : t?.kind === 'boiler' ? boilers.get(t.id) : t?.kind === 'camera' ? cameras.get(t.id)
       : t?.kind === 'vacuum' ? vacuums.get(t.id) : t?.kind === 'tv' ? tvs.get(t.id) : null;
   }
 
@@ -756,6 +774,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     active = updateWalls(dt) || active;
     for (const unit of lights.values()) active = unit.update(dt) || active;
     for (const unit of acs.values()) active = unit.update(dt) || active;
+    for (const unit of boilers.values()) if (unit.group.visible) active = unit.update(dt) || active;
     for (const unit of cameras.values()) active = unit.update(dt) || active;
     for (const unit of vacuums.values()) if (unit.group.visible) active = unit.update(dt) || active;
     // Una tele que se reproduce es ambiente, como un árbol que destella; una que aparece o desaparece es un cambio real.
@@ -769,6 +788,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       ambient = true;
     }
     if (updateModos(dt)) ambient = true;
+    for (const unit of boilers.values()) if (unit.animating && unit.group.visible) ambient = true;
     for (const unit of vacuums.values()) if (unit.animating && unit.group.visible) ambient = true;
     for (const unit of tvs.values()) if (unit.animating && unit.group.visible) ambient = true;
     if (shadowFrames > 0 || (!active && (wallsMoved || Math.abs(rig.az - shadowAz) > 1))) {
@@ -849,7 +869,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     const show = (obj, on) => { shown.set(obj, obj.visible); obj.visible = on; };
     if (camLevel !== level) {
       for (const [lid, { group }] of floors) show(group, levelById.get(lid).elevation <= camLevel.elevation);
-      for (const u of [...lights.values(), ...acs.values(), ...cameras.values(), ...vacuums.values(), ...tvs.values()]) show(u.group, u.cfg.level === camLevel.id);
+      for (const u of [...lights.values(), ...acs.values(), ...boilers.values(), ...cameras.values(), ...vacuums.values(), ...tvs.values()]) show(u.group, u.cfg.level === camLevel.id);
     }
     for (const u of cameras.values()) show(u.cone, false);
     const before = renderer.getRenderTarget();
@@ -870,6 +890,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   const world = {
     lights,
     acs,
+    boilers,
     cameras,
     vacuums,
     tvs,
@@ -902,9 +923,9 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       rig.zoom = next ? 1 : home.zoom;
       if (next) rig.pan.set(0, 0, 0);
       else rig.pan.copy(home.pan);
-      rig.goal.az = nearestAz(next?.kind === 'ac' ? acView(acs.get(next.id).cfg) : next?.kind === 'camera' ? acView(cameras.get(next.id).cfg)
+      rig.goal.az = nearestAz(next?.kind === 'ac' ? acView(acs.get(next.id).cfg) : next?.kind === 'boiler' ? acView(boilers.get(next.id).cfg) : next?.kind === 'camera' ? acView(cameras.get(next.id).cfg)
         : next?.kind === 'light' ? festiveView(lights.get(next.id)) : next?.kind === 'tv' ? tvView(tvs.get(next.id)) : home.az, rig.goal.az);
-      rig.goal.el = next?.kind === 'ac' ? 30 : next?.kind === 'camera' ? 36 : next?.kind === 'light' ? 24 : next?.kind === 'tv' ? 22 : home.el;
+      rig.goal.el = next?.kind === 'ac' || next?.kind === 'boiler' ? 30 : next?.kind === 'camera' ? 36 : next?.kind === 'light' ? 24 : next?.kind === 'tv' ? 22 : home.el;
       for (const [id, unit] of cameras) unit.showCone(next?.kind === 'camera' && next.id === id);
       frameGoal();
       reportView();
@@ -919,9 +940,9 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       home.pan.set(0, 0, 0);
       rig.zoom = 1;
       rig.pan.set(0, 0, 0);
-      const unit = rig.focus?.kind === 'ac' ? acs.get(rig.focus.id) : rig.focus?.kind === 'camera' ? cameras.get(rig.focus.id) : null;
+      const unit = rig.focus?.kind === 'ac' ? acs.get(rig.focus.id) : rig.focus?.kind === 'boiler' ? boilers.get(rig.focus.id) : rig.focus?.kind === 'camera' ? cameras.get(rig.focus.id) : null;
       rig.goal.az = nearestAz(unit ? acView(unit.cfg) : baseAz, rig.goal.az);
-      rig.goal.el = rig.focus?.kind === 'ac' ? 30 : rig.focus?.kind === 'camera' ? 36 : baseEl;
+      rig.goal.el = rig.focus?.kind === 'ac' || rig.focus?.kind === 'boiler' ? 30 : rig.focus?.kind === 'camera' ? 36 : baseEl;
       frameGoal();
       reportView();
       wake();
@@ -934,6 +955,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       syncAll({ instant: true });
       for (const unit of lights.values()) { unit.level = 0; unit.write(); }
       for (const unit of acs.values()) unit.power = 0;
+      for (const unit of boilers.values()) unit.power = 0;
       syncAll({ stagger: true });
       for (const [id, unit] of cameras) unit.apply(store.state.cameras[id], { instant: true });
       if (fly) { world.flyHome({ fast: true }); return; }
@@ -1017,6 +1039,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
         updateWalls(0.05);
         for (const unit of lights.values()) unit.update(0.05);
         for (const unit of acs.values()) unit.update(0.05);
+        for (const unit of boilers.values()) unit.update(0.05);
         for (const unit of cameras.values()) unit.update(0.05);
         for (const unit of vacuums.values()) unit.update(0.05);
         for (const unit of tvs.values()) unit.update(0.05);
@@ -1044,7 +1067,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   // La planta en la que está una habitación, una lámpara o un aire.
   function levelOf(t) {
     if (t.kind === 'room') return config.rooms.find((r) => r.id === t.id)?.level;
-    return (t.kind === 'ac' ? acs : t.kind === 'camera' ? cameras : t.kind === 'vacuum' ? vacuums : t.kind === 'tv' ? tvs : lights).get(t.id)?.cfg.level;
+    return (t.kind === 'ac' ? acs : t.kind === 'boiler' ? boilers : t.kind === 'camera' ? cameras : t.kind === 'vacuum' ? vacuums : t.kind === 'tv' ? tvs : lights).get(t.id)?.cfg.level;
   }
 
   syncAll({ instant: true });

@@ -23,9 +23,9 @@ const sv = (tag, attrs = {}, ...kids) => {
   return el;
 };
 
-const KEYS = { room: 'rooms', light: 'lights', ac: 'acs', camera: 'cameras', vacuum: 'vacuums', tv: 'tvs', furniture: 'furniture', opening: 'openings', scene: 'scenes' };
-const TITLES = { room: t('Rooms'), light: t('Lights'), ac: t('Air conditioners'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), furniture: t('Furniture'), opening: t('Doors & windows'), scene: t('Scenes') };
-const ADD_TITLES = { room: t('Add a room'), light: t('Add a lamp'), ac: t('Add an air conditioner'), camera: t('Add a camera'), vacuum: t('Add a robot vacuum'), tv: t('Add a TV'), furniture: t('Add furniture'), opening: t('Add a door'), scene: t('Add a scene') };
+const KEYS = { room: 'rooms', light: 'lights', ac: 'acs', boiler: 'boilers', camera: 'cameras', vacuum: 'vacuums', tv: 'tvs', furniture: 'furniture', opening: 'openings', scene: 'scenes' };
+const TITLES = { room: t('Rooms'), light: t('Lights'), ac: t('Air conditioners'), boiler: t('Boilers'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), furniture: t('Furniture'), opening: t('Doors & windows'), scene: t('Scenes') };
+const ADD_TITLES = { room: t('Add a room'), light: t('Add a lamp'), ac: t('Add an air conditioner'), boiler: t('Add a boiler'), camera: t('Add a camera'), vacuum: t('Add a robot vacuum'), tv: t('Add a TV'), furniture: t('Add furniture'), opening: t('Add a door'), scene: t('Add a scene') };
 const FLOOR_FILL = { oak: '#4a3d2e', walnut: '#3c2f28', tile: '#39424b', stone: '#30353c' };
 const WALLS = ['north', 'east', 'south', 'west'];
 // Nombres que recibe una planta nueva (escritos en el plano, en el idioma de la persona que la añade).
@@ -128,7 +128,7 @@ export async function bootEditor(root) {
   const links = createConnections({
     rerender: () => {
       renderSidebar();
-      if (['connections', 'service', 'light', 'ac', 'camera'].includes(sel.kind)) renderInspector();
+      if (['connections', 'service', 'light', 'ac', 'boiler', 'camera'].includes(sel.kind)) renderInspector();
     },
     toast,
     usedBy: () => links.usedMap(doc),
@@ -241,7 +241,7 @@ export async function bootEditor(root) {
   const levelRooms = (id = level) => doc.rooms.filter((r) => (r.level ?? firstLevel()) === id);
   // La planta en la que está un elemento; null para una escena, que es para toda la casa.
   function levelOf(kind, item) {
-    if (kind === 'light' || kind === 'ac' || kind === 'camera' || kind === 'vacuum' || kind === 'tv') return roomLevel(item.room);
+    if (kind === 'light' || kind === 'ac' || kind === 'boiler' || kind === 'camera' || kind === 'vacuum' || kind === 'tv') return roomLevel(item.room);
     if (kind === 'room' || kind === 'furniture' || kind === 'opening') return item.level ?? firstLevel();
     return null;
   }
@@ -488,6 +488,7 @@ export async function bootEditor(root) {
       ['tree', 'tree', t('Tree'), () => add('light', { festive: 'tree' }), t('Add a Christmas tree')],
       ['garland', 'garland', t('Garland'), () => add('light', { festive: 'garland' }), t('Add a garland')],
       ['ac', 'ac', t('Air conditioner'), () => add('ac'), t('Add an air conditioner')],
+      ['boiler', 'boiler', t('Boiler'), () => add('boiler'), t('Add a boiler')],
       ['camera', 'cctv', t('Camera'), () => add('camera'), t('Add a camera')],
       ['vacuum', 'vacuum', t('Vacuum'), () => add('vacuum'), t('Add a robot vacuum')],
       ['tv', 'tv', t('TV'), () => add('tv'), t('Add a TV')],
@@ -510,13 +511,14 @@ export async function bootEditor(root) {
   function validate() {
     try {
       valid = normalize(structuredClone(doc));
-      const linked = [...doc.lights, ...doc.acs, ...doc.cameras, ...doc.vacuums, ...doc.tvs].filter(isLinked).length;
+      const linked = [...doc.lights, ...doc.acs, ...doc.boilers, ...doc.cameras, ...doc.vacuums, ...doc.tvs].filter(isLinked).length;
       status.className = 'status';
       const parts = [
         levelList().length > 1 ? tn(levelList().length, '{n} floor', '{n} floors') : null,
         tn(doc.rooms.length, '{n} room', '{n} rooms'),
         tn(doc.lights.length, '{n} light', '{n} lights'),
         tn(doc.acs.length, '{n} AC', '{n} ACs'),
+        doc.boilers.length ? tn(doc.boilers.length, '{n} boiler', '{n} boilers') : null,
         doc.cameras.length ? tn(doc.cameras.length, '{n} camera', '{n} cameras') : null,
         doc.vacuums.length ? tn(doc.vacuums.length, '{n} vacuum', '{n} vacuums') : null,
         doc.tvs.length ? tn(doc.tvs.length, '{n} TV', '{n} TVs') : null,
@@ -533,13 +535,14 @@ export async function bootEditor(root) {
   }
 
   function previewStore(cfg) {
-    const state = { lights: {}, acs: {}, cameras: {}, vacuums: {}, tvs: {}, festive: false };
+    const state = { lights: {}, acs: {}, boilers: {}, cameras: {}, vacuums: {}, tvs: {}, festive: false };
     for (const v of cfg.tvs || []) state.tvs[v.id] = { on: previewLights, app: null, playing: null, online: true };
     for (const l of cfg.lights) {
       state.lights[l.id] = { on: previewLights, brightness: 0.85, temp: 3200, color: l.color || null, palette: l.festive?.lights, effect: l.festive?.effect };
     }
     for (const v of cfg.vacuums) state.vacuums[v.id] = { status: 'docked', battery: 100, mop: 'off', job: null, online: true };
     for (const a of cfg.acs) state.acs[a.id] = { on: previewLights, mode: 'cool', fan: 'auto', swing: 'swing', sleep: false, target: 23 };
+    for (const b of cfg.boilers || []) state.boilers[b.id] = { on: previewLights, target: 21, alarm: false, online: true };
     for (const c of cfg.cameras) state.cameras[c.id] = { on: true, record: false, led: true, online: true, pan: 0, tiltBy: 0 };
     return { state, on: () => () => {}, isDemoVacuum: () => true };
   }
@@ -585,7 +588,7 @@ export async function bootEditor(root) {
       const look = item.tree ? t('Christmas tree') : item.garland ? t('Garland') : item.outlet ? t('Outlet') : label(LIGHT_LABEL, item.type);
       return [item.name || item.id, `${roomName(item.room)} · ${look}`];
     }
-    if (kind === 'ac' || kind === 'camera') return [item.name || item.id, `${roomName(item.room)} · ${label(WALL_LABEL, item.wall)}`];
+    if (kind === 'ac' || kind === 'boiler' || kind === 'camera') return [item.name || item.id, `${roomName(item.room)} · ${label(WALL_LABEL, item.wall)}`];
     if (kind === 'vacuum' || kind === 'tv') return [item.name || item.id, `${roomName(item.room)} · ${isLinked(item) ? t('Linked') : t('Demo')}`];
     if (kind === 'furniture') return [label(FURNITURE_LABEL, item.type), roomName(roomAt(item.pos)?.id) || '—'];
     if (kind === 'opening' && !item.to) return [label(OPENING_LABEL, item.type || 'door'), ''];
@@ -644,7 +647,7 @@ export async function bootEditor(root) {
   }
 
   function uniqueId(base) {
-    const ids = new Set([...doc.rooms, ...doc.lights, ...doc.acs, ...doc.cameras, ...doc.vacuums, ...doc.tvs, ...doc.scenes].map((x) => x.id));
+    const ids = new Set([...doc.rooms, ...doc.lights, ...doc.acs, ...doc.boilers, ...doc.cameras, ...doc.vacuums, ...doc.tvs, ...doc.scenes].map((x) => x.id));
     if (!ids.has(base)) return base;
     for (let i = 2; ; i++) if (!ids.has(`${base}${i}`)) return `${base}${i}`;
   }
@@ -688,6 +691,10 @@ export async function bootEditor(root) {
     } else if (kind === 'ac') {
       if (!room) return toast(t('Add a room first'), true);
       list.push({ id: uniqueId(`${room.id}.ac`), name: t('{room} AC', { room: room.name }), room: room.id, wall: 'north', pos: [center[0], room.rect[1]], y: 2.2 });
+    } else if (kind === 'boiler') {
+      if (!room) return toast(t('Add a room first'), true);
+      // En la pared norte de la habitación, a media altura: una caldera de demostración hasta que se vincula.
+      list.push({ id: uniqueId(`${room.id}.boiler`), name: t('Boiler'), room: room.id, wall: 'north', pos: [center[0], room.rect[1]], y: 1.45 });
     } else if (kind === 'camera') {
       if (!room) return toast(t('Add a room first'), true);
       // En una esquina de la pared norte, mirando a través de la habitación: una cámara de demostración hasta que se vincula.
@@ -743,10 +750,10 @@ export async function bootEditor(root) {
       copy.id = uniqueId(item.id);
       copy.name = `${item.name || item.id} 2`;
       copy.rect[0] = fix(item.rect[0] + item.rect[2]);
-    } else if (kind === 'light' || kind === 'ac' || kind === 'camera' || kind === 'vacuum' || kind === 'tv') {
+    } else if (kind === 'light' || kind === 'ac' || kind === 'boiler' || kind === 'camera' || kind === 'vacuum' || kind === 'tv') {
       copy.id = uniqueId(item.id);
       for (const key of ['tuya', 'link', 'sensor', 'stream']) delete copy[key];
-      if (kind === 'ac' || kind === 'camera') {
+      if (kind === 'ac' || kind === 'boiler' || kind === 'camera') {
         const along = item.wall === 'north' || item.wall === 'south' ? 0 : 1;
         copy.pos[along] = fix(copy.pos[along] + 1.1);
       } else copy.pos = [fix(item.pos[0] + 0.5), fix(item.pos[1])];
@@ -798,7 +805,7 @@ export async function bootEditor(root) {
     }
     doc.rooms.push(next);
     const inNext = ([px, pz]) => px >= next.rect[0] && px <= next.rect[0] + next.rect[2] && pz >= next.rect[1] && pz <= next.rect[1] + next.rect[3];
-    for (const dev of [...doc.lights, ...doc.acs, ...doc.cameras, ...doc.vacuums, ...doc.tvs]) if (dev.room === room.id && inNext(dev.pos)) dev.room = next.id;
+    for (const dev of [...doc.lights, ...doc.acs, ...doc.boilers, ...doc.cameras, ...doc.vacuums, ...doc.tvs]) if (dev.room === room.id && inNext(dev.pos)) dev.room = next.id;
     const mid = across ? [fix(x + cut), fix(z + d / 2)] : [fix(x + w / 2), fix(z + cut)];
     const door = across ? { from: [mid[0], fix(mid[1] - 0.45)], to: [mid[0], fix(mid[1] + 0.45)] } : { from: [fix(mid[0] - 0.45), mid[1]], to: [fix(mid[0] + 0.45), mid[1]] };
     doc.openings.push(stamp({ type: 'door', ...door, ...(room.level ? { level: room.level } : {}) }));
@@ -850,6 +857,7 @@ export async function bootEditor(root) {
     doc.rooms = doc.rooms.filter((r) => !ids.has(r.id));
     doc.lights = doc.lights.filter((l) => !ids.has(l.room));
     doc.acs = doc.acs.filter((a) => !ids.has(a.room));
+    doc.boilers = doc.boilers.filter((b) => !ids.has(b.room));
     doc.cameras = doc.cameras.filter((c) => !ids.has(c.room));
     doc.vacuums = doc.vacuums.filter((v) => !ids.has(v.room));
     doc.tvs = doc.tvs.filter((v) => !ids.has(v.room));
@@ -963,6 +971,20 @@ export async function bootEditor(root) {
       }, big ? sv('rect', { x: -0.62, y: -0.12, width: 1.24, height: 0.74, class: 'hit' }) : null,
         sv('rect', { x: -0.47, y: 0.08, width: 0.94, height: 0.24, rx: 0.07 }),
         sv('path', { d: 'M-0.3 0.42v0.22M0 0.42v0.3M0.3 0.42v0.22', class: 'flow' })));
+    });
+
+    // Una caldera desde arriba: su cuerpo vertical contra la pared, la mirilla
+    // redonda y los tubos saliendo hacia la habitación.
+    doc.boilers.forEach((b, i) => {
+      if (!here('boiler', b)) return;
+      const rot = { north: 0, east: 90, south: 180, west: 270 }[b.wall] || 0;
+      kids.push(sv('g', {
+        class: `p-boiler${isSel('boiler', i) ? ' sel' : ''}${isLinked(b) ? ' linked' : ''}`, 'data-kind': 'boiler', 'data-index': i,
+        transform: `translate(${b.pos[0]} ${b.pos[1]}) rotate(${rot})`,
+      }, big ? sv('rect', { x: -0.45, y: -0.12, width: 0.9, height: 0.85, class: 'hit' }) : null,
+        sv('rect', { x: -0.22, y: 0.08, width: 0.44, height: 0.34, rx: 0.08, class: 'body' }),
+        sv('circle', { cx: 0, cy: 0.25, r: 0.075, class: 'flame' }),
+        sv('path', { d: 'M-0.13 0.42v0.18M0 0.42v0.18M0.13 0.42v0.18', class: 'pipes' })));
     });
 
     // Una cámara: un cuerpo pequeño en su pared y una cuña para donde mira.
@@ -1204,6 +1226,7 @@ export async function bootEditor(root) {
       drag.riders = [
         ...doc.lights.filter((l) => l.room === item.id).map((o) => ({ o, pos: [...o.pos] })),
         ...doc.acs.filter((a) => a.room === item.id).map((o) => ({ o, pos: [...o.pos] })),
+        ...doc.boilers.filter((b) => b.room === item.id).map((o) => ({ o, pos: [...o.pos] })),
         ...doc.cameras.filter((c) => c.room === item.id).map((o) => ({ o, pos: [...o.pos] })),
         ...doc.vacuums.filter((v) => v.room === item.id).map((o) => ({ o, pos: [...o.pos] })),
         ...doc.tvs.filter((v) => v.room === item.id).map((o) => ({ o, pos: [...o.pos] })),
@@ -1306,6 +1329,8 @@ export async function bootEditor(root) {
       } else placeOpening(item, mid, len); // las puertas y ventanas se deslizan a lo largo de las paredes, y saltan a la más cercana
     } else if (drag.kind === 'ac') {
       snapAC(doc.acs[drag.index], [px, pz]);
+    } else if (drag.kind === 'boiler') {
+      snapAC(doc.boilers[drag.index], [px, pz], 0.35);
     } else if (drag.kind === 'camera') {
       snapAC(doc.cameras[drag.index], [px, pz], 0.3);
     } else {
@@ -1624,6 +1649,22 @@ export async function bootEditor(root) {
         h('p.note', t('Dragging the unit on the plan snaps it to the nearest wall of its room.'))),
       links.deviceSection(item, 'ac', linkHooks),
       links.sensorSection(item, linkHooks));
+    } else if (kind === 'boiler') {
+      head(item.name || item.id, t('id: {id}', { id: item.id }));
+      nodes.push(section(t('Boiler'),
+        bind(t('Name'), text(), prop(item, 'name', '')),
+        row(bind(t('Room'), choice(doc.rooms.map((r) => [r.id, r.name || r.id])), { ...prop(item, 'room'), event: 'change' }),
+          bind(t('Mounted on wall'), choice(labelled(WALLS, WALL_LABEL)), { ...prop(item, 'wall', 'north'), event: 'change' }))),
+      section(t('Position, m'),
+        row(bind('X', number(), { ...at(item, 'pos', 0), parse: parseNum }), bind('Z', number(), { ...at(item, 'pos', 1), parse: parseNum })),
+        row(bind(t('Height'), number(), { ...prop(item, 'y', 1.45), parse: parseNum }),
+          bind(t('Min / max °C'), text(), {
+            get: () => `${item.min ?? 5}-${item.max ?? 35}`,
+            set: ([a, b]) => { item.min = a; item.max = b; },
+            parse: (v) => { const m = /^(\d+)\s*-\s*(\d+)$/.exec(v.trim()); return m && +m[1] < +m[2] ? [+m[1], +m[2]] : undefined; },
+          })),
+        h('p.note', t('Dragging the boiler on the plan snaps it to the nearest wall of its room. Switching it on always asks first.'))),
+      links.deviceSection(item, 'boiler', linkHooks));
     } else if (kind === 'camera') {
       head(item.name || item.id, t('id: {id}', { id: item.id }));
       nodes.push(section(t('Camera'),

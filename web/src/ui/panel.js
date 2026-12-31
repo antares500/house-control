@@ -15,6 +15,7 @@ import { haptic, isPhone, isNative, post } from '../bridge.js';
 import { createCameraFeeds, cameraSheet, cameraTile } from './camera.js';
 import { christmasSeason, FESTIVIDADES, temporadaFestividad } from '../config.js';
 import { vacuumTile, vacuumSheet, vacuumStatus, VACUUM_COLOR } from './vacuum.js';
+import { boilerTile, boilerSheet, boilerStatus, BOILER_COLOR } from './boiler.js';
 import { tvTile, tvSheet, tvStatus, tvColor } from './tv.js';
 
 // t() conoce el idioma cuando este módulo se carga, así que las etiquetas se traducen una vez, aquí.
@@ -572,6 +573,13 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
 
   const feeds = createCameraFeeds(store, () => world);
   for (const cfg of config.acs) tiles.set(cfg.id, acTile(cfg));
+  for (const cfg of config.boilers || []) {
+    tiles.set(cfg.id, boilerTile({
+      store, cfg,
+      open: () => openSheet({ kind: 'boiler', id: cfg.id }),
+      roomLabel: () => (ui.room === 'all' && !isPhone ? roomName.get(cfg.room) : ''),
+    }));
+  }
   for (const cfg of config.cameras) {
     tiles.set(cfg.id, cameraTile({
       store, feeds, cfg,
@@ -616,6 +624,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
         if (!devices.length) continue;
         if (ui.room === 'all') { const etiqueta = h('div.group-label', room.name); etiqueta.dataset.room = room.id; nodes.push(etiqueta); }
         devices.filter((t) => t.kind === 'ac').forEach(add);
+        devices.filter((t) => t.kind === 'boiler').forEach(add);
         devices.filter((t) => t.kind === 'camera').forEach(add);
         devices.filter((t) => t.kind === 'tv').forEach(add);
         devices.filter((t) => t.kind === 'vacuum').forEach(add);
@@ -640,6 +649,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     sheetView?.dispose?.();
     ui.sheet = target;
     sheetView = target.kind === 'ac' ? acSheet(target.id)
+      : target.kind === 'boiler' ? boilerSheet({ store, id: target.id, head: sheetHead, roomName: roomName.get(store.boilerCfg.get(target.id).room) })
       : target.kind === 'tv' ? tvSheet({ store, id: target.id, head: sheetHead, toast: (text) => api.toast(text) })
       : target.kind === 'vacuum' ? vacuumSheet({ store, id: target.id, head: sheetHead, clip, toast: (text) => api.toast(text) })
       : target.kind === 'camera' ? cameraSheet({ store, feeds, id: target.id, head: sheetHead, clip, roomName: roomName.get(store.cameraCfg.get(target.id).room), toast: (text) => api.toast(text) })
@@ -657,7 +667,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     hideTooltip();
     update();
     fitSheet();
-    onFocus(target.kind === 'ac' || target.kind === 'camera' || target.kind === 'vacuum' || target.kind === 'tv' || store.lightCfg.get(target.id)?.festive ? target : { kind: 'room', id: store.lightCfg.get(target.id).room });
+    onFocus(target.kind === 'ac' || target.kind === 'boiler' || target.kind === 'camera' || target.kind === 'vacuum' || target.kind === 'tv' || store.lightCfg.get(target.id)?.festive ? target : { kind: 'room', id: store.lightCfg.get(target.id).room });
   }
 
   function closeSheet() {
@@ -955,6 +965,10 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
       const cfg = store.vacuumCfg.get(hit.id);
       const s = state.vacuums[hit.id];
       name = cfg.name; status = vacuumStatus(s); on = ['cleaning', 'returning'].includes(s.status); color = VACUUM_COLOR[s.status] || VACUUM_COLOR.idle;
+    } else if (hit.kind === 'boiler') {
+      const cfg = store.boilerCfg.get(hit.id);
+      const s = state.boilers[hit.id];
+      name = cfg.name; status = boilerStatus(s); on = s.on; color = s.alarm ? '#ff3b4a' : BOILER_COLOR;
     } else if (hit.kind === 'camera') {
       const cfg = store.cameraCfg.get(hit.id);
       const s = state.cameras[hit.id];
@@ -981,6 +995,10 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
 
   function mood() {
     if (ui.sheet?.kind === 'camera' || ui.sheet?.kind === 'vacuum' || ui.sheet?.kind === 'tv') return NAVY.clone().multiplyScalar(0.7);
+    if (ui.sheet?.kind === 'boiler') {
+      const b = state.boilers[ui.sheet.id];
+      return b.on ? new THREE.Color(BOILER_COLOR).multiplyScalar(0.38) : NAVY.clone().multiplyScalar(0.8);
+    }
     if (ui.sheet?.kind === 'ac') {
       const a = state.acs[ui.sheet.id];
       if (!a.on) return NAVY.clone().multiplyScalar(0.8);
@@ -1006,12 +1024,14 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     const lights = Object.values(state.lights);
     const onCount = lights.filter((l) => l.on).length;
     const acsOn = Object.values(state.acs).filter((a) => a.on);
-    const anyOn = onCount > 0 || acsOn.length > 0;
+    const boilersOn = Object.values(state.boilers || {}).filter((b) => b.on);
+    const anyOn = onCount > 0 || acsOn.length > 0 || boilersOn.length > 0;
 
     homeSub.replaceChildren(
       h('span.live', { style: anyOn ? {} : { background: 'rgba(255,255,255,.25)', boxShadow: 'none' } }),
       ...richText(onCount ? tn(onCount, '**{n} of {total}** lights on', '**{n} of {total}** lights on', { total: lights.length }) : t('**No** lights on')),
-      acsOn.length ? ` · ${t('AC {temp}°', { temp: acsOn[0].target })}` : '');
+      acsOn.length ? ` · ${t('AC {temp}°', { temp: acsOn[0].target })}` : '',
+      boilersOn.length ? ` · ${t('Boiler {temp}°', { temp: boilersOn[0].target })}` : '');
     power.classList.toggle('on', anyOn);
 
     for (const [id, b] of sceneButtons) b.classList.toggle('active', store.sceneActive(id));

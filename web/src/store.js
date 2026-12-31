@@ -93,6 +93,14 @@ function defaultAC(cfg, outdoor) {
   };
 }
 
+// Una caldera: `on`, su consigna `target` en °C, la temperatura que mide
+// (`roomTemp`, o null si no la dice), su nivel de potencia (`power`, 0…5 en
+// una 4HEAT, o null) y si informa de una alarma. Encenderla pide confirmación
+// expresa en la interfaz; aquí solo se guarda y se envía lo ya confirmado.
+function defaultBoiler() {
+  return { on: false, target: 21, roomTemp: null, power: null, alarm: false, online: true };
+}
+
 // Una cámara: `on` en false es modo privado (la lente está tapada / la cámara está apagada); `night` es
 // su visión nocturna (auto, on u off); `motion`, `record`, `flip` y `led` son sus interruptores.
 // `pan` y `tiltBy` son hacia dónde se ha girado una cámara de demostración (una real se gira sola y
@@ -123,17 +131,19 @@ export function createStore(config, { timers = true } = {}) {
   const cameraCfg = new Map((config.cameras || []).map((c) => [c.id, c]));
   const vacuumCfg = new Map((config.vacuums || []).map((v) => [v.id, v]));
   const tvCfg = new Map((config.tvs || []).map((v) => [v.id, v]));
+  const boilerCfg = new Map((config.boilers || []).map((b) => [b.id, b]));
 
   // `festive`: modo Navidad — nieve alrededor de la casa, sus paredes iluminadas, los árboles y guirnaldas encendidos.
   // `modos`: los demás modos de ambiente — niebla (combinable) y una festividad cada vez
   // (Reyes, Año Nuevo europeo o chino, Carnaval, San Juan), que viste casa y calle.
-  const state = { lights: {}, acs: {}, cameras: {}, vacuums: {}, tvs: {}, scene: null, festive: false,
+  const state = { lights: {}, acs: {}, boilers: {}, cameras: {}, vacuums: {}, tvs: {}, scene: null, festive: false,
     modos: { niebla: false, festividad: null } };
   for (const l of config.lights) state.lights[l.id] = defaultLight(l);
   for (const a of config.acs) state.acs[a.id] = defaultAC(a, config.outdoorTemp);
   for (const c of cameraCfg.values()) state.cameras[c.id] = defaultCamera();
   for (const v of vacuumCfg.values()) state.vacuums[v.id] = defaultVacuum();
   for (const v of tvCfg.values()) state.tvs[v.id] = defaultTV();
+  for (const b of boilerCfg.values()) state.boilers[b.id] = defaultBoiler();
   // Lo que puede hacer cada tele real: sus teclas, apps y entradas.
   const tvFeatures = {};
   // Lo que puede hacer cada aspirador real y qué habitaciones conoce (sus propios ids y nombres).
@@ -158,6 +168,7 @@ export function createStore(config, { timers = true } = {}) {
       for (const [id, s] of Object.entries(saved.vacuums || {})) if (state.vacuums[id]) Object.assign(state.vacuums[id], s);
       for (const [id, f] of Object.entries(saved.vacuumFeatures || {})) if (state.vacuums[id]) vacuumFeatures[id] = f;
       for (const [id, s] of Object.entries(saved.tvs || {})) if (state.tvs[id]) Object.assign(state.tvs[id], s);
+      for (const [id, s] of Object.entries(saved.boilers || {})) if (state.boilers[id]) Object.assign(state.boilers[id], s);
       for (const [id, f] of Object.entries(saved.tvFeatures || {})) if (state.tvs[id]) tvFeatures[id] = f;
       state.festive = saved.festive === true;
       if (saved.modos && typeof saved.modos === 'object') {
@@ -201,12 +212,12 @@ export function createStore(config, { timers = true } = {}) {
   // Un comando por dispositivo está en curso cada vez. Lo que cambie mientras tanto se fusiona
   // en un único seguimiento, para que arrastrar un deslizador cueste un par de peticiones (o pulsaciones de teclas
   // infrarrojas) en vez de docenas. Un cambio que el dispositivo rechaza se deshace.
-  const COOL_DOWN = { light: 300, ac: 900, camera: 600, vacuum: 800, tv: 400 };
+  const COOL_DOWN = { light: 300, ac: 900, boiler: 900, camera: 600, vacuum: 800, tv: 400 };
   // Lo que se dice a las demás vistas de esta casa (y adoptan).
-  const shared = () => ({ lights: state.lights, acs: state.acs, cameras: state.cameras, vacuums: state.vacuums, tvs: state.tvs, scene: state.scene, festive: state.festive, modos: state.modos });
+  const shared = () => ({ lights: state.lights, acs: state.acs, boilers: state.boilers, cameras: state.cameras, vacuums: state.vacuums, tvs: state.tvs, scene: state.scene, festive: state.festive, modos: state.modos });
   const outbox = new Map();
 
-  const slotOf = (kind, id) => ({ light: state.lights, camera: state.cameras, vacuum: state.vacuums, tv: state.tvs }[kind] || state.acs)[id];
+  const slotOf = (kind, id) => ({ light: state.lights, camera: state.cameras, vacuum: state.vacuums, tv: state.tvs, boiler: state.boilers }[kind] || state.acs)[id];
 
   function transmit(kind, id, patch) {
     if (!isNative) return Promise.resolve();
@@ -309,6 +320,31 @@ export function createStore(config, { timers = true } = {}) {
     Object.assign(cur, clean);
     const { roomTemp, idle, timerEnd, ...sendable } = diff;
     if (!remote && Object.keys(sendable).length) dispatch('ac', id, sendable, before);
+    return true;
+  }
+
+  // Solo se dice qué hacer a una caldera vinculada a una plataforma; una de
+  // demostración se enciende y se apaga en el propio panel.
+  const boilerCommands = (id) => Boolean(boilerCfg.get(id)?.link?.id || boilerCfg.get(id)?.tuya?.deviceId);
+
+  function writeBoiler(id, patch, { remote = false } = {}) {
+    const cur = state.boilers[id];
+    const cfg = boilerCfg.get(id);
+    if (!cur) return false;
+    const clean = {};
+    if ('on' in patch) clean.on = Boolean(patch.on);
+    if (Number.isFinite(patch.target)) clean.target = clamp(Math.round(patch.target), cfg.min, cfg.max);
+    if ('roomTemp' in patch) clean.roomTemp = Number.isFinite(patch.roomTemp) ? patch.roomTemp : null;
+    if ('power' in patch) clean.power = Number.isFinite(patch.power) ? clamp(patch.power, 0, 5) : null;
+    if ('alarm' in patch) clean.alarm = Boolean(patch.alarm);
+    if ('online' in patch) clean.online = Boolean(patch.online);
+    const diff = Object.fromEntries(Object.entries(clean).filter(([k, v]) => cur[k] !== v));
+    if (!Object.keys(diff).length) return false;
+    const before = Object.fromEntries(Object.keys(diff).map((k) => [k, cur[k]]));
+    Object.assign(cur, diff);
+    // Al dispositivo solo van encendido y consigna; el resto es lo que él informa.
+    const sendable = Object.fromEntries(Object.entries(diff).filter(([k]) => k === 'on' || k === 'target'));
+    if (!remote && boilerCommands(id) && Object.keys(sendable).length) dispatch('boiler', id, sendable, before);
     return true;
   }
 
@@ -460,13 +496,13 @@ export function createStore(config, { timers = true } = {}) {
 
   // Una cámara de demostración "ve" lo que cambia en su habitación: una lámpara o un aire encendido ahí es movimiento.
   function noticeMotion(kind, id) {
-    const cfg = kind === 'light' ? lightCfg.get(id) : acCfg.get(id);
+    const cfg = kind === 'light' ? lightCfg.get(id) : kind === 'boiler' ? boilerCfg.get(id) : acCfg.get(id);
     // Solo una vez que el panel está en marcha (main.js): no la escena propia del primer arranque, no la isla.
     if (!cfg || !store.watching) return;
     for (const cam of cameraCfg.values()) {
       const s = state.cameras[cam.id];
       if (cam.room !== cfg.room || cameraCommands(cam.id) || cam.stream?.url || !s.on || !s.motion) continue;
-      store.addEvent(cam.id, { kind, device: cfg.name, on: kind === 'light' ? state.lights[id].on : state.acs[id].on });
+      store.addEvent(cam.id, { kind, device: cfg.name, on: kind === 'light' ? state.lights[id].on : kind === 'boiler' ? state.boilers[id].on : state.acs[id].on });
     }
   }
 
@@ -487,6 +523,7 @@ export function createStore(config, { timers = true } = {}) {
       acTarget: acs.length ? acs[0][1].target : null,
       acMode: acs.length ? acs[0][1].mode : null,
       tvsOn: Object.values(state.tvs).filter((v) => v.on).length,
+      boilersOn: Object.values(state.boilers).filter((b) => b.on).length,
     };
   }
 
@@ -498,6 +535,7 @@ export function createStore(config, { timers = true } = {}) {
     acCfg,
     cameraCfg,
     vacuumCfg,
+    boilerCfg,
     summary,
     /** Lo pone la interfaz: se llama con (id del dispositivo, mensaje) cuando un dispositivo real rechaza un cambio. */
     onDeviceError: null,
@@ -748,6 +786,14 @@ export function createStore(config, { timers = true } = {}) {
       if (any) { state.scene = null; emit({ type: 'bulk' }); }
     },
 
+    isDemoBoiler(id) { return boilerCfg.has(id) && !boilerCommands(id); },
+
+    /** Encendido y consigna de una caldera. Encender ya viene confirmado de la interfaz. */
+    setBoiler(id, patch) {
+      const wasOn = state.boilers[id]?.on;
+      if (writeBoiler(id, patch)) { emit({ type: 'boiler', id }); if (state.boilers[id].on !== wasOn) noticeMotion('boiler', id); }
+    },
+
     setAC(id, patch) {
       const wasOn = state.acs[id]?.on;
       if (writeAC(id, patch)) { emit({ type: 'ac', id }); if (state.acs[id].on !== wasOn) noticeMotion('ac', id); }
@@ -822,6 +868,7 @@ export function createStore(config, { timers = true } = {}) {
       let any = false;
       for (const [id, s] of Object.entries(other.lights || {})) any = writeLight(id, s, { remote: true }) || any;
       for (const [id, s] of Object.entries(other.acs || {})) any = writeAC(id, s, { remote: true }) || any;
+      for (const [id, s] of Object.entries(other.boilers || {})) any = writeBoiler(id, s, { remote: true }) || any;
       for (const [id, s] of Object.entries(other.cameras || {})) any = writeCamera(id, s, { remote: true }) || any;
       for (const [id, s] of Object.entries(other.tvs || {})) any = writeTV(id, s, { remote: true }) || any;
       // Los aspiradores de otra vista se copian tal cual, trabajo incluido (writeVacuum reiniciaría un trabajo).
@@ -847,6 +894,7 @@ export function createStore(config, { timers = true } = {}) {
       let any = false;
       for (const [id, patch] of Object.entries(update.lights || {})) any = writeLight(id, patch, { remote: true }) || any;
       for (const [id, patch] of Object.entries(update.acs || {})) any = writeAC(id, patch, { remote: true }) || any;
+      for (const [id, patch] of Object.entries(update.boilers || {})) any = writeBoiler(id, patch, { remote: true }) || any;
       for (const [id, patch] of Object.entries(update.cameras || {})) any = writeCamera(id, patch, { remote: true }) || any;
       for (const [id, patch] of Object.entries(update.vacuums || {})) any = writeVacuum(id, patch, { remote: true }) || any;
       for (const [id, patch] of Object.entries(update.tvs || {})) {

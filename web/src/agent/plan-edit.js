@@ -20,7 +20,7 @@ const pick = (obj, keys) => Object.fromEntries(Object.entries(obj || {}).filter(
 /** El plano como lo ve una IA: los vínculos a hardware real se sustituyen por `"linked": true`. */
 export function redactPlan(raw) {
   const plan = structuredClone(raw);
-  for (const list of [plan.lights || [], plan.acs || []]) {
+  for (const list of [plan.lights || [], plan.acs || [], plan.boilers || []]) {
     for (const d of list) {
       if (LINK_FIELDS.some((k) => d[k])) {
         for (const k of LINK_FIELDS) delete d[k];
@@ -33,7 +33,7 @@ export function redactPlan(raw) {
 
 /** Vuelve a poner los vínculos de hardware de `old` en un plano que una IA escribió desde una copia censurada. */
 export function restoreLinks(plan, old) {
-  for (const key of ['lights', 'acs']) {
+  for (const key of ['lights', 'acs', 'boilers']) {
     const links = new Map((old[key] || []).map((d) => [d.id, pick(d, LINK_FIELDS)]));
     for (const d of plan[key] || []) {
       delete d.linked;
@@ -99,7 +99,7 @@ function checkRect(rect, where) {
 export function applyOperations(raw, operations) {
   if (!Array.isArray(operations) || !operations.length) fail('"operations" debe ser una lista no vacía');
   const plan = structuredClone(raw);
-  for (const key of ['rooms', 'openings', 'furniture', 'lights', 'acs', 'scenes']) plan[key] = plan[key] || [];
+  for (const key of ['rooms', 'openings', 'furniture', 'lights', 'acs', 'boilers', 'scenes']) plan[key] = plan[key] || [];
   const originalFurniture = plan.furniture.length;
   const originalOpenings = plan.openings.length;
   const dropFurniture = new Set();
@@ -182,7 +182,7 @@ export function applyOperations(raw, operations) {
           if (op.moveContents !== false && (dx || dz)) {
             const inside = (p) => roomAt({ rooms: [room] }, p);
             for (const f of plan.furniture) if (sameLevel(plan, f, room) && inside(f.pos)) f.pos = [round(f.pos[0] + dx), round(f.pos[1] + dz)];
-            for (const d of [...plan.lights, ...plan.acs]) if (d.room === room.id) d.pos = [round(d.pos[0] + dx), round(d.pos[1] + dz)];
+            for (const d of [...plan.lights, ...plan.acs, ...(plan.boilers || [])]) if (d.room === room.id) d.pos = [round(d.pos[0] + dx), round(d.pos[1] + dz)];
           }
           room.rect = rect;
         }
@@ -195,12 +195,13 @@ export function applyOperations(raw, operations) {
       }
       case 'remove_room': {
         const i = findById(plan.rooms, op.id, 'ninguna habitación');
-        const devices = [...plan.lights, ...plan.acs].filter((d) => d.room === op.id);
+        const devices = [...plan.lights, ...plan.acs, ...(plan.boilers || [])].filter((d) => d.room === op.id);
         if (devices.some(isLinked)) fail(`${where}: esta habitación tiene dispositivos vinculados a hardware real; desvincúlalos primero en el editor`);
         const room = plan.rooms[i];
         plan.furniture.forEach((f, k) => { if (k < originalFurniture && sameLevel(plan, f, room) && roomAt({ rooms: [room] }, f.pos)) dropFurniture.add(k); });
         plan.lights = plan.lights.filter((d) => d.room !== op.id);
         plan.acs = plan.acs.filter((d) => d.room !== op.id);
+        plan.boilers = (plan.boilers || []).filter((d) => d.room !== op.id);
         plan.rooms.splice(i, 1);
         changes.push(`habitación eliminada ${room.name}`);
         break;
@@ -337,7 +338,7 @@ export function check(plan) {
     if (!FURNITURE_TYPES.includes(f.type)) fail(`El mueble #${i} tiene un tipo desconocido "${f.type}"`);
     if (!roomAt(plan, f.pos, levelOf(plan, f))) warnings.push(`el mueble #${i} (${f.type}) está fuera de toda habitación de su planta`);
   });
-  for (const d of [...plan.lights, ...plan.acs]) {
+  for (const d of [...plan.lights, ...plan.acs, ...(plan.boilers || [])]) {
     const room = plan.rooms.find((r) => r.id === d.room);
     if (room && roomAt({ rooms: [room] }, d.pos)?.id !== room.id) warnings.push(`${d.name || d.id} está fuera de su habitación "${room.name}"`);
   }
@@ -350,8 +351,8 @@ export function replacePlan(old, next) {
   const plan = restoreLinks(structuredClone(next), old);
   plan.furniture = (plan.furniture || []).map((f, i) => cleanFurniture(f, `Mueble #${i}`));
   if (old.version != null && plan.version == null) plan.version = old.version;
-  const lost = [...(old.lights || []), ...(old.acs || [])].filter((d) => isLinked(d)
-    && ![...(plan.lights || []), ...(plan.acs || [])].some((n) => n.id === d.id));
+  const lost = [...(old.lights || []), ...(old.acs || []), ...(old.boilers || [])].filter((d) => isLinked(d)
+    && ![...(plan.lights || []), ...(plan.acs || []), ...(plan.boilers || [])].some((n) => n.id === d.id));
   if (lost.length) {
     fail(`El plano nuevo deja fuera dispositivos vinculados a hardware real: ${lost.map((d) => `${d.name} (${d.id})`).join(', ')}. Consérvalos, con los mismos ids.`);
   }
