@@ -46,6 +46,10 @@ function fatal(title, error) {
 }
 
 async function boot() {
+  // Señal de vida antes del trabajo pesado: la carcasa nativa distingue
+  // «arrancando» de un WebContent sin respuesta y no corta la carga a los
+  // pocos segundos; «ready» sigue llegando al final, como siempre.
+  post('booting');
   let config;
   let raw;
   try {
@@ -384,6 +388,10 @@ async function renderShot(config, store, room) {
 }
 
 const mode = window.__HOUSE_BOOT__?.mode || new URLSearchParams(location.search).get('mode') || 'panel';
+// Todo arranque avisa «booting» y todo fallo acaba en fatal(), que enseña
+// el error y manda «ready» con él: un arranque roto no debe parecer un
+// WebContent sin respuesta ni dejar la vista en blanco reintentando.
+post('booting');
 if (mode === 'editor') {
   document.documentElement.classList.add('mode-editor');
   import('./editor/editor.js').then((m) => m.bootEditor(app)).catch((e) => fatal(t('Editor failed to start'), e));
@@ -391,7 +399,7 @@ if (mode === 'editor') {
   import('./agent/console.js').then((m) => m.bootConsole(app)).catch((e) => fatal(t('AI Access failed to start'), e));
 } else if (mode === 'island') {
   document.documentElement.classList.add('mode-island');
-  import('./island/island.js').then((m) => m.bootIsland(app)).catch((e) => console.error(e));
+  import('./island/island.js').then((m) => m.bootIsland(app)).catch((e) => fatal(t('3D view failed to start'), e));
 } else {
-  boot();
+  boot().catch((e) => fatal(t('Could not open this home'), e));
 }

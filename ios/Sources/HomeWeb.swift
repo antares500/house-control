@@ -67,8 +67,14 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         if view != nil { reload() }
     }
 
-    func reload() {
+    /// Una recarga pedida desde fuera (cambio de casa, proceso de WebContent
+    /// descartado por iOS) empieza de cero el contador de reintentos: antes
+    /// quedaba agotado para siempre tras dos arranques sin respuesta y la
+    /// vista ya no se recuperaba aunque se recargara. Solo el propio
+    /// vigilante pasa `reintentando: true` para no reiniciarlo.
+    func reload(reintentando: Bool = false) {
         guard let view, let boot else { return }
+        if !reintentando { retries = 0 }
         let controller = configuration.userContentController
         controller.removeAllUserScripts()
         var payload = boot()
@@ -85,16 +91,30 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         view.load(URLRequest(url: URL(string: "\(AssetSchemeHandler.indexURL)?mode=\(mode)")!))
 
         // Justo después de un arranque en frío los procesos de WebKit pueden ser tan lentos que pierdan la primera
-        // carga; una página que no ha dado señales se carga otra vez, un par de veces como mucho.
+        // carga; una página que no ha dado señales se carga otra vez. Cada
+        // reintento espera más que el anterior (un arranque lento no debe
+        // cortarse a los 8 s una y otra vez) y, si aun así no responde, se
+        // deja constancia en el registro en vez de quedarse en blanco en
+        // silencio: el siguiente cambio de casa o reapertura recarga con el
+        // contador a cero.
         isReady = false
+        armWatchdog(after: 8 + Double(retries) * 7)
+    }
+
+    private func armWatchdog(after seconds: Double) {
         watchdog?.cancel()
         let check = DispatchWorkItem { [weak self] in
-            guard let self, !self.isReady, self.retries < 2 else { return }
+            guard let self, !self.isReady else { return }
+            guard self.retries < 4 else {
+                Logger(subsystem: Bundle.main.bundleIdentifier ?? "HouseControl", category: "web-\(self.mode)")
+                    .error("La página no respondió tras \(self.retries) reintentos; se espera a la próxima recarga")
+                return
+            }
             self.retries += 1
-            self.reload()
+            self.reload(reintentando: true)
         }
         watchdog = check
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: check)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: check)
     }
 
     /// Los errores de script de la página acaban en el registro del dispositivo (Consola, `log stream`).
@@ -172,6 +192,14 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
                 Logger(subsystem: Bundle.main.bundleIdentifier ?? "HouseControl", category: "web-\(mode)").error("\(body["text"] as? String ?? "", privacy: .public)")
                 return
             }
+            if body["type"] as? String == "booting" {
+                // La página vive y está arrancando (main.js lo manda antes
+                // del trabajo pesado): no es «ready» todavía, pero tampoco
+                // un WebContent sin respuesta, así que el vigilante le da
+                // más margen en vez de cortarla a los 8 s.
+                if !isReady { armWatchdog(after: 25) }
+                return
+            }
             if body["type"] as? String == "ready" {
                 isReady = true
                 retries = 0
@@ -199,6 +227,26 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     /// iOS puede descartar el proceso de la página mientras la app está en segundo plano.
     nonisolated func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         MainActor.assumeIsolated { reload() }
+    }
+
+    /// Una navegación que falla antes de «ready» (proceso de WebContent
+    /// caído al arrancar) no debe esperar al vigilante ni quedarse en
+    /// blanco: se reintenta por la misma vía con espera creciente. La
+    /// cancelación es nuestra (enlaces externos a Safari) y se ignora.
+    nonisolated func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                             withError error: Error) {
+        MainActor.assumeIsolated { navigationFailed(error) }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        MainActor.assumeIsolated { navigationFailed(error) }
+    }
+
+    private func navigationFailed(_ error: Error) {
+        guard !isReady, (error as NSError).code != NSURLErrorCancelled else { return }
+        Logger(subsystem: Bundle.main.bundleIdentifier ?? "HouseControl", category: "web-\(mode)")
+            .error("Navegación fallida antes de ready: \(error.localizedDescription, privacy: .public)")
+        armWatchdog(after: 1 + Double(retries) * 7)
     }
 }
 
