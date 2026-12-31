@@ -415,11 +415,15 @@ html.native .card { width: auto; height: auto; box-shadow:
   overflow-x: auto;
   scrollbar-width: none;
   flex: none;
+  scroll-snap-type: x proximity;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
 }
 .rooms::-webkit-scrollbar { display: none; }
 
 .room {
   flex: none;
+  scroll-snap-align: center;
   height: 32px;
   padding: 0 13px;
   border-radius: 999px;
@@ -434,6 +438,7 @@ html.native .card { width: auto; height: auto; box-shadow:
 @media (hover: hover) { .room:hover { color: var(--text); background: var(--glass); } }
 .room:active { transform: scale(0.95); }
 .room.active { color: var(--text); background: var(--glass-hi); box-shadow: var(--highlight); }
+.room.pegada { color: #fff; background: var(--accent); box-shadow: 0 6px 18px -6px var(--accent); }
 .room .count {
   min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px;
   display: grid; place-items: center;
@@ -578,7 +583,13 @@ html.native .card { width: auto; height: auto; box-shadow:
 
 .group-label {
   grid-column: 1 / -1;
-  margin: 8px 4px 0;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 6px 4px;
+  margin: 8px 0 0;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(12px);
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.09em;
@@ -899,7 +910,7 @@ html.ios .sheet > * { flex-shrink: 0; }
   min-width: 150px;
   padding: 6px;
   border-radius: var(--r-m);
-  background: rgba(24, 31, 52, 0.9);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(22px) saturate(1.5);
   -webkit-backdrop-filter: blur(22px) saturate(1.5);
   box-shadow: var(--highlight), 0 28px 56px -16px rgba(0, 0, 0, 0.85);
@@ -911,13 +922,13 @@ html.ios .sheet > * { flex-shrink: 0; }
 @keyframes menu-out { to { opacity: 0; transform: scale(0.94) translateY(4px); } }
 .menu button {
   width: 100%; height: 36px; padding: 0 10px 0 12px; border-radius: var(--r-s);
-  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px;
   font-size: 13px; font-weight: 600; color: var(--muted); text-align: left;
   transition: background 140ms, color 140ms;
 }
 @media (hover: hover) { .menu button:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); } }
-.menu button.selected { background: rgba(70, 130, 255, 0.28); color: #fff; font-weight: 650; }
-.menu button.selected .icon { color: #8fbcff; }
+.menu button.selected { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--text); font-weight: 650; }
+.menu button.selected .icon { color: var(--accent); }
 .menu hr { border: 0; height: 1px; margin: 5px 8px; background: var(--line); }
 
 .pad {

@@ -80,8 +80,6 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     h('div.home-text', h('div.home-name', config.name), homeSub),
     h('span.home-chevron', icon('down', 14, 2.4)));
   const power = h('button.round.power', { title: t('Everything on / off'), 'aria-label': t('Toggle everything'), onclick: toggleEverything }, icon('power', 21, 2.2));
-  // El único Ajustes: el desplegable de casas no lo repite.
-  const gear = h('button.round', { title: t('Settings'), 'aria-label': t('Settings'), onclick: () => onMenu(gear) }, icon('settings', 17));
   // Se muestra mientras un asistente de IA tiene un enlace a esta casa (Acceso IA en el Mac).
   const aiBadge = h('button.ai-badge', { hidden: true, title: t('An AI assistant has access — click to manage'), 'aria-label': t('AI access'),
     onclick: () => onMenu(aiBadge, 'agent') }, icon('sparkles', 13, 2.2), h('span', t('AI')));
@@ -135,7 +133,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
   const mapCredit = config.building?.lat != null && config.building?.baseElevation > 0
     ? h('div.map-credit', '© OpenStreetMap © CARTO') : null;
 
-  const topBar = h('header.top', home, aiBadge, gear, power);
+  const topBar = h('header.top', home, aiBadge, power);
   const clip = h('div.card-clip',
     h('div.stage', canvas, floors, viewReset),
     h('div.tint'),
@@ -398,6 +396,26 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     onFocus(id === 'all' ? null : { kind: 'room', id });
   }
 
+  // Al desplazar la lista, el nombre de habitación se pega arriba
+  // (sticky en CSS); la que está pegada ilumina su botón en la fila
+  // horizontal y se muestra en el mapa, sin filtrar la lista.
+  let habitacionPegada = null;
+  devices.addEventListener('scroll', () => {
+    if (ui.room !== 'all') return;
+    const limite = devices.getBoundingClientRect().top + 4;
+    let actual = null;
+    for (const etiqueta of grid.querySelectorAll('.group-label[data-room]')) {
+      if (etiqueta.getBoundingClientRect().top <= limite) actual = etiqueta.dataset.room;
+    }
+    if (actual === habitacionPegada) return;
+    habitacionPegada = actual;
+    for (const [id, { b }] of roomButtons) b.classList.toggle('pegada', id === actual);
+    if (actual) {
+      roomButtons.get(actual)?.b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      onFocus({ kind: 'room', id: actual });
+    }
+  }, { passive: true });
+
   // El modelo muestra otra planta; una habitación de otra se suelta.
   function showLevel(id) {
     if (ui.room !== 'all' && roomLevel.get(ui.room) !== id) { ui.room = 'all'; layoutTiles(); }
@@ -596,7 +614,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
         if (room.level !== level.id || (ui.room !== 'all' && room.id !== ui.room)) continue;
         const devices = [...tiles.values()].filter((t) => t.cfg.room === room.id);
         if (!devices.length) continue;
-        if (ui.room === 'all') nodes.push(h('div.group-label', room.name));
+        if (ui.room === 'all') { const etiqueta = h('div.group-label', room.name); etiqueta.dataset.room = room.id; nodes.push(etiqueta); }
         devices.filter((t) => t.kind === 'ac').forEach(add);
         devices.filter((t) => t.kind === 'camera').forEach(add);
         devices.filter((t) => t.kind === 'tv').forEach(add);
@@ -611,6 +629,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     }
     grid.replaceChildren(...nodes);
     grid.parentElement.scrollTop = 0;
+    habitacionPegada = null;
   }
 
   /* ---------- hojas ---------- */
