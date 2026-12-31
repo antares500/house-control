@@ -636,10 +636,15 @@ final class AppModel {
     var casaCompletaGuardada: Catastro.CasaCompleta? {
         _ = planVersion
         guard let plan = plans.customPlan() else { return nil }
+        let entorno = plan["entorno"] as? [String: Any]
         if let modelo = Catastro.modeloGuardado(en: plan) {
-            return modelo.aCasaCompleta()
+            var casa = modelo.aCasaCompleta()
+            // Modelos descargados antes de guardar los alrededores:
+            // se completan desde el entorno del plano, sin red.
+            if let entorno { completar(&casa, con: entorno) }
+            return casa
         }
-        guard let entorno = plan["entorno"] as? [String: Any],
+        guard let entorno,
               let referencia = entorno["referencia"] as? String
         else { return nil }
         var casa = Catastro.CasaCompleta(referencia: referencia)
@@ -663,7 +668,74 @@ final class AppModel {
                         .doubleValue)
             }
         casa.viviendas = casa.locales.filter(\Catastro.Vivienda.esHabitable)
+        completar(&casa, con: entorno)
         return casa
+    }
+
+    /// Completa la casa guardada con lo que el entorno del plano
+    /// ya trae y el modelo descargado pudiera no traer: fuente de
+    /// la dirección (CartoCiudad/Catastro), parcela y edificios,
+    /// y los alrededores reales (calles, vecinos, árboles). Solo
+    /// rellena huecos; nunca pisa un dato ya presente ni inventa.
+    private func completar(_ casa: inout Catastro.CasaCompleta,
+                           con entorno: [String: Any]) {
+        func puntos(_ valor: Any?) -> [Catastro.Punto] {
+            (valor as? [[Any]] ?? []).compactMap { par in
+                guard par.count == 2,
+                      let lat = (par[0] as? NSNumber)?.doubleValue,
+                      let lon = (par[1] as? NSNumber)?.doubleValue
+                else { return nil }
+                return Catastro.Punto(lat: lat, lon: lon)
+            }
+        }
+        if casa.direccion == nil {
+            casa.direccion = entorno["direccion"] as? String
+        }
+        if casa.direccionFuente == nil {
+            casa.direccionFuente = entorno["direccionFuente"] as? String
+        }
+        if casa.parcela.isEmpty {
+            casa.parcela = puntos(entorno["parcela"])
+        }
+        if casa.edificios.isEmpty {
+            casa.edificios = (entorno["edificios"] as? [[String: Any]] ?? [])
+                .map { edificio in
+                    Catastro.Edificio(
+                        contorno: puntos(edificio["contorno"]),
+                        plantas: (edificio["plantas"] as? NSNumber)?.intValue,
+                        superficie: (edificio["superficie"] as? NSNumber)?
+                            .doubleValue,
+                        uso: edificio["uso"] as? String,
+                        ano: (edificio["ano"] as? NSNumber)?.intValue)
+                }
+        }
+        if casa.calles.isEmpty {
+            casa.calles = (entorno["calles"] as? [[String: Any]] ?? [])
+                .map { calle in
+                    Catastro.Calle(nombre: calle["nombre"] as? String,
+                                   linea: puntos(calle["linea"]))
+                }
+        }
+        if casa.vecinos.isEmpty {
+            casa.vecinos = (entorno["vecinos"] as? [[String: Any]] ?? [])
+                .map { vecino in
+                    Catastro.Vecino(
+                        contorno: puntos(vecino["contorno"]),
+                        altura: (vecino["altura"] as? NSNumber)?.doubleValue,
+                        plantas: (vecino["plantas"] as? NSNumber)?.intValue)
+                }
+        }
+        if casa.arboles.isEmpty {
+            casa.arboles = puntos(entorno["arboles"])
+        }
+        if casa.uso == nil { casa.uso = entorno["uso"] as? String }
+        if casa.superficie == nil {
+            casa.superficie = (entorno["superficie"] as? NSNumber)?
+                .doubleValue
+        }
+        if casa.ano == nil {
+            casa.ano = (entorno["ano"] as? NSNumber)?.intValue
+        }
     }
 
     var customPlanDireccion: String? {
@@ -694,8 +766,22 @@ final class AppModel {
     func descargarModeloCatastro(_ casa: Catastro.CasaCompleta) -> Bool {
         guard plans.activePlan == "custom",
               let actual = plans.customPlan() else { return false }
-        let plan = Catastro.guardarModelo(
+        var plan = Catastro.guardarModelo(
             Catastro.ModeloDescargado(casa: casa), en: actual)
+        // Descargar el modelo también deja la ubicación en el
+        // plano (dirección secundaria y entorno con alrededores),
+        // para que se vea al volver al mapa de Roborock. Si el
+        // entorno ya era de este inmueble no se toca: puede traer
+        // la vivienda elegida.
+        let entornoPrevio = actual["entorno"] as? [String: Any]
+        if entornoPrevio?["referencia"] as? String != casa.referencia {
+            plan["entorno"] = Catastro.entornoParaPlan(
+                casa, modo: customPlanModoEntorno)
+            if let direccion = casa.direccion {
+                plan["direccion"] = direccion
+                plan["location"] = direccion
+            }
+        }
         do { try savePlan(plan); return true } catch { return false }
     }
 
@@ -875,7 +961,17 @@ final class AppModel {
     @discardableResult
     func crearCasaDesdePlanoRoborock(nombre: String,
                                      habitaciones: [PropuestaHabitaciones.HabitacionConPlano]) -> Bool {
-        let plan = PropuestaHabitaciones.crearPlano(nombre: nombre, habitacionesConPlano: habitaciones)
+        var plan = PropuestaHabitaciones.crearPlano(nombre: nombre, habitacionesConPlano: habitaciones)
+        // La ubicación indicada (dirección, entorno Catastro/
+        // CartoCiudad con alrededores y modelo descargado) es de
+        // este inmueble y sobrevive a crear la casa desde el
+        // mapa del robot; sin esto desaparecía al confirmar.
+        if let anterior = plans.customPlan() {
+            for clave in ["direccion", "location", "entorno",
+                          "modeloCatastro", "building"] {
+                if let valor = anterior[clave] { plan[clave] = valor }
+            }
+        }
         do {
             try savePlan(plan)
         } catch {

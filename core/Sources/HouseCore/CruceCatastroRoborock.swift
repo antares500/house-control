@@ -250,6 +250,75 @@ extension Catastro {
     }
 }
 
+extension Catastro.CasaCompleta {
+    /// Calles reales del entorno con nombre, sin repetir y en el
+    /// orden en que las trae la cartografía. Sin nombre no se
+    /// inventa ninguno: esa calle simplemente no se nombra.
+    public var callesConNombre: [String] {
+        var vistas: Set<String> = []
+        return calles.compactMap { calle in
+            guard let nombre = calle.nombre?
+                .trimmingCharacters(in: .whitespaces),
+                  !nombre.isEmpty, vistas.insert(nombre).inserted
+            else { return nil }
+            return nombre
+        }
+    }
+
+    /// El inmueble en una frase, solo con datos que constan:
+    /// edificios de la parcela con sus plantas, locales por
+    /// planta, uso, superficie y año del Catastro.
+    public var resumenInmueble: String? {
+        var partes: [String] = []
+        if !edificios.isEmpty {
+            let plantas = edificios.compactMap(\.plantas).max()
+            partes.append(edificios.count == 1
+                ? "1 edificio en la parcela"
+                    + (plantas.map { " de \($0) plantas" } ?? "")
+                : "\(edificios.count) edificios en la parcela"
+                    + (plantas.map { ", el mayor de \($0) plantas" } ?? ""))
+        }
+        let todos = locales.isEmpty ? viviendas : locales
+        if !todos.isEmpty {
+            let plantas = Catastro.plantasDelInmueble(todos).count
+            partes.append("\(todos.count) locales en \(plantas) plantas")
+        }
+        if let uso, !uso.isEmpty { partes.append("uso \(uso.lowercased())") }
+        if let superficie {
+            partes.append("\(Int(superficie.rounded())) m²")
+        }
+        if let ano { partes.append("de \(ano)") }
+        return partes.isEmpty ? nil
+            : partes.joined(separator: " · ") + " (Catastro)."
+    }
+
+    /// Los alrededores reales en una frase: calles con nombre,
+    /// edificios vecinos y árboles cartografiados. Lo que la
+    /// cartografía no trae no aparece; nada se rellena.
+    public var resumenAlrededores: String? {
+        var partes: [String] = []
+        let nombres = callesConNombre
+        if !nombres.isEmpty {
+            partes.append("calles " + nombres.prefix(4)
+                .joined(separator: ", "))
+        } else if !calles.isEmpty {
+            partes.append("\(calles.count) calles sin nombre cartografiado")
+        }
+        if !vecinos.isEmpty {
+            partes.append(vecinos.count == 1
+                ? "1 edificio vecino"
+                : "\(vecinos.count) edificios vecinos")
+        }
+        if !arboles.isEmpty {
+            partes.append(arboles.count == 1
+                ? "1 árbol" : "\(arboles.count) árboles")
+        }
+        return partes.isEmpty ? nil
+            : "Alrededores: " + partes.joined(separator: " · ")
+                + " (OpenStreetMap)."
+    }
+}
+
 extension Catastro.Vivienda {
     /// «1º A», «PB · Comercial»… como en el visor del Catastro.
     public var etiquetaCorta: String {
@@ -288,11 +357,22 @@ extension Catastro {
     public struct ModeloDescargado: Codable, Equatable, Sendable {
         public var referencia: String
         public var direccion: String?
+        /// «CartoCiudad» o «Catastro»: de dónde salió la dirección.
+        /// Opcional para que los modelos ya descargados sigan
+        /// leyéndose sin este dato.
+        public var direccionFuente: String?
         public var portalLat: Double?
         public var portalLon: Double?
         public var parcela: [[Double]]
         public var edificios: [EdificioDescargado]
         public var locales: [LocalDescargado]
+        /// Alrededores reales (OpenStreetMap): calles con su
+        /// trazado y nombre si consta, edificios vecinos y
+        /// árboles. Opcionales por los modelos ya descargados,
+        /// que no los traían; sin ellos no se inventa nada.
+        public var calles: [CalleDescargada]?
+        public var vecinos: [VecinoDescargado]?
+        public var arboles: [[Double]]?
         public var fotoFachada: String?
         public var descargadoEl: String
         public var atribucion: String
@@ -312,10 +392,20 @@ extension Catastro {
             public var uso: String?
             public var superficie: Double?
         }
+        public struct CalleDescargada: Codable, Equatable, Sendable {
+            public var nombre: String?
+            public var linea: [[Double]]
+        }
+        public struct VecinoDescargado: Codable, Equatable, Sendable {
+            public var contorno: [[Double]]
+            public var altura: Double?
+            public var plantas: Int?
+        }
 
         public init(casa: CasaCompleta, fecha: Date = Date()) {
             referencia = casa.referencia
             direccion = casa.direccion
+            direccionFuente = casa.direccionFuente
             portalLat = casa.centro?.lat
             portalLon = casa.centro?.lon
             parcela = casa.parcela.map { [$0.lat, $0.lon] }
@@ -332,6 +422,18 @@ extension Catastro {
                     planta: $0.planta, puerta: $0.puerta,
                     uso: $0.uso, superficie: $0.superficie)
             }
+            calles = casa.calles.prefix(40).map {
+                CalleDescargada(
+                    nombre: $0.nombre,
+                    linea: $0.linea.prefix(300).map { [$0.lat, $0.lon] })
+            }
+            vecinos = casa.vecinos.prefix(60).map {
+                VecinoDescargado(
+                    contorno: $0.contorno.prefix(300)
+                        .map { [$0.lat, $0.lon] },
+                    altura: $0.altura, plantas: $0.plantas)
+            }
+            arboles = casa.arboles.prefix(300).map { [$0.lat, $0.lon] }
             fotoFachada = urlFotoFachada(
                 referencia: casa.referencia)?.absoluteString
             let formato = ISO8601DateFormatter()
@@ -343,6 +445,7 @@ extension Catastro {
         public func aCasaCompleta() -> CasaCompleta {
             var casa = CasaCompleta(referencia: referencia)
             casa.direccion = direccion
+            casa.direccionFuente = direccionFuente
             if let portalLat, let portalLon {
                 casa.centro = Punto(lat: portalLat, lon: portalLon)
             }
@@ -365,6 +468,19 @@ extension Catastro {
                          superficie: $0.superficie)
             }
             casa.viviendas = casa.locales.filter(\.esHabitable)
+            func puntos(_ pares: [[Double]]) -> [Punto] {
+                pares.compactMap {
+                    $0.count == 2 ? Punto(lat: $0[0], lon: $0[1]) : nil
+                }
+            }
+            casa.calles = (calles ?? []).map {
+                Calle(nombre: $0.nombre, linea: puntos($0.linea))
+            }
+            casa.vecinos = (vecinos ?? []).map {
+                Vecino(contorno: puntos($0.contorno),
+                       altura: $0.altura, plantas: $0.plantas)
+            }
+            casa.arboles = puntos(arboles ?? [])
             return casa
         }
 

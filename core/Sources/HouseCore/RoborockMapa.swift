@@ -70,12 +70,13 @@ public struct RoborockMapa: Equatable {
         /// metros), con la Y invertida: la fila 0 de la rejilla es el fondo del plano.
         /// Es una aproximación: una estancia en L entra como su caja, y el contorno
         /// guardado aparte dice la forma de verdad.
-        /// Contorno con las paredes normalizadas a rectas: el lidar va a ras de suelo
-        /// y toma sofás, muebles de cocina, tubos y rodapiés por pared, dejando
-        /// entrantes y estrías. Aquí se quitan los entrantes pequeños, se alinean
-        /// los tramos casi coincidentes y se borran los escalones cortos; las
-        /// columnas y las formas grandes (L, T…) se conservan. Es una propuesta:
-        /// la pantalla deja comparar con el contorno tal cual y elegir.
+        /// Contorno en geometría simple: tramos rectos en cualquier
+        /// dirección y curvas con pocos puntos, sin la escalera de
+        /// celdas del lidar y sin que los muebles pegados a la pared
+        /// (sofá, cocina, armario, cama) cuenten como pared. Las
+        /// columnas y las formas grandes (L, T…) se conservan. Es
+        /// una propuesta: la pantalla deja comparar con el contorno
+        /// tal cual y elegir.
         public var contornoNormalizado: [[Double]] { RoborockMapa.normalizar(contorno) }
 
         public func rect(altoRejilla: Int) -> [Double] {
@@ -302,24 +303,186 @@ public struct RoborockMapa: Equatable {
                             segmentos: segmentos(rejilla: rejilla, ancho: ancho, alto: alto))
     }
 
-    /// Normaliza un contorno ortogonal a paredes rectas. Pasos, repetidos hasta
-    /// que no cambia: fuera puntos alineados; escalón corto (< 0,35 m) entre dos
-    /// tramos paralelos se funde en uno; entrante estrecho y poco profundo
-    /// (< 1,2 m de ancho, < 0,7 m de fondo: un mueble pegado a la pared) se
-    /// rellena; coordenadas que distan < 0,15 m se alinean a la dominante.
+    /// Geometría simple de una estancia desde el contorno del lidar.
+    ///
+    /// El robot ve a ras de suelo: un sofá, los muebles de cocina, un
+    /// armario o una cama pegados a la pared le parecen pared, y una
+    /// pared en chaflán o curva le sale como una escalera de celdas.
+    /// Aquí la estancia queda en su geometría simple —tramos rectos
+    /// en cualquier dirección y curvas con pocos puntos— y los
+    /// muebles dejan de ser pared: el entrante rectangular que dejan
+    /// contra la pared se rellena. Las formas grandes de verdad
+    /// (L, T, un entrante profundo y ancho) y las columnas pequeñas
+    /// se conservan. Es una propuesta: la pantalla deja comparar con
+    /// el contorno tal cual lo vio el robot y elegir.
     public static func normalizar(_ contorno: [[Double]]) -> [[Double]] {
         guard contorno.count >= 4 else { return contorno }
-        var puntos = contorno
-        for _ in 0..<12 {
-            let antes = puntos
-            puntos = alinear(puntos)
-            puntos = quitarAlineados(puntos)
-            puntos = fundirEscalones(puntos)
-            puntos = rellenarEntrantes(puntos)
-            puntos = quitarAlineados(puntos)
-            if puntos == antes || puntos.count < 4 { break }
+        let areaOriginal = abs(areaPoligono(contorno))
+        for tolerancia in [0.07, 0.035] {
+            let simple = geometriaSimple(contorno, tolerancia: tolerancia)
+            guard simple.count >= 4 else { continue }
+            // Rellenar muebles agranda el suelo a propósito, pero no
+            // tanto como para inventar otra estancia: si el área se
+            // dispara, se reintenta conservando más detalle.
+            let area = abs(areaPoligono(simple))
+            if areaOriginal == 0 || area <= areaOriginal * 1.35 + 0.5 {
+                return simple
+            }
         }
-        return puntos.count >= 4 ? puntos : contorno
+        return contorno
+    }
+
+    static func geometriaSimple(_ contorno: [[Double]],
+                                tolerancia: Double) -> [[Double]] {
+        var puntos = quitarAlineados(contorno)
+        // Primero fuera la escalera de celdas: una pared diagonal o
+        // curva queda como tramo recto o arco de pocos puntos, y los
+        // entrantes de mueble se ven como rectángulos limpios.
+        puntos = simplificar(puntos, tolerancia: 0.05)
+        puntos = rellenarMuebles(puntos)
+        if esOrtogonal(puntos) {
+            // Estrías de tubos y rodapiés solo en paredes a escuadra:
+            // alinear coordenadas en una pared diagonal la destrozaría.
+            for _ in 0..<6 {
+                let antes = puntos
+                puntos = alinear(puntos)
+                puntos = quitarAlineados(puntos)
+                puntos = fundirEscalones(puntos)
+                puntos = rellenarMuebles(puntos)
+                puntos = quitarAlineados(puntos)
+                if puntos == antes || puntos.count < 4 { break }
+            }
+        }
+        puntos = simplificar(puntos, tolerancia: tolerancia)
+        puntos = enderezarCasiEjes(puntos)
+        puntos = quitarAlineados(puntos)
+        puntos = quitarTramosCortos(puntos)
+        return puntos.map { [redondea($0[0]), redondea($0[1])] }
+    }
+
+    static func areaPoligono(_ p: [[Double]]) -> Double {
+        guard p.count >= 3 else { return 0 }
+        var suma = 0.0
+        for i in p.indices {
+            let a = p[i], b = p[(i + 1) % p.count]
+            suma += a[0] * b[1] - b[0] * a[1]
+        }
+        return suma / 2
+    }
+
+    /// ¿Casi todo el perímetro va a escuadra? Entonces alinear
+    /// coordenadas ayuda; en una estancia diagonal o curva, no.
+    static func esOrtogonal(_ p: [[Double]]) -> Bool {
+        var total = 0.0, aEscuadra = 0.0
+        for i in p.indices {
+            let a = p[i], b = p[(i + 1) % p.count]
+            let dx = abs(b[0] - a[0]), dy = abs(b[1] - a[1])
+            total += max(dx, dy)
+            if min(dx, dy) < 0.08 { aEscuadra += max(dx, dy) }
+        }
+        return total > 0 && aEscuadra / total > 0.8
+    }
+
+    /// Douglas-Peucker sobre el polígono cerrado: quita los puntos
+    /// que no se apartan de la recta entre sus vecinos más de la
+    /// tolerancia. La escalera de una pared en chaflán se vuelve un
+    /// tramo recto y la de una pared curva, un arco de pocos puntos.
+    static func simplificar(_ p: [[Double]],
+                            tolerancia: Double) -> [[Double]] {
+        guard p.count > 4 else { return p }
+        // Dos anclas opuestas parten el bucle en dos cadenas abiertas.
+        let centroide = [p.map { $0[0] }.reduce(0, +) / Double(p.count),
+                         p.map { $0[1] }.reduce(0, +) / Double(p.count)]
+        func distancia(_ a: [Double], _ b: [Double]) -> Double {
+            hypot(a[0] - b[0], a[1] - b[1])
+        }
+        let anclaA = p.indices.max {
+            distancia(p[$0], centroide) < distancia(p[$1], centroide)
+        } ?? 0
+        let anclaB = p.indices.max {
+            distancia(p[$0], p[anclaA]) < distancia(p[$1], p[anclaA])
+        } ?? 0
+        guard anclaA != anclaB else { return p }
+        func cadena(desde: Int, hasta: Int) -> [[Double]] {
+            var salida: [[Double]] = []
+            var i = desde
+            while true {
+                salida.append(p[i])
+                if i == hasta { break }
+                i = (i + 1) % p.count
+            }
+            return salida
+        }
+        func douglasPeucker(_ cadena: [[Double]]) -> [[Double]] {
+            guard cadena.count > 2 else { return cadena }
+            let a = cadena.first!, b = cadena.last!
+            var lejos = -1.0, indice = 0
+            for i in 1..<(cadena.count - 1) {
+                let d = distanciaPuntoSegmento(cadena[i], a, b)
+                if d > lejos { lejos = d; indice = i }
+            }
+            guard lejos > tolerancia else { return [a, b] }
+            let izquierda = douglasPeucker(Array(cadena[...indice]))
+            let derecha = douglasPeucker(Array(cadena[indice...]))
+            return izquierda + derecha.dropFirst()
+        }
+        let una = douglasPeucker(cadena(desde: anclaA, hasta: anclaB))
+        let otra = douglasPeucker(cadena(desde: anclaB, hasta: anclaA))
+        let salida = una + otra.dropFirst().dropLast()
+        return salida.count >= 4 ? salida : p
+    }
+
+    static func distanciaPuntoSegmento(_ punto: [Double],
+                                       _ a: [Double],
+                                       _ b: [Double]) -> Double {
+        let dx = b[0] - a[0], dy = b[1] - a[1]
+        let largo2 = dx * dx + dy * dy
+        guard largo2 > 0 else { return hypot(punto[0] - a[0],
+                                             punto[1] - a[1]) }
+        let t = max(0, min(1, ((punto[0] - a[0]) * dx
+                               + (punto[1] - a[1]) * dy) / largo2))
+        return hypot(punto[0] - (a[0] + t * dx),
+                     punto[1] - (a[1] + t * dy))
+    }
+
+    /// Un tramo casi a eje (la pared es recta y el lidar la dejó a
+    /// unos centímetros) se pone a eje del todo; un chaflán o una
+    /// curva no se tocan.
+    static func enderezarCasiEjes(_ p: [[Double]]) -> [[Double]] {
+        var salida = p
+        for i in p.indices {
+            let j = (i + 1) % p.count
+            let dx = abs(salida[j][0] - salida[i][0])
+            let dy = abs(salida[j][1] - salida[i][1])
+            if dx > 0, dx < 0.07, dy > 0.4 {
+                let x = redondea((salida[i][0] + salida[j][0]) / 2)
+                salida[i][0] = x; salida[j][0] = x
+            } else if dy > 0, dy < 0.07, dx > 0.4 {
+                let y = redondea((salida[i][1] + salida[j][1]) / 2)
+                salida[i][1] = y; salida[j][1] = y
+            }
+        }
+        return salida
+    }
+
+    /// Tramos de menos de 12 cm no son geometría de una estancia:
+    /// son ruido del lidar pegado a una esquina.
+    static func quitarTramosCortos(_ p: [[Double]]) -> [[Double]] {
+        var salida = p
+        var cambio = true
+        while cambio, salida.count > 4 {
+            cambio = false
+            for i in salida.indices {
+                let j = (i + 1) % salida.count
+                if hypot(salida[j][0] - salida[i][0],
+                         salida[j][1] - salida[i][1]) < 0.12 {
+                    salida.remove(at: j)
+                    cambio = true
+                    break
+                }
+            }
+        }
+        return salida
     }
 
     static func quitarAlineados(_ p: [[Double]]) -> [[Double]] {
@@ -337,7 +500,7 @@ public struct RoborockMapa: Equatable {
             var grupos: [[Int]] = []
             for i in p.indices.sorted(by: { p[$0][eje] < p[$1][eje] }) {
                 if let ultimo = grupos.last, let ref = ultimo.first,
-                   abs(p[i][eje] - p[ref][eje]) < 0.15 { grupos[grupos.count-1].append(i) }
+                   abs(p[i][eje] - p[ref][eje]) < 0.07 { grupos[grupos.count-1].append(i) }
                 else { grupos.append([i]) }
             }
             for grupo in grupos where grupo.count > 1 {
@@ -356,7 +519,15 @@ public struct RoborockMapa: Equatable {
         for i in p.indices {
             let a = p[i], b = p[(i+1) % p.count]
             let largo = abs(b[0]-a[0]) + abs(b[1]-a[1])
-            if largo > 0, largo < 0.35 {
+            // Solo entre dos paredes largas: los escalones de una
+            // pared en chaflán tienen vecinos cortos y no se tocan,
+            // que simplificar ya los vuelve un tramo recto.
+            let antes = p[(i + p.count - 1) % p.count]
+            let despues = p[(i + 2) % p.count]
+            let paredAntes = hypot(a[0]-antes[0], a[1]-antes[1])
+            let paredDespues = hypot(despues[0]-b[0], despues[1]-b[1])
+            if largo > 0, largo < 0.28,
+               paredAntes > 0.5, paredDespues > 0.5 {
                 // Se mueve b sobre la línea de a en el eje del escalón.
                 if abs(b[0]-a[0]) > abs(b[1]-a[1]) { salida[(i+1) % p.count][0] = a[0] }
                 else { salida[(i+1) % p.count][1] = a[1] }
@@ -365,24 +536,43 @@ public struct RoborockMapa: Equatable {
         return salida
     }
 
-    /// Entrante de mueble: dos giros seguidos que entran y salen poco. Se rellena
-    /// quitando los dos vértices interiores si el hueco es estrecho y somero.
-    static func rellenarEntrantes(_ p: [[Double]]) -> [[Double]] {
-        guard p.count > 6 else { return p }
+    /// Muebles pegados a la pared, no pared: el contorno entra,
+    /// recorre el frente del mueble y sale (a-b-c-d con b-c paralelo
+    /// a la pared a-d). Se rellena quitando b y c, en cualquier
+    /// orientación de pared. Tamaños de mueble: fondo hasta 1,1 m
+    /// (sofá, cocina, armario) o hasta 2,1 m si el frente no pasa de
+    /// 2,2 m (una cama contra la pared); frente hasta 3,6 m (una
+    /// cocina corrida). Un entrante más profundo y ancho es forma
+    /// de la estancia (L, T, alcoba) y se conserva, y un saliente
+    /// pequeño y cuadrado es una columna y también. El mismo patrón
+    /// aplana un radiador o un cajón de tubos que sobresale poco.
+    static func rellenarMuebles(_ p: [[Double]]) -> [[Double]] {
+        guard p.count > 4 else { return p }
         var salida = p
         var i = 0
-        while i < salida.count, salida.count > 6 {
+        while i < salida.count, salida.count > 4 {
             let n = salida.count
-            let a = salida[i], b = salida[(i+1)%n], c = salida[(i+2)%n], d = salida[(i+3)%n]
-            let ancho = abs(d[0]-a[0]) + abs(d[1]-a[1])
-            let fondo = max(abs(b[0]-a[0]) + abs(b[1]-a[1]), abs(c[0]-d[0]) + abs(c[1]-d[1]))
-            // a-b y c-d paralelos y en sentido contrario, b-c paralelo a a-d.
-            let entrante = ancho > 0.1 && ancho < 1.2 && fondo > 0.1 && fondo < 0.7
-                && abs(abs(b[0]-a[0]) - abs(c[0]-d[0])) < 0.2
-                && abs(abs(b[1]-a[1]) - abs(c[1]-d[1])) < 0.2
-            if entrante {
+            let a = salida[i], b = salida[(i+1)%n]
+            let c = salida[(i+2)%n], d = salida[(i+3)%n]
+            let u = [b[0]-a[0], b[1]-a[1]]       // entra
+            let w = [c[0]-b[0], c[1]-b[1]]       // frente del mueble
+            let v = [d[0]-c[0], d[1]-c[1]]       // sale
+            let pared = [d[0]-a[0], d[1]-a[1]]
+            let fondo = hypot(u[0], u[1])
+            let frente = hypot(w[0], w[1])
+            let esMueble = fondo >= 0.12 && frente >= 0.3 && frente <= 3.6
+                && (fondo <= 1.1 || (fondo <= 2.1 && frente <= 2.2))
+                && !(frente < 0.45 && fondo < 0.45) // columna
+                // Sale por donde entró y el frente va con la pared.
+                && hypot(v[0]+u[0], v[1]+u[1]) < 0.3
+                && hypot(w[0]-pared[0], w[1]-pared[1]) < 0.3
+                // El frente es perpendicular a la entrada, no una
+                // diagonal de la estancia.
+                && abs(u[0]*w[0] + u[1]*w[1]) < 0.35 * fondo * frente
+            if esMueble {
                 let quitar: Set<Int> = [(i+1)%n, (i+2)%n]
-                salida = salida.indices.filter { !quitar.contains($0) }.map { salida[$0] }
+                salida = salida.indices.filter { !quitar.contains($0) }
+                    .map { salida[$0] }
                 i = 0
             } else { i += 1 }
         }

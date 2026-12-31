@@ -153,6 +153,64 @@ final class RoborockMapaTests: XCTestCase {
         XCTAssertFalse(recto.contains { $0[1] == 0.5 })
     }
 
+    func testGeometriaSimpleMueblesNoSonPared() {
+        // Sofá de 2,2 m pegado abajo en un salón de 5x4: el entrante
+        // se rellena y queda el rectángulo.
+        let sofa: [[Double]] = [[0,0],[1.4,0],[1.4,0.9],[3.6,0.9],[3.6,0],
+                                [5,0],[5,4],[0,4]]
+        XCTAssertEqual(RoborockMapa.normalizar(sofa).count, 4)
+        // Cocina corrida de 3 m y 0,65 de fondo: tampoco es pared.
+        let cocina: [[Double]] = [[0,0],[0.5,0],[0.5,0.65],[3.5,0.65],
+                                  [3.5,0],[4,0],[4,3],[0,3]]
+        XCTAssertEqual(RoborockMapa.normalizar(cocina).count, 4)
+        // Cama contra la pared (frente 1,6, fondo 2): fuera.
+        let cama: [[Double]] = [[0,0],[1.2,0],[1.2,2],[2.8,2],[2.8,0],
+                                [4,0],[4,3.5],[0,3.5]]
+        XCTAssertEqual(RoborockMapa.normalizar(cama).count, 4)
+        // Radiador que sobresale 0,18: se aplana a la pared.
+        let radiador: [[Double]] = [[0,0],[1.5,0],[1.5,-0.18],[2.7,-0.18],
+                                    [2.7,0],[4,0],[4,3],[0,3]]
+        XCTAssertEqual(RoborockMapa.normalizar(radiador).count, 4)
+        // Una L de verdad (falta un rectángulo de 2x2) se conserva.
+        let ele: [[Double]] = [[0,0],[4,0],[4,2],[2,2],[2,4],[0,4]]
+        XCTAssertEqual(RoborockMapa.normalizar(ele).count, 6)
+        // Una columna pequeña en la pared también.
+        let columna: [[Double]] = [[0,0],[1.8,0],[1.8,0.35],[2.15,0.35],
+                                   [2.15,0],[4,0],[4,3],[0,3]]
+        XCTAssertEqual(RoborockMapa.normalizar(columna).count, 8)
+    }
+
+    func testGeometriaSimpleRectasYCurvas() {
+        // Chaflán en escalera de celdas de (3,0) a (4,1): queda un
+        // tramo recto diagonal, sin escalones.
+        var chaflan: [[Double]] = [[0,0],[3,0]]
+        for paso in 1...10 {
+            chaflan.append([3 + Double(paso) * 0.1,
+                            Double(paso - 1) * 0.1])
+            chaflan.append([3 + Double(paso) * 0.1,
+                            Double(paso) * 0.1])
+        }
+        chaflan += [[4,3],[0,3]]
+        let simple = RoborockMapa.normalizar(chaflan)
+        XCTAssertLessThanOrEqual(simple.count, 6)
+        XCTAssertTrue(simple.contains { $0[0] > 3.9 && $0[1] < 1.1 })
+
+        // Pared curva (semicírculo de radio 1,5 en escalera): queda
+        // un arco de pocos puntos pegado a la curva, no la escalera.
+        var curva: [[Double]] = [[0,0],[2,0]]
+        for paso in 1...30 {
+            let angulo = Double(paso) / 30 * Double.pi
+            curva.append([2 + 1.5 * sin(angulo),
+                          1.5 - 1.5 * cos(angulo)])
+        }
+        curva += [[2,3],[0,3]]
+        let arco = RoborockMapa.normalizar(curva)
+        XCTAssertLessThan(arco.count, curva.count / 2)
+        XCTAssertGreaterThan(arco.count, 4)
+        // El punto más saliente de la curva se conserva cerca.
+        XCTAssertGreaterThan(arco.map { $0[0] }.max() ?? 0, 3.3)
+    }
+
     func testDispositivosDeLaPropuestaPorNombre() {
         let propuesta = PropuestaHabitaciones.agrupar(dispositivos: [
             ["service": "hue", "id": "1", "name": "Lámpara", "kind": "light", "room": "SALÓN"],

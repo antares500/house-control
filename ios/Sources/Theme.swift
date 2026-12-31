@@ -62,10 +62,36 @@ enum Theme {
         claro ? c(0.086, 0.125, 0.227) : sepia ? c(0.965, 0.925, 0.863)
             : c(0.953, 0.961, 0.98)
     }
-    static var muted: Color { text.opacity(0.62) }
-    static var faint: Color { text.opacity(0.4) }
+    /// Texto secundario con contraste de verdad sobre el fondo de
+    /// cada tema (antes 0,62/0,4 se quedaba en ~3:1 y ~2,4:1).
+    static var muted: Color { text.opacity(0.8) }
+    static var faint: Color { text.opacity(0.62) }
     /// Acción principal: el acento elegido (azul original por defecto).
     static var accent: Color { Color(hex: acentoHex) ?? c(0.239, 0.545, 1) }
+    /// Componentes del acento, para oscurecerlo o elegir el texto
+    /// que va encima según su luminancia.
+    private static var acentoRGB: (Double, Double, Double) {
+        var texto = acentoHex.trimmingCharacters(in: .whitespaces)
+        if texto.hasPrefix("#") { texto.removeFirst() }
+        guard texto.count == 6, let valor = UInt64(texto, radix: 16)
+        else { return (0.239, 0.545, 1) }
+        return (Double((valor >> 16) & 0xff) / 255,
+                Double((valor >> 8) & 0xff) / 255,
+                Double(valor & 0xff) / 255)
+    }
+    /// Acento sólido bajo texto: oscurecido para que el blanco
+    /// llegue a 4,5:1 (el azul original se quedaba en 3,3:1).
+    static var accentStrong: Color {
+        let (r, g, b) = acentoRGB
+        return c(r * 0.72, g * 0.72, b * 0.88)
+    }
+    /// Texto sobre el acento sólido, acorde a su fondo: blanco en
+    /// acentos oscuros, tinta en acentos claros (amarillo, menta…).
+    static var onAccent: Color {
+        let (r, g, b) = acentoRGB
+        let luminancia = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        return luminancia > 0.55 ? c(0.086, 0.125, 0.227) : .white
+    }
     /// Avisos y lo cálido (luces).
     static var warm: Color {
         claro ? c(0.851, 0.486, 0.118) : sepia ? c(0.91, 0.647, 0.345)
@@ -251,13 +277,11 @@ struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onAccent)
             .lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(
-                LinearGradient(colors: [Color(red: 0.353, green: 0.635, blue: 1), Color(red: 0.184, green: 0.482, blue: 0.949)],
-                               startPoint: .top, endPoint: .bottom),
-                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(Theme.accentStrong,
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .shadow(color: Theme.accent.opacity(enabled ? 0.45 : 0), radius: 14, y: 8)
             .opacity(enabled ? (configuration.isPressed ? 0.88 : 1) : 0.38)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
@@ -302,12 +326,12 @@ struct PillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(tint == Theme.accent ? .white : tint)
+            .foregroundStyle(tint == Theme.accent ? Theme.onAccent : tint)
             .lineLimit(1)
             .padding(.horizontal, 14)
             .frame(minHeight: 34)
             .background(tint == Theme.accent
-                            ? AnyShapeStyle(Theme.accent)
+                            ? AnyShapeStyle(Theme.accentStrong)
                             : AnyShapeStyle(Theme.surfaceHigh),
                         in: Capsule())
             .opacity(configuration.isPressed ? 0.85 : 1)

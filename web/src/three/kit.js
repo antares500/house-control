@@ -6,7 +6,9 @@ import { estiloCasa } from '../temas.js';
 const materials = new Map();
 
 // Estilo de la casa (Ajustes › Apariencia): realista deja el color tal
-// cual; arcilla blanca lo lleva a un blanco cálido mate conservando
+// cual; original cálido lo tiñe hacia el ámbar y levanta las sombras,
+// como las capturas isométricas cálidas del diseño original; arcilla
+// blanca lo lleva a un blanco cálido mate conservando
 // solo la luminosidad (maqueta de arcilla, las luces siguen luciendo
 // por su emissive); alto contraste conserva el tono de cada objeto,
 // lo aviva sin chillar y separa la luminosidad en bandas con suelo
@@ -18,7 +20,14 @@ export function colorEstilo(color) {
   const hsl = {};
   c.getHSL(hsl);
   if (estilo === 'arcilla') c.setHSL(0.09, 0.08, 0.72 + hsl.l * 0.24);
-  else {
+  else if (estilo === 'original') {
+    // Tono hacia el ámbar sin perder el color de cada cosa, saturación
+    // un poco más viva y sombras levantadas: nada cae a negro frío.
+    const haciaAmbar = ((0.09 - hsl.h + 1.5) % 1) - 0.5;
+    c.setHSL((hsl.h + haciaAmbar * 0.22 + 1) % 1,
+      Math.min(0.8, hsl.s * 1.18 + 0.04),
+      0.16 + hsl.l * 0.82);
+  } else {
     // Bandas separadas pero cálidas: oscuros en marrón/azul profundo
     // legible (nunca mancha negra), claros en crema, medios vivos.
     const l = hsl.l < 0.3 ? 0.22 + hsl.l * 0.45
@@ -170,8 +179,8 @@ export function floorMaterial(kind) {
       : new THREE.MeshStandardMaterial({
         map: FLOORS[name](),
         // Alto contraste: tinte miel cálido, veta y juntas visibles.
-        color: estilo === 'contraste' ? '#ffd9a3' : '#ffffff',
-        roughness: name === 'tile' || name === 'stone' ? 0.55 : 0.75,
+        color: estilo === 'contraste' ? '#ffd9a3' : estilo === 'original' ? '#ffdfae' : '#ffffff',
+        roughness: name === 'tile' || name === 'stone' ? 0.55 : estilo === 'original' ? 0.65 : 0.75,
       }));
   }
   return floorMaterials.get(clave);
@@ -225,7 +234,7 @@ window.addEventListener('hc-apariencia', () => {
     if (estilo === 'arcilla') { m.map = null; m.color.set('#f2ede4'); }
     else {
       if (!m.map) m.map = FLOORS[name]();
-      m.color.set(estilo === 'contraste' ? '#ffd9a3' : '#ffffff');
+      m.color.set(estilo === 'contraste' ? '#ffd9a3' : estilo === 'original' ? '#ffdfae' : '#ffffff');
     }
     m.needsUpdate = true;
   }

@@ -444,4 +444,57 @@ final class CatastroTests: XCTestCase {
                 referencia: "5225043DE7052N0001AB")?.absoluteString,
             "https://ovc.catastro.meh.es/OVCServWeb/OVCWcfLibres/OVCFotoFachada.svc/RecuperarFotoFachadaGet?ReferenciaCatastral=5225043DE7052N")
     }
+
+    func testModeloDescargadoGuardaDireccionYAlrededores() throws {
+        var casa = Catastro.CasaCompleta(
+            referencia: "5225043DE7052N",
+            direccion: "Calle Mayor 12, Madrid",
+            direccionFuente: "CartoCiudad",
+            centro: Catastro.Punto(lat: 40.4169, lon: -3.7038))
+        casa.edificios = [Catastro.Edificio(
+            contorno: [Catastro.Punto(lat: 40.4168, lon: -3.7039)],
+            plantas: 6, superficie: 900, uso: "Residencial", ano: 1960)]
+        casa.calles = [
+            Catastro.Calle(nombre: "Calle Mayor", linea: [
+                Catastro.Punto(lat: 40.4168, lon: -3.7040),
+                Catastro.Punto(lat: 40.4168, lon: -3.7036)]),
+            Catastro.Calle(nombre: "Calle Mayor", linea: []),
+            Catastro.Calle(nombre: nil, linea: []),
+        ]
+        casa.vecinos = [Catastro.Vecino(
+            contorno: [Catastro.Punto(lat: 40.4171, lon: -3.7039)],
+            plantas: 4)]
+        casa.arboles = [Catastro.Punto(lat: 40.4167, lon: -3.7038)]
+
+        // Ida y vuelta del modelo descargado: dirección con su
+        // fuente y alrededores reales, sin red.
+        let modelo = Catastro.ModeloDescargado(casa: casa)
+        let datos = try JSONEncoder().encode(modelo)
+        let leido = try JSONDecoder().decode(
+            Catastro.ModeloDescargado.self, from: datos)
+        let vuelta = leido.aCasaCompleta()
+        XCTAssertEqual(vuelta.direccion, "Calle Mayor 12, Madrid")
+        XCTAssertEqual(vuelta.direccionFuente, "CartoCiudad")
+        XCTAssertEqual(vuelta.callesConNombre, ["Calle Mayor"])
+        XCTAssertEqual(vuelta.vecinos.count, 1)
+        XCTAssertEqual(vuelta.arboles.count, 1)
+        XCTAssertTrue(vuelta.resumenAlrededores?
+            .contains("Calle Mayor") == true)
+        XCTAssertTrue(vuelta.resumenAlrededores?
+            .contains("1 edificio vecino") == true)
+        XCTAssertTrue(vuelta.resumenInmueble?
+            .contains("1 edificio en la parcela de 6 plantas") == true)
+
+        // Un modelo descargado antes de guardar alrededores sigue
+        // leyéndose, y sin datos no se inventa resumen.
+        let antiguo = """
+        {"referencia":"5225043DE7052N","parcela":[],
+         "edificios":[],"locales":[],"descargadoEl":"2026-12-31",
+         "atribucion":"x"}
+        """
+        let viejo = try JSONDecoder().decode(
+            Catastro.ModeloDescargado.self, from: Data(antiguo.utf8))
+        XCTAssertNil(viejo.aCasaCompleta().resumenAlrededores)
+        XCTAssertNil(viejo.aCasaCompleta().resumenInmueble)
+    }
 }

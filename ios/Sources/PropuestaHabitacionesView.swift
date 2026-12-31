@@ -333,7 +333,8 @@ struct RoborockPlanoView: View {
     @State private var nombres: [Int: String] = [:]
     @State private var nombreCasa = ""
     @State private var confirmarSustitucion = false
-    /// Paredes rectas normalizadas (por defecto) o el contorno tal cual lo vio el lidar.
+    /// Geometría simple (por defecto: rectas y curvas, muebles fuera
+    /// de la pared) o el contorno tal cual lo vio el lidar.
     @State private var paredesRectas = true
     @FocusState private var escribiendo: Bool
 
@@ -379,14 +380,13 @@ struct RoborockPlanoView: View {
                 SectionTitle("Layout")
                 Card(padding: 14) { plano(importado) }
                 Picker("Walls", selection: $paredesRectas) {
-                    Text("Straight walls").tag(true)
-                    Text("As the robot saw it").tag(false)
+                    Text(verbatim: "Geometría simple").tag(true)
+                    Text(verbatim: "Como lo vio el robot").tag(false)
                 }
                 .pickerStyle(.segmented)
-                Footnote(text: String(localized: "Your robot sees at floor level: a sofa or kitchen units against a wall look like wall to it, and pipes and skirting leave ridges. Straight walls tidies those notches into straight lines, keeping columns and big shapes. Compare both and keep the one that looks like your home; you can still adjust it in the editor.",
-                                      comment: "Plano de Roborock: normalizar paredes rectas frente al contorno del lidar"))
+                Footnote(text: "El robot ve a ras de suelo: un sofá, la cocina, un armario o una cama pegados a la pared le parecen pared, y una pared en chaflán o curva le sale como una escalera. Geometría simple deja cada estancia en tramos rectos y curvas con pocos puntos, con los muebles fuera de la pared y conservando columnas y formas grandes en L o T. Compara y quédate con la que se parece a tu casa; luego se puede ajustar en el editor.")
             }
-            cruceCatastro(importado)
+            ubicacionInmueble(importado)
             nombreDeLaCasa
             VStack(spacing: 10) {
                 SectionTitle("Rooms in the map")
@@ -422,55 +422,103 @@ struct RoborockPlanoView: View {
     }
 
 
-    /// Cruce con el Catastro y CartoCiudad si la casa tiene
-    /// dirección: qué vivienda del inmueble es probablemente la
-    /// del robot (superficies), qué zonas comunes de su planta
-    /// quedan fuera del mapa y hacia qué calle da el portal.
-    @ViewBuilder
-    private func cruceCatastro(_ importado: RoborockService.MapaImportado) -> some View {
-        if let casa = model.casaCompletaGuardada,
-           !casa.locales.isEmpty {
-            let cruce = Catastro.cruceConRoborock(
-                mapa: importado.mapa, casa: casa)
-            VStack(spacing: 10) {
-                SectionTitle(verbatim: "¿De qué vivienda es este mapa?")
-                Card {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(cruce.resumen)
-                            .font(.system(size: 15))
+    /// Dónde está este mapa, siempre visible: la dirección del
+    /// inmueble (CartoCiudad/Catastro, dato secundario, nunca el
+    /// nombre de la casa), el inmueble y sus alrededores reales,
+    /// y el cruce con el suelo del robot. Sin dirección puesta
+    /// se dice y se ofrece indicarla; con ella, editarla. Nada
+    /// de lo que la cartografía no trae se rellena.
+    private func ubicacionInmueble(_ importado: RoborockService.MapaImportado) -> some View {
+        VStack(spacing: 10) {
+            SectionTitle(verbatim: "Ubicación del inmueble")
+            Card {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let casa = model.casaCompletaGuardada {
+                        Label(casa.direccion ?? "Dirección sin indicar",
+                              systemImage: "mappin.and.ellipse")
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Theme.text)
-                        ForEach(Array(cruce.candidatas.prefix(3).enumerated()),
-                                id: \.offset) { _, candidata in
-                            HStack(spacing: 8) {
-                                Text(candidata.vivienda.etiquetaCorta)
-                                    .font(.system(size: 14, weight: .semibold))
-                                Text("\(Int((candidata.confianza * 100).rounded())) %")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(Theme.muted)
-                                Text(candidata.motivos.first ?? "")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(Theme.muted)
-                            }
-                        }
-                        if !cruce.comunesDeSuPlanta.isEmpty {
-                            Text("En su planta, fuera del mapa del robot: "
-                                + cruce.comunesDeSuPlanta
-                                    .map(\.etiquetaCorta)
-                                    .joined(separator: ", ")
-                                + " (escalera y patio orientan la entrada).")
+                        Text("Referencia catastral \(casa.referencia)"
+                             + (casa.direccionFuente.map {
+                                 " · dirección de \($0)" } ?? ""))
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.muted)
+                        if let inmueble = casa.resumenInmueble {
+                            Text(inmueble)
                                 .font(.system(size: 13))
                                 .foregroundStyle(Theme.muted)
                         }
-                        if let orientacion = cruce.orientacion {
+                        if let alrededores = casa.resumenAlrededores {
+                            Text(alrededores)
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.muted)
+                        }
+                        if !casa.locales.isEmpty {
+                            cruceRoborock(importado, casa: casa)
+                        } else if let orientacion =
+                            Catastro.orientacionPortal(casa) {
                             Text(orientacion.explicacion)
                                 .font(.system(size: 13))
                                 .foregroundStyle(Theme.muted)
                         }
+                    } else {
+                        Text("Este mapa aún no tiene dirección: el robot no sabe dónde está. Indícala y cruzamos su suelo con el inmueble del Catastro y el portal de CartoCiudad para situarlo.")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Theme.text)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    NavigationLink {
+                        CasaCompletaView()
+                    } label: {
+                        Label(model.casaCompletaGuardada == nil
+                              ? "Indicar dirección"
+                              : "Editar ubicación",
+                              systemImage: "pencil")
+                            .font(.system(size: 14, weight: .semibold))
+                    }
                 }
-                Footnote(text: "Catastro (locales por planta) + CartoCiudad (portal y calle) + el suelo que recorre tu robot. Es una propuesta: confirma piso y puerta en Casa completa.")
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            Footnote(text: "Catastro (parcela, edificios y locales por planta) + CartoCiudad (dirección y portal) + alrededores de OpenStreetMap. Solo aparece lo que consta; confirma piso y puerta en Casa completa.")
+        }
+    }
+
+    /// Qué vivienda del inmueble es probablemente la del robot
+    /// (superficies), qué zonas comunes de su planta quedan fuera
+    /// del mapa y hacia qué calle da el portal.
+    @ViewBuilder
+    private func cruceRoborock(_ importado: RoborockService.MapaImportado,
+                               casa: Catastro.CasaCompleta) -> some View {
+        let cruce = Catastro.cruceConRoborock(
+            mapa: importado.mapa, casa: casa)
+        Text(cruce.resumen)
+            .font(.system(size: 15))
+            .foregroundStyle(Theme.text)
+        ForEach(Array(cruce.candidatas.prefix(3).enumerated()),
+                id: \.offset) { _, candidata in
+            HStack(alignment: .top, spacing: 8) {
+                Text(candidata.vivienda.etiquetaCorta)
+                    .font(.system(size: 14, weight: .semibold))
+                Text("\(Int((candidata.confianza * 100).rounded())) %")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.muted)
+                Text(candidata.motivos.first ?? "")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.muted)
+            }
+        }
+        if !cruce.comunesDeSuPlanta.isEmpty {
+            Text("En su planta, fuera del mapa del robot: "
+                + cruce.comunesDeSuPlanta
+                    .map(\.etiquetaCorta)
+                    .joined(separator: ", ")
+                + " (escalera y patio orientan la entrada).")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.muted)
+        }
+        if let orientacion = cruce.orientacion {
+            Text(orientacion.explicacion)
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.muted)
         }
     }
 

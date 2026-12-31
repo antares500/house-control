@@ -740,7 +740,7 @@ struct SettingsView: View {
                 selectorApariencia(
                     symbol: "house.fill", titulo: "Casa 3D",
                     opciones: [("arcilla", "Arcilla blanca"), ("realista", "Realista"),
-                               ("contraste", "Alto contraste")],
+                               ("original", "Original cálido"), ("contraste", "Alto contraste")],
                     valor: $estiloCasa)
                 RowDivider()
                 HStack(spacing: 14) {

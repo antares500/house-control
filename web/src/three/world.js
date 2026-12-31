@@ -13,6 +13,7 @@ import { CameraUnit, verticalFov } from './camera.js';
 import { festiveUnit } from './festive.js';
 import { createChristmas } from './christmas.js';
 import { createFestividad } from './festividades.js';
+import { createLucesCalle } from './luces-calle.js';
 import { VacuumUnit } from './vacuum.js';
 import { TVUnit } from './tv.js';
 import { temaInterfaz, estiloCasa } from '../temas.js';
@@ -22,6 +23,8 @@ export const STAGE_BG = '#0a0e1a';
 // Fondo del escenario según tema y estilo: claro y arcilla piden un
 // fondo luminoso para que la maqueta blanca se lea; sepia, cálido.
 export function fondoEscenario() {
+  // Original cálido: fondo marfil tostado de captura isométrica.
+  if (estiloCasa() === 'original') return temaInterfaz() === 'claro' ? '#f3e2c7' : '#2b2118';
   if (estiloCasa() === 'arcilla') return temaInterfaz() === 'claro' ? '#e8ecf2' : '#232936';
   if (temaInterfaz() === 'claro') return '#dfe6f0';
   if (estiloCasa() === 'contraste') return '#f0dcbc'; // marfil tostado: maqueta iluminada, no silueta
@@ -155,9 +158,19 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   let hitTargets = [];
   // Modo Navidad alrededor de la casa: se crea la primera vez que se enciende.
   let christmas = null;
+  // Luces de calle (edificio a edificio y balcones de vecinos) de
+  // Navidad, Reyes y Año Nuevo; una instancia por festividad.
+  const lucesCalle = new Map();
+  function setLucesCalle(id, on) {
+    if (on && !lucesCalle.has(id)) {
+      lucesCalle.set(id, createLucesCalle(scene, config, id));
+    }
+    lucesCalle.get(id)?.set(on);
+  }
   function setFestive(on) {
     if (on && !christmas) christmas = createChristmas(scene, config, [...floors.values()], { azimuth: () => rig.az });
-    if (!christmas) return;
+    setLucesCalle('navidad', on);
+    if (!christmas) { wake(4); return; }
     christmas.set(on);
     christmas.setLevel(level);
     wake(4);
@@ -177,12 +190,17 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       festividad = createFestividad(scene, config, id);
       festividad.set(true);
     }
+    for (const conLuces of ['reyes', 'anonuevo']) {
+      setLucesCalle(conLuces, id === conLuces);
+    }
     wake(4);
   }
 
-  // Niebla: la escena se vela con la distancia (la casa se sigue leyendo,
-  // la calle y los vecinos se pierden) y bancos bajos derivan a pie de
-  // calle. Entra y sale suave; con «reducir movimiento» no deriva.
+  // Niebla solo fuera de la casa: bancos bajos a pie de calle, en un
+  // anillo que nunca cruza la huella del inmueble, y velo por distancia
+  // que empieza pasado el fondo de la casa. Dentro no hay niebla: ni
+  // bancos sobre el suelo de las estancias ni interior velado.
+  // Entra y sale suave; con «reducir movimiento» no deriva.
   const niebla = { on: false, nivel: 0, bancos: null, materiales: [] };
   function crearBancosNiebla() {
     const grupo = new THREE.Group();
@@ -198,19 +216,29 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     g.fillStyle = grad;
     g.fillRect(0, 0, 128, 128);
     const textura = new THREE.CanvasTexture(lienzo);
+    // Anillo exterior: el centro de cada banco queda más allá de la
+    // semidiagonal de la casa más medio fondo del banco, así ni su
+    // borde entra en la huella aunque el grupo gire derivando.
+    const radioCasa = Math.hypot(maxX - minX, maxZ - minZ) / 2;
     for (let i = 0; i < 14; i++) {
       const material = new THREE.MeshBasicMaterial({
         map: textura, transparent: true, opacity: 0, depthWrite: false,
+        fog: false,
       });
+      const fondoBanco = span * 0.4;
       const banco = new THREE.Mesh(
-        new THREE.PlaneGeometry(span * (1.1 + (i % 4) * 0.35), span * 0.55),
+        new THREE.PlaneGeometry(span * (0.7 + (i % 4) * 0.18), fondoBanco),
         material);
+      const angulo = (i / 14) * Math.PI * 2 + (i % 3) * 0.21;
+      const radio = radioCasa + fondoBanco / 2 + span * (0.12 + (i % 4) * 0.14);
       banco.rotation.x = -Math.PI / 2;
-      banco.rotation.z = i * 0.7;
+      // Tangente al anillo: el ancho sigue la calle, el fondo apunta
+      // fuera; girando el grupo, el banco sigue fuera de la casa.
+      banco.rotation.z = -angulo;
       banco.position.set(
-        Math.sin(i * 2.4) * span * 0.55,
-        calleY + 0.35 + (i % 3) * 0.45,
-        Math.cos(i * 1.9) * span * 0.55);
+        Math.sin(angulo) * radio,
+        calleY + 0.3 + (i % 3) * 0.4,
+        Math.cos(angulo) * radio);
       banco.renderOrder = 5;
       grupo.add(banco);
       niebla.materiales.push(material);
@@ -228,6 +256,9 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   function updateModos(dt) {
     let ambient = false;
     if (festividad?.animating) { festividad.update(dt); ambient = true; }
+    for (const luces of lucesCalle.values()) {
+      if (luces.animating) { luces.update(dt); ambient = true; }
+    }
     const goal = niebla.on ? 1 : 0;
     if (niebla.nivel !== goal) {
       niebla.nivel += (goal - niebla.nivel) * (1 - Math.exp(-dt * 1.6));
@@ -236,9 +267,16 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     }
     if (niebla.nivel > 0.001) {
       ambient = true;
-      const cerca = span * 1.15;
-      const lejos = span * (4.6 - 2.5 * niebla.nivel);
-      scene.fog = new THREE.Fog(0x9fb0c8, cerca, Math.max(cerca + 4, lejos));
+      // El velo empieza pasado el fondo de la casa (distancia de la
+      // cámara al centro más la semidiagonal): el interior, a
+      // cualquier distancia de cámara, queda sin niebla y solo se
+      // pierden la calle y los vecinos de detrás.
+      const radioCasa = Math.hypot(maxX - minX, maxZ - minZ) / 2;
+      const cerca = camera.position.distanceTo(center) + radioCasa + span * 0.25;
+      const lejos = cerca + span * (2.6 - 1.5 * niebla.nivel);
+      const colorNiebla = new THREE.Color(fondoEscenario())
+        .lerp(new THREE.Color(0xd6e0f0), 0.45);
+      scene.fog = new THREE.Fog(colorNiebla, cerca, Math.max(cerca + 4, lejos));
       if (niebla.bancos) {
         niebla.bancos.visible = true;
         niebla.bancos.rotation.y += dt * 0.008;
@@ -285,7 +323,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   }
 
   // Ambiente nocturno: suficiente para leer el modelo con todas las lámparas apagadas.
-  const luminoso = temaInterfaz() === 'claro' || estiloCasa() === 'arcilla' || estiloCasa() === 'contraste';
+  const luminoso = temaInterfaz() === 'claro' || estiloCasa() === 'arcilla' || estiloCasa() === 'contraste' || estiloCasa() === 'original';
   scene.add(new THREE.HemisphereLight(luminoso ? 0xffffff : 0x8ea6ff,
     luminoso ? 0xcfd6e2 : 0x0b0e17, luminoso ? 0.95 : 0.42));
   const moon = new THREE.DirectionalLight(luminoso ? 0xfff2df : 0xa9c0ff, luminoso ? 1.1 : 0.6);
@@ -304,13 +342,13 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   const hemi = scene.children.find((o) => o.isHemisphereLight);
   window.addEventListener('hc-apariencia', () => {
     scene.background = new THREE.Color(fondoEscenario());
-    const luz = temaInterfaz() === 'claro' || estiloCasa() === 'arcilla' || estiloCasa() === 'contraste';
+    const luz = temaInterfaz() === 'claro' || estiloCasa() === 'arcilla' || estiloCasa() === 'contraste' || estiloCasa() === 'original';
     if (hemi) {
-      hemi.intensity = estiloCasa() === 'contraste' ? 1.05 : luz ? 0.95 : 0.42;
+      hemi.intensity = estiloCasa() === 'contraste' || estiloCasa() === 'original' ? 1.05 : luz ? 0.95 : 0.42;
       hemi.color.set(luz ? 0xfff4e0 : 0x8ea6ff);
       hemi.groundColor.set(luz ? 0xe2cda8 : 0x0b0e17);
     }
-    moon.intensity = estiloCasa() === 'contraste' ? 1.2 : luz ? 1.1 : 0.6;
+    moon.intensity = estiloCasa() === 'contraste' || estiloCasa() === 'original' ? 1.2 : luz ? 1.1 : 0.6;
     moon.color.set(luz ? 0xfff2df : 0xa9c0ff);
   });
 
@@ -1018,6 +1056,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       if (gentle) clearTimeout(gentle);
       christmas?.dispose();
       festividad?.dispose();
+      for (const luces of lucesCalle.values()) luces.dispose();
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
       composer.dispose();

@@ -1,11 +1,12 @@
 // Apariencia: tema de interfaz (oscuro, sepia o claro), estilo de la
-// casa 3D (arcilla blanca, realista o alto contraste) y color de
+// casa 3D (arcilla blanca, realista, original cálido o alto
+// contraste) y color de
 // acento. Lo elige la persona en Ajustes; nativo lo pasa en el boot y
 // avisa con setApariencia al cambiarlo. En navegador se guarda en
 // localStorage. Sin elección: oscuro + realista, el diseño original.
 const CLAVE = 'hc-apariencia';
 const TEMAS = ['oscuro', 'sepia', 'claro'];
-const ESTILOS = ['arcilla', 'realista', 'contraste'];
+const ESTILOS = ['arcilla', 'realista', 'original', 'contraste'];
 
 function saneada(a) {
   return {

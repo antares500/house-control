@@ -40,12 +40,25 @@ public enum Catastro {
         public var superficie: Double?
         public var uso: String?
         public var ano: Int?
+        public init(contorno: [Punto], plantas: Int? = nil,
+                    superficie: Double? = nil, uso: String? = nil,
+                    ano: Int? = nil) {
+            self.contorno = contorno
+            self.plantas = plantas
+            self.superficie = superficie
+            self.uso = uso
+            self.ano = ano
+        }
     }
 
     /// Una calle del entorno (OpenStreetMap).
     public struct Calle: Equatable, Sendable {
         public var nombre: String?
         public var linea: [Punto]
+        public init(nombre: String? = nil, linea: [Punto]) {
+            self.nombre = nombre
+            self.linea = linea
+        }
     }
 
     /// Un edificio vecino del entorno, con altura o plantas si OSM los trae.
@@ -53,6 +66,12 @@ public enum Catastro {
         public var contorno: [Punto]
         public var altura: Double?
         public var plantas: Int?
+        public init(contorno: [Punto], altura: Double? = nil,
+                    plantas: Int? = nil) {
+            self.contorno = contorno
+            self.altura = altura
+            self.plantas = plantas
+        }
     }
 
     /// Una vivienda (inmueble) dentro de la parcela: en un bloque hay

@@ -9,21 +9,28 @@
    acento azul y tarjetas blandas que se tiñen con el color de su estado. */
 :root {
   --bg: #0a0e1a;
-  --surface: rgba(16, 21, 36, 0.86);
+  --surface: rgba(16, 21, 36, 0.94);
   --surface-2: rgba(255, 255, 255, 0.055);
   --surface-3: rgba(255, 255, 255, 0.1);
   --well: rgba(6, 10, 20, 0.5);
-  --float: rgba(16, 22, 40, 0.68);
+  --float: rgba(16, 22, 40, 0.9);
   --text: #f3f5fa;
-  --muted: rgba(222, 230, 247, 0.58);
-  --faint: rgba(222, 230, 247, 0.34);
+  --muted: rgba(222, 230, 247, 0.8);
+  --faint: rgba(222, 230, 247, 0.6);
   --glass: rgba(255, 255, 255, 0.055);
   --glass-hi: rgba(255, 255, 255, 0.1);
   --line: rgba(255, 255, 255, 0.085);
   --accent: #3d8bff;
+  /* Acento sólido bajo texto blanco: el acento a secas no llega a
+     4,5:1 con blanco; este sí. Y texto de acento sobre la
+     superficie de cada tema, que no es el mismo color. */
+  --accent-strong: #2470e0;
+  --accent-text: #7fb4ff;
+  --ok-text: #6ee7a0;
+  --danger-text: #ff8a94;
   --on-accent: #fff;
   --on-warm: #2a1a05;
-  --float-strong: rgba(16, 21, 36, 0.72);
+  --float-strong: rgba(16, 21, 36, 0.92);
   --float-hover: rgba(38, 46, 70, 0.82);
   --accent-soft: color-mix(in srgb, var(--accent) 34%, transparent);
   --accent-faint: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -45,42 +52,48 @@
 /* Temas de interfaz (Ajustes › Apariencia): sepia cálido y claro.
    El oscuro es el :root de arriba, el diseño original. */
 :root[data-tema='sepia'] {
-  --float-strong: rgba(46, 36, 24, 0.78);
+  --float-strong: rgba(46, 36, 24, 0.94);
   --float-hover: rgba(72, 56, 36, 0.88);
   --bg: #211a12;
-  --surface: rgba(46, 36, 24, 0.88);
+  --surface: rgba(46, 36, 24, 0.95);
   --surface-2: rgba(255, 232, 200, 0.06);
   --surface-3: rgba(255, 232, 200, 0.11);
   --well: rgba(20, 14, 8, 0.55);
-  --float: rgba(52, 40, 26, 0.72);
+  --float: rgba(52, 40, 26, 0.92);
   --text: #f6ecdc;
-  --muted: rgba(246, 236, 220, 0.62);
-  --faint: rgba(246, 236, 220, 0.38);
+  --muted: rgba(246, 236, 220, 0.82);
+  --faint: rgba(246, 236, 220, 0.62);
   --glass: rgba(255, 232, 200, 0.06);
   --glass-hi: rgba(255, 232, 200, 0.11);
   --line: rgba(255, 232, 200, 0.1);
   --warm: #e8a558;
+  --accent-text: #ffc98a;
+  --ok-text: #8fe3ae;
+  --danger-text: #ffa49a;
   color-scheme: dark;
 }
 :root[data-tema='claro'] {
-  --float-strong: rgba(255, 255, 255, 0.86);
+  --float-strong: rgba(255, 255, 255, 0.96);
   --float-hover: rgba(255, 255, 255, 0.96);
-  --on-warm: #fff;
+  --on-warm: #2a1a05;
   --bg: #eef1f6;
-  --surface: rgba(255, 255, 255, 0.88);
+  --surface: rgba(255, 255, 255, 0.96);
   --surface-2: rgba(20, 30, 55, 0.05);
   --surface-3: rgba(20, 30, 55, 0.09);
   --well: rgba(20, 30, 55, 0.07);
-  --float: rgba(255, 255, 255, 0.78);
+  --float: rgba(255, 255, 255, 0.94);
   --text: #16203a;
-  --muted: rgba(22, 32, 58, 0.62);
-  --faint: rgba(22, 32, 58, 0.4);
+  --muted: rgba(22, 32, 58, 0.8);
+  --faint: rgba(22, 32, 58, 0.62);
   --glass: rgba(20, 30, 55, 0.05);
   --glass-hi: rgba(20, 30, 55, 0.09);
   --line: rgba(20, 30, 55, 0.1);
   --warm: #d97c1e;
   --ok: #1d9e57;
   --danger: #d63a2e;
+  --accent-text: #1a63cc;
+  --ok-text: #137a3f;
+  --danger-text: #c22e24;
   --highlight: inset 0 0 0 1px var(--line), inset 0 1px 0 rgba(255, 255, 255, 0.6);
   --shadow-float: 0 24px 54px -16px rgba(30, 45, 80, 0.35), 0 6px 20px -8px rgba(30, 45, 80, 0.25);
   color-scheme: light;
@@ -261,14 +274,14 @@ html.native .card { width: auto; height: auto; box-shadow:
   transition: transform 320ms var(--ease), color 200ms;
 }
 .home[aria-expanded='true'] .home-chevron { transform: rotate(180deg); color: var(--muted); }
-@media (hover: hover) { .home:hover { background: rgba(28, 36, 58, 0.78); } }
-.home:active { background: rgba(38, 48, 74, 0.82); transform: scale(0.99); }
+@media (hover: hover) { .home:hover { background: var(--float-hover); } }
+.home:active { background: var(--float-hover); transform: scale(0.99); }
 .home-badge {
   width: 34px; height: 34px; border-radius: var(--r-s);
   display: grid; place-items: center;
   background: var(--glass-hi);
   box-shadow: inset 0 0 0 1px var(--line);
-  color: #cfe0ff;
+  color: var(--accent-text);
 }
 .home-name { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-sub { margin-top: 1px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
@@ -285,11 +298,11 @@ html.native .card { width: auto; height: auto; box-shadow:
   color: var(--muted);
   transition: transform 260ms var(--spring), background 200ms, color 200ms, box-shadow 300ms;
 }
-@media (hover: hover) { .round:hover { background: rgba(255, 255, 255, 0.16); color: var(--text); } }
+@media (hover: hover) { .round:hover { background: var(--glass-hi); color: var(--text); } }
 .round:active { transform: scale(0.9); }
 /* Dentro del panel, el redondo se apoya en su superficie: un tono por encima, sin sombra de flotante. */
 .dock .round { background: var(--glass-hi); box-shadow: var(--highlight); backdrop-filter: none; -webkit-backdrop-filter: none; }
-@media (hover: hover) { .dock .round:hover { background: rgba(255, 255, 255, 0.16); } }
+@media (hover: hover) { .dock .round:hover { background: var(--surface-3); } }
 
 .power {
   width: 46px; height: 46px;
@@ -415,11 +428,11 @@ html.native .card { width: auto; height: auto; box-shadow:
 @media (hover: hover) { .scene:hover { background: var(--glass-hi); color: var(--text); } }
 .scene:active { transform: scale(0.94); }
 .scene.active {
-  color: var(--on-accent);
+  color: var(--text);
   background: linear-gradient(180deg, var(--accent-soft), var(--accent-faint));
   box-shadow: inset 0 0 0 1px var(--accent-line), 0 10px 24px -10px var(--accent);
 }
-.scene.active .icon { color: var(--on-accent); }
+.scene.active .icon { color: var(--accent-text); }
 
 .rooms {
   display: flex;
@@ -454,7 +467,7 @@ html.native .card { width: auto; height: auto; box-shadow:
 @media (hover: hover) { .room:hover { color: var(--text); background: var(--glass); } }
 .room:active { transform: scale(0.95); }
 .room.active { color: var(--text); background: var(--glass-hi); box-shadow: var(--highlight); }
-.room.pegada { color: var(--on-accent); background: var(--accent); box-shadow: 0 6px 18px -6px var(--accent); }
+.room.pegada { color: var(--on-accent); background: var(--accent-strong); box-shadow: 0 6px 18px -6px var(--accent); }
 .room .count {
   min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px;
   display: grid; place-items: center;
@@ -507,7 +520,7 @@ html.native .card { width: auto; height: auto; box-shadow:
 .floor span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (hover: hover) { .floor:hover { color: var(--text); background: var(--glass); } }
 .floor:active { transform: scale(0.95); }
-.floor.active { color: var(--on-accent); background: var(--accent); box-shadow: 0 4px 14px -4px var(--accent); }
+.floor.active { color: var(--on-accent); background: var(--accent-strong); box-shadow: 0 4px 14px -4px var(--accent); }
 .floor .count {
   min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px;
   display: grid; place-items: center;
@@ -718,7 +731,7 @@ html.native .card { width: auto; height: auto; box-shadow:
   color: var(--muted);
   transition: background 220ms, color 220ms, transform 260ms var(--spring), box-shadow 300ms;
 }
-@media (hover: hover) { .mini-power:hover { background: rgba(255, 255, 255, 0.16); color: var(--text); } }
+@media (hover: hover) { .mini-power:hover { background: var(--glass-hi); color: var(--text); } }
 .mini-power:active { transform: scale(0.88); }
 .tile.ac.on .mini-power { background: var(--c); color: #06162c; box-shadow: 0 6px 18px -8px var(--c); }
 .tile.boiler.on .mini-power { background: var(--c); color: #2a1400; box-shadow: 0 6px 18px -8px var(--c); }
@@ -832,17 +845,17 @@ html.ios .sheet > * { flex-shrink: 0; }
 }
 @media (hover: hover) { .toggle-chip:hover { background: var(--glass-hi); } }
 .toggle-chip .icon { color: var(--muted); transition: color 220ms; }
-.toggle-chip.on .icon { color: #6ee7a0; }
+.toggle-chip.on .icon { color: var(--ok-text); }
 /* Eco y el temporizador de apagado automático, uno sobre el otro junto al número grande. */
 .chips { display: flex; flex-direction: column; align-items: stretch; gap: 8px; flex: none; max-width: 58%; }
 .chips > [hidden] { display: none; }
 .timer-chip { padding: 0 14px; justify-content: flex-start; }
 .timer-chip .timer-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.timer-chip.on { background: rgba(61, 139, 255, 0.16); box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.4); color: #cfe2ff; }
-.timer-chip.on .icon { color: #7fb4ff; }
+.timer-chip.on { background: rgba(61, 139, 255, 0.16); box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.4); color: var(--accent-text); }
+.timer-chip.on .icon { color: var(--accent-text); }
 .timer-chip.open { background: var(--glass-hi); }
 .tile-sub .icon { display: inline-block; vertical-align: -1px; margin: 0 3px 0 0; }
-.tile.timed .tile-sub .icon { color: #7fb4ff; }
+.tile.timed .tile-sub .icon { color: var(--accent-text); }
 .menu-title { padding: 8px 12px 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
 .switch { width: 38px; height: 23px; border-radius: 12px; background: rgba(255, 255, 255, 0.16); position: relative; transition: background 240ms; }
 .switch::after {
@@ -919,7 +932,7 @@ html.ios .sheet > * { flex-shrink: 0; }
   background: linear-gradient(180deg, rgba(88, 150, 255, 0.3), rgba(61, 139, 255, 0.12));
   box-shadow: inset 0 0 0 1px rgba(120, 175, 255, 0.5);
 }
-.option > .icon { color: #6fb0ff; }
+.option > .icon { color: var(--accent-text); }
 .option .corner { position: absolute; top: 11px; right: 10px; color: var(--faint); transition: transform 300ms var(--ease); }
 .option.open .corner { transform: rotate(180deg); }
 .option .corner.dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.22); top: 14px; right: 13px; transition: background 220ms, box-shadow 220ms; }
@@ -1205,7 +1218,7 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
   -webkit-user-select: text;
 }
 .fatal h1 { margin: 0 0 8px; font-size: 16px; color: var(--text); }
-.fatal code { display: block; margin-top: 12px; padding: 12px; border-radius: var(--r-s); background: var(--well); color: #ffb4a8; white-space: pre-wrap; font: 12px ui-monospace, 'SF Mono', monospace; }
+.fatal code { display: block; margin-top: 12px; padding: 12px; border-radius: var(--r-s); background: var(--well); color: var(--danger-text); white-space: pre-wrap; font: 12px ui-monospace, 'SF Mono', monospace; }
 
 .card.booting .stage canvas { opacity: 0; }
 .stage canvas { transition: opacity 500ms ease; }
@@ -1251,7 +1264,7 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
 @keyframes cam-spin { to { transform: rotate(360deg); } }
 .cam-cover-btn {
   margin-top: 2px; height: 32px; padding: 0 14px; border-radius: var(--r-s); font-size: 12.5px; font-weight: 600;
-  color: #fff; background: var(--accent);
+  color: #fff; background: var(--accent-strong);
 }
 
 /* La tarjeta: una imagen y el nombre de la cámara junto a ella, con todo el ancho de una fila. */
@@ -1321,7 +1334,7 @@ html.ios .card.relayout .panel:not(.hidden), html.ios .card.relayout .sheet:not(
 .cam-event { display: flex; align-items: center; gap: 10px; padding: 9px 12px; font-size: 12.5px; }
 .cam-event + .cam-event { border-top: 1px solid var(--line); }
 .cam-event.empty { color: var(--muted); font-size: 12px; line-height: 1.4; }
-.cam-event-dot { width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; background: rgba(255, 65, 87, 0.16); color: #ff8a98; flex: none; }
+.cam-event-dot { width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; background: rgba(255, 65, 87, 0.16); color: var(--danger-text); flex: none; }
 .cam-event-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cam-event-time { color: var(--faint); font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sheet.camera .sheet-note { margin-top: 12px; }
@@ -1347,7 +1360,7 @@ html.ios .cam-full .cam-badges { top: calc(env(safe-area-inset-top, 0px) + 16px)
 /* ---------- Navidad ---------- */
 
 /* El botón de Navidad tras las escenas: rojo y verde, e iluminado mientras el modo Navidad está encendido. */
-.scene.festive .icon { color: #6fd68f; }
+.scene.festive .icon { color: var(--ok-text); }
 .scene.festive.active {
   color: var(--text);
   background: color-mix(in srgb, #e0483e 16%, var(--surface-3));
@@ -1375,7 +1388,7 @@ html.ios .options.effects .option { height: 70px; }
 .tile.vacuum { cursor: pointer; }
 .tile.vacuum.on .mini-power { background: var(--c); color: #06162c; box-shadow: 0 6px 18px -8px var(--c); }
 .tile.vacuum.alert { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--danger) 60%, transparent); }
-.tile.vacuum.alert .tile-sub { color: #ff8a94; }
+.tile.vacuum.alert .tile-sub { color: var(--danger-text); }
 .tile.vacuum.offline { opacity: 0.6; }
 
 .vac-readout { align-items: center; }
@@ -1383,14 +1396,14 @@ html.ios .options.effects .option { height: 70px; }
 .vac-battery-icon { align-self: center; color: var(--muted); display: inline-flex; }
 .vac-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; min-width: 0; }
 .vac-status { font-size: 15px; font-weight: 650; }
-.vac-status.alert { color: #ff8a94; }
+.vac-status.alert { color: var(--danger-text); }
 .vac-stats { font-size: 12px; color: var(--muted); }
 
 .options.vac-actions { margin-top: 14px; padding-top: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .options.vac-actions .option { height: 82px; }
 .vac-ico { color: var(--accent); display: inline-flex; }
 .option.vac-action:disabled { opacity: 0.4; }
-.option.vac-action.active .vac-ico { color: #fff; }
+.option.vac-action.active .vac-ico { color: var(--accent-text); }
 
 .vac-rooms { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 2px 0; flex: none; }
 .vac-rooms .pill.active { background: var(--glass-hi); color: var(--text); }
@@ -1457,7 +1470,7 @@ html.ios .options.effects .option { height: 70px; }
   width: 30px; height: 24px; border-radius: 999px; display: grid; place-items: center;
   background: var(--glass); color: var(--muted);
 }
-.tv-mute.on { color: #ff8a94; background: color-mix(in srgb, var(--danger) 16%, var(--surface-2)); }
+.tv-mute.on { color: var(--danger-text); background: color-mix(in srgb, var(--danger) 16%, var(--surface-2)); }
 .tv-channel-label { grid-column: span 2; font-size: 11.5px; font-weight: 600; color: var(--muted); padding-left: 4px; }
 /* La hoja de una tele tiene más de lo que cabe bajo el modelo en un panel pequeño: se desplaza. */
 .sheet.tv { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
