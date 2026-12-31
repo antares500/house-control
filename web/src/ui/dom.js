@@ -131,7 +131,7 @@ export function createSlider({ min, max, step = 1, value, gradient, compact = fa
 }
 
 // Menú emergente anclado a un elemento, que se abre hacia arriba (las tarjetas están al fondo de la ficha).
-export function openMenu(host, anchor, items, { onClose, title } = {}) {
+export function openMenu(host, anchor, items, { onClose, title, align } = {}) {
   const menu = h('div.menu', { role: 'menu' });
   if (title) menu.append(h('div.menu-title', title));
   let closed = false;
@@ -164,7 +164,10 @@ export function openMenu(host, anchor, items, { onClose, title } = {}) {
   const mw = menu.offsetWidth;
   const mh = menu.offsetHeight;
   const below = ar.top - hr.top < mh + 16;
-  const left = clamp(ar.right - hr.left - mw, 10, hr.width - mw - 10);
+  // Nunca pegado al lateral: margen de 10 a cada lado aunque la
+  // etiqueta más larga quiera ensanchar el menú más que la pantalla.
+  const wanted = align === 'start' ? ar.left - hr.left : ar.right - hr.left - mw;
+  const left = clamp(wanted, 10, Math.max(10, hr.width - mw - 10));
   menu.style.left = `${left}px`;
   menu.style.top = below ? `${ar.bottom - hr.top + 8}px` : `${ar.top - hr.top - mh - 8}px`;
   const ox = clamp(((ar.left + ar.width / 2 - hr.left - left) / mw) * 100, 10, 90);

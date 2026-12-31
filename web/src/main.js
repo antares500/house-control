@@ -332,7 +332,7 @@ async function boot() {
         { label: t('Quit House Control'), action: () => post('quit') });
     }
     if (anchor?.classList?.contains('home')) panel.setHomeOpen(true);
-    openMenu(panel.anchorMenu, anchor, items, { onClose: () => panel.setHomeOpen(false) });
+    openMenu(panel.anchorMenu, anchor, items, { align: 'start', onClose: () => panel.setHomeOpen(false) });
   }
 
   // ⌘, abre la ventana de Ajustes del Mac, como en toda app de Mac (el panel no tiene barra de menús propia).
