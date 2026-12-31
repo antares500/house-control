@@ -24,7 +24,11 @@ final class Haptics {
         case "heavy": heavy.impactOccurred()
         case "success": notification.notificationOccurred(.success)
         case "error": notification.notificationOccurred(.error)
-        default: light.impactOccurred()
+        default:
+            // Igual que el tick: un deslizador no debe zumbar sin parar.
+            guard Date().timeIntervalSince(lastTick) > 0.045 else { return }
+            lastTick = Date()
+            light.impactOccurred()
         }
     }
 }

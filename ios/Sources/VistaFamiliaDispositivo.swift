@@ -45,6 +45,7 @@ struct VistaFamiliaDispositivo: View {
                 }
                 .padding(16)
             }
+            .onAppear { Haptics.shared.play("tick") }
             .navigationTitle(dispositivo.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -138,6 +139,7 @@ struct VistaFamiliaDispositivo: View {
     }
 
     private func cargarVideo() {
+        Haptics.shared.play("light")
         cargandoVideo = true; problemaVideo = nil
         Task { @MainActor in
             defer { cargandoVideo = false }
@@ -707,6 +709,7 @@ struct VistaFamiliaDispositivo: View {
 
     private func pedir(_ accion: DeviceAction, sensible: Bool) {
         if sensible {
+            Haptics.shared.play("medium")
             confirmarSensible = accion
         } else {
             ejecutar(accion)
@@ -715,6 +718,7 @@ struct VistaFamiliaDispositivo: View {
 
     private func ejecutar(_ accion: DeviceAction,
                           confirmada: Bool = false) {
+        Haptics.shared.play("light")
         ocupado = true
         problema = nil
         Task { @MainActor in
@@ -724,6 +728,7 @@ struct VistaFamiliaDispositivo: View {
                     accion, marca: marca, dispositivoID: dispositivo.id,
                     confirmada: confirmada)
             } catch {
+                Haptics.shared.play("error")
                 problema = error.localizedDescription
             }
         }
