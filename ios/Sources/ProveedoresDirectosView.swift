@@ -490,15 +490,19 @@ struct VistaMarcaProveedora: View {
                         campoSecreto("contrasena",
                                      titulo: "Contraseña",
                                      prompt: "No se guarda")
-                        campo("pais", titulo: "Prefijo de país",
-                              prompt: "34", secreto: false,
-                              teclado: .numberPad)
-                        Picker("Aplicación de tu cuenta",
-                               selection: $appTuya) {
-                            Text(verbatim: "Smart Life").tag("smartLife")
-                            Text(verbatim: "Tuya Smart").tag("tuyaSmart")
+                        if problema != nil {
+                            campo("pais", titulo: "País de tu cuenta (prefijo)",
+                                  prompt: "34", secreto: false,
+                                  teclado: .numberPad)
                         }
-                        .pickerStyle(.segmented)
+                        if problema != nil {
+                            Picker("¿Con qué app creaste la cuenta?",
+                                   selection: $appTuya) {
+                                Text(verbatim: "Smart Life").tag("smartLife")
+                                Text(verbatim: "Tuya Smart").tag("tuyaSmart")
+                            }
+                            .pickerStyle(.segmented)
+                        }
                         Text(verbatim: "Entrar aquí puede cerrar la "
                             + "sesión en la aplicación oficial por el "
                             + "límite de sesiones de Tuya.")

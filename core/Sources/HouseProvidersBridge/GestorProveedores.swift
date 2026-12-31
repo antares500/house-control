@@ -890,13 +890,13 @@ public final class GestorProveedoresDirectos: ObservableObject {
         app: String, codigo: String? = nil
     ) async throws -> PasoConexion {
         let usuarioLimpio = usuario.trimmingCharacters(in: .whitespaces)
-        let paisLimpio = pais.filter { $0.isNumber }
+        let paisLimpio = PaisTuya.detectado(usuario: usuarioLimpio, pais: pais)
         guard !usuarioLimpio.isEmpty, !contrasena.isEmpty,
               !paisLimpio.isEmpty else {
             throw ProveedorNoConfigurado.faltaSesion(
                 marca: .tuya,
                 detalle: "Introduce tu usuario y contraseña de "
-                    + "Smart Life o Tuya Smart y el prefijo de tu país.")
+                    + "Smart Life o Tuya Smart.")
         }
         try almacen.guardarCodable(
             CredencialesTuya(usuario: usuarioLimpio, pais: paisLimpio,

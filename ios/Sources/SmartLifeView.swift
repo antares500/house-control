@@ -78,13 +78,17 @@ struct SmartLifeView: View {
                             .submitLabel(.go)
                             .onSubmit { conectar() }
                     }
-                    campo("pais", titulo: "Prefijo de país", prompt: "34",
-                          teclado: .numberPad, texto: $pais)
-                    Picker("Aplicación de tu cuenta", selection: $app) {
-                        Text(verbatim: "Smart Life").tag("smartLife")
-                        Text(verbatim: "Tuya Smart").tag("tuyaSmart")
+                    if problem != nil && !pideCodigo {
+                        campo("pais", titulo: "País de tu cuenta (prefijo)",
+                              prompt: "34", teclado: .numberPad, texto: $pais)
                     }
-                    .pickerStyle(.segmented)
+                    if problem != nil && !pideCodigo {
+                        Picker("¿Con qué app creaste la cuenta?", selection: $app) {
+                            Text(verbatim: "Smart Life").tag("smartLife")
+                            Text(verbatim: "Tuya Smart").tag("tuyaSmart")
+                        }
+                        .pickerStyle(.segmented)
+                    }
                     if pideCodigo {
                         InputField(title: "Código de verificación",
                                    text: $codigo, prompt: "123456",
@@ -122,7 +126,6 @@ struct SmartLifeView: View {
             .disabled(busy
                 || usuario.trimmingCharacters(in: .whitespaces).isEmpty
                 || contrasena.isEmpty
-                || pais.filter { $0.isNumber }.isEmpty
                 || (pideCodigo && codigo.isEmpty))
             Card(padding: 16) {
                 VStack(alignment: .leading, spacing: 10) {

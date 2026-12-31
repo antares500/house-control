@@ -242,9 +242,29 @@ public struct CredencialesTuya: Codable, Equatable, Sendable {
     }
 }
 
-/// Prefijo de país según el locale, para prerrellenar el formulario Tuya
-/// (editable: la cuenta puede ser de otro país que el teléfono).
+/// País de la cuenta Tuya sin pedirlo en pantalla, como en la oficial:
+/// se detecta del teléfono (+34…, 0034…, móvil español de 9 cifras) o
+/// del locale. Solo se enseña editable si la conexión falla.
 public enum PaisTuya {
+    public static func detectado(usuario: String, pais: String = "") -> String {
+        let limpio = usuario.filter { $0.isNumber || $0 == "+" }
+        let digitos = limpio.filter { $0.isNumber }
+        let internacional = limpio.hasPrefix("+") ? digitos
+            : (digitos.hasPrefix("00") ? String(digitos.dropFirst(2)) : nil)
+        if let internacional {
+            let conocidos = Set(codigos.values).sorted { $0.count > $1.count }
+            if let codigo = conocidos.first(where: { internacional.hasPrefix($0) }) {
+                return codigo
+            }
+        }
+        if digitos.count == 9, let primera = digitos.first,
+           "6789".contains(primera), !usuario.contains("@") {
+            return "34"
+        }
+        let dado = pais.filter { $0.isNumber }
+        return dado.isEmpty ? codigoLocale() : dado
+    }
+
     public static func codigoLocale() -> String {
         let region = Locale.current.region?.identifier ?? "ES"
         return codigos[region] ?? "34"
