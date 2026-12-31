@@ -343,14 +343,16 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
   // Modos de ambiente tras las escenas: niebla siempre, y cada festividad
   // en su temporada (Reyes, Año Nuevo europeo y chino, Carnaval, San Juan,
   // Orgullo, 8M). Una festividad cada vez; la niebla se combina con ella.
+  // Las claves van literales en t() para que el extractor de tools/l10n las recoja;
+  // con t(nombre) no las veía y el comprobador las daba por obsoletas.
   const FESTIVIDAD_BOTON = {
-    reyes: ['star', 'Three Kings', 'Three Kings mode'],
-    anonuevo: ['sparkles', 'New Year', 'New Year mode'],
-    chino: ['lantern', 'Chinese New Year', 'Chinese New Year mode'],
-    carnaval: ['mask', 'Carnival', 'Carnival mode'],
-    sanjuan: ['heat', 'Midsummer', 'Midsummer mode'],
-    orgullo: ['rainbow', 'Pride', 'Pride mode'],
-    ochoeme: ['ribbon', '8M', '8M mode'],
+    reyes: ['star', t('Three Kings'), t('Three Kings mode')],
+    anonuevo: ['sparkles', t('New Year'), t('New Year mode')],
+    chino: ['lantern', t('Chinese New Year'), t('Chinese New Year mode')],
+    carnaval: ['mask', t('Carnival'), t('Carnival mode')],
+    sanjuan: ['heat', t('Midsummer'), t('Midsummer mode')],
+    orgullo: ['rainbow', t('Pride'), t('Pride mode')],
+    ochoeme: ['ribbon', t('8M'), t('8M mode')],
   };
   const nieblaBoton = h('button.scene.modo', {
     'aria-label': t('Fog mode'),
@@ -362,12 +364,12 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     if (!temporadaFestividad(id) && state.modos?.festividad !== id) continue;
     const [icono, nombre, aria] = FESTIVIDAD_BOTON[id];
     const boton = h('button.scene.modo', {
-      'aria-label': t(aria),
+      'aria-label': aria,
       onclick: () => {
         haptic('medium');
         store.setFestividad(state.modos?.festividad === id ? null : id);
       },
-    }, icon(icono, 19), h('span', t(nombre)));
+    }, icon(icono, 19), h('span', nombre));
     festividadBotones.set(id, boton);
     scenes.append(boton);
   }

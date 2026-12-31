@@ -481,6 +481,7 @@
   "Open passage": "Paso abierto",
   "Open the guide": "Abrir la guía",
   "Opening": "Abertura",
+  "Opening #{n} has no length": "La abertura n.º {n} no tiene longitud",
   "Opening #{n} is on unknown floor \"{floor}\"": "La abertura n.º {n} está en una planta desconocida: \"{floor}\"",
   "Opening #{n} must be axis-aligned": "La abertura n.º {n} debe estar alineada con los ejes",
   "Opening #{n} needs \"from\" and \"to\" points": "La abertura n.º {n} necesita los puntos \"from\" y \"to\"",

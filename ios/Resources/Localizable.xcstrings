@@ -16759,7 +16759,14 @@
       }
     },
     "Press and hold the app icon for Quick Actions. Widgets and Control Center buttons are added from the Home Screen and Control Center." : {
-
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantén pulsado el icono de la app para las acciones rápidas. Los widgets y los botones del centro de control se añaden desde la pantalla de inicio y el centro de control."
+          }
+        }
+      }
     },
     "Press and hold the app icon for these. Widgets and Control Center buttons are added from the Home Screen and Control Center." : {
       "extractionState" : "stale",
