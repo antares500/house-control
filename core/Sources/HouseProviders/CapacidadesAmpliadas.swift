@@ -258,6 +258,19 @@ public struct HistorySeries: Codable, Equatable, Sendable {
         self.code = code; self.unit = unit
         self.resolution = resolution; self.samples = samples
     }
+
+    /// Resumen para iPhone y Mac, una sola vez: «1 muestra» en
+    /// singular, nunca «1 muestras».
+    public var textoResumen: String {
+        let valores = samples.map(\.value)
+        let unidad = unit ?? ""
+        let cantidad = samples.count == 1
+            ? "1 muestra" : "\(samples.count) muestras"
+        return "\(cantidad) · mínimo "
+            + "\((valores.min() ?? 0).formatted(.number.precision(.fractionLength(0...2)))) \(unidad)"
+            + " · máximo "
+            + "\((valores.max() ?? 0).formatted(.number.precision(.fractionLength(0...2)))) \(unidad)"
+    }
 }
 
 /// Energía con histórico: magnitudes y resoluciones que la cuenta declara.

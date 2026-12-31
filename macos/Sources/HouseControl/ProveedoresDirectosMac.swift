@@ -1554,7 +1554,7 @@ struct VistaHistoricoProveedorMac: View {
             } else if let problema {
                 Text(verbatim: problema).foregroundStyle(AspectoMac.textoSecundario)
             } else if let serie, !serie.samples.isEmpty {
-                Text(verbatim: resumen(serie)).fontWeight(.semibold)
+                Text(verbatim: serie.textoResumen).fontWeight(.semibold)
                 ScrollView {
                     TarjetaMac {
                         ForEach(
@@ -1594,15 +1594,6 @@ struct VistaHistoricoProveedorMac: View {
         .frame(width: 520, height: 560)
         .fondoCristalMac()
         .task(id: dias) { await cargar() }
-    }
-
-    private func resumen(_ serie: HistorySeries) -> String {
-        let valores = serie.samples.map(\.value)
-        let unidad = serie.unit ?? ""
-        return "\(serie.samples.count) muestras · mínimo "
-            + "\((valores.min() ?? 0).formatted(.number.precision(.fractionLength(0...2)))) \(unidad)"
-            + " · máximo "
-            + "\((valores.max() ?? 0).formatted(.number.precision(.fractionLength(0...2)))) \(unidad)"
     }
 
     private func cargar() async {

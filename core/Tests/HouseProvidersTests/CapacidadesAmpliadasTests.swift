@@ -122,6 +122,27 @@ final class CapacidadesAmpliadasTests: XCTestCase {
         XCTAssertEqual(query.resolution, .hour)
     }
 
+    func testResumenHistoricoSingularYPlural() {
+        let una = HistorySeries(
+            unit: "kWh", resolution: .hour,
+            samples: [HistorySample(
+                date: Date(timeIntervalSince1970: 0), value: 2.5)]
+        )
+        XCTAssertTrue(una.textoResumen.hasPrefix("1 muestra · mínimo "))
+        XCTAssertFalse(una.textoResumen.contains("1 muestras"))
+        let varias = HistorySeries(
+            unit: "kWh", resolution: .hour,
+            samples: [
+                HistorySample(
+                    date: Date(timeIntervalSince1970: 0), value: 1),
+                HistorySample(
+                    date: Date(timeIntervalSince1970: 3_600), value: 3),
+            ]
+        )
+        XCTAssertTrue(varias.textoResumen.hasPrefix("2 muestras · mínimo "))
+        XCTAssertTrue(varias.textoResumen.contains(" · máximo "))
+    }
+
     func testAutomatizacionDispositivoSoloSiDeclarada() {
         let state = CameraControlState(automations: [
             DeviceAutomation(id: "a1", name: "Avisar si hay persona",

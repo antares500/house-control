@@ -801,7 +801,7 @@ struct VistaHistoricoProveedor: View {
                     } else if let serie, !serie.samples.isEmpty {
                         Card(padding: 16) {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text(verbatim: resumen(serie))
+                                Text(verbatim: serie.textoResumen)
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundStyle(Theme.text)
                                 ForEach(
@@ -850,15 +850,6 @@ struct VistaHistoricoProveedor: View {
         }
         .presentationBackground(Theme.background)
         .preferredColorScheme(Theme.esquema)
-    }
-
-    private func resumen(_ serie: HistorySeries) -> String {
-        let valores = serie.samples.map(\.value)
-        let unidad = serie.unit ?? ""
-        return "\(serie.samples.count) muestras · mínimo "
-            + "\((valores.min() ?? 0).formatted(.number.precision(.fractionLength(0...2)))) \(unidad)"
-            + " · máximo "
-            + "\((valores.max() ?? 0).formatted(.number.precision(.fractionLength(0...2)))) \(unidad)"
     }
 
     private func cargar() async {
