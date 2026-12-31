@@ -291,6 +291,23 @@ public enum ProviderCapabilityMapper {
                 }
                 appliance.compartments.removeAll { $0.id == id }
                 appliance.compartments.append(compartment)
+            case "zoom_control", "zoom_stop":
+                markCameraControl(code)
+                if cameraControl.ptz == nil { cameraControl.ptz = PTZState() }
+                cameraControl.ptz?.canZoom = true
+                camera.panTilt = true
+            case "ptz_calibration":
+                markCameraControl(code)
+                if cameraControl.ptz == nil { cameraControl.ptz = PTZState() }
+                if cameraControl.ptz?.presets.contains(where: { $0.id == "calibrar" }) != true {
+                    cameraControl.ptz?.presets.append(
+                        PTZPreset(id: "calibrar", name: "Calibrar"))
+                }
+                camera.panTilt = true
+            case "cruise_switch":
+                markCameraControl(code)
+                if cameraControl.ptz == nil { cameraControl.ptz = PTZState() }
+                camera.panTilt = true
             case "ptz_control", "ptz_stop":
                 // Ya marcaba panTilt en camera; además, control PTZ propio.
                 markCameraControl(code)

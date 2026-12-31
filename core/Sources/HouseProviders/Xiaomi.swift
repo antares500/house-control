@@ -857,6 +857,37 @@ public actor XiaomiProvider: DeviceProvider {
             )
         case .setCameraPrivacy(let isOn):
             try await write(device: device, spec: spec, name: "privacy", value: .bool(isOn))
+        case .setCameraNightVision(let isOn):
+            // night-shot MIoT: 0 apagado, 1 encendido, 2 auto.
+            try await write(device: device, spec: spec, name: "night-shot",
+                            value: .number(isOn ? 2 : 0))
+        case .setCameraMotionDetection(let isOn):
+            try await write(device: device, spec: spec, name: "motion-detection",
+                            value: .bool(isOn))
+        case .setCameraTracking(let isOn):
+            // human-tracking o motion-tracking según declare el modelo.
+            if spec.properties.contains(where: { $0.name == "human-tracking" && $0.writable }) {
+                try await write(device: device, spec: spec, name: "human-tracking", value: .bool(isOn))
+            } else {
+                try await write(device: device, spec: spec, name: "motion-tracking", value: .bool(isOn))
+            }
+        case .ptzMove(let pan, let tilt, _):
+            try await moverPTZ(device: device, spec: spec, pan: pan, tilt: tilt)
+        case .ptzStop:
+            // El paso MISS es discreto (un toque = un paso); parar no
+            // necesita comando si no hay acción MIoT de parada.
+            if let accion = spec.actions.first(where: { $0.name == "ptz-stop" }) {
+                _ = try await runAction(device: device, spec: spec, code: accion.code)
+            }
+        case .ptzGoToPreset(let id):
+            if id == "calibrar" {
+                guard let accion = spec.actions.first(where: { $0.name == "ptz-calibrate" }) else {
+                    throw XiaomiError.accionNoDisponible("ptz-calibrate")
+                }
+                _ = try await runAction(device: device, spec: spec, code: accion.code)
+            } else {
+                throw XiaomiError.accionNoDisponible("preset PTZ Xiaomi no declarado")
+            }
         case .genericBool(let code, let value):
             try await write(device: device, spec: spec, code: code, value: .bool(value))
         case .genericNumber(let code, let value):
@@ -906,28 +937,77 @@ public actor XiaomiProvider: DeviceProvider {
         )
     }
 
+    @discardableResult
     private func runAction(
         device: XiaomiRawDevice,
         spec: XiaomiSpec,
-        code: String
-    ) async throws {
+        code: String,
+        arguments: [JSONValue] = []
+    ) async throws -> [String: JSONValue] {
         guard let action = spec.actions.first(where: { $0.code == code }) else {
             throw XiaomiError.accionNoDisponible(code)
         }
-        _ = try await cloud(
+        return try await cloud(
             region: device.region,
             path: "app/miotspec/action",
             body: ["params": .object([
                 "did": .string(device.did),
                 "siid": .number(Double(action.siid)),
                 "aiid": .number(Double(action.aiid)),
-                "in": .array([]),
+                "in": .array(arguments),
             ])]
         )
     }
 
-    /// Vídeo P2P cifrado: módulo final, error explícito en vez de fingirlo.
+    /// Operación MISS 0x112 de un paso PTZ: 1 izquierda, 2 derecha,
+    /// 3 arriba, 4 abajo (verificado en comunidad sobre CS2/TUTK).
+    /// Pura para poder probarla sin cámara.
+    static func operacionPTZ(pan: Double, tilt: Double) -> Int? {
+        if pan == 0 && tilt == 0 { return nil }
+        if abs(pan) >= abs(tilt) { return pan > 0 ? 2 : 1 }
+        return tilt > 0 ? 3 : 4
+    }
+
+    /// Mueve la cámara un paso. Si el modelo declara acción MIoT de
+    /// movimiento se usa por la nube de su región; si no, el movimiento
+    /// real va por la sesión MISS/P2P (opcode 0x112) junto al vídeo,
+    /// que aún no está integrada: error explícito, no fingido.
+    private func moverPTZ(device: XiaomiRawDevice, spec: XiaomiSpec,
+                          pan: Double, tilt: Double) async throws {
+        guard let operacion = Self.operacionPTZ(pan: pan, tilt: tilt) else { return }
+        let nombres = ["ptz-move", "ptz-control", "camera-move", "move"]
+        if let accion = spec.actions.first(where: { nombres.contains($0.name) }) {
+            _ = try await runAction(device: device, spec: spec, code: accion.code,
+                                    arguments: [.number(Double(operacion))])
+            return
+        }
+        throw XiaomiError.accionNoDisponible(
+            "PTZ Xiaomi va por la sesión de vídeo MISS (0x112 operación \(operacion)); "
+            + "se activará con el directo P2P")
+    }
+
+    /// Directo: si el modelo declara acción HLS (Google Home/Alexa) se
+    /// pide por la nube de su región y se devuelve la URL; si no, el
+    /// vídeo es P2P cifrado (MISS/CS2/TUTK), módulo final explícito.
     public func videoURL(for deviceID: String) async throws -> URL? {
+        guard let device = devices[resolveKey(deviceID)], let spec = device.spec,
+              let accion = spec.actions.first(where: {
+                  $0.name == "start-hls-stream"
+              }) else {
+            throw XiaomiError.videoPendienteP2P
+        }
+        let json = try await runAction(device: device, spec: spec, code: accion.code)
+        // La URL HLS viene en result.out[] (string u objeto con url).
+        if case .object(let result) = json["result"] ?? .null,
+           case .array(let out) = result["out"] ?? .null {
+            for valor in out {
+                if let texto = valor.stringValue, texto.hasPrefix("http"),
+                   let url = URL(string: texto) { return url }
+                if case .object(let objeto) = valor,
+                   let texto = objeto["url"]?.stringValue,
+                   let url = URL(string: texto) { return url }
+            }
+        }
         throw XiaomiError.videoPendienteP2P
     }
 
@@ -1050,10 +1130,55 @@ public actor XiaomiProvider: DeviceProvider {
     private func providerDevice(_ device: XiaomiRawDevice) -> ProviderDevice {
         var capabilities: [Capability] = []
         if let spec = device.spec {
-            for property in spec.properties {
+            // Cámara PTZ: el supercomponente manda. ptz-camera /
+            // ptz-calibrate declaran motor; human/motion-tracking el
+            // seguimiento. Esas propiedades no se duplican genéricas.
+            let nombres = Set(spec.properties.map(\.name))
+            let acciones = Set(spec.actions.map(\.name))
+            let esCamara = device.model.contains(".camera.")
+                || nombres.contains("ptz-camera")
+                || acciones.contains("ptz-calibrate")
+            let tienePTZ = nombres.contains("ptz-camera")
+                || acciones.contains("ptz-calibrate")
+                || acciones.contains("ptz-move")
+            let consumidas: Set<String> = esCamara
+                ? ["ptz-camera", "ptz-status", "night-shot",
+                   "motion-detection", "human-tracking", "motion-tracking",
+                   "privacy"]
+                : []
+            for property in spec.properties where !consumidas.contains(property.name) {
                 capabilities.append(capability(for: property))
             }
-            for action in spec.actions {
+            if esCamara {
+                func boolProp(_ nombre: String) -> Bool? {
+                    spec.properties.first { $0.name == nombre }?
+                        .value?.boolValue
+                }
+                let nocturna = spec.properties.first { $0.name == "night-shot" }?
+                    .value?.numberValue.map { $0 != 0 }
+                capabilities.append(.camera(
+                    privacy: boolProp("privacy"),
+                    nightVision: nocturna,
+                    motionDetection: boolProp("motion-detection"),
+                    recording: nil,
+                    panTilt: tienePTZ
+                ))
+                if tienePTZ || nombres.contains("human-tracking")
+                    || nombres.contains("motion-tracking") {
+                    capabilities.append(.cameraControl(CameraControlState(
+                        code: "xiaomi-camera",
+                        ptz: tienePTZ ? PTZState(
+                            presets: acciones.contains("ptz-calibrate")
+                                ? [PTZPreset(id: "calibrar", name: "Calibrar")]
+                                : []
+                        ) : nil,
+                        tracking: boolProp("human-tracking")
+                            ?? boolProp("motion-tracking")
+                    )))
+                }
+            }
+            for action in spec.actions
+            where action.name != "ptz-calibrate" && action.name != "start-hls-stream" {
                 capabilities.append(.genericText(
                     code: action.code, value: action.name, writable: true
                 ))

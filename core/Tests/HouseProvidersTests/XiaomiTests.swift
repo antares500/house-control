@@ -296,4 +296,12 @@ final class XiaomiTests: XCTestCase {
         let global = await provider.state
         XCTAssertEqual(global, .conectado)
     }
+
+    func testOperacionPTZMiss() {
+        XCTAssertEqual(XiaomiProvider.operacionPTZ(pan: -1, tilt: 0), 1)
+        XCTAssertEqual(XiaomiProvider.operacionPTZ(pan: 1, tilt: 0), 2)
+        XCTAssertEqual(XiaomiProvider.operacionPTZ(pan: 0, tilt: 1), 3)
+        XCTAssertEqual(XiaomiProvider.operacionPTZ(pan: 0, tilt: -1), 4)
+        XCTAssertNil(XiaomiProvider.operacionPTZ(pan: 0, tilt: 0))
+    }
 }

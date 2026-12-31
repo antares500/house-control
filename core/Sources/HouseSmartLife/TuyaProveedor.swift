@@ -531,6 +531,8 @@ public final class ProveedorTuya: DeviceProvider {
         "fan_speed_enum", "windspeed", "switch_fan", "basic_private",
         "basic_nightvision", "motion_switch", "record_switch",
         "basic_flip", "basic_indicator", "ptz_control", "ptz_stop",
+        "ptz_calibration", "cruise_switch", "motion_tracking",
+        "zoom_control", "zoom_stop", "ptz_preset",
         "percent_control", "position", "switch_lock", "power_go",
         "suction", "seek", "switch_charge", "sleep", "eco",
     ]
@@ -836,24 +838,57 @@ public final class ProveedorTuya: DeviceProvider {
                     "no declara detección de movimiento")
             }
             return [comando("motion_switch", activa)]
-        case .ptzMove(let pan, let tilt, _):
+        case .ptzMove(let pan, let tilt, let zoom):
+            // Zoom óptico si lo declara; si no, giro en 8 direcciones
+            // Tuya: 0 arriba, 1 arriba-derecha, 2 derecha, 3 abajo-
+            // derecha, 4 abajo, 5 abajo-izquierda, 6 izquierda,
+            // 7 arriba-izquierda.
+            if zoom != 0, codigos.contains("zoom_control") {
+                return [comando("zoom_control", zoom > 0 ? "1" : "0")]
+            }
             guard codigos.contains("ptz_control") else {
                 throw ErrorProveedorTuya.accionNoDisponible(
                     "no declara PTZ")
             }
             let direccion: String
-            if abs(pan) >= abs(tilt) {
+            if pan != 0 && tilt != 0 {
+                direccion = tilt > 0 ? (pan > 0 ? "1" : "7")
+                                     : (pan > 0 ? "3" : "5")
+            } else if abs(pan) >= abs(tilt) {
                 direccion = pan >= 0 ? "2" : "6"
             } else {
                 direccion = tilt >= 0 ? "0" : "4"
             }
             return [comando("ptz_control", direccion)]
+        case .ptzGoToPreset(let id):
+            if id == "calibrar", codigos.contains("ptz_calibration") {
+                return [comando("ptz_calibration", true)]
+            }
+            guard let codigo = primero([
+                "ptz_preset", "preset_position", "cruise_point",
+            ]) else {
+                throw ErrorProveedorTuya.accionNoDisponible(
+                    "no declara posiciones PTZ")
+            }
+            return [comando(codigo, id)]
+        case .setCameraTracking(let activa):
+            guard let codigo = primero([
+                "motion_tracking", "human_tracking", "tracking_switch",
+            ]) else {
+                throw ErrorProveedorTuya.accionNoDisponible(
+                    "no declara seguimiento")
+            }
+            return [comando(codigo, activa)]
         case .ptzStop:
             guard codigos.contains("ptz_stop") else {
                 throw ErrorProveedorTuya.accionNoDisponible(
                     "no declara parada PTZ")
             }
-            return [comando("ptz_stop", true)]
+            var comandos = [comando("ptz_stop", true)]
+            if codigos.contains("zoom_stop") {
+                comandos.append(comando("zoom_stop", true))
+            }
+            return comandos
         case .setCoverPosition(let valor):
             guard let codigo = primero([
                 "percent_control", "position", "curtain_position",
