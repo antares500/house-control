@@ -536,6 +536,8 @@ private struct FilaConexionMac: View {
                     .foregroundStyle(connection.connected && !connection.expired
                                      ? AspectoMac.textoSecundario
                                      : AspectoMac.acento)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 11)
                     .frame(height: 28)
                     .background(AspectoMac.cristalAlto, in: Capsule())

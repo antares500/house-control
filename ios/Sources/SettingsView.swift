@@ -695,27 +695,38 @@ struct SettingsView: View {
                     .font(.system(size: 16.5, weight: .semibold))
                     .foregroundStyle(Theme.text)
             }
-            HStack(spacing: 8) {
-                ForEach(opciones, id: \.0) { opcion in
-                    Button {
-                        valor.wrappedValue = opcion.0
-                        model.aplicarApariencia()
-                    } label: {
-                        Text(verbatim: opcion.1)
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(valor.wrappedValue == opcion.0
-                                             ? .white : Theme.text)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 34)
-                            .background(valor.wrappedValue == opcion.0
-                                        ? AnyShapeStyle(Theme.accent)
-                                        : AnyShapeStyle(Theme.surfaceHigh),
-                                        in: Capsule())
+            // Scroll horizontal: las cápsulas nunca se aplastan ni
+            // parten la palabra («Realist/a»); cada una mide lo que
+            // mide su texto en una línea y el resto desplaza.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(opciones, id: \.0) { opcion in
+                        Button {
+                            valor.wrappedValue = opcion.0
+                            model.aplicarApariencia()
+                        } label: {
+                            Text(verbatim: opcion.1)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(valor.wrappedValue == opcion.0
+                                                 ? Theme.onAccent : Theme.text)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 34)
+                                .background(valor.wrappedValue == opcion.0
+                                            ? AnyShapeStyle(Theme.accentStrong)
+                                            : AnyShapeStyle(Theme.surfaceHigh),
+                                            in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(valor.wrappedValue == opcion.0
+                                                ? .isSelected : [])
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(.leading, 66)
+                .padding(.trailing, 14)
             }
-            .padding(.leading, 52)
+            .padding(.horizontal, -14)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -743,31 +754,43 @@ struct SettingsView: View {
                                ("original", "Original cálido"), ("contraste", "Alto contraste")],
                     valor: $estiloCasa)
                 RowDivider()
-                HStack(spacing: 14) {
-                    IconBadge(symbol: "paintpalette.fill", tint: Theme.accent)
-                    Text(verbatim: "Color de acento")
-                        .font(.system(size: 16.5, weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                    Spacer(minLength: 8)
-                    ForEach(["#3d8bff", "#ff7a59", "#ffb46b", "#4ade80",
-                             "#c084fc", "#f472b6"], id: \.self) { hex in
-                        Button {
-                            acento = hex
-                            model.aplicarApariencia()
-                        } label: {
-                            Circle()
-                                .fill(Color(hex: hex) ?? Theme.accent)
-                                .frame(width: 26, height: 26)
-                                .overlay(Circle().strokeBorder(
-                                    Theme.text.opacity(acento == hex ? 0.9 : 0),
-                                    lineWidth: 2))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text(verbatim: "Acento \(hex)"))
+                // Título en su fila y círculos debajo: en una sola
+                // fila el título se partía («Color/de/acento»).
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 14) {
+                        IconBadge(symbol: "paintpalette.fill", tint: Theme.accent)
+                        Text(verbatim: "Color de acento")
+                            .font(.system(size: 16.5, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                            .lineLimit(1)
                     }
+                    HStack(spacing: 12) {
+                        ForEach(["#3d8bff", "#ff7a59", "#ffb46b", "#4ade80",
+                                 "#c084fc", "#f472b6"], id: \.self) { hex in
+                            Button {
+                                acento = hex
+                                model.aplicarApariencia()
+                            } label: {
+                                Circle()
+                                    .fill(Color(hex: hex) ?? Theme.accent)
+                                    .frame(width: 28, height: 28)
+                                    .overlay(Circle().strokeBorder(
+                                        Theme.text.opacity(acento == hex ? 0.9 : 0),
+                                        lineWidth: 2))
+                                    .frame(width: 36, height: 36)
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text(verbatim: "Acento \(hex)"))
+                            .accessibilityAddTraits(acento == hex
+                                                    ? .isSelected : [])
+                        }
+                    }
+                    .padding(.leading, 52)
                 }
                 .padding(.horizontal, 14)
-                .frame(minHeight: 66)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 RowDivider()
                 NavigationLink(value: SettingsRoute.language) {
                     LanguageRow { detalle in

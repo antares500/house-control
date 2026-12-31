@@ -433,11 +433,12 @@ struct AddDevicesView: View {
         } label: {
             Text(verbatim: titulo)
                 .font(.system(size: 14.5, weight: .semibold))
-                .foregroundStyle(elegido ? .white : Theme.text)
+                .foregroundStyle(elegido ? Theme.onAccent : Theme.text)
                 .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 38)
-                .background(elegido ? Theme.accent : Theme.surfaceHigh,
+                .background(elegido ? Theme.accentStrong : Theme.surfaceHigh,
                             in: Capsule())
                 .overlay(Capsule().strokeBorder(
                     elegido ? Color.clear : Theme.line))
