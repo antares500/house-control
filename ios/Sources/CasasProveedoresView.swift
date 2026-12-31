@@ -23,6 +23,10 @@ struct VistaCasasProveedores: View {
     @State private var dispositivoHistorico: ProviderDevice?
     @State private var dispositivoAbierto: ProviderDevice?
     @State private var encendidoPorConfirmar: ProviderDevice?
+    /// Borrar nunca es de un toque: primero se confirma qué pasa con
+    /// los dispositivos asignados.
+    @State private var casaPorBorrar: Casa?
+    @State private var habitacionPorBorrar: Habitacion?
 
     private enum AlertaCasa: Identifiable {
         case nuevaCasa
@@ -139,6 +143,45 @@ struct VistaCasasProveedores: View {
         } message: {
             Text(verbatim: "Es un aparato de combustión: solo se enciende "
                 + "con tu confirmación explícita.")
+        }
+        .confirmationDialog(
+            "¿Borrar \(casaPorBorrar?.nombre ?? "esta casa")?",
+            isPresented: Binding(
+                get: { casaPorBorrar != nil },
+                set: { if !$0 { casaPorBorrar = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Borrar casa", role: .destructive) {
+                if let casa = casaPorBorrar {
+                    gestor.borrarCasa(id: casa.id)
+                }
+                casaPorBorrar = nil
+            }
+            Button("Cancelar", role: .cancel) { casaPorBorrar = nil }
+        } message: {
+            Text(verbatim: "Se borran la casa y sus habitaciones de tu "
+                + "organización. Los dispositivos no se borran de "
+                + "ninguna cuenta: quedan sin asignar.")
+        }
+        .confirmationDialog(
+            "¿Borrar \(habitacionPorBorrar?.nombre ?? "esta habitación")?",
+            isPresented: Binding(
+                get: { habitacionPorBorrar != nil },
+                set: { if !$0 { habitacionPorBorrar = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Borrar habitación", role: .destructive) {
+                if let habitacion = habitacionPorBorrar {
+                    gestor.borrarHabitacion(id: habitacion.id)
+                }
+                habitacionPorBorrar = nil
+            }
+            Button("Cancelar", role: .cancel) {
+                habitacionPorBorrar = nil
+            }
+        } message: {
+            Text(verbatim: "Sus dispositivos quedan en la casa, sin "
+                + "habitación. No se borra nada de ninguna cuenta.")
         }
     }
 
@@ -456,7 +499,7 @@ struct VistaCasasProveedores: View {
                                 icon: { Image(systemName: "plus") }
                         }
                         Button(role: .destructive) {
-                            gestor.borrarCasa(id: casa.id)
+                            casaPorBorrar = casa
                         } label: {
                             Label { Text(verbatim: "Borrar casa") }
                                 icon: { Image(systemName: "trash") }
@@ -466,6 +509,7 @@ struct VistaCasasProveedores: View {
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(Theme.muted)
                     }
+                    .accessibilityLabel("Editar casa \(casa.nombre)")
                 }
                 ForEach(habitaciones) { habitacion in
                     HStack(spacing: 8) {
@@ -487,7 +531,7 @@ struct VistaCasasProveedores: View {
                                 } icon: { Image(systemName: "pencil") }
                             }
                             Button(role: .destructive) {
-                                gestor.borrarHabitacion(id: habitacion.id)
+                                habitacionPorBorrar = habitacion
                             } label: {
                                 Label {
                                     Text(verbatim: "Borrar habitación")
@@ -498,6 +542,8 @@ struct VistaCasasProveedores: View {
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(Theme.faint)
                         }
+                        .accessibilityLabel(
+                            "Editar habitación \(habitacion.nombre)")
                     }
                     .padding(.leading, 52)
                 }
