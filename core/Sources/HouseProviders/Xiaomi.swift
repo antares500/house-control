@@ -484,6 +484,27 @@ public actor XiaomiProvider: DeviceProvider {
         code: String? = nil,
         region: XiaomiRegion? = nil
     ) async throws {
+        // Paso 1, imprescindible: sin pedir antes la página de login,
+        // Xiaomi rechaza el POST con «sid inválido» aunque el sid sea
+        // xiaomiio. La respuesta trae _sign, qs y callback firmados
+        // para este intento, y hay que devolverlos tal cual.
+        let deviceID = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        let cookieLogin = "deviceId=\(deviceID); sdkVersion=3.9"
+        var previos = URLComponents(
+            url: configuration.accountBaseURL
+                .appendingPathComponent("pass/serviceLogin"),
+            resolvingAgainstBaseURL: false
+        )
+        previos?.queryItems = [
+            URLQueryItem(name: "sid", value: configuration.identity.serviceID),
+            URLQueryItem(name: "_json", value: "true"),
+        ]
+        guard let urlPrevia = previos?.url else {
+            throw XiaomiError.respuestaInvalida("URL de login no válida")
+        }
+        var peticionPrevia = request(url: urlPrevia)
+        peticionPrevia.setValue(cookieLogin, forHTTPHeaderField: "Cookie")
+        let pagina = try await sendJSON(peticionPrevia)
         var components = URLComponents(
             url: configuration.accountBaseURL.appendingPathComponent("pass/serviceLoginAuth2"),
             resolvingAgainstBaseURL: false
@@ -493,6 +514,7 @@ public actor XiaomiProvider: DeviceProvider {
             throw XiaomiError.respuestaInvalida("URL de login no válida")
         }
         var request = request(url: url)
+        request.setValue(cookieLogin, forHTTPHeaderField: "Cookie")
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         // La contraseña viaja como MD5 en mayúsculas sobre TLS, nunca en claro,
@@ -502,8 +524,18 @@ public actor XiaomiProvider: DeviceProvider {
         var fields = [
             "user=\(Self.formEncode(Self.normalizarUsuario(username)))",
             "hash=\(hash)",
+            "_json=true",
             "sid=\(Self.formEncode(configuration.identity.serviceID))",
         ]
+        if let callback = pagina["callback"]?.stringValue {
+            fields.append("callback=\(Self.formEncode(callback))")
+        }
+        if let sign = pagina["_sign"]?.stringValue {
+            fields.append("_sign=\(Self.formEncode(sign))")
+        }
+        if let qs = pagina["qs"]?.stringValue {
+            fields.append("qs=\(Self.formEncode(qs))")
+        }
         if let captcha { fields.append("captCode=\(Self.formEncode(captcha))") }
         if let code { fields.append("ticket=\(Self.formEncode(code))") }
         request.httpBody = Data(fields.joined(separator: "&").utf8)

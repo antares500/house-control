@@ -112,6 +112,8 @@ final class XiaomiTests: XCTestCase {
         }
         transport.handler = { request in
             switch request.url?.path {
+            case "/pass/serviceLogin":
+                return (200, #"&&&START&&&{"sid":"xiaomiio","_sign":"firma","qs":"%3Fsid%3Dxiaomiio","callback":"https://sts.api.io.mi.com/sts"}"#)
             case "/pass/serviceLoginAuth2":
                 return (200, #"&&&START&&&{"ssecurity":"secreto","userId":42,"cUserId":"x","passToken":"p","location":"https://account.xiaomi.com/sts","code":0}"#)
             case "/sts":
@@ -128,6 +130,9 @@ final class XiaomiTests: XCTestCase {
             .first { $0.url?.path == "/pass/serviceLoginAuth2" }?
             .httpBody.flatMap { String(data: $0, encoding: .utf8) } ?? ""
         XCTAssertTrue(cuerpo.contains("user=%2B34612345678"), cuerpo)
+        // Sin el paso 1 (_sign/qs/callback) Xiaomi dice «sid inválido».
+        XCTAssertTrue(cuerpo.contains("_sign=firma"), cuerpo)
+        XCTAssertTrue(cuerpo.contains("callback="), cuerpo)
     }
 
     func testListadoMultirregionDeduplicadoSinToken() async throws {
