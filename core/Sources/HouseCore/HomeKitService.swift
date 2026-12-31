@@ -8,7 +8,10 @@ import HomeKit
 /// así que el Mac llega a él por el catálogo del iPhone: ver `RemoteCatalogService`.
 ///
 /// No se le pide nada al usuario hasta `enable()`: crear el gestor de casas es lo que muestra
-/// el aviso del sistema «quiere acceder a tus datos de Casa».
+/// el aviso del sistema «quiere acceder a tus datos de Casa». Tampoco se crea al arrancar
+/// aunque quedara activado de una sesión anterior: sin el entitlement de HomeKit en la firma
+/// (equipo personal gratuito), cada arranque fallaba contra `com.apple.homed.xpc`. Apple Home
+/// solo se toca cuando el usuario pulsa conectar.
 @MainActor
 public final class HomeKitService: NSObject, DeviceService {
     public let id = "homekit"
@@ -26,8 +29,8 @@ public final class HomeKitService: NSObject, DeviceService {
     private static let enabledKey = "homekit.enabled"
 
     public override init() {
+        // Perezoso a propósito: ni HMHomeManager ni homed hasta enable().
         super.init()
-        if UserDefaults.standard.bool(forKey: Self.enabledKey) { start() }
     }
 
     public var isEnabled: Bool { manager != nil }
