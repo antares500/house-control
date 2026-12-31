@@ -354,7 +354,8 @@ struct VistaMarcaProveedora: View {
                         // Vía principal y única a la vista: entrar con
                         // la cuenta. Sin identidad inyectada, frase
                         // clara y nada que conseguir por su parte.
-                        Text(verbatim: "Aqara aún no se puede conectar desde House Control: falta la identidad de aplicación que Aqara exige a terceros y no tienes que conseguir nada. Cuando esté, entrarás con tu usuario y contraseña en la página oficial de Aqara, como en su app. Mientras, tus dispositivos siguen en Aqara Home.")
+                        campo("cuenta", titulo: "Cuenta Aqara (correo o teléfono)", prompt: "tu@correo.es", secreto: false, teclado: .emailAddress)
+                        campoSecreto("contrasena", titulo: "Contraseña Aqara", prompt: secretoGuardado)
                             .font(.system(size: 14)).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
                         SeccionDesplegable(titulo: "Avanzado (opcional)", expandido: $mostrarClaves) {
@@ -792,11 +793,9 @@ struct VistaMarcaProveedora: View {
         switch marca {
         case .aqara:
             ejecutar {
-                try await gestor.conectarAqara(
-                    appId: campos["appId"] ?? "", keyId: campos["keyId"] ?? "",
-                    appKey: secretos["appKey"] ?? "",
+                try await gestor.conectarAqaraCuenta(
                     cuenta: campos["cuenta"] ?? "",
-                    urlBase: campos["urlBase"] ?? "")
+                    contrasena: secretos["contrasena"] ?? "")
             }
         case .tapo:
             let identidad = IdentidadTapoGuardada(

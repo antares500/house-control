@@ -697,6 +697,19 @@ public final class GestorProveedoresDirectos: ObservableObject {
         await sincronizarPublicado()
     }
 
+
+    /// Aqara nube privada: usuario y contraseña como Aqara Home.
+    /// Identidad inyectada en compilación, nunca pedida en pantalla.
+    public func conectarAqaraCuenta(cuenta: String, contrasena: String) async throws -> PasoConexion {
+        guard let identidad = AqaraIdentidadCuenta.desdeInfoPlist() else {
+            return .necesitaClaves(detalle: "Aqara aún no se puede conectar: falta la identidad inyectada y no tienes que conseguir nada.")
+        }
+        let proveedor = AqaraCuentaProvider(cuenta: cuenta, contrasena: contrasena, identidad: identidad)
+        proveedoresEnCurso[.aqara] = proveedor
+        try await proveedor.connect()
+        return try await adoptar(proveedor, marca: .aqara)
+    }
+
     /// Aqara, paso 1: guarda las claves y pide el código a la cuenta.
     /// La clave secreta vacía conserva la ya guardada.
     public func conectarAqara(
