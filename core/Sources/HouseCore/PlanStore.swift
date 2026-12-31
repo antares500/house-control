@@ -275,6 +275,12 @@ public final class PlanStore {
         casas += earlierHomes().prefix(12).map {
             ["id": "anterior:\($0.id)", "nombre": $0.name, "activa": false]
         }
+        // Una sola lista de casas: los ejemplos también van en ella,
+        // con el mismo nombre en Ajustes y en el desplegable.
+        casas += [("home", "Demo · Piso"), ("studio", "Demo · Estudio"),
+                  ("house", "Demo · Casa de dos plantas")].map {
+            ["id": $0.0, "nombre": $0.1, "activa": activePlan == $0.0]
+        }
         boot["casas"] = casas
         if activePlan == "custom", let plan = customPlan() { boot["config"] = plan }
         return boot

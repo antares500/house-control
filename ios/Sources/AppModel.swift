@@ -456,14 +456,57 @@ final class AppModel {
         editorWeb?.call("setApariencia", Theme.aparienciaWeb)
     }
 
+    /// Una sola lista de casas para Ajustes y para el desplegable:
+    /// propia, de cuentas conectadas, anteriores y ejemplos, en
+    /// este orden y con los mismos nombres en los dos sitios.
+    struct CasaUnica: Identifiable {
+        let id: String
+        let nombre: String
+        let detalle: String
+    }
+
+    func listaCasasUnica() -> [CasaUnica] {
+        var lista: [CasaUnica] = []
+        if hasCustomPlan {
+            lista.append(CasaUnica(
+                id: "custom",
+                nombre: customPlanName ?? String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"),
+                detalle: customPlanDireccion ?? ""))
+        }
+        for casa in casasProveedoresParaPanel() {
+            guard let id = casa["id"] as? String,
+                  let nombre = casa["nombre"] as? String else { continue }
+            let marca = casa["marcaNombre"] as? String ?? ""
+            lista.append(CasaUnica(
+                id: id,
+                nombre: marca.isEmpty || nombre.contains(marca)
+                    ? nombre : "\(nombre) · \(marca)",
+                detalle: marca))
+        }
+        for anterior in earlierHomes.prefix(12) {
+            lista.append(CasaUnica(
+                id: "anterior:\(anterior.id)", nombre: anterior.name,
+                detalle: "Casa anterior"))
+        }
+        lista += [
+            CasaUnica(id: "home", nombre: "Demo · " + String(localized: "Apartment", comment: "Ajustes: nombre de una casa de demostración"),
+                      detalle: String(localized: "Demo · 5 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración")),
+            CasaUnica(id: "studio", nombre: "Demo · " + String(localized: "Studio", comment: "Ajustes: nombre de una casa de demostración, un estudio"),
+                      detalle: String(localized: "Demo · 3 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración")),
+            CasaUnica(id: "house", nombre: "Demo · " + String(localized: "House", comment: "Ajustes: nombre de una casa de demostración, una casa de dos plantas"),
+                      detalle: String(localized: "Demo · 2 floors, 10 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración")),
+        ]
+        return lista
+    }
+
     private func bootPayload() -> [String: Any] {
         var boot = plans.bootPayload()
-        let deProveedores = casasProveedoresParaPanel()
-        boot["casasProveedores"] = deProveedores
-        // El desplegable completo: casa propia y anteriores (de
-        // PlanStore) más las casas de las cuentas conectadas.
-        boot["casas"] = (boot["casas"] as? [[String: Any]] ?? [])
-            + deProveedores
+        boot["casasProveedores"] = casasProveedoresParaPanel()
+        // El desplegable enseña la misma lista que Ajustes.
+        boot["casas"] = listaCasasUnica().map {
+            ["id": $0.id, "nombre": $0.nombre,
+             "activa": $0.id == activePlan] as [String: Any]
+        }
         // La insignia «IA» del panel sobrevive a la recarga tras editar el plano.
         boot["agentLive"] = accesoIA.isLive
         #if SMART_LIFE

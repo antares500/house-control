@@ -302,7 +302,7 @@ async function boot() {
         }),
       };
     });
-    items.push(...DEMO_PLANS.map((p) => ({
+    items.push(...DEMO_PLANS.filter((p) => !casas.some((c) => c.id === p.id)).map((p) => ({
       label: p.name,
       selected: p.id === current,
       icon: icon(p.id === current ? 'check' : 'home', 16, 2.2),

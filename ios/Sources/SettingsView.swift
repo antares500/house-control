@@ -122,32 +122,26 @@ struct SettingsView: View {
         var esPropia: Bool { id == "custom" }
     }
 
+    /// La misma lista que el desplegable de casas: una sola
+    /// fuente (AppModel.listaCasasUnica), mismos nombres y orden.
     private var casasListadas: [CasaListada] {
-        var todas: [CasaListada] = []
-        if model.hasCustomPlan {
-            let ubicacion = ubicacionCasaPropia.map { "\($0) · " } ?? ""
-            todas.append(CasaListada(
-                id: "custom",
-                name: model.customPlanName ?? String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"),
-                detail: ubicacion + customPlanDetail,
-                symbol: "house.fill", tint: Theme.warm))
-        }
-        todas += [
-            CasaListada(id: "home", name: String(localized: "Apartment", comment: "Ajustes: nombre de una casa de demostración"),
-                        detail: String(localized: "Demo · 5 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración"),
-                        symbol: "building.2.fill", tint: Theme.accent),
-            CasaListada(id: "studio", name: String(localized: "Studio", comment: "Ajustes: nombre de una casa de demostración, un estudio"),
-                        detail: String(localized: "Demo · 3 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración"),
-                        symbol: "square.split.bottomrightquarter.fill", tint: Theme.accent),
-            CasaListada(id: "house", name: String(localized: "House", comment: "Ajustes: nombre de una casa de demostración, una casa de dos plantas"),
-                        detail: String(localized: "Demo · 2 floors, 10 rooms, simulated devices", comment: "Ajustes: bajo el nombre de una casa de demostración"),
-                        symbol: "stairs", tint: Theme.accent),
-        ]
-        // El orden guardado manda; lo nuevo entra al final.
-        let guardado = ordenCasas.split(separator: ",").map(String.init)
-        return todas.sorted {
-            (guardado.firstIndex(of: $0.id) ?? Int.max)
-                < (guardado.firstIndex(of: $1.id) ?? Int.max)
+        model.listaCasasUnica().map { casa in
+            let esPropia = casa.id == "custom"
+            let esProveedor = casa.id.hasPrefix("proveedor:")
+            let esAnterior = casa.id.hasPrefix("anterior:")
+            return CasaListada(
+                id: casa.id, name: casa.nombre,
+                detail: esPropia
+                    ? [ubicacionCasaPropia, customPlanDetail]
+                        .compactMap { $0 }.joined(separator: " · ")
+                    : casa.detalle,
+                symbol: esPropia ? "house.fill"
+                    : esProveedor ? "link"
+                    : esAnterior ? "clock.arrow.circlepath"
+                    : casa.id == "home" ? "building.2.fill"
+                    : casa.id == "studio"
+                        ? "square.split.bottomrightquarter.fill" : "stairs",
+                tint: esPropia ? Theme.warm : Theme.accent)
         }
     }
 
@@ -181,7 +175,6 @@ struct SettingsView: View {
                 Button { importing = true } label: {
                     Label("Import file", systemImage: "square.and.arrow.down")
                 }
-                if !model.earlierHomes.isEmpty { anterioresMenu }
                 Spacer(minLength: 0)
             }
             .font(.system(size: 14, weight: .semibold))
@@ -191,28 +184,6 @@ struct SettingsView: View {
                 ? "Toca una casa para mostrarla. En el menú de tu casa editas su nombre y ubicación, la reordenas o la eliminas; también puedes deslizarla a la izquierda para eliminarla. Los ejemplos vienen con la app y no se pueden borrar."
                 : "Toca un ejemplo para verlo, o crea tu casa con el botón. También puedes enlazar un Mac o PC y la dibujada allí llega sola.")
         }
-    }
-
-    /// Las copias guardadas antes de que algo sustituyera tu casa:
-    /// un menú tranquilo; tocar una la trae de vuelta.
-    private var anterioresMenu: some View {
-        Menu {
-            ForEach(model.earlierHomes.prefix(12)) { home in
-                Button { restoring = home } label: {
-                    Text(verbatim: home.name)
-                    Text(verbatim: detalleAnterior(home))
-                }
-            }
-        } label: {
-            Label("Earlier homes", systemImage: "clock.arrow.circlepath")
-        }
-    }
-
-    private func detalleAnterior(_ home: PlanStore.Earlier) -> String {
-        [String(localized: "\(home.rooms) rooms", comment: "Menú de casas anteriores: cuántas habitaciones tiene una casa guardada"),
-         String(localized: "\(home.devices) devices", comment: "Menú de casas anteriores: cuántos dispositivos tiene una casa guardada")]
-            .formatted(.list(type: .and, width: .narrow))
-            + " · " + home.date.formatted(date: .abbreviated, time: .shortened)
     }
 
     /// Reordena «Tus casas» desde el menú de una casa; el orden
@@ -249,7 +220,17 @@ struct SettingsView: View {
                 .opacity(desplazamientoCasa < -8 ? 1 : 0)
             }
             HStack(spacing: 12) {
-                Button { model.selectPlan(casa.id) } label: {
+                Button {
+                    if casa.id.hasPrefix("proveedor:") {
+                        model.settingsPath = [.casasProveedores]
+                    } else if casa.id.hasPrefix("anterior:") {
+                        restoring = model.earlierHomes.first {
+                            "anterior:\($0.id)" == casa.id
+                        }
+                    } else {
+                        model.selectPlan(casa.id)
+                    }
+                } label: {
                     HStack(spacing: 14) {
                         IconBadge(symbol: casa.symbol, tint: casa.tint)
                         VStack(alignment: .leading, spacing: 2) {
