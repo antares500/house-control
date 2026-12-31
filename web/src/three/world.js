@@ -23,7 +23,8 @@ export const STAGE_BG = '#0a0e1a';
 export function fondoEscenario() {
   if (estiloCasa() === 'arcilla') return temaInterfaz() === 'claro' ? '#e8ecf2' : '#232936';
   if (temaInterfaz() === 'claro') return '#dfe6f0';
-  if (temaInterfaz() === 'sepia') return '#241b10';
+  if (estiloCasa() === 'contraste') return '#000000';
+  if (temaInterfaz() === 'sepia') return '#3a2a16';
   return STAGE_BG;
 }
 
@@ -292,6 +293,13 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   moon.shadow.normalBias = 0.04;
   moon.shadow.radius = 4;
   scene.add(moon, moon.target);
+  const hemi = scene.children.find((o) => o.isHemisphereLight);
+  window.addEventListener('hc-apariencia', () => {
+    scene.background = new THREE.Color(fondoEscenario());
+    const luz = temaInterfaz() === 'claro' || estiloCasa() === 'arcilla';
+    if (hemi) hemi.intensity = estiloCasa() === 'contraste' ? 1.25 : luz ? 0.95 : 0.42;
+    moon.intensity = estiloCasa() === 'contraste' ? 1.5 : luz ? 1.1 : 0.6;
+  });
 
   /* ---------- posprocesado ---------- */
 

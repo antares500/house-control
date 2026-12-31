@@ -34,12 +34,12 @@ export function aplicarApariencia() {
   raiz.style.setProperty('--accent', actual.acento);
 }
 
-// Cambio desde Ajustes: se guarda y se recarga la página, porque los
-// materiales 3D se crean una vez al construir la casa. El estado de
-// dispositivos se restaura al volver (store persistido / adopt).
+// Cambio desde Ajustes: en vivo, sin recargar. Los materiales se
+// repintan en el acto (kit.js escucha) y el fondo/luz del escenario
+// también (world.js), para ver el mapa cambiar mientras se elige.
 export function setApariencia(nueva) {
   actual = saneada({ ...actual, ...nueva });
   try { localStorage.setItem(CLAVE, JSON.stringify(actual)); } catch { /* sin almacenamiento */ }
   aplicarApariencia();
-  location.reload();
+  window.dispatchEvent(new CustomEvent('hc-apariencia', { detail: actual }));
 }

@@ -16,14 +16,14 @@ export function colorEstilo(color) {
   const hsl = {};
   c.getHSL(hsl);
   if (estilo === 'arcilla') c.setHSL(0.09, 0.08, 0.72 + hsl.l * 0.24);
-  else c.setHSL(hsl.h, Math.min(1, hsl.s * 1.6 + 0.15),
-    hsl.l < 0.5 ? hsl.l * 0.55 : 0.5 + (hsl.l - 0.5) * 1.5);
+  else c.setHSL(hsl.h, Math.min(1, hsl.s * 2.2 + 0.35),
+    hsl.l < 0.45 ? hsl.l * 0.28 : 0.72 + (hsl.l - 0.45) * 0.5);
   return `#${c.getHexString()}`;
 }
 
 export function mat(color, { rough = 0.85, metal = 0, emissive = null, emissiveIntensity = 1, opacity = 1 } = {}) {
   const estilo = estiloCasa();
-  const key = [estilo, color, rough, metal, emissive, emissiveIntensity, opacity].join('|');
+  const key = [color, rough, metal, emissive, emissiveIntensity, opacity].join('|');
   let m = materials.get(key);
   if (!m) {
     m = new THREE.MeshStandardMaterial({
@@ -33,6 +33,7 @@ export function mat(color, { rough = 0.85, metal = 0, emissive = null, emissiveI
     });
     if (emissive) { m.emissive = new THREE.Color(emissive); m.emissiveIntensity = emissiveIntensity; }
     if (opacity < 1) { m.transparent = true; m.opacity = opacity; }
+    m.userData.base = { color, rough, metal };
     materials.set(key, m);
   }
   return m;
@@ -153,7 +154,7 @@ const floorMaterials = new Map();
 export function floorMaterial(kind) {
   const name = FLOORS[kind] ? kind : 'oak';
   const estilo = estiloCasa();
-  const clave = `${estilo}:${name}`;
+  const clave = name;
   if (!floorMaterials.has(clave)) {
     floorMaterials.set(clave, estilo === 'arcilla'
       // Arcilla: suelo blanco mate sin textura, como el resto de la maqueta.
@@ -161,7 +162,7 @@ export function floorMaterial(kind) {
       : new THREE.MeshStandardMaterial({
         map: FLOORS[name](),
         // Alto contraste: la textura se tiñe más viva y oscura.
-        color: estilo === 'contraste' ? '#c9b8ff' : '#ffffff',
+        color: estilo === 'contraste' ? '#ffe600' : '#ffffff',
         roughness: name === 'tile' || name === 'stone' ? 0.55 : 0.75,
       }));
   }
@@ -200,3 +201,24 @@ export function floorMesh(room, kind) {
   mesh.receiveShadow = true;
   return mesh;
 }
+
+// Repintado en vivo al cambiar de estilo: cada material recuerda su
+// color base y se transforma sin reconstruir la casa ni recargar.
+window.addEventListener('hc-apariencia', () => {
+  const estilo = estiloCasa();
+  for (const m of materials.values()) {
+    if (!m.userData.base) continue;
+    m.color.set(colorEstilo(m.userData.base.color));
+    m.roughness = estilo === 'arcilla' ? 0.95 : m.userData.base.rough;
+    m.metalness = estilo === 'arcilla' ? 0 : m.userData.base.metal;
+    m.needsUpdate = true;
+  }
+  for (const [name, m] of floorMaterials) {
+    if (estilo === 'arcilla') { m.map = null; m.color.set('#f2ede4'); }
+    else {
+      if (!m.map) m.map = FLOORS[name]();
+      m.color.set(estilo === 'contraste' ? '#ffe600' : '#ffffff');
+    }
+    m.needsUpdate = true;
+  }
+});

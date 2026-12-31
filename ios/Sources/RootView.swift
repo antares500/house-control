@@ -25,7 +25,7 @@ struct RootView: View {
         // A cada una se le pasa el modelo mismo: en un Mac (la app de iPhone ejecutándose ahí) SwiftUI dimensiona
         // una hoja antes de que tenga el entorno de la vista de la que viene, y una vista que lee
         // el modelo entonces detiene la app («No Observable object of type AppModel found»).
-        .sheet(isPresented: $model.showSettings) { SettingsView().environment(model) }
+        .sheet(isPresented: $model.showSettings) { SettingsView().environment(model).presentationDetents([.medium, .large]) }
         .sheet(isPresented: $model.showWelcome) { WelcomeView().environment(model) }
         // Crear la casa empieza conectando las cuentas («conectar primero»); la casa a mano
         // es una alternativa dentro de esa pantalla, no la primera que se ve.
