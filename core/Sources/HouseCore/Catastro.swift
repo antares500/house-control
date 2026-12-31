@@ -99,6 +99,10 @@ public enum Catastro {
         /// Viviendas de la parcela, para preguntar piso y puerta si hay
         /// varias o confirmar la casa única si solo hay una.
         public var viviendas: [Vivienda] = []
+        /// Todos los locales del inmueble por planta (viviendas,
+        /// comerciales, garajes, escalera, patio de luces…): el
+        /// modelo por plantas que orienta junto al mapa del robot.
+        public var locales: [Vivienda] = []
         /// Avisos honestos de lo que no se pudo traer.
         public var avisos: [String] = []
 
@@ -228,6 +232,7 @@ public enum Catastro {
             casa.avisos.append("Sin edificios catastrales en esta parcela: puede ser un solar o un dato no publicado.")
         }
         if let datos = await inmuebleDatos {
+            casa.locales = analizarLocales(datos)
             casa.viviendas = analizarViviendas(datos)
         }
         if let datos = await inmuebleDatos, let inmueble = analizarInmueble(datos) {
@@ -424,7 +429,9 @@ public enum Catastro {
     /// Viviendas de la parcela desde Consulta_DNPRC: con la referencia
     /// de parcela (14) devuelve un `rcdnp` por inmueble, con escalera
     /// (`es`), planta (`pt`) y puerta (`pu`) cuando es un bloque.
-    public static func analizarViviendas(_ datos: Data) -> [Vivienda] {
+    /// Todos los locales, sin filtrar: por planta orientan el
+    /// inmueble entero (comerciales en PB, patio, escalera…).
+    public static func analizarLocales(_ datos: Data) -> [Vivienda] {
         let texto = String(decoding: datos, as: UTF8.self)
         var viviendas: [Vivienda] = []
         var resto = Substring(texto)
@@ -446,14 +453,14 @@ public enum Catastro {
                 superficie: extraer(bloque, etiqueta: "sfc")
                     .flatMap { Double($0) }))
         }
-        // Solo viviendas cuando el uso lo dice o no hay otro filtro:
-        // garajes y trasteros no se ofrecen como casa.
-        let habitables = viviendas.filter {
-            let uso = ($0.uso ?? "").lowercased()
-            return uso.isEmpty || uso.contains("vivienda")
-                || uso.contains("residencial")
-        }
-        return habitables.isEmpty ? viviendas : habitables
+        return viviendas
+    }
+
+    /// Solo las viviendas: garajes y trasteros no se ofrecen como casa.
+    public static func analizarViviendas(_ datos: Data) -> [Vivienda] {
+        let locales = analizarLocales(datos)
+        let habitables = locales.filter(\.esHabitable)
+        return habitables.isEmpty ? locales : habitables
     }
 
     /// Entorno Overpass: calles, edificios con altura/plantas y árboles.
@@ -529,9 +536,16 @@ public enum Catastro {
         // autocerrada («... xsi:nil="true"/>») no tiene texto: no cuenta.
         for patron in ["<\(etiqueta)>", ":\(etiqueta)>",
                        "<\(etiqueta) ", ":\(etiqueta) "] {
-            guard let inicio = texto.range(of: patron),
-                  let mayor = texto.range(
-                    of: ">", range: inicio.upperBound..<texto.endIndex),
+            guard let inicio = texto.range(of: patron) else { continue }
+            // Si el patrón ya trae el «>» de apertura, el valor
+            // empieza justo después; buscar otro «>» se comería el
+            // cierre y devolvería la etiqueta siguiente como valor.
+            let mayor = patron.hasSuffix(">")
+                ? texto.range(of: ">",
+                              range: (texto.index(before: inicio.upperBound)..<texto.endIndex))
+                : texto.range(of: ">",
+                              range: inicio.upperBound..<texto.endIndex)
+            guard let mayor,
                   texto[texto.index(before: mayor.lowerBound)] != "/",
                   let cierre = texto.range(
                     of: "</", range: mayor.upperBound..<texto.endIndex)
@@ -740,7 +754,7 @@ public enum Catastro {
         // y superficie de cada uno, para señalar la vivienda
         // elegida entre los demás y no fingir que el piso es
         // todo el edificio.
-        entorno["locales"] = casa.viviendas.prefix(200).map {
+        entorno["locales"] = (casa.locales.isEmpty ? casa.viviendas : casa.locales).prefix(200).map {
             local -> [String: Any] in
             var datos: [String: Any] = [
                 "referencia": local.referencia,
@@ -762,6 +776,30 @@ public enum Catastro {
                 datos["elegido"] = true
             }
             return datos
+        }
+        // El inmueble por plantas (PB, 1, 2…), como el visor del
+        // Catastro: qué locales hay en cada planta y cuáles son
+        // comunes, para orientarse y cruzar con el mapa del robot.
+        entorno["plantasInmueble"] = plantasDelInmueble(
+            casa.locales.isEmpty ? casa.viviendas : casa.locales
+        ).map { planta -> [String: Any] in
+            var datos: [String: Any] = [
+                "planta": planta.planta,
+                "etiqueta": planta.etiqueta,
+                "locales": planta.locales.map(\.etiquetaCorta),
+                "comunes": planta.comunes.map(\.etiquetaCorta),
+            ]
+            if let total = planta.superficieTotal {
+                datos["superficieTotal"] = total
+            }
+            return datos
+        }
+        if let orientacion = orientacionPortal(casa) {
+            entorno["portal"] = [
+                "lado": orientacion.lado,
+                "calle": orientacion.calle ?? "",
+                "fuente": "CartoCiudad",
+            ]
         }
         // Calles de OSM con su nombre y su trazado; la de la
         // dirección (CartoCiudad) va arriba en «calle».

@@ -15,6 +15,8 @@ struct CasaCompletaView: View {
     @State private var candidatos: [Catastro.Candidato] = []
     @State private var casa: Catastro.CasaCompleta?
     @State private var viviendaElegida: Catastro.Vivienda?
+    @State private var vistaCatastro = "edificio"
+    @State private var modeloDescargado = false
     @State private var buscando = false
     @State private var problema: String?
     @State private var aplicado = false
@@ -219,6 +221,67 @@ struct CasaCompletaView: View {
                 Text(verbatim: "La dirección es solo un dato más; tu casa se llama como tú quieras.")
                     .font(.system(size: 12.5))
                     .foregroundStyle(Theme.faint)
+            }
+        }
+    }
+
+
+    // MARK: - El inmueble por plantas (Catastro + CartoCiudad)
+
+    /// Como el visor del Catastro: PB, 1, 2… con sus locales
+    /// (1º A, 1º B, patio de luces, escalera). Orienta dentro del
+    /// edificio y, cruzado con el mapa de Roborock, ayuda a decir
+    /// qué vivienda es la del robot. Nada inventado: solo locales
+    /// que el Catastro publica; el portal y la calle, CartoCiudad.
+    @ViewBuilder
+    private func inmueblePorPlantas(_ casa: Catastro.CasaCompleta) -> some View {
+        let locales = casa.locales.isEmpty ? casa.viviendas : casa.locales
+        let plantas = Catastro.plantasDelInmueble(locales)
+        if plantas.count > 1 || locales.count > 1 {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(verbatim: "El inmueble por plantas")
+                Card {
+                    ForEach(Array(plantas.enumerated()), id: \.element.id) { indice, planta in
+                        if indice > 0 { RowDivider() }
+                        HStack(alignment: .top, spacing: 12) {
+                            Text(planta.planta == "00" ? "PB" : planta.planta)
+                                .font(.system(size: 13, weight: .semibold))
+                                .frame(width: 34, height: 34)
+                                .background(planta.locales.contains {
+                                    $0.referencia == viviendaElegida?.referencia
+                                } ? Theme.accent : Theme.surfaceHigh)
+                                .foregroundStyle(planta.locales.contains {
+                                    $0.referencia == viviendaElegida?.referencia
+                                } ? Color.white : Theme.text)
+                                .clipShape(RoundedRectangle(cornerRadius: 9))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(planta.locales.map { local in
+                                    var texto = local.etiquetaCorta
+                                    if let superficie = local.superficie {
+                                        texto += " · \(Int(superficie.rounded())) m²"
+                                    }
+                                    if local.esComun { texto += " (común)" }
+                                    return texto
+                                }.joined(separator: "   "))
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(Theme.text)
+                                if let total = planta.superficieTotal {
+                                    Text("\(planta.etiqueta) · \(Int(total.rounded())) m² construidos")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(Theme.muted)
+                                }
+                            }
+                            Spacer()
+                        }
+                        .padding(.vertical, 8)
+                    }
+                }
+                if let orientacion = Catastro.orientacionPortal(casa) {
+                    Footnote(text: orientacion.explicacion
+                        + " Las zonas comunes de tu planta (escalera, patio de luces) quedan fuera del mapa de Roborock: si el robot recorre casi toda la superficie de tu vivienda, el cruce lo propone al importar su plano.")
+                } else {
+                    Footnote(text: "Locales publicados por el Catastro. Las zonas comunes (escalera, patio de luces) quedan fuera del mapa de Roborock y orientan la entrada.")
+                }
             }
         }
     }
@@ -445,12 +508,37 @@ struct CasaCompletaView: View {
 
     private func resultado(_ casa: Catastro.CasaCompleta) -> some View {
         VStack(spacing: 14) {
-            VolumenCasaCompleta(casa: casa,
-                                plantaSenalada: viviendaElegida?.numeroPlanta)
-                .frame(height: 360)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(Theme.line))
+            Picker("Vista del Catastro", selection: $vistaCatastro) {
+                Text("Edificio 3D").tag("edificio")
+                Text("Parcela 3D").tag("parcela")
+                Text("Croquis").tag("croquis")
+                Text("Fachada").tag("fachada")
+                Text("Locales").tag("locales")
+            }
+            .pickerStyle(.segmented)
+            Group {
+                switch vistaCatastro {
+                case "parcela":
+                    VolumenCasaCompleta(
+                        casa: casa,
+                        plantaSenalada: viviendaElegida?.numeroPlanta,
+                        soloParcela: true)
+                case "croquis":
+                    CroquisCatastro(casa: casa)
+                case "fachada":
+                    fotoFachada(casa)
+                case "locales":
+                    inmueblePorPlantas(casa)
+                default:
+                    VolumenCasaCompleta(
+                        casa: casa,
+                        plantaSenalada: viviendaElegida?.numeroPlanta)
+                }
+            }
+            .frame(minHeight: vistaCatastro == "locales" ? 0 : 360)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Theme.line))
             datosDeUnVistazo(casa)
             Footnote(text: "Arrastra para girar el volumen. Tu edificio va en color, tu planta señalada si la elegiste, los vecinos en gris según su altura y las calles con su nombre.")
             Card(padding: 16) {
@@ -479,6 +567,29 @@ struct CasaCompletaView: View {
                     }
                 }
             }
+            if let visor = Catastro.urlVisor3D(
+                referencia: viviendaElegida?.referencia
+                    ?? casa.referencia) {
+                Link(destination: visor) {
+                    Label("Abrir el Visor 3D del Catastro",
+                          systemImage: "building.2.crop.circle")
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+            Button {
+                modeloDescargado = model.descargarModeloCatastro(casa)
+            } label: {
+                Label(modeloDescargado
+                        || model.modeloCatastroDescargado?.referencia
+                            == casa.referencia
+                      ? "Modelo del Catastro descargado"
+                      : "Descargar modelo del Catastro",
+                      systemImage: "arrow.down.circle")
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            Footnote(text: Catastro.ModeloDescargado(casa: casa)
+                .situacion(vivienda: viviendaElegida)
+                + " El modelo se guarda en tu plano y se reutiliza sin red para situar la propiedad y cruzarla con Roborock.")
             Button {
                 aplicado = model.aplicarContornoCatastral(
                     casa, nombre: nombreCasa, vivienda: viviendaElegida)
@@ -494,6 +605,37 @@ struct CasaCompletaView: View {
             Text("Entra como una estancia más, al lado de lo que ya tengas dibujado. Nada se borra ni se mueve.")
                 .font(.system(size: 13)).foregroundStyle(Theme.faint)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+
+    /// Foto de fachada publicada por el Catastro para esta parcela.
+    @ViewBuilder
+    private func fotoFachada(_ casa: Catastro.CasaCompleta) -> some View {
+        if let url = Catastro.urlFotoFachada(referencia: casa.referencia) {
+            AsyncImage(url: url) { fase in
+                switch fase {
+                case .success(let imagen):
+                    imagen.resizable().scaledToFill()
+                case .failure:
+                    VStack(spacing: 8) {
+                        Image(systemName: "building.2")
+                            .font(.system(size: 34))
+                            .foregroundStyle(Theme.muted)
+                        Text("El Catastro no publica foto de fachada de este inmueble.")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Theme.muted)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.raised)
+                default:
+                    ProgressView("Pidiendo la foto al Catastro…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Theme.raised)
+                }
+            }
+            .accessibilityLabel("Foto de fachada del Catastro")
         }
     }
 
@@ -739,6 +881,7 @@ final class UbicacionCasa: NSObject, ObservableObject,
 struct VolumenCasaCompleta: View {
     let casa: Catastro.CasaCompleta
     var plantaSenalada: Int?
+    var soloParcela = false
     @State private var azimut = 35.0
     @State private var azimutBase = 35.0
 
@@ -829,6 +972,21 @@ struct VolumenCasaCompleta: View {
                             style: StrokeStyle(lineWidth: 4, lineCap: .round,
                                                lineJoin: .round))
         }
+        if soloParcela, casa.parcela.count >= 3 {
+            // La parcela como maqueta baja: su contorno extruido y
+            // los edificios solo como huella, sin altura inventada.
+            extruir(casa.parcela, altura: 1.2,
+                    color: Theme.warm, opacidad: 0.45)
+            for edificio in casa.edificios {
+                let huella = camino(edificio.contorno, altura: 1.25,
+                                    cerrar: true)
+                contexto.fill(huella,
+                              with: .color(Theme.accent.opacity(0.5)))
+                contexto.stroke(huella, with: .color(Theme.accent),
+                                lineWidth: 1.6)
+            }
+            return
+        }
         // Vecinos primero, tu edificio encima.
         for vecino in casa.vecinos {
             let plantas = vecino.plantas
@@ -877,5 +1035,101 @@ struct VolumenCasaCompleta: View {
                 .foregroundStyle(Theme.muted),
                 at: proyectar(enMetros(punto), altura: 0))
         }
+    }
+}
+
+
+/// Croquis en planta del inmueble: parcela, edificios, calles y
+/// portal (CartoCiudad) en 2D norte arriba, como el croquis del
+/// Catastro. Solo contornos publicados; nada dibujado a ojo.
+struct CroquisCatastro: View {
+    let casa: Catastro.CasaCompleta
+
+    var body: some View {
+        Canvas { contexto, tamano in
+            let todos = casa.parcela + casa.edificios.flatMap(\.contorno)
+                + casa.calles.flatMap(\.linea)
+            guard let centro = casa.centro ?? todos.first else { return }
+            let metrosLon = 111_320.0 * cos(centro.lat * .pi / 180)
+            func enMetros(_ p: Catastro.Punto) -> (x: Double, z: Double) {
+                ((p.lon - centro.lon) * metrosLon,
+                 (centro.lat - p.lat) * 111_320.0)
+            }
+            let puntos = todos.map(enMetros)
+            let radio = max(20, puntos.map {
+                max(abs($0.x), abs($0.z))
+            }.max() ?? 40)
+            let escala = min(tamano.width, tamano.height) / (radio * 2.3)
+            func proyectar(_ p: Catastro.Punto) -> CGPoint {
+                let m = enMetros(p)
+                return CGPoint(x: tamano.width / 2 + m.x * escala,
+                               y: tamano.height / 2 + m.z * escala)
+            }
+            func camino(_ linea: [Catastro.Punto],
+                        cerrar: Bool) -> Path {
+                var camino = Path()
+                for (i, punto) in linea.enumerated() {
+                    if i == 0 { camino.move(to: proyectar(punto)) }
+                    else { camino.addLine(to: proyectar(punto)) }
+                }
+                if cerrar { camino.closeSubpath() }
+                return camino
+            }
+            for calle in casa.calles {
+                contexto.stroke(
+                    camino(calle.linea, cerrar: false),
+                    with: .color(Theme.text.opacity(0.45)),
+                    style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                if let nombre = calle.nombre,
+                   let medio = calle.linea.dropFirst().first {
+                    contexto.draw(
+                        Text(nombre).font(.system(size: 11))
+                            .foregroundStyle(Theme.muted),
+                        at: proyectar(medio))
+                }
+            }
+            if casa.parcela.count >= 3 {
+                let parcela = camino(casa.parcela, cerrar: true)
+                contexto.fill(parcela,
+                              with: .color(Theme.warm.opacity(0.16)))
+                contexto.stroke(parcela, with: .color(Theme.warm),
+                                style: StrokeStyle(lineWidth: 1.8,
+                                                   dash: [6, 4]))
+            }
+            for edificio in casa.edificios {
+                let forma = camino(edificio.contorno, cerrar: true)
+                contexto.fill(forma,
+                              with: .color(Theme.accent.opacity(0.35)))
+                contexto.stroke(forma, with: .color(Theme.accent),
+                                lineWidth: 1.8)
+                if let plantas = edificio.plantas,
+                   let primero = edificio.contorno.first {
+                    contexto.draw(
+                        Text("\(plantas) plantas")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.accent),
+                        at: proyectar(primero))
+                }
+            }
+            if let portal = casa.centro {
+                let punto = proyectar(portal)
+                contexto.fill(
+                    Path(ellipseIn: CGRect(x: punto.x - 5,
+                                           y: punto.y - 5,
+                                           width: 10, height: 10)),
+                    with: .color(Theme.red))
+                contexto.draw(
+                    Text("Portal").font(.system(size: 11,
+                                                weight: .semibold))
+                        .foregroundStyle(Theme.red),
+                    at: CGPoint(x: punto.x + 26, y: punto.y))
+            }
+            contexto.draw(
+                Text("N ↑").font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.muted),
+                at: CGPoint(x: tamano.width - 28, y: 20))
+        }
+        .background(Theme.raised)
+        .accessibilityLabel("Croquis en planta de la parcela y el edificio")
     }
 }

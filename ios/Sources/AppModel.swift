@@ -587,6 +587,42 @@ final class AppModel {
 
     /// La dirección de la casa propia, como dato secundario bajo su
     /// nombre en Ajustes (nunca como nombre).
+    /// La casa completa guardada en el entorno del plano
+    /// (Catastro + CartoCiudad), para cruzarla con el mapa de
+    /// Roborock al importarlo. Nil si no hay dirección puesta.
+    var casaCompletaGuardada: Catastro.CasaCompleta? {
+        _ = planVersion
+        guard let plan = plans.customPlan() else { return nil }
+        if let modelo = Catastro.modeloGuardado(en: plan) {
+            return modelo.aCasaCompleta()
+        }
+        guard let entorno = plan["entorno"] as? [String: Any],
+              let referencia = entorno["referencia"] as? String
+        else { return nil }
+        var casa = Catastro.CasaCompleta(referencia: referencia)
+        casa.direccion = entorno["direccion"] as? String
+        if let centro = entorno["centro"] as? [NSNumber],
+           centro.count == 2 {
+            casa.centro = Catastro.Punto(
+                lat: centro[0].doubleValue, lon: centro[1].doubleValue)
+        }
+        casa.locales = (entorno["locales"] as? [[String: Any]] ?? [])
+            .compactMap { local in
+                guard let ref = local["referencia"] as? String
+                else { return nil }
+                return Catastro.Vivienda(
+                    referencia: ref,
+                    escalera: local["escalera"] as? String,
+                    planta: local["planta"] as? String,
+                    puerta: local["puerta"] as? String,
+                    uso: local["uso"] as? String,
+                    superficie: (local["superficie"] as? NSNumber)?
+                        .doubleValue)
+            }
+        casa.viviendas = casa.locales.filter(\.esHabitable)
+        return casa
+    }
+
     var customPlanDireccion: String? {
         _ = planVersion
         return plans.customPlanDireccion
@@ -607,6 +643,23 @@ final class AppModel {
         let planta = (plan["building"] as? [String: Any])?["floor"]
             as? NSNumber
         return (planta?.intValue ?? 0) > 0 ? .realista : .suelo
+    }
+
+    /// Descarga el modelo del Catastro (parcela, edificios,
+    /// locales, portal CartoCiudad, foto) dentro del plano para
+    /// reutilizarlo sin red y situar la propiedad en su edificio.
+    func descargarModeloCatastro(_ casa: Catastro.CasaCompleta) -> Bool {
+        guard plans.activePlan == "custom",
+              let actual = plans.customPlan() else { return false }
+        let plan = Catastro.guardarModelo(
+            Catastro.ModeloDescargado(casa: casa), en: actual)
+        do { try savePlan(plan); return true } catch { return false }
+    }
+
+    var modeloCatastroDescargado: Catastro.ModeloDescargado? {
+        _ = planVersion
+        guard let plan = plans.customPlan() else { return nil }
+        return Catastro.modeloGuardado(en: plan)
     }
 
     /// Guarda nombre, dirección secundaria y modo de la casa

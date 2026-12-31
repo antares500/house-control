@@ -379,4 +379,69 @@ final class CatastroTests: XCTestCase {
         XCTAssertNil(sinDireccion["direccion"])
         XCTAssertNil(sinDireccion["entorno"])
     }
+
+    func testLocalesPorPlantaYCruceRoborockCartoCiudad() {
+        // Como el visor del Catastro: PB comercial, 1º A/B/C/D,
+        // patio de luces y escalera comunes en la planta 1.
+        func local(_ car: String, _ pt: String, _ pu: String,
+                   _ uso: String, _ sfc: Int) -> String {
+            "<rcdnp><rc><pc1>5225043</pc1><pc2>DE7052N</pc2>"
+            + "<car>\(car)</car><cc1>A</cc1><cc2>B</cc2></rc>"
+            + "<dt><locs><lous><lourb><loint><es>1</es><pt>\(pt)</pt>"
+            + "<pu>\(pu)</pu></loint></lourb></lous></locs></dt>"
+            + "<debi><luso>\(uso)</luso><sfc>\(sfc)</sfc></debi></rcdnp>"
+        }
+        let xml = "<consulta_dnp><lrcdnp>"
+            + local("0001", "00", "01", "Comercial", 120)
+            + local("0002", "01", "A", "Vivienda", 92)
+            + local("0003", "01", "B", "Vivienda", 45)
+            + local("0004", "01", "C", "Vivienda", 88)
+            + local("0005", "01", "", "Elementos comunes", 19)
+            + "</lrcdnp></consulta_dnp>"
+        let locales = Catastro.analizarLocales(Data(xml.utf8))
+        XCTAssertEqual(locales.count, 5)
+        XCTAssertEqual(Catastro.analizarViviendas(Data(xml.utf8)).count, 3)
+        let plantas = Catastro.plantasDelInmueble(locales)
+        XCTAssertEqual(plantas.map(\.etiqueta),
+                       ["Planta baja", "Planta 01"])
+        XCTAssertEqual(plantas[1].locales.map(\.etiquetaCorta),
+                       ["1º A", "1º B", "1º C", "1º"])
+        XCTAssertEqual(plantas[1].comunes.count, 1)
+
+        // Robot que recorre 74 m²: encaja con 1º A (92 m², 80 %),
+        // no con 1º B (45 m², recorrería más de lo construido).
+        var casa = Catastro.CasaCompleta(
+            referencia: "5225043DE7052N",
+            direccion: "Calle Mayor 12, Madrid",
+            centro: Catastro.Punto(lat: 40.4169, lon: -3.7038))
+        casa.locales = locales
+        casa.viviendas = locales.filter(\.esHabitable)
+        casa.edificios = [Catastro.Edificio(
+            contorno: [
+                Catastro.Punto(lat: 40.4168, lon: -3.7039),
+                Catastro.Punto(lat: 40.4168, lon: -3.7036),
+                Catastro.Punto(lat: 40.4170, lon: -3.7036),
+                Catastro.Punto(lat: 40.4170, lon: -3.7039),
+            ], plantas: 2, superficie: 400, uso: "Residencial",
+            ano: 1960)]
+        let segmento = RoborockMapa.Segmento(
+            id: 1, columna: 0, fila: 0, anchoCeldas: 200,
+            altoCeldas: 160, centroideColumna: 100,
+            centroideFila: 80, celdas: 29600, contorno: [])
+        let mapa = RoborockMapa(
+            ancho: 200, alto: 160, izquierda: 0, arriba: 0,
+            rejilla: [], segmentos: [segmento])
+        let cruce = Catastro.cruceConRoborock(mapa: mapa, casa: casa)
+        XCTAssertEqual(cruce.candidatas.first?.vivienda.etiquetaCorta,
+                       "1º A")
+        XCTAssertGreaterThan(cruce.candidatas.first?.confianza ?? 0, 0.7)
+        XCTAssertEqual(cruce.comunesDeSuPlanta.count, 1)
+        // Portal de CartoCiudad al sur del centro: fachada sur.
+        XCTAssertEqual(cruce.orientacion?.calle, "Calle Mayor")
+        XCTAssertTrue(cruce.resumen.contains("1º A"))
+        XCTAssertEqual(
+            Catastro.urlFotoFachada(
+                referencia: "5225043DE7052N0001AB")?.absoluteString,
+            "https://ovc.catastro.meh.es/OVCServWeb/OVCWcfLibres/OVCFotoFachada.svc/RecuperarFotoFachadaGet?ReferenciaCatastral=5225043DE7052N")
+    }
 }

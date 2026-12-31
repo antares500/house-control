@@ -71,6 +71,7 @@ struct PropuestaHabitacionesView: View {
         if propuesta.habitaciones.isEmpty {
             sinHabitaciones
         } else {
+            cruceCatastro(importado)
             nombreDeLaCasa
             VStack(spacing: 10) {
                 SectionTitle("Rooms")
@@ -416,6 +417,59 @@ struct RoborockPlanoView: View {
                 }
                 Footnote(text: String(localized: "Lights and air conditioners of the ticked rooms are placed already linked. Sensors, cameras, TVs and robot vacuums are not placed yet; add them from the editor.",
                                       comment: "Habitaciones sugeridas: bajo el botón de crear"))
+            }
+        }
+    }
+
+
+    /// Cruce con el Catastro y CartoCiudad si la casa tiene
+    /// dirección: qué vivienda del inmueble es probablemente la
+    /// del robot (superficies), qué zonas comunes de su planta
+    /// quedan fuera del mapa y hacia qué calle da el portal.
+    @ViewBuilder
+    private func cruceCatastro(_ importado: RoborockService.MapaImportado) -> some View {
+        if let casa = model.casaCompletaGuardada,
+           !casa.locales.isEmpty {
+            let cruce = Catastro.cruceConRoborock(
+                mapa: importado.mapa, casa: casa)
+            VStack(spacing: 10) {
+                SectionTitle(verbatim: "¿De qué vivienda es este mapa?")
+                Card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(cruce.resumen)
+                            .font(.system(size: 15))
+                            .foregroundStyle(Theme.text)
+                        ForEach(Array(cruce.candidatas.prefix(3).enumerated()),
+                                id: \.offset) { _, candidata in
+                            HStack(spacing: 8) {
+                                Text(candidata.vivienda.etiquetaCorta)
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("\(Int((candidata.confianza * 100).rounded())) %")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(Theme.muted)
+                                Text(candidata.motivos.first ?? "")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(Theme.muted)
+                            }
+                        }
+                        if !cruce.comunesDeSuPlanta.isEmpty {
+                            Text("En su planta, fuera del mapa del robot: "
+                                + cruce.comunesDeSuPlanta
+                                    .map(\.etiquetaCorta)
+                                    .joined(separator: ", ")
+                                + " (escalera y patio orientan la entrada).")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.muted)
+                        }
+                        if let orientacion = cruce.orientacion {
+                            Text(orientacion.explicacion)
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Footnote(text: "Catastro (locales por planta) + CartoCiudad (portal y calle) + el suelo que recorre tu robot. Es una propuesta: confirma piso y puerta en Casa completa.")
             }
         }
     }
