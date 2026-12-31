@@ -365,6 +365,7 @@ struct AddDevicesView: View {
                         if room == Self.newRoomTag {
                             Card(padding: 14) {
                                 TextField("Room name", text: $newRoom)
+                                    .autocorrectionDisabled()
                                     .font(.system(size: 16))
                                     .foregroundStyle(Theme.text)
                                     .textInputAutocapitalization(.words)

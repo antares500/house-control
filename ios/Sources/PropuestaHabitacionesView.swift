@@ -133,6 +133,7 @@ struct PropuestaHabitacionesView: View {
                 InputField(title: String(localized: "What do you call it?", comment: "Casa nueva: etiqueta del campo del nombre"), text: $nombreCasa,
                            prompt: String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"), focused: escribiendo) {
                     TextField("", text: $nombreCasa)
+                        .autocorrectionDisabled()
                         .textInputAutocapitalization(.words)
                         .focused($escribiendo)
                         .submitLabel(.done)
@@ -487,6 +488,7 @@ struct RoborockPlanoView: View {
                 InputField(title: String(localized: "What do you call it?", comment: "Casa nueva: etiqueta del campo del nombre"), text: $nombreCasa,
                            prompt: String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"), focused: escribiendo) {
                     TextField("", text: $nombreCasa)
+                        .autocorrectionDisabled()
                         .textInputAutocapitalization(.words)
                         .focused($escribiendo)
                         .submitLabel(.done)

@@ -723,6 +723,7 @@ struct VistaMarcaProveedora: View {
         InputField(title: titulo, text: vinculo, prompt: prompt,
                    focused: foco == clave) {
             TextField("", text: vinculo)
+                .autocorrectionDisabled()
                 .keyboardType(teclado)
                 .focused($foco, equals: clave)
         }

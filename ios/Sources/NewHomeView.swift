@@ -55,6 +55,7 @@ struct NewHomeView: View {
                         InputField(title: String(localized: "What do you call it?", comment: "Casa nueva: etiqueta del campo del nombre"), text: $name,
                                    prompt: String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"), focused: typing) {
                             TextField("", text: $name)
+                                .autocorrectionDisabled()
                                 .textInputAutocapitalization(.words)
                                 .focused($typing)
                                 .submitLabel(.done)

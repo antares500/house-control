@@ -206,6 +206,7 @@ struct CasaCompletaView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.muted)
                 TextField("Mi casa", text: $nombreCasa)
+                    .autocorrectionDisabled()
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .textFieldStyle(.roundedBorder)
@@ -298,6 +299,7 @@ struct CasaCompletaView: View {
                         Image(systemName: "door.left.hand.open")
                             .foregroundStyle(Theme.accent)
                         TextField("Habitación", text: $habitaciones[indice])
+                            .autocorrectionDisabled()
                             .font(.system(size: 15.5, weight: .semibold))
                             .foregroundStyle(Theme.text)
                         Button {

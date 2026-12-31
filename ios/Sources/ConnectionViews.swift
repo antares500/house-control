@@ -109,6 +109,7 @@ struct HomeAssistantView: View {
                     InputField(title: String(localized: "Address", comment: "Home Assistant: etiqueta del campo de dirección del servidor"), text: $url,
                                prompt: "http://homeassistant.local:8123", focused: focus == .url) {
                         TextField("", text: $url)
+                            .autocorrectionDisabled()
                             .keyboardType(.URL)
                             .textContentType(.URL)
                             .focused($focus, equals: .url)
@@ -340,6 +341,7 @@ struct HueView: View {
                 InputField(title: String(localized: "Bridge address", comment: "Hue: etiqueta del campo de dirección IP del puente"), text: $host,
                            prompt: String(localized: "e.g. 192.168.1.20", comment: "Hue: marcador del campo de dirección del puente; mantener la dirección"), focused: typing) {
                     TextField("", text: $host)
+                        .autocorrectionDisabled()
                         .keyboardType(.numbersAndPunctuation)
                         .focused($typing)
                         .submitLabel(.go)
@@ -552,6 +554,7 @@ struct HomebridgeView: View {
                     InputField(title: String(localized: "Address", comment: "Home Assistant: etiqueta del campo de dirección del servidor"), text: $url,
                                prompt: "homebridge.local:8581", focused: focus == .url) {
                         TextField("", text: $url)
+                            .autocorrectionDisabled()
                             .keyboardType(.URL)
                             .textContentType(.URL)
                             .focused($focus, equals: .url)
@@ -562,6 +565,7 @@ struct HomebridgeView: View {
                         InputField(title: String(localized: "User name", comment: "Homebridge: etiqueta del campo para el nombre de usuario de la página web de Homebridge"), text: $username,
                                    prompt: "admin", focused: focus == .username) {
                             TextField("", text: $username)
+                                .autocorrectionDisabled()
                                 .textContentType(.username)
                                 .focused($focus, equals: .username)
                                 .submitLabel(.next)
@@ -788,6 +792,7 @@ struct RoborockView: View {
                     InputField(title: String(localized: "Email", comment: "Roborock: etiqueta del campo para el correo de la cuenta Roborock"), text: $email,
                                prompt: "you@example.com", focused: focus == .email) {
                         TextField("", text: $email)
+                            .autocorrectionDisabled()
                             .keyboardType(.emailAddress)
                             .textContentType(.emailAddress)
                             .focused($focus, equals: .email)

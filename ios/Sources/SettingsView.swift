@@ -884,6 +884,7 @@ struct EditarCasaView: View {
                                        prompt: String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"),
                                        focused: foco) {
                                 TextField("", text: $nombre)
+                                    .autocorrectionDisabled()
                                     .textInputAutocapitalization(.words)
                                     .focused($foco)
                                     .submitLabel(.next)
@@ -892,6 +893,7 @@ struct EditarCasaView: View {
                                        prompt: "Calle, barrio o ciudad",
                                        focused: false) {
                                 TextField("", text: $ubicacion)
+                                    .autocorrectionDisabled()
                                     .textInputAutocapitalization(.words)
                                     .submitLabel(.done)
                                     .onSubmit(guardar)

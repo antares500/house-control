@@ -201,6 +201,7 @@ struct ScanReviewView: View {
                     HStack(spacing: 14) {
                         Text("Floor name").font(.system(size: 15)).foregroundStyle(Theme.muted)
                         TextField(Self.upstairs, text: $floorName).font(.system(size: 16, weight: .semibold))
+                            .autocorrectionDisabled()
                             .multilineTextAlignment(.trailing).textInputAutocapitalization(.words)
                     }
                     .padding(.horizontal, 16)

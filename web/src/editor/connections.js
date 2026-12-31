@@ -174,7 +174,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
         deviceList('homeassistant')];
     }
     if (!state.found.homeassistant && !state.scanning.homeassistant) setTimeout(() => scan('homeassistant'), 0);
-    const url = h('input', { type: 'url', spellcheck: 'false', placeholder: 'http://homeassistant.local:8123', value: ha.url });
+    const url = h('input', { type: 'url', spellcheck: 'false', autocorrect: 'off', placeholder: 'http://homeassistant.local:8123', value: ha.url });
     const token = h('input', { type: 'password', autocomplete: 'off', placeholder: t('Long-lived access token'), value: ha.token });
     const ready = () => isNative && !ha.busy && ha.url.trim() && ha.token.trim();
     url.addEventListener('input', () => { ha.url = url.value; button.disabled = !ready(); });
@@ -269,7 +269,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     }
     if (!state.found.hue && !state.scanning.hue) setTimeout(() => scan('hue'), 0);
     const found = state.found.hue || [];
-    const host = h('input', { type: 'text', spellcheck: 'false', placeholder: t('e.g. {example}', { example: '192.168.1.20' }), value: hueManual.host });
+    const host = h('input', { type: 'text', spellcheck: 'false', autocorrect: 'off', placeholder: t('e.g. {example}', { example: '192.168.1.20' }), value: hueManual.host });
     const pairButton = h('button.btn.wide', { onclick: () => pairHue({ host: hueManual.host.trim(), name: 'Hue Bridge' }), disabled: !isNative || !hueManual.host.trim() }, t('Pair'));
     host.addEventListener('input', () => { hueManual.host = host.value; pairButton.disabled = !isNative || !host.value.trim(); });
     return [
@@ -305,8 +305,8 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       input.addEventListener('input', () => { hb[key] = input.value; button.disabled = !ready(); });
       return input;
     };
-    const url = field({ type: 'url', spellcheck: 'false', placeholder: 'http://homebridge.local:8581' }, 'url');
-    const user = field({ type: 'text', spellcheck: 'false', autocomplete: 'username', placeholder: 'admin' }, 'username');
+    const url = field({ type: 'url', spellcheck: 'false', autocorrect: 'off', placeholder: 'http://homebridge.local:8581' }, 'url');
+    const user = field({ type: 'text', spellcheck: 'false', autocorrect: 'off', autocomplete: 'username', placeholder: 'admin' }, 'username');
     const password = field({ type: 'password', autocomplete: 'current-password' }, 'password');
     const code = field({ type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, placeholder: '123456' }, 'code');
     const ready = () => isNative && !hb.busy && hb.url.trim()
@@ -372,7 +372,7 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       deviceList('roborock')];
     }
     if (info.needsSignIn && !rr.email) rr.email = info.email || '';
-    const email = h('input', { type: 'email', spellcheck: 'false', autocomplete: 'username', autocapitalize: 'off', placeholder: 'you@example.com', value: rr.email });
+    const email = h('input', { type: 'email', spellcheck: 'false', autocorrect: 'off', autocomplete: 'username', autocapitalize: 'off', placeholder: 'you@example.com', value: rr.email });
     const code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, placeholder: '123456', value: rr.code });
     const canSend = () => isNative && !rr.busy && rr.email.trim().includes('@');
     const canConnect = () => canSend() && rr.sent === rr.email.trim() && rr.code.trim().length >= 6;
