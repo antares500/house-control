@@ -23,7 +23,7 @@ export const STAGE_BG = '#0a0e1a';
 export function fondoEscenario() {
   if (estiloCasa() === 'arcilla') return temaInterfaz() === 'claro' ? '#e8ecf2' : '#232936';
   if (temaInterfaz() === 'claro') return '#dfe6f0';
-  if (estiloCasa() === 'contraste') return '#000000';
+  if (estiloCasa() === 'contraste') return '#f0dcbc'; // marfil tostado: maqueta iluminada, no silueta
   if (temaInterfaz() === 'sepia') return '#3a2a16';
   return STAGE_BG;
 }
@@ -277,7 +277,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   }
 
   // Ambiente nocturno: suficiente para leer el modelo con todas las lámparas apagadas.
-  const luminoso = temaInterfaz() === 'claro' || estiloCasa() === 'arcilla';
+  const luminoso = temaInterfaz() === 'claro' || estiloCasa() === 'arcilla' || estiloCasa() === 'contraste';
   scene.add(new THREE.HemisphereLight(luminoso ? 0xffffff : 0x8ea6ff,
     luminoso ? 0xcfd6e2 : 0x0b0e17, luminoso ? 0.95 : 0.42));
   const moon = new THREE.DirectionalLight(luminoso ? 0xfff2df : 0xa9c0ff, luminoso ? 1.1 : 0.6);
@@ -296,9 +296,14 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   const hemi = scene.children.find((o) => o.isHemisphereLight);
   window.addEventListener('hc-apariencia', () => {
     scene.background = new THREE.Color(fondoEscenario());
-    const luz = temaInterfaz() === 'claro' || estiloCasa() === 'arcilla';
-    if (hemi) hemi.intensity = estiloCasa() === 'contraste' ? 1.25 : luz ? 0.95 : 0.42;
-    moon.intensity = estiloCasa() === 'contraste' ? 1.5 : luz ? 1.1 : 0.6;
+    const luz = temaInterfaz() === 'claro' || estiloCasa() === 'arcilla' || estiloCasa() === 'contraste';
+    if (hemi) {
+      hemi.intensity = estiloCasa() === 'contraste' ? 1.05 : luz ? 0.95 : 0.42;
+      hemi.color.set(luz ? 0xfff4e0 : 0x8ea6ff);
+      hemi.groundColor.set(luz ? 0xe2cda8 : 0x0b0e17);
+    }
+    moon.intensity = estiloCasa() === 'contraste' ? 1.2 : luz ? 1.1 : 0.6;
+    moon.color.set(luz ? 0xfff2df : 0xa9c0ff);
   });
 
   /* ---------- posprocesado ---------- */

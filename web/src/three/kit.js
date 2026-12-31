@@ -8,7 +8,9 @@ const materials = new Map();
 // Estilo de la casa (Ajustes › Apariencia): realista deja el color tal
 // cual; arcilla blanca lo lleva a un blanco cálido mate conservando
 // solo la luminosidad (maqueta de arcilla, las luces siguen luciendo
-// por su emissive); alto contraste satura y separa claros de oscuros.
+// por su emissive); alto contraste conserva el tono de cada objeto,
+// lo aviva sin chillar y separa la luminosidad en bandas con suelo
+// mínimo: ningún color cae a negro y la casa sigue acogedora.
 export function colorEstilo(color) {
   const estilo = estiloCasa();
   if (estilo === 'realista') return color;
@@ -16,8 +18,14 @@ export function colorEstilo(color) {
   const hsl = {};
   c.getHSL(hsl);
   if (estilo === 'arcilla') c.setHSL(0.09, 0.08, 0.72 + hsl.l * 0.24);
-  else c.setHSL(hsl.h, Math.min(1, hsl.s * 2.2 + 0.35),
-    hsl.l < 0.45 ? hsl.l * 0.28 : 0.72 + (hsl.l - 0.45) * 0.5);
+  else {
+    // Bandas separadas pero cálidas: oscuros en marrón/azul profundo
+    // legible (nunca mancha negra), claros en crema, medios vivos.
+    const l = hsl.l < 0.3 ? 0.22 + hsl.l * 0.45
+      : hsl.l < 0.55 ? 0.42 + (hsl.l - 0.3) * 0.8
+      : 0.72 + (hsl.l - 0.55) * 0.5;
+    c.setHSL(hsl.h, Math.min(0.85, hsl.s * 1.45 + 0.12), Math.min(0.94, l));
+  }
   return `#${c.getHexString()}`;
 }
 
@@ -161,8 +169,8 @@ export function floorMaterial(kind) {
       ? new THREE.MeshStandardMaterial({ color: '#f2ede4', roughness: 0.95 })
       : new THREE.MeshStandardMaterial({
         map: FLOORS[name](),
-        // Alto contraste: la textura se tiñe más viva y oscura.
-        color: estilo === 'contraste' ? '#ffe600' : '#ffffff',
+        // Alto contraste: tinte miel cálido, veta y juntas visibles.
+        color: estilo === 'contraste' ? '#ffd9a3' : '#ffffff',
         roughness: name === 'tile' || name === 'stone' ? 0.55 : 0.75,
       }));
   }
@@ -217,7 +225,7 @@ window.addEventListener('hc-apariencia', () => {
     if (estilo === 'arcilla') { m.map = null; m.color.set('#f2ede4'); }
     else {
       if (!m.map) m.map = FLOORS[name]();
-      m.color.set(estilo === 'contraste' ? '#ffe600' : '#ffffff');
+      m.color.set(estilo === 'contraste' ? '#ffd9a3' : '#ffffff');
     }
     m.needsUpdate = true;
   }
