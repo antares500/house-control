@@ -43,7 +43,7 @@ struct NewHomeView: View {
                     .presentationDragIndicator(.visible)
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.esquema)
     }
 
     private var contenido: some View {

@@ -243,4 +243,16 @@ final class AutonomiaTests: XCTestCase {
         XCTAssertEqual(contador.intentos, 3)
         XCTAssertEqual(contador.esperas, [1, 2])
     }
+
+    /// -999 «Operación cancelada» no es un error de la cuenta: queda
+    /// reconectando y el mensaje es humano, sin volcado técnico.
+    func testCanceladaNoEsError() {
+        let estado = CoordinadorAutoconexion.clasificar(
+            URLError(.cancelled), now: { Date() })
+        XCTAssertEqual(estado, .reconectando)
+        let mensaje = CoordinadorAutoconexion.mensajeHumano(
+            URLError(.notConnectedToInternet))
+        XCTAssertFalse(mensaje.contains("NSURLError"))
+        XCTAssertTrue(mensaje.contains("internet"))
+    }
 }

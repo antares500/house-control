@@ -13,7 +13,7 @@ import { FESTIVE_PALETTES, FESTIVE_EFFECTS } from '../config.js';
 import { t, tc, tn, formatDuration, formatNumber } from '../i18n.js';
 import { haptic, isPhone, isNative, post } from '../bridge.js';
 import { createCameraFeeds, cameraSheet, cameraTile } from './camera.js';
-import { christmasSeason } from '../config.js';
+import { christmasSeason, FESTIVIDADES, temporadaFestividad } from '../config.js';
 import { vacuumTile, vacuumSheet, vacuumStatus, VACUUM_COLOR } from './vacuum.js';
 import { tvTile, tvSheet, tvStatus, tvColor } from './tv.js';
 
@@ -341,6 +341,37 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     }, icon('tree', 19), h('span', t('Christmas')))
     : null;
   if (christmas) scenes.append(christmas);
+  // Modos de ambiente tras las escenas: niebla siempre, y cada festividad
+  // en su temporada (Reyes, Año Nuevo europeo y chino, Carnaval, San Juan,
+  // Orgullo, 8M). Una festividad cada vez; la niebla se combina con ella.
+  const FESTIVIDAD_BOTON = {
+    reyes: ['star', 'Three Kings', 'Three Kings mode'],
+    anonuevo: ['sparkles', 'New Year', 'New Year mode'],
+    chino: ['lantern', 'Chinese New Year', 'Chinese New Year mode'],
+    carnaval: ['mask', 'Carnival', 'Carnival mode'],
+    sanjuan: ['heat', 'Midsummer', 'Midsummer mode'],
+    orgullo: ['rainbow', 'Pride', 'Pride mode'],
+    ochoeme: ['ribbon', '8M', '8M mode'],
+  };
+  const nieblaBoton = h('button.scene.modo', {
+    'aria-label': t('Fog mode'),
+    onclick: () => { haptic('medium'); store.setNiebla(!state.modos?.niebla); },
+  }, icon('fog', 19), h('span', t('Fog')));
+  scenes.append(nieblaBoton);
+  const festividadBotones = new Map();
+  for (const id of FESTIVIDADES) {
+    if (!temporadaFestividad(id) && state.modos?.festividad !== id) continue;
+    const [icono, nombre, aria] = FESTIVIDAD_BOTON[id];
+    const boton = h('button.scene.modo', {
+      'aria-label': t(aria),
+      onclick: () => {
+        haptic('medium');
+        store.setFestividad(state.modos?.festividad === id ? null : id);
+      },
+    }, icon(icono, 19), h('span', t(nombre)));
+    festividadBotones.set(id, boton);
+    scenes.append(boton);
+  }
   if (!config.scenes.length && !christmas) {
     scenes.style.display = 'none';
     dock.classList.add('peek-rooms'); // sin escenas, la fila del vistazo son las habitaciones
@@ -967,6 +998,13 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     for (const [id, b] of sceneButtons) b.classList.toggle('active', store.sceneActive(id));
     if (christmas) { christmas.classList.toggle('active', state.festive); christmas.setAttribute('aria-pressed', String(state.festive)); }
     card.classList.toggle('festive', state.festive);
+    nieblaBoton.classList.toggle('active', state.modos?.niebla === true);
+    nieblaBoton.setAttribute('aria-pressed', String(state.modos?.niebla === true));
+    for (const [id, boton] of festividadBotones) {
+      const activa = state.modos?.festividad === id;
+      boton.classList.toggle('active', activa);
+      boton.setAttribute('aria-pressed', String(activa));
+    }
 
     for (const [id, { b, count }] of roomButtons) {
       b.classList.toggle('active', ui.room === id);

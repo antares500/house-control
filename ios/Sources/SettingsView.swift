@@ -20,6 +20,10 @@ struct SettingsView: View {
     /// Orden de «Tus casas» tal como lo dejó la persona con Editar. Solo
     /// ordena este listado; qué casa se muestra lo decide tocarla.
     @AppStorage("ordenCasasAjustes") private var ordenCasas = ""
+    /// Apariencia: tema, estilo de la casa 3D y acento (Theme.swift).
+    @AppStorage("apariencia.tema") private var temaApariencia = "oscuro"
+    @AppStorage("apariencia.estiloCasa") private var estiloCasa = "realista"
+    @AppStorage("apariencia.acento") private var acento = "#3d8bff"
     /// «Añadir conexión» abre su propia ventana; nada se despliega
     /// abajo en Ajustes.
     @State private var nuevaConexion = false
@@ -70,7 +74,7 @@ struct SettingsView: View {
         }
         .presentationBackground(Theme.background)
         .presentationDragIndicator(.visible)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.esquema)
         // «Nueva casa» abre su ventana: tarjetas descriptivas con
         // cada vía (dispositivos, plano, ejemplos, LiDAR, IA).
         .sheet(isPresented: $newHome) { ConectarPrimeroView().environment(model) }
@@ -81,9 +85,8 @@ struct SettingsView: View {
             EditarCasaView(
                 nombre: model.customPlanName
                     ?? String(localized: "My home", comment: "Nombre de la casa propia del usuario mientras no tiene ninguno"),
-                ubicacion: ubicacionCasaPropia ?? "") { nombre, ubicacion in
-                guardarCasaPropia(nombre: nombre, ubicacion: ubicacion)
-            }
+                direccion: model.customPlanDireccion ?? "",
+                modo: model.customPlanModoEntorno)
             .environment(model)
         }
         .alert("Selecciona tu casa primero", isPresented: $avisoEditarCasa) {
@@ -350,15 +353,6 @@ struct SettingsView: View {
         else { avisoEditarCasa = true }
     }
 
-    private func guardarCasaPropia(nombre: String, ubicacion: String) {
-        guard model.activePlan == "custom", var plan = model.currentPlan else { return }
-        plan["name"] = nombre
-        let limpia = ubicacion.trimmingCharacters(in: .whitespaces)
-        if limpia.isEmpty { plan.removeValue(forKey: "location") }
-        else { plan["location"] = limpia }
-        do { try model.savePlan(plan) }
-        catch { problem = error.localizedDescription }
-    }
 
     private var restoreMessage: String {
         guard let mac = model.macName else {
@@ -708,6 +702,45 @@ struct SettingsView: View {
         return String(localized: "Home Assistant, Hue, Homebridge and Roborock set up here or on your paired computer work on both, shared over your encrypted link.")
     }
 
+    /// Una fila de Apariencia: título y opciones en cápsulas; al
+    /// tocar una se guarda y la casa 3D se recarga con ella.
+    private func selectorApariencia(symbol: String, titulo: String,
+                                    opciones: [(String, String)],
+                                    valor: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                IconBadge(symbol: symbol, tint: Theme.accent)
+                Text(verbatim: titulo)
+                    .font(.system(size: 16.5, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+            }
+            HStack(spacing: 8) {
+                ForEach(opciones, id: \.0) { opcion in
+                    Button {
+                        valor.wrappedValue = opcion.0
+                        model.aplicarApariencia()
+                    } label: {
+                        Text(verbatim: opcion.1)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(valor.wrappedValue == opcion.0
+                                             ? .white : Theme.text)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 34)
+                            .background(valor.wrappedValue == opcion.0
+                                        ? AnyShapeStyle(Theme.accent)
+                                        : AnyShapeStyle(Theme.surfaceHigh),
+                                        in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.leading, 52)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     // MARK: - App
 
     /// La app en un solo contenedor de filas tranquilas: idioma,
@@ -718,6 +751,43 @@ struct SettingsView: View {
         VStack(spacing: 10) {
             SectionTitle(verbatim: "App")
             Card {
+                selectorApariencia(
+                    symbol: "circle.lefthalf.filled", titulo: "Tema",
+                    opciones: [("oscuro", "Oscuro"), ("sepia", "Sepia"), ("claro", "Claro")],
+                    valor: $temaApariencia)
+                RowDivider()
+                selectorApariencia(
+                    symbol: "house.fill", titulo: "Casa 3D",
+                    opciones: [("arcilla", "Arcilla blanca"), ("realista", "Realista"),
+                               ("contraste", "Alto contraste")],
+                    valor: $estiloCasa)
+                RowDivider()
+                HStack(spacing: 14) {
+                    IconBadge(symbol: "paintpalette.fill", tint: Theme.accent)
+                    Text(verbatim: "Color de acento")
+                        .font(.system(size: 16.5, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                    Spacer(minLength: 8)
+                    ForEach(["#3d8bff", "#ff7a59", "#ffb46b", "#4ade80",
+                             "#c084fc", "#f472b6"], id: \.self) { hex in
+                        Button {
+                            acento = hex
+                            model.aplicarApariencia()
+                        } label: {
+                            Circle()
+                                .fill(Color(hex: hex) ?? Theme.accent)
+                                .frame(width: 26, height: 26)
+                                .overlay(Circle().strokeBorder(
+                                    Theme.text.opacity(acento == hex ? 0.9 : 0),
+                                    lineWidth: 2))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(verbatim: "Acento \(hex)"))
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 66)
+                RowDivider()
                 NavigationLink(value: SettingsRoute.language) {
                     LanguageRow { detalle in
                         filaTranquila(symbol: "character.bubble.fill", tint: Theme.accent,
@@ -857,21 +927,30 @@ struct SettingsView: View {
     }
 }
 
-/// Editar el nombre y la ubicación de tu casa. La ubicación es una nota
-/// tuya en el plano («Calle Mayor 3, 2º»): viaja con la casa al
-/// ordenador enlazado y no se usa para buscar nada.
+/// Editar tu casa: el nombre es tuyo y la dirección un campo
+/// secundario bajo él. Con la dirección se busca en CartoCiudad y
+/// el Catastro devuelve la referencia, el modelo 3D bruto exterior
+/// con los locales que componen el inmueble y la calle real; tú
+/// eliges si la casa se ve en su edificio sobre esa calle o a ras
+/// de tierra como siempre. Lo dibujado no se toca.
 struct EditarCasaView: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var nombre: String
-    @State private var ubicacion: String
-    let alGuardar: (String, String) -> Void
+    @State private var direccion: String
+    @State private var modo: Catastro.ModoEntorno
+    @State private var candidatos: [Catastro.Candidato] = []
+    @State private var casa: Catastro.CasaCompleta?
+    @State private var vivienda: Catastro.Vivienda?
+    @State private var buscando = false
+    @State private var problema: String?
     @FocusState private var foco: Bool
 
-    init(nombre: String, ubicacion: String,
-         alGuardar: @escaping (String, String) -> Void) {
+    init(nombre: String, direccion: String,
+         modo: Catastro.ModoEntorno) {
         _nombre = State(initialValue: nombre)
-        _ubicacion = State(initialValue: ubicacion)
-        self.alGuardar = alGuardar
+        _direccion = State(initialValue: direccion)
+        _modo = State(initialValue: modo)
     }
 
     var body: some View {
@@ -889,23 +968,79 @@ struct EditarCasaView: View {
                                     .focused($foco)
                                     .submitLabel(.next)
                             }
-                            InputField(title: "Ubicación (opcional)", text: $ubicacion,
-                                       prompt: "Calle, barrio o ciudad",
+                            InputField(title: "Dirección (opcional)",
+                                       text: $direccion,
+                                       prompt: "Calle, número, municipio…",
                                        focused: false) {
-                                TextField("", text: $ubicacion)
+                                TextField("", text: $direccion)
                                     .autocorrectionDisabled()
                                     .textInputAutocapitalization(.words)
-                                    .submitLabel(.done)
-                                    .onSubmit(guardar)
+                                    .submitLabel(.search)
+                                    .onSubmit(buscar)
+                                    .onChange(of: direccion) { _, nueva in
+                                        // Otra dirección, otro inmueble:
+                                        // lo resuelto ya no vale. La que
+                                        // devuelve el Catastro al elegir
+                                        // un candidato sí vale.
+                                        if nueva != casa?.direccion {
+                                            casa = nil
+                                            vivienda = nil
+                                            candidatos = []
+                                        }
+                                    }
+                            }
+                            if !direccion.trimmingCharacters(
+                                in: .whitespaces).isEmpty {
+                                Button { buscar() } label: {
+                                    Label("Buscar en el Catastro",
+                                          systemImage: "magnifyingglass")
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(buscando)
+                            }
+                            if buscando {
+                                ProgressView(
+                                    "Buscando en la cartografía pública…")
+                            }
+                            if let problema {
+                                Text(problema)
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(Theme.red)
                             }
                         }
                     }
-                    Footnote(text: "La ubicación se guarda en tu plano y viaja con él a tu ordenador enlazado. No se envía a ningún servicio de mapas.")
+                    if !candidatos.isEmpty { listaCandidatos }
+                    if let casa { resumen(casa) }
+                    if let casa, casa.viviendas.count > 1 {
+                        listaViviendas(casa)
+                    }
+                    Card(padding: 16) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Cómo se ve tu casa")
+                                .font(.system(size: 15.5,
+                                              weight: .semibold))
+                                .foregroundStyle(Theme.text)
+                            Picker("Cómo se ve tu casa", selection: $modo) {
+                                ForEach(Catastro.ModoEntorno.allCases,
+                                        id: \.self) { opcion in
+                                    Text(opcion.etiqueta).tag(opcion)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            Text(modo == .realista
+                                ? "En su planta, dentro del edificio del Catastro, con la calle real, los vecinos y los árboles alrededor."
+                                : "A ras de tierra, como hasta ahora, sin edificio ni calle aunque pongas la dirección.")
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
+                    Footnote(text: "La dirección se guarda en tu plano como dato secundario, nunca como nombre, y viaja con él a tu ordenador enlazado. Solo se envía a CartoCiudad y al Catastro cuando pulsas Buscar. \(Catastro.CasaCompleta.atribucion)")
                     Button { guardar() } label: {
                         Label("Guardar", systemImage: "checkmark")
                     }
                     .buttonStyle(PrimaryButtonStyle())
-                    .disabled(nombre.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(nombre.trimmingCharacters(
+                        in: .whitespaces).isEmpty || buscando)
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
@@ -926,11 +1061,166 @@ struct EditarCasaView: View {
         .presentationBackground(Theme.background)
         .presentationDragIndicator(.visible)
         .presentationDetents([.medium, .large])
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.esquema)
+    }
+
+    private var listaCandidatos: some View {
+        Card {
+            ForEach(Array(candidatos.enumerated()),
+                    id: \.element.id) { indice, candidato in
+                if indice > 0 { RowDivider() }
+                Button { elegir(candidato) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(candidato.direccion)
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                        Text([candidato.codigoPostal, candidato.municipio]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(RowButtonStyle())
+            }
+        }
+    }
+
+    /// Lo que el Catastro devuelve de esa dirección, de un vistazo.
+    private func resumen(_ casa: Catastro.CasaCompleta) -> some View {
+        Card(padding: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Encontrado en el Catastro",
+                      systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .foregroundStyle(Theme.green)
+                Text("Referencia \(casa.referencia)")
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(Theme.muted)
+                if let edificio = casa.edificios.first,
+                   let plantas = edificio.plantas {
+                    Text("Edificio de \(plantas) plantas"
+                        + (edificio.uso.map { " · \($0)" } ?? "")
+                        + (edificio.ano.map { " · \($0)" } ?? ""))
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(Theme.muted)
+                }
+                if !casa.viviendas.isEmpty {
+                    Text("\(casa.viviendas.count) locales componen el inmueble")
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(Theme.muted)
+                }
+                if let calle = Catastro.calleDeDireccion(casa.direccion) {
+                    Text("Calle real: \(calle), con \(casa.vecinos.count) edificios vecinos y \(casa.arboles.count) árboles alrededor")
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(Theme.muted)
+                }
+                ForEach(casa.avisos, id: \.self) { aviso in
+                    Text(aviso)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.warm)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// Piso y puerta entre los locales del inmueble.
+    private func listaViviendas(_ casa: Catastro.CasaCompleta) -> some View {
+        VStack(spacing: 10) {
+            SectionTitle(verbatim: "¿Cuál es tu vivienda?")
+            Card {
+                ForEach(Array(casa.viviendas.enumerated()),
+                        id: \.element.id) { indice, local in
+                    if indice > 0 { RowDivider() }
+                    Button { vivienda = local } label: {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(local.etiqueta)
+                                    .font(.system(size: 15.5,
+                                                  weight: .semibold))
+                                    .foregroundStyle(Theme.text)
+                                Text([local.uso,
+                                      local.superficie.map {
+                                          "\(Int($0)) m²"
+                                      }]
+                                    .compactMap { $0 }
+                                    .joined(separator: " · "))
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(Theme.muted)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: vivienda?.id == local.id
+                                ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 22))
+                                .foregroundStyle(vivienda?.id == local.id
+                                    ? Theme.accent : Theme.faint)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(RowButtonStyle())
+                }
+            }
+        }
+    }
+
+    private func buscar() {
+        let texto = direccion.trimmingCharacters(in: .whitespaces)
+        guard !texto.isEmpty, !buscando else { return }
+        buscando = true
+        problema = nil
+        Task { @MainActor in
+            defer { buscando = false }
+            do {
+                if Catastro.pareceReferencia(texto) {
+                    casa = try await Catastro.casaCompleta(
+                        referencia: texto)
+                    direccion = casa?.direccion ?? texto
+                    candidatos = []
+                } else {
+                    candidatos = try await Catastro.buscarDireccion(texto)
+                    if candidatos.count == 1, let unico = candidatos.first {
+                        elegir(unico)
+                    }
+                }
+                vivienda = casa?.viviendas.count == 1
+                    ? casa?.viviendas.first : vivienda
+            } catch {
+                problema = error.localizedDescription
+            }
+        }
+    }
+
+    private func elegir(_ candidato: Catastro.Candidato) {
+        guard !buscando else { return }
+        buscando = true
+        problema = nil
+        Task { @MainActor in
+            defer { buscando = false }
+            do {
+                casa = try await Catastro.casaDeCandidato(candidato)
+                direccion = casa?.direccion ?? candidato.direccion
+                candidatos = []
+                vivienda = casa?.viviendas.count == 1
+                    ? casa?.viviendas.first : nil
+            } catch {
+                problema = error.localizedDescription
+            }
+        }
     }
 
     private func guardar() {
-        alGuardar(nombre.trimmingCharacters(in: .whitespaces), ubicacion)
-        dismiss()
+        do {
+            try model.guardarCasaDireccion(
+                nombre: nombre.trimmingCharacters(in: .whitespaces),
+                direccion: casa?.direccion ?? direccion,
+                casa: casa, vivienda: vivienda, modo: modo)
+            dismiss()
+        } catch {
+            problema = error.localizedDescription
+        }
     }
 }

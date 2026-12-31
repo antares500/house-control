@@ -285,6 +285,122 @@ function streetMap(building, cx, cz) {
   return plane;
 }
 
+// Extruye un contorno [x, z]… desde `y0` hasta `y0 + altura`: el volumen bruto de
+// un edificio del Catastro o de un vecino de OSM, sin inventar fachada.
+function volumen(contorno, y0, altura, material) {
+  const forma = new THREE.Shape();
+  contorno.forEach(([x, z], i) => (i === 0 ? forma.moveTo(x, z) : forma.lineTo(x, z)));
+  forma.closePath();
+  const geo = new THREE.ExtrudeGeometry(forma, { depth: altura, bevelEnabled: false });
+  geo.rotateX(Math.PI / 2); // la extrusión baja desde y0; el contorno queda en XZ
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.position.y = y0 + altura;
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+
+function contornoLinea(contorno, y, color, opacity = 0.9) {
+  const pts = [...contorno, contorno[0]].map(([x, z]) => new THREE.Vector3(x, y, z));
+  const linea = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
+  return linea;
+}
+
+// La calle real y el modelo bruto exterior (config.entorno, ya mapeado al plano):
+// trazado de calles de CartoCiudad/OSM, parcela y edificios del Catastro, vecinos
+// con su altura y árboles, todo apoyado en `calleY`. La vivienda se señala con su
+// banda ámbar en y = 0 y los locales de planta baja con la suya a pie de calle;
+// por encima de la vivienda el resto del edificio se insinúa translúcido para no
+// tapar las habitaciones. Sin entorno no se inventa nada de esto.
+function entornoReal(config, calleY) {
+  const e = config.entorno;
+  const group = new THREE.Group();
+  if (!e) return group;
+  const { floor, floors, floorHeight } = config.building;
+  // Calles: cinta de asfalto sobre el trazado real, con su eje discontinuo.
+  const asfalto = mat('#232936', { rough: 0.98 });
+  for (const calle of e.calles) {
+    const pts = calle.linea;
+    const pos = [];
+    const idx = [];
+    for (let i = 0; i < pts.length; i++) {
+      const [x, z] = pts[i];
+      const [px, pz] = pts[Math.max(0, i - 1)];
+      const [nx, nz] = pts[Math.min(pts.length - 1, i + 1)];
+      let dx = nx - px; let dz = nz - pz;
+      const len = Math.hypot(dx, dz) || 1;
+      dx /= len; dz /= len;
+      const ancho = 2.6;
+      pos.push(x - dz * ancho, calleY + 0.02, z + dx * ancho,
+        x + dz * ancho, calleY + 0.02, z - dx * ancho);
+      if (i > 0) {
+        const a = (i - 1) * 2;
+        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const cinta = new THREE.Mesh(geo, asfalto);
+    cinta.receiveShadow = true;
+    group.add(cinta);
+  }
+  if (e.parcela) group.add(contornoLinea(e.parcela, calleY + 0.05, '#e8b877', 0.75));
+  // Vecinos: volumen bruto con su altura cartografiada.
+  const vecinoMat = new THREE.MeshStandardMaterial({
+    color: '#39415c', roughness: 0.95, transparent: true, opacity: 0.92,
+    emissive: '#141a2c', emissiveIntensity: 0.5, side: THREE.DoubleSide,
+  });
+  for (const vecino of e.vecinos) {
+    group.add(volumen(vecino.contorno, calleY, vecino.altura, vecinoMat));
+  }
+  // Árboles de la calle donde OSM los tiene.
+  const tronco = mat('#4a3826', { rough: 1 });
+  const copa = mat('#2e5d3a', { rough: 1 });
+  for (const [x, z] of e.arboles.slice(0, 80)) {
+    const arbol = new THREE.Group();
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 1.6, 6), tronco);
+    t.position.y = 0.8;
+    const c = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 8), copa);
+    c.position.y = 2.3;
+    c.castShadow = true;
+    arbol.add(t, c);
+    arbol.position.set(x, calleY, z);
+    group.add(arbol);
+  }
+  // El edificio propio: bajo la vivienda ya lo baja buildingBelow cuando hay
+  // planta alta; aquí van la banda de locales a pie de calle, la de la vivienda
+  // y lo que queda por encima, translúcido.
+  const propio = e.edificios[0];
+  if (propio) {
+    const hayLocales = e.locales.some((l) => l.planta === 0);
+    if (hayLocales && floor > 0) {
+      group.add(volumen(propio.contorno, calleY, floorHeight,
+        new THREE.MeshStandardMaterial({
+          color: '#7a5a34', roughness: 0.9, transparent: true, opacity: 0.55,
+          emissive: '#e8b877', emissiveIntensity: 0.25, side: THREE.DoubleSide,
+        })));
+    }
+    group.add(contornoLinea(propio.contorno, 0.04, '#ffb46b', 0.95));
+    const encima = floors && floor != null ? floors - floor - 1 : 0;
+    if (encima > 0) {
+      const alto = encima * floorHeight;
+      group.add(volumen(propio.contorno, config.wallHeight + 0.35, alto,
+        new THREE.MeshStandardMaterial({
+          color: '#4a5878', roughness: 0.95, transparent: true, opacity: 0.30,
+          side: THREE.DoubleSide, depthWrite: false,
+        })));
+    }
+    // Los demás edificios de la parcela, enteros y brutos.
+    for (const otro of e.edificios.slice(1)) {
+      group.add(volumen(otro.contorno, calleY, otro.altura, vecinoMat));
+    }
+  }
+  return group;
+}
+
 // Una planta de la casa, apoyada en y = 0: `level` es uno de config.levels. La más baja
 // se apoya en un zócalo; una planta sobre ella descansa en una losa bajo cada una de sus habitaciones.
 // Las paredes exteriores que miran a la cámara se hunden hasta un bordillo para que las habitaciones sigan a la vista: `view()` dice
@@ -299,16 +415,23 @@ export function buildHouse(config, level = config.levels[0]) {
   const { minX, minZ, maxX, maxZ } = level.bounds;
 
   if (level.elevation === 0 && !(config.building?.baseElevation > 0)) {
-    // Planta baja (o sin datos del edificio): zócalo sobre el que se apoya el modelo.
+    // Planta baja, sin datos del edificio o a ras de tierra por elección: zócalo
+    // sobre el que se apoya el modelo. En modo realista la calle de verdad, los
+    // vecinos y los árboles rodean el zócalo a su altura.
     const plinth = box(maxX - minX + 0.7, 0.3, maxZ - minZ + 0.7, mat('#141927', { rough: 0.9 }), { r: 0.12 });
     at(plinth, (minX + maxX) / 2, -0.305, (minZ + maxZ) / 2);
     plinth.receiveShadow = true;
     group.add(plinth);
+    if (config.entorno) group.add(entornoReal(config, -0.3));
   } else if (level.elevation === 0) {
-    // Planta alta: nada de suelo genérico bajo la vivienda. El edificio baja desde su losa
-    // hasta la calle —fachada con las ventanas de las plantas de debajo— y la calle queda
-    // abajo del todo, a la altura que dicen los datos del plano (config.building).
+    // Planta alta en modo realista: nada de suelo genérico bajo la vivienda. El edificio
+    // baja desde su losa hasta la calle real —fachada con las ventanas de las plantas de
+    // debajo, locales a pie de calle, vecinos y árboles del entorno— a la altura que
+    // dicen los datos del plano (config.building).
     group.add(buildingBelow(config, level.bounds));
+    if (config.entorno) {
+      group.add(entornoReal(config, -config.building.baseElevation));
+    }
   } else {
     const slab = mat('#1d2232', { rough: 0.9 });
     for (const r of rooms) {

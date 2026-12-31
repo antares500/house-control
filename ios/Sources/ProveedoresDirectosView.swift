@@ -96,10 +96,20 @@ struct VistaMarcaProveedora: View {
                 estado
                 if let paso { pasoGuiado(paso) }
                 if gestor.estaConectada(marca) {
-                    dispositivos
+                    // Pulsar una conexión enseña primero sus casas y
+                    // sus dispositivos, no el formulario de acceso.
                     SeccionEnlazarCasasMarca(gestor: gestor, marca: marca)
+                    dispositivos
+                    DisclosureGroup {
+                        formulario
+                    } label: {
+                        Text(verbatim: "Volver a conectar")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                    }
+                } else {
+                    formulario
                 }
-                formulario
                 notaHonesta
                 if gestor.estaConectada(marca) || gestor.estaConfigurada(marca) {
                     botonDesconectar
@@ -202,32 +212,50 @@ struct VistaMarcaProveedora: View {
     }
 
     private var dispositivos: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 18) {
             SectionTitle(verbatim: "Dispositivos")
-            Card {
-                let lista = gestor.dispositivos(de: marca)
-                if lista.isEmpty {
+            if gestor.dispositivos(de: marca).isEmpty {
+                Card {
                     Text(verbatim: "La cuenta no ha devuelto dispositivos.")
                         .font(.system(size: 15)).foregroundStyle(Theme.muted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
-                } else {
-                    ForEach(Array(lista.enumerated()), id: \.element.id) { indice, dispositivo in
-                        if indice > 0 { RowDivider() }
-                        FilaDispositivoProveedor(
-                            dispositivo: dispositivo,
-                            alCambiarEncendido: { encendido in
-                                cambiarEncendido(dispositivo, encendido: encendido)
-                            })
-                            .contentShape(Rectangle())
-                            .onTapGesture { dispositivoAbierto = dispositivo }
+                }
+            }
+            // Agrupados por la casa de la cuenta y, dentro, por
+            // habitación: tocar uno abre su detalle de familia
+            // (cámara, enchufe, lámpara, tele…) con sus datos.
+            ForEach(gestor.casasDeMarca(marca)) { casa in
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "house.fill")
+                            .foregroundStyle(Theme.warm)
+                        Text(verbatim: casa.nombre)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                        Text(verbatim: "\(casa.dispositivos.count)")
+                            .font(.system(size: 13)).foregroundStyle(Theme.muted)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 6)
+                    Card {
+                        ForEach(Array(casa.dispositivos.enumerated()),
+                                id: \.element.id) { indice, dispositivo in
+                            if indice > 0 { RowDivider() }
+                            FilaDispositivoProveedor(
+                                dispositivo: dispositivo,
+                                alCambiarEncendido: { encendido in
+                                    cambiarEncendido(dispositivo, encendido: encendido)
+                                })
+                                .contentShape(Rectangle())
+                                .onTapGesture { dispositivoAbierto = dispositivo }
+                        }
                     }
                 }
             }
-            Footnote(text: "Los canales de una regleta y los hijos de una "
-                + "pasarela aparecen como dispositivos propios, con su "
-                + "padre indicado. En «Casas y dispositivos» se asignan a "
-                + "tus casas y habitaciones, mezclando marcas.")
+            Footnote(text: "Toca un dispositivo para ver qué es y sus "
+                + "datos. Los canales de una regleta y los hijos de una "
+                + "pasarela aparecen como dispositivos propios.")
         }
     }
 
@@ -994,6 +1022,7 @@ struct FilaDispositivoProveedor: View {
 
     private var detalle: String {
         var partes: [String] = []
+        partes.append(dispositivo.familia.nombre)
         partes.append(dispositivo.provider.displayName)
         if let casa = dispositivo.homeName, !casa.isEmpty { partes.append(casa) }
         if let habitacion = dispositivo.roomName, !habitacion.isEmpty {

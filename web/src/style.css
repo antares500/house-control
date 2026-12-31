@@ -35,6 +35,45 @@
   color-scheme: dark;
 }
 
+/* Temas de interfaz (Ajustes › Apariencia): sepia cálido y claro.
+   El oscuro es el :root de arriba, el diseño original. */
+:root[data-tema='sepia'] {
+  --bg: #211a12;
+  --surface: rgba(46, 36, 24, 0.88);
+  --surface-2: rgba(255, 232, 200, 0.06);
+  --surface-3: rgba(255, 232, 200, 0.11);
+  --well: rgba(20, 14, 8, 0.55);
+  --float: rgba(52, 40, 26, 0.72);
+  --text: #f6ecdc;
+  --muted: rgba(246, 236, 220, 0.62);
+  --faint: rgba(246, 236, 220, 0.38);
+  --glass: rgba(255, 232, 200, 0.06);
+  --glass-hi: rgba(255, 232, 200, 0.11);
+  --line: rgba(255, 232, 200, 0.1);
+  --warm: #e8a558;
+  color-scheme: dark;
+}
+:root[data-tema='claro'] {
+  --bg: #eef1f6;
+  --surface: rgba(255, 255, 255, 0.88);
+  --surface-2: rgba(20, 30, 55, 0.05);
+  --surface-3: rgba(20, 30, 55, 0.09);
+  --well: rgba(20, 30, 55, 0.07);
+  --float: rgba(255, 255, 255, 0.78);
+  --text: #16203a;
+  --muted: rgba(22, 32, 58, 0.62);
+  --faint: rgba(22, 32, 58, 0.4);
+  --glass: rgba(20, 30, 55, 0.05);
+  --glass-hi: rgba(20, 30, 55, 0.09);
+  --line: rgba(20, 30, 55, 0.1);
+  --warm: #d97c1e;
+  --ok: #1d9e57;
+  --danger: #d63a2e;
+  --highlight: inset 0 0 0 1px var(--line), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  --shadow-float: 0 24px 54px -16px rgba(30, 45, 80, 0.35), 0 6px 20px -8px rgba(30, 45, 80, 0.25);
+  color-scheme: light;
+}
+
 * { box-sizing: border-box; }
 
 html, body {

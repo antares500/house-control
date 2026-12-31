@@ -25,7 +25,7 @@ struct ScanScreen: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: controller?.phase)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.esquema)
         .onAppear {
             AppDelegate.portraitOnly = true
             if controller == nil, let replay = model.scanReplay {
@@ -509,7 +509,7 @@ private struct ScanDevicePicker: View {
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .presentationBackground(Theme.background.opacity(0.94))
         .presentationDragIndicator(.visible)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.esquema)
         .onDisappear {
             // Deslizado fuera después de cambiar a aire acondicionado: la chincheta sigue el cambio.
             if tag.device == nil, kind != tag.kind, controller.tags.contains(where: { $0.id == tag.id && $0.device == nil && $0.kind == tag.kind }) {

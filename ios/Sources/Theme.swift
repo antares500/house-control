@@ -8,26 +8,77 @@ import SwiftUI
 /// navegación; el único chevron es el de un desplegable real
 /// (`SeccionDesplegable`, hacia abajo) y el del PTZ de una cámara.
 enum Theme {
-    /// Fondo azul oscuro original.
-    static let background = Color(red: 0.039, green: 0.055, blue: 0.102)
-    static let raised = Color(red: 0.075, green: 0.094, blue: 0.157)
-    /// Cristal: velo blanco translúcido sobre el fondo, como `--glass`.
-    static let surface = Color.white.opacity(0.055)
+    // Apariencia elegida en Ajustes › Apariencia y persistida:
+    // tema de interfaz (oscuro, sepia o claro), estilo de la casa 3D
+    // (arcilla, realista o contraste, lo aplica la web) y acento.
+    // Sin elección: oscuro, el diseño original.
+    static var tema: String {
+        UserDefaults.standard.string(forKey: "apariencia.tema") ?? "oscuro"
+    }
+    static var estiloCasa: String {
+        UserDefaults.standard.string(forKey: "apariencia.estiloCasa") ?? "realista"
+    }
+    static var acentoHex: String {
+        UserDefaults.standard.string(forKey: "apariencia.acento") ?? "#3d8bff"
+    }
+    /// Lo que se pasa a la web en el boot y al cambiar en Ajustes.
+    static var aparienciaWeb: [String: String] {
+        ["tema": tema, "estiloCasa": estiloCasa, "acento": acentoHex]
+    }
+    static var esquema: ColorScheme { tema == "claro" ? .light : .dark }
+
+    private static func c(_ r: Double, _ g: Double, _ b: Double) -> Color {
+        Color(red: r, green: g, blue: b)
+    }
+    private static var claro: Bool { tema == "claro" }
+    private static var sepia: Bool { tema == "sepia" }
+
+    static var background: Color {
+        claro ? c(0.933, 0.945, 0.965) : sepia ? c(0.129, 0.102, 0.071)
+            : c(0.039, 0.055, 0.102)
+    }
+    static var raised: Color {
+        claro ? .white : sepia ? c(0.18, 0.141, 0.094) : c(0.075, 0.094, 0.157)
+    }
+    /// Cristal: velo translúcido sobre el fondo, como `--glass`.
+    static var surface: Color {
+        claro ? Color.black.opacity(0.05) : sepia
+            ? Color(red: 1, green: 0.91, blue: 0.78).opacity(0.06)
+            : Color.white.opacity(0.055)
+    }
     /// Cristal más presente (pulsado, botón secundario), como `--glass-hi`.
-    static let surfaceHigh = Color.white.opacity(0.1)
+    static var surfaceHigh: Color {
+        claro ? Color.black.opacity(0.09) : sepia
+            ? Color(red: 1, green: 0.91, blue: 0.78).opacity(0.11)
+            : Color.white.opacity(0.1)
+    }
     /// Solo divisores entre filas de un mismo contenedor.
-    static let line = Color.white.opacity(0.085)
-    static let text = Color(red: 0.953, green: 0.961, blue: 0.98)
-    static let muted = Color(red: 0.87, green: 0.9, blue: 0.97).opacity(0.6)
-    static let faint = Color(red: 0.87, green: 0.9, blue: 0.97).opacity(0.36)
-    /// Acción principal, el azul original.
-    static let accent = Color(red: 0.239, green: 0.545, blue: 1)
+    static var line: Color {
+        claro ? Color.black.opacity(0.1) : sepia
+            ? Color(red: 1, green: 0.91, blue: 0.78).opacity(0.1)
+            : Color.white.opacity(0.085)
+    }
+    static var text: Color {
+        claro ? c(0.086, 0.125, 0.227) : sepia ? c(0.965, 0.925, 0.863)
+            : c(0.953, 0.961, 0.98)
+    }
+    static var muted: Color { text.opacity(0.62) }
+    static var faint: Color { text.opacity(0.4) }
+    /// Acción principal: el acento elegido (azul original por defecto).
+    static var accent: Color { Color(hex: acentoHex) ?? c(0.239, 0.545, 1) }
     /// Avisos y lo cálido (luces).
-    static let warm = Color(red: 1, green: 0.706, blue: 0.42)
+    static var warm: Color {
+        claro ? c(0.851, 0.486, 0.118) : sepia ? c(0.91, 0.647, 0.345)
+            : c(1, 0.706, 0.42)
+    }
     /// Conectado / se queda.
-    static let green = Color(red: 0.29, green: 0.87, blue: 0.5)
+    static var green: Color {
+        claro ? c(0.114, 0.62, 0.341) : c(0.29, 0.87, 0.5)
+    }
     /// Solo eliminar y errores.
-    static let red = Color(red: 1, green: 0.47, blue: 0.43)
+    static var red: Color {
+        claro ? c(0.839, 0.227, 0.18) : c(1, 0.47, 0.43)
+    }
 
     /// Radios del diseño original: contenedor 22, acción 18/16, campo 12.
     static let radiusCard: CGFloat = 22
@@ -263,5 +314,17 @@ struct PillButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.75),
                        value: configuration.isPressed)
+    }
+}
+
+extension Color {
+    /// «#rrggbb» tal como lo guarda el selector de acento.
+    init?(hex: String) {
+        var texto = hex.trimmingCharacters(in: .whitespaces)
+        if texto.hasPrefix("#") { texto.removeFirst() }
+        guard texto.count == 6, let valor = UInt64(texto, radix: 16) else { return nil }
+        self.init(red: Double((valor >> 16) & 0xff) / 255,
+                  green: Double((valor >> 8) & 0xff) / 255,
+                  blue: Double(valor & 0xff) / 255)
     }
 }

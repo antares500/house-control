@@ -62,6 +62,72 @@ export function christmasSeason(now = new Date()) {
   return (m === 10 && d >= 15) || m === 11 || (m === 0 && d <= 20);
 }
 
+// Las festividades con modo propio, además de Navidad: Reyes, Año Nuevo
+// europeo, Año Nuevo chino, Carnaval y San Juan. Cada una se ofrece en su
+// temporada (su botón vive tras las escenas, como el de Navidad) y viste la
+// casa y su calle; fuera de temporada no estorba.
+export const FESTIVIDADES = ['reyes', 'anonuevo', 'chino', 'carnaval', 'sanjuan', 'orgullo', 'ochoeme'];
+
+// Año Nuevo chino (primer día lunar) 2025–2035; su temporada llega hasta
+// la Fiesta de los Farolillos, quince días después.
+const ANO_NUEVO_CHINO = {
+  2025: [0, 29], 2026: [1, 17], 2027: [1, 6], 2028: [0, 26], 2029: [1, 13],
+  2030: [1, 3], 2031: [0, 23], 2032: [1, 11], 2033: [0, 31], 2034: [1, 19],
+  2035: [1, 8],
+};
+
+// Domingo de Pascua (computus gregoriano): el Carnaval es la semana antes
+// del Miércoles de Ceniza, 46 días antes.
+function pascua(ano) {
+  const a = ano % 19; const b = Math.floor(ano / 100); const c = ano % 100;
+  const d = Math.floor(b / 4); const e = b % 4;
+  const f = Math.floor((b + 8) / 25); const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4); const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31) - 1;
+  const dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(ano, mes, dia);
+}
+
+const DIA = 86_400_000;
+const entre = (now, desde, hasta) => now >= desde && now <= hasta;
+
+/** ¿Es temporada de esta festividad? Ventanas generosas, como la navideña. */
+export function temporadaFestividad(id, now = new Date()) {
+  const ano = now.getFullYear();
+  const m = now.getMonth();
+  const d = now.getDate();
+  switch (id) {
+    case 'reyes': // cabalgata y mañana de Reyes, con unos días de margen
+      return (m === 11 && d >= 26) || (m === 0 && d <= 7);
+    case 'anonuevo':
+      return (m === 11 && d >= 28) || (m === 0 && d <= 2);
+    case 'chino': {
+      for (const y of [ano - 1, ano, ano + 1]) {
+        const fecha = ANO_NUEVO_CHINO[y];
+        if (!fecha) continue;
+        const inicio = new Date(y, fecha[0], fecha[1]);
+        if (entre(now, new Date(inicio - 7 * DIA), new Date(+inicio + 15 * DIA))) return true;
+      }
+      return false;
+    }
+    case 'carnaval': {
+      const ceniza = new Date(+pascua(ano) - 46 * DIA);
+      return entre(now, new Date(+ceniza - 9 * DIA), new Date(+ceniza + 1 * DIA));
+    }
+    case 'sanjuan': // la noche del 23 al 24 de junio, con su semana
+      return m === 5 && d >= 18 && d <= 25;
+    case 'orgullo': // Orgullo LGTBIQ+: todo junio, con el 28 en el centro
+      return m === 5;
+    case 'ochoeme': // 8M, Día Internacional de las Mujeres
+      return (m === 2 && d >= 1 && d <= 12) || (m === 1 && d >= 26);
+    default:
+      return false;
+  }
+}
+
 /** El aspecto festivo de una lámpara, normalizado, o null para una lámpara normal. `H` es el techo de su habitación. */
 function festiveOf(l, H) {
   if (l.tree && typeof l.tree === 'object') {
@@ -217,7 +283,85 @@ export function buildingOf(raw, wallHeight = 2.6) {
   const loc = [b, raw?.location, raw?.catastro].find((o) => o && Number.isFinite(o.lat) && Number.isFinite(o.lon));
   const lat = loc && Math.abs(loc.lat) <= 85 ? loc.lat : null;
   const lon = loc && Math.abs(loc.lon) <= 180 ? loc.lon : null;
-  return { floor, floors: floors || null, height, floorHeight, baseElevation, lat, lon };
+  // Cómo se ve la casa con dirección: «realista» en su edificio, a su planta sobre la
+  // calle real, o «suelo» a ras de tierra como siempre. Lo elige la persona al poner
+  // la dirección (building.modo / entorno.modo); sin elección, una planta alta se ve
+  // en su edificio y una baja a ras de tierra, que es lo de siempre.
+  const modoPedido = b.modo || raw?.entorno?.modo || raw?.modoEntorno;
+  const modo = modoPedido === 'suelo' || modoPedido === 'realista'
+    ? modoPedido : (floor > 0 ? 'realista' : 'suelo');
+  return {
+    floor, floors: floors || null, height, floorHeight, lat, lon, modo,
+    // A ras de tierra la losa vuelve al suelo aunque la vivienda esté en un cuarto.
+    baseElevation: modo === 'suelo' ? 0 : baseElevation,
+    alturaSobreCalle: baseElevation,
+  };
+}
+
+// El entorno público guardado en el plano al poner la dirección (plan["entorno"],
+// Catastro.swift): calle real de CartoCiudad/OSM, parcela y edificios del Catastro
+// con sus locales, vecinos y árboles, en metros desde el centro. Aquí se mapea al
+// sistema del plano: el contorno del edificio se encaja sobre la caja de las
+// habitaciones (modelo bruto, no topografía) y todo lo demás sigue esa misma
+// transformación, así la calle y los vecinos caen donde caen respecto a la casa.
+// Sin entorno o a ras de tierra no hay nada que dibujar fuera.
+export function entornoOf(raw, bounds) {
+  const e = raw?.entorno;
+  if (!e || typeof e !== 'object') return null;
+  const pts = (v) => (Array.isArray(v) ? v.filter((p) => Array.isArray(p)
+    && Number.isFinite(p[0]) && Number.isFinite(p[1])).slice(0, 300) : []);
+  const edificio = pts(e.edificio?.contornoMetros);
+  const referencia = edificio.length >= 3 ? edificio : pts(e.parcelaMetros);
+  if (referencia.length < 3 || !bounds) return null;
+  const xs = referencia.map((p) => p[0]);
+  const zs = referencia.map((p) => p[1]);
+  const minX = Math.min(...xs); const maxX = Math.max(...xs);
+  const minZ = Math.min(...zs); const maxZ = Math.max(...zs);
+  const escalaX = (bounds.maxX - bounds.minX) / Math.max(1, maxX - minX);
+  const escalaZ = (bounds.maxZ - bounds.minZ) / Math.max(1, maxZ - minZ);
+  const escala = Math.min(escalaX, escalaZ);
+  if (!Number.isFinite(escala) || escala <= 0) return null;
+  const cxE = (minX + maxX) / 2; const czE = (minZ + maxZ) / 2;
+  const cxP = (bounds.minX + bounds.maxX) / 2;
+  const czP = (bounds.minZ + bounds.maxZ) / 2;
+  const mapa = (p) => [cxP + (p[0] - cxE) * escala, czP + (p[1] - czE) * escala];
+  const cerca = (p, radio = 90) => Math.hypot(p[0] - cxP, p[1] - czP) <= radio;
+  const linea = (v) => pts(v).map(mapa);
+  const contorno = (v) => { const c = linea(v); return c.length >= 3 ? c : null; };
+  const altura = (v, plantas) => clampNum(
+    Number.isFinite(v) ? v : (Number.isFinite(plantas) ? plantas * 3 : null),
+    2.5, 120, 9);
+  return {
+    calle: typeof e.calle === 'string' ? e.calle : null,
+    direccion: typeof e.direccion === 'string' ? e.direccion : null,
+    referencia: typeof e.referencia === 'string' ? e.referencia : null,
+    atribucion: typeof e.atribucion === 'string' ? e.atribucion : null,
+    parcela: contorno(e.parcelaMetros),
+    edificios: (Array.isArray(e.edificios) && e.edificios.length
+      ? e.edificios : [e.edificio]).slice(0, 20).map((ed) => ({
+      contorno: contorno(ed?.contornoMetros),
+      altura: altura(ed?.altura, ed?.plantas),
+      plantas: Number.isFinite(ed?.plantas) ? ed.plantas : null,
+      uso: typeof ed?.uso === 'string' ? ed.uso : null,
+    })).filter((ed) => ed.contorno),
+    locales: (Array.isArray(e.locales) ? e.locales : []).slice(0, 200).map((l) => ({
+      etiqueta: typeof l?.etiqueta === 'string' ? l.etiqueta : null,
+      uso: typeof l?.uso === 'string' ? l.uso : null,
+      planta: Number.isFinite(l?.numeroPlanta) ? l.numeroPlanta : null,
+      elegido: l?.elegido === true,
+    })),
+    calles: (Array.isArray(e.calles) ? e.calles : []).slice(0, 40).map((c) => ({
+      nombre: typeof c?.nombre === 'string' ? c.nombre : null,
+      linea: linea(c?.lineaMetros).filter((p) => cerca(p, 110)),
+    })).filter((c) => c.linea.length >= 2),
+    vecinos: (Array.isArray(e.vecinos) ? e.vecinos : []).slice(0, 60).map((v) => ({
+      contorno: contorno(v?.contornoMetros),
+      altura: altura(v?.altura, v?.plantas),
+      plantas: Number.isFinite(v?.plantas) ? v.plantas : null,
+    })).filter((v) => v.contorno
+      && v.contorno.some((p) => cerca(p))),
+    arboles: pts(e.arbolesMetros).map(mapa).filter((p) => cerca(p, 80)),
+  };
 }
 
 const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
@@ -388,9 +532,16 @@ export function normalize(raw) {
     l.bounds = own.length ? box(own) : all;
   }
 
+  const building = buildingOf(raw, wallHeight);
   return {
     name: homeDisplayName(raw),
-    building: buildingOf(raw, wallHeight),
+    // La dirección es dato secundario de la casa, nunca su nombre.
+    direccion: typeof raw.direccion === 'string' && raw.direccion.trim()
+      ? raw.direccion.trim() : null,
+    building,
+    // El entorno real solo se dibuja en modo realista; a ras de
+    // tierra la casa se ve como siempre, sin calle ni vecinos.
+    entorno: building.modo === 'realista' ? entornoOf(raw, all) : null,
     wallHeight,
     interiorWallHeight: raw.interiorWallHeight ?? 1.25,
     camera: { azimuth: raw.camera?.azimuth ?? 34, elevation: raw.camera?.elevation ?? 47 },

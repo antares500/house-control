@@ -449,6 +449,13 @@ final class AppModel {
         web.reload()
     }
 
+    /// Ajustes › Apariencia cambió tema, estilo de casa o acento:
+    /// la web lo guarda y se recarga con los materiales nuevos.
+    func aplicarApariencia() {
+        web.call("setApariencia", Theme.aparienciaWeb)
+        editorWeb?.call("setApariencia", Theme.aparienciaWeb)
+    }
+
     private func bootPayload() -> [String: Any] {
         var boot = plans.bootPayload()
         let deProveedores = casasProveedoresParaPanel()
@@ -583,6 +590,41 @@ final class AppModel {
     var customPlanDireccion: String? {
         _ = planVersion
         return plans.customPlanDireccion
+    }
+
+    /// Cómo se ve la casa propia con su dirección: en su edificio
+    /// sobre la calle real, o a ras de tierra. Sin elección, una
+    /// planta alta se ve en su edificio y una baja a ras de tierra.
+    var customPlanModoEntorno: Catastro.ModoEntorno {
+        _ = planVersion
+        guard let plan = plans.customPlan() else { return .suelo }
+        let modo = (plan["building"] as? [String: Any])?["modo"]
+            as? String
+            ?? (plan["entorno"] as? [String: Any])?["modo"] as? String
+        if let modo, let elegido = Catastro.ModoEntorno(rawValue: modo) {
+            return elegido
+        }
+        let planta = (plan["building"] as? [String: Any])?["floor"]
+            as? NSNumber
+        return (planta?.intValue ?? 0) > 0 ? .realista : .suelo
+    }
+
+    /// Guarda nombre, dirección secundaria y modo de la casa
+    /// propia. Con `casa` resuelta (CartoCiudad + Catastro) el
+    /// plano guarda además referencia, modelo bruto exterior con
+    /// sus locales y la calle real; lo dibujado no se toca.
+    func guardarCasaDireccion(
+        nombre: String, direccion: String,
+        casa: Catastro.CasaCompleta?,
+        vivienda: Catastro.Vivienda?,
+        modo: Catastro.ModoEntorno
+    ) throws {
+        guard plans.activePlan == "custom",
+              let actual = plans.customPlan() else { return }
+        let plan = Catastro.aplicarDireccionAPlan(
+            actual, nombre: nombre, direccion: direccion,
+            casa: casa, vivienda: vivienda, modo: modo)
+        try savePlan(plan)
     }
 
     /// Las casas guardadas antes de que algo sustituyera la de este teléfono (un escaneo, el Mac, un archivo).

@@ -2,14 +2,17 @@ import SwiftUI
 import HouseProviders
 import HouseProvidersBridge
 
-// Listado unificado y casas multifabricante: en una casa de House Control
-// conviven dispositivos de marcas distintas. Las casas y habitaciones que
-// trae cada proveedor entran solo como propuesta inicial editable; unir,
-// mover y reasignar no toca la cuenta de ningún proveedor. Lo no asignado
-// queda en «Sin asignar».
+// Casas y dispositivos, simple: una lista de las casas que devuelve
+// cada cuenta (la casa 123 de Ariston, la 456 de Ring…), dentro sus
+// habitaciones y dentro sus dispositivos. Esas casas de marca no son
+// el plano: desde cualquiera de los tres niveles —casa entera,
+// habitación o dispositivo— se asigna a tu casa, y desde la
+// habitación o el dispositivo también a una habitación tuya
+// (habitación a habitación, dispositivo a habitación). Asignar solo
+// cambia esta organización; no toca la cuenta de ninguna marca.
 
-/// Casas, habitaciones y todos los dispositivos conectados, con asignación
-/// por dispositivo y acciones rápidas de encendido e histórico.
+/// Lista casas de marca → habitaciones → dispositivos, con el mismo
+/// menú «Asignar a…» en los tres niveles.
 struct VistaCasasProveedores: View {
     @ObservedObject var gestor: GestorProveedoresDirectos
 
@@ -18,19 +21,29 @@ struct VistaCasasProveedores: View {
     @State private var textoAlerta = ""
     @State private var alerta: AlertaCasa?
     @State private var dispositivoHistorico: ProviderDevice?
+    @State private var dispositivoAbierto: ProviderDevice?
     @State private var encendidoPorConfirmar: ProviderDevice?
 
     private enum AlertaCasa: Identifiable {
         case nuevaCasa
+        /// Crear tu casa y asignarle estos dispositivos de golpe.
+        case nuevaCasaPara([ProviderDevice])
         case renombrarCasa(Casa)
         case nuevaHabitacion(Casa)
+        /// Crear una habitación en tu casa y asignarle estos
+        /// dispositivos (una habitación de marca entera, o uno solo).
+        case nuevaHabitacionPara(Casa, [ProviderDevice])
         case renombrarHabitacion(Habitacion)
 
         var id: String {
             switch self {
             case .nuevaCasa: return "nuevaCasa"
+            case .nuevaCasaPara: return "nuevaCasaPara"
             case .renombrarCasa(let casa): return "renombrarCasa-\(casa.id)"
-            case .nuevaHabitacion(let casa): return "nuevaHabitacion-\(casa.id)"
+            case .nuevaHabitacion(let casa):
+                return "nuevaHabitacion-\(casa.id)"
+            case .nuevaHabitacionPara(let casa, _):
+                return "nuevaHabitacionPara-\(casa.id)"
             case .renombrarHabitacion(let habitacion):
                 return "renombrarHabitacion-\(habitacion.id)"
             }
@@ -38,9 +51,10 @@ struct VistaCasasProveedores: View {
 
         var titulo: String {
             switch self {
-            case .nuevaCasa: return "Nueva casa"
+            case .nuevaCasa, .nuevaCasaPara: return "Nueva casa"
             case .renombrarCasa: return "Renombrar casa"
-            case .nuevaHabitacion: return "Nueva habitación"
+            case .nuevaHabitacion, .nuevaHabitacionPara:
+                return "Nueva habitación"
             case .renombrarHabitacion: return "Renombrar habitación"
             }
         }
@@ -52,22 +66,23 @@ struct VistaCasasProveedores: View {
                 if let problema {
                     ProblemLabel(text: problema)
                 }
-                // Con una cuenta conectada sus casas se enseñan
-                // aunque no traiga dispositivos; el aviso de «conecta
-                // una marca» solo sale si no hay ninguna conectada.
-                if gestor.dispositivosTodos.isEmpty,
-                   !gestor.algunaConectada {
+                if !gestor.algunaConectada {
                     sinDispositivos
+                } else {
+                    Footnote(text: "Estas son las casas de cada cuenta, "
+                        + "no tu plano. Asigna una casa entera, una "
+                        + "habitación o un dispositivo a tu casa con "
+                        + "su botón «Asignar».")
+                    ForEach(
+                        gestor.marcas.filter { gestor.estaConectada($0) },
+                        id: \.self
+                    ) { marca in
+                        ForEach(gestor.casasDeMarca(marca)) { casa in
+                            seccionCasaDeMarca(casa)
+                        }
+                    }
                 }
-                ForEach(gestor.marcas.filter { gestor.estaConectada($0) },
-                        id: \.self) { marca in
-                    SeccionEnlazarCasasMarca(gestor: gestor, marca: marca)
-                }
-                ForEach(gestor.organizacion.casas) { casa in
-                    seccionCasa(casa)
-                }
-                seccionSinAsignar
-                accionesCasas
+                seccionMisCasas
             }
             .padding(.horizontal, 18)
             .padding(.top, 8)
@@ -96,8 +111,12 @@ struct VistaCasasProveedores: View {
                 set: { if !$0 { alerta = nil } })
         ) {
             TextField("Nombre", text: $textoAlerta)
+                .autocorrectionDisabled()
             Button("Guardar") { guardarAlerta() }
             Button("Cancelar", role: .cancel) { alerta = nil }
+        }
+        .sheet(item: $dispositivoAbierto) { dispositivo in
+            VistaFamiliaDispositivo(dispositivo: dispositivo, gestor: gestor)
         }
         .sheet(item: $dispositivoHistorico) { dispositivo in
             VistaHistoricoProveedor(
@@ -133,8 +152,8 @@ struct VistaCasasProveedores: View {
                         .foregroundStyle(Theme.text)
                     Text(verbatim: "Conecta Aqara, Tapo, Xiaomi, Ring, "
                         + "SmartThings, 4HEAT, Ariston NET o Smart Life en "
-                        + "Ajustes y sus dispositivos aparecerán aquí, "
-                        + "juntos y asignables a tus casas.")
+                        + "Ajustes y sus casas aparecerán aquí, con sus "
+                        + "habitaciones y dispositivos.")
                         .font(.system(size: 14)).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -142,210 +161,197 @@ struct VistaCasasProveedores: View {
         }
     }
 
-    // MARK: - Secciones
+    // MARK: - Nivel 1: casa de marca
 
-    private func seccionCasa(_ casa: Casa) -> some View {
+    private func seccionCasaDeMarca(
+        _ casa: GestorProveedoresDirectos.CasaDeMarca
+    ) -> some View {
         VStack(spacing: 10) {
-            HStack {
+            HStack(spacing: 10) {
+                IconBadge(symbol: "house.fill", tint: Theme.warm)
                 VStack(alignment: .leading, spacing: 2) {
-                    SectionTitle(verbatim: casa.nombre)
-                    if let direccion = casa.direccion, !direccion.isEmpty {
-                        Text(verbatim: direccion)
-                            .font(.system(size: 13))
-                            .foregroundStyle(Theme.muted)
-                    } else if let origen = casa.nombreOrigen,
-                              origen != casa.nombre {
-                        Text(verbatim: origen)
-                            .font(.system(size: 13))
-                            .foregroundStyle(Theme.muted)
-                    }
-                }
-                Spacer()
-                Menu {
-                    Button { abrirAlerta(.renombrarCasa(casa), texto: casa.nombre) } label: {
-                        Label { Text(verbatim: "Renombrar casa") }
-                            icon: { Image(systemName: "pencil") }
-                    }
-                    Button { abrirAlerta(.nuevaHabitacion(casa), texto: "") } label: {
-                        Label { Text(verbatim: "Añadir habitación") }
-                            icon: { Image(systemName: "plus") }
-                    }
-                    let otras = gestor.organizacion.casas.filter { $0.id != casa.id }
-                    if !otras.isEmpty {
-                        Menu {
-                            ForEach(otras) { otra in
-                                Button(otra.nombre) {
-                                    gestor.unirCasas(
-                                        destinoID: otra.id, absorbidaID: casa.id)
-                                }
-                            }
-                        } label: {
-                            Label { Text(verbatim: "Unir con otra casa") }
-                                icon: { Image(systemName: "arrow.triangle.merge") }
-                        }
-                    }
-                    Button(role: .destructive) {
-                        gestor.borrarCasa(id: casa.id)
-                    } label: {
-                        Label { Text(verbatim: "Borrar casa") }
-                            icon: { Image(systemName: "trash") }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 18, weight: .semibold))
+                    Text(verbatim: casa.nombre)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                    Text(verbatim: detalleCasaDeMarca(casa))
+                        .font(.system(size: 13))
                         .foregroundStyle(Theme.muted)
                 }
-                .padding(.horizontal, 6)
+                Spacer(minLength: 0)
+                botonAsignar(casa.dispositivos)
             }
-            let habitaciones = gestor.organizacion.habitaciones(de: casa.id)
-            let sinHabitacion = gestor.organizacion
-                .dispositivos(enCasa: casa.id, de: gestor.dispositivosTodos)
-                .filter {
-                    gestor.organizacion.asignacion(de: $0)?.habitacionID == nil
-                }
-            if habitaciones.isEmpty && sinHabitacion.isEmpty {
-                Card(padding: 16) {
-                    Text(verbatim: "Sin dispositivos asignados todavía. "
-                        + "Asigna alguno desde «Sin asignar» o desde otra casa.")
-                        .font(.system(size: 14)).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            ForEach(habitaciones) { habitacion in
+            ForEach(
+                habitacionesDeMarca(casa.dispositivos), id: \.nombre
+            ) { habitacion in
                 VStack(spacing: 8) {
-                    HStack {
+                    HStack(spacing: 8) {
                         Text(verbatim: habitacion.nombre)
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Theme.muted)
-                        Spacer()
-                        Menu {
-                            Button {
-                                abrirAlerta(.renombrarHabitacion(habitacion),
-                                            texto: habitacion.nombre)
-                            } label: {
-                                Label { Text(verbatim: "Renombrar habitación") }
-                                    icon: { Image(systemName: "pencil") }
-                            }
-                            Button(role: .destructive) {
-                                gestor.borrarHabitacion(id: habitacion.id)
-                            } label: {
-                                Label { Text(verbatim: "Borrar habitación") }
-                                    icon: { Image(systemName: "trash") }
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .font(.system(size: 15, weight: .semibold))
+                        if let resumen = resumenAsignacion(
+                            habitacion.dispositivos) {
+                            Text(verbatim: resumen)
+                                .font(.system(size: 13))
                                 .foregroundStyle(Theme.faint)
                         }
+                        Spacer(minLength: 0)
+                        botonAsignar(habitacion.dispositivos)
                     }
                     .padding(.horizontal, 6)
-                    listaDispositivos(
-                        gestor.organizacion.dispositivos(
-                            enHabitacion: habitacion.id,
-                            de: gestor.dispositivosTodos),
-                        vacio: "Sin dispositivos en esta habitación.")
+                    listaDispositivos(habitacion.dispositivos)
                 }
             }
-            if !sinHabitacion.isEmpty {
-                listaDispositivos(sinHabitacion, vacio: "")
-            }
         }
     }
 
-    private var seccionSinAsignar: some View {
-        let lista = gestor.organizacion.sinAsignar(de: gestor.dispositivosTodos)
-        return VStack(spacing: 10) {
-            SectionTitle(verbatim: OrganizacionCasas.sinAsignar)
-            listaDispositivos(
-                lista,
-                vacio: "Todo está asignado a una casa.")
-            Footnote(text: "La casa y la habitación son tuyas, no del "
-                + "fabricante: en una misma casa conviven marcas distintas "
-                + "y mover un dispositivo no cambia nada en su cuenta.")
+    private func detalleCasaDeMarca(
+        _ casa: GestorProveedoresDirectos.CasaDeMarca
+    ) -> String {
+        var partes = [
+            casa.marca.displayName,
+            "\(casa.dispositivos.count) dispositivos",
+        ]
+        if let resumen = resumenAsignacion(casa.dispositivos) {
+            partes.append(resumen)
         }
+        return partes.joined(separator: " · ")
     }
 
-    private var accionesCasas: some View {
-        VStack(spacing: 10) {
-            Button { abrirAlerta(.nuevaCasa, texto: "") } label: {
-                Label { Text(verbatim: "Nueva casa") }
-                    icon: { Image(systemName: "plus") }
-            }
-            .buttonStyle(SecondaryButtonStyle())
-            Button {
-                gestor.importarPropuestaDeCasas()
-            } label: {
-                Label { Text(verbatim: "Importar casas de los proveedores") }
-                    icon: { Image(systemName: "square.and.arrow.down") }
-            }
-            .buttonStyle(SecondaryButtonStyle())
-            Footnote(text: "Importar solo asigna lo que aún está sin "
-                + "asignar, con las casas y habitaciones que declara cada "
-                + "proveedor como propuesta editable.")
+    /// Habitaciones tal como las declara la marca; los dispositivos
+    /// sin habitación van juntos al final.
+    private func habitacionesDeMarca(
+        _ dispositivos: [ProviderDevice]
+    ) -> [(nombre: String, dispositivos: [ProviderDevice])] {
+        var orden: [String] = []
+        var grupos: [String: [ProviderDevice]] = [:]
+        for dispositivo in dispositivos {
+            let nombre = dispositivo.roomName.flatMap {
+                $0.isEmpty ? nil : $0
+            } ?? "Sin habitación"
+            if grupos[nombre] == nil { orden.append(nombre) }
+            grupos[nombre, default: []].append(dispositivo)
         }
+        return orden
+            .sorted {
+                if $0 == "Sin habitación" { return false }
+                if $1 == "Sin habitación" { return true }
+                return $0.localizedStandardCompare($1) == .orderedAscending
+            }
+            .map { (nombre: $0, dispositivos: grupos[$0] ?? []) }
     }
 
-    @ViewBuilder
+    /// A dónde está asignado un conjunto: «→ Mi casa · Salón» si todo
+    /// va al mismo sitio, «→ varias casas» si está repartido y nada
+    /// si aún no está asignado.
+    private func resumenAsignacion(
+        _ dispositivos: [ProviderDevice]
+    ) -> String? {
+        let destinos = Set(dispositivos.compactMap { dispositivo in
+            gestor.organizacion.asignacion(de: dispositivo).map {
+                "\($0.casaID)|\($0.habitacionID ?? "")"
+            }
+        })
+        let asignados = dispositivos.filter {
+            gestor.organizacion.asignacion(de: $0) != nil
+        }.count
+        guard asignados > 0 else { return nil }
+        if destinos.count > 1 || asignados < dispositivos.count {
+            return "→ varias casas"
+        }
+        guard let asignacion = dispositivos.first.flatMap({
+            gestor.organizacion.asignacion(de: $0)
+        }), let casa = gestor.organizacion.casa(id: asignacion.casaID)
+        else { return nil }
+        if let habitacionID = asignacion.habitacionID,
+           let habitacion = gestor.organizacion.habitacion(
+               id: habitacionID) {
+            return "→ \(casa.nombre) · \(habitacion.nombre)"
+        }
+        return "→ \(casa.nombre)"
+    }
+
+    // MARK: - Nivel 3: dispositivos
+
     private func listaDispositivos(
-        _ lista: [ProviderDevice], vacio: String
+        _ lista: [ProviderDevice]
     ) -> some View {
         Card {
-            if lista.isEmpty {
-                Text(verbatim: vacio)
-                    .font(.system(size: 14)).foregroundStyle(Theme.muted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
-            } else {
-                ForEach(Array(lista.enumerated()), id: \.offset) { indice, dispositivo in
-                    if indice > 0 { RowDivider() }
-                    HStack(spacing: 4) {
-                        FilaDispositivoProveedor(
-                            dispositivo: dispositivo,
-                            alCambiarEncendido: { encendido in
-                                pedirEncendido(dispositivo, encendido: encendido)
-                            })
-                        Menu {
-                            menuAsignacion(dispositivo)
-                            if tieneHistorico(dispositivo) {
-                                Divider()
-                                Button {
-                                    dispositivoHistorico = dispositivo
-                                } label: {
-                                    Label { Text(verbatim: "Ver histórico") }
-                                        icon: { Image(systemName: "chart.xyaxis.line") }
-                                }
+            ForEach(Array(lista.enumerated()), id: \.offset) {
+                indice, dispositivo in
+                if indice > 0 { RowDivider() }
+                HStack(spacing: 4) {
+                    FilaDispositivoProveedor(
+                        dispositivo: dispositivo,
+                        alCambiarEncendido: { encendido in
+                            pedirEncendido(dispositivo, encendido: encendido)
+                        })
+                    .contentShape(Rectangle())
+                    .onTapGesture { dispositivoAbierto = dispositivo }
+                    Menu {
+                        menuAsignar([dispositivo])
+                        if tieneHistorico(dispositivo) {
+                            Divider()
+                            Button {
+                                dispositivoHistorico = dispositivo
+                            } label: {
+                                Label { Text(verbatim: "Ver histórico") }
+                                    icon: {
+                                        Image(systemName: "chart.xyaxis.line")
+                                    }
                             }
-                        } label: {
-                            Image(systemName: "ellipsis.circle")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(Theme.muted)
-                                .padding(.trailing, 12)
                         }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(Theme.muted)
+                            .padding(.trailing, 12)
                     }
                 }
             }
         }
     }
 
+    // MARK: - Asignar (el mismo menú en los tres niveles)
+
+    private func botonAsignar(
+        _ dispositivos: [ProviderDevice]
+    ) -> some View {
+        Menu {
+            menuAsignar(dispositivos)
+        } label: {
+            Text(verbatim: "Asignar")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(Theme.surface, in: Capsule())
+        }
+    }
+
+    /// Asignar a tu casa, y si quieres a una habitación tuya. Vale
+    /// igual para una casa de marca entera, una habitación suya o un
+    /// solo dispositivo.
     @ViewBuilder
-    private func menuAsignacion(_ dispositivo: ProviderDevice) -> some View {
+    private func menuAsignar(_ dispositivos: [ProviderDevice]) -> some View {
         ForEach(gestor.organizacion.casas) { casa in
             Menu {
                 Button {
-                    gestor.asignar(dispositivo, aCasa: casa.id)
+                    asignarTodos(dispositivos, aCasa: casa.id)
                 } label: {
                     Label { Text(verbatim: "Sin habitación") }
                         icon: { Image(systemName: "house") }
                 }
-                ForEach(gestor.organizacion.habitaciones(de: casa.id)) { habitacion in
+                ForEach(gestor.organizacion.habitaciones(de: casa.id)) {
+                    habitacion in
                     Button(habitacion.nombre) {
-                        gestor.asignar(
-                            dispositivo, aCasa: casa.id,
+                        asignarTodos(
+                            dispositivos, aCasa: casa.id,
                             habitacionID: habitacion.id)
                     }
                 }
                 Button {
-                    abrirAlerta(.nuevaHabitacion(casa), texto: "")
+                    abrirAlerta(
+                        .nuevaHabitacionPara(casa, dispositivos), texto: "")
                 } label: {
                     Label { Text(verbatim: "Nueva habitación…") }
                         icon: { Image(systemName: "plus") }
@@ -355,12 +361,28 @@ struct VistaCasasProveedores: View {
                     icon: { Image(systemName: "house.fill") }
             }
         }
+        Button {
+            abrirAlerta(.nuevaCasaPara(dispositivos), texto: "")
+        } label: {
+            Label { Text(verbatim: "Nueva casa…") }
+                icon: { Image(systemName: "plus") }
+        }
         Divider()
         Button {
-            gestor.asignar(dispositivo, aCasa: nil)
+            asignarTodos(dispositivos, aCasa: nil)
         } label: {
             Label { Text(verbatim: OrganizacionCasas.sinAsignar) }
                 icon: { Image(systemName: "tray") }
+        }
+    }
+
+    private func asignarTodos(
+        _ dispositivos: [ProviderDevice], aCasa casaID: String?,
+        habitacionID: String? = nil
+    ) {
+        for dispositivo in dispositivos {
+            gestor.asignar(
+                dispositivo, aCasa: casaID, habitacionID: habitacionID)
         }
     }
 
@@ -376,6 +398,113 @@ struct VistaCasasProveedores: View {
         }
     }
 
+    // MARK: - Tus casas (destino de las asignaciones)
+
+    private var seccionMisCasas: some View {
+        VStack(spacing: 10) {
+            SectionTitle(verbatim: "Tus casas")
+            if gestor.organizacion.casas.isEmpty {
+                Card(padding: 16) {
+                    Text(verbatim: "Aún no tienes ninguna casa aquí. "
+                        + "Crea una o asígnala al vuelo desde el botón "
+                        + "«Asignar» de cualquier casa, habitación o "
+                        + "dispositivo.")
+                        .font(.system(size: 14)).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            ForEach(gestor.organizacion.casas) { casa in
+                tarjetaMiCasa(casa)
+            }
+            Button { abrirAlerta(.nuevaCasa, texto: "") } label: {
+                Label { Text(verbatim: "Nueva casa") }
+                    icon: { Image(systemName: "plus") }
+            }
+            .buttonStyle(SecondaryButtonStyle())
+        }
+    }
+
+    private func tarjetaMiCasa(_ casa: Casa) -> some View {
+        let habitaciones = gestor.organizacion.habitaciones(de: casa.id)
+        let asignados = gestor.organizacion.dispositivos(
+            enCasa: casa.id, de: gestor.dispositivosTodos).count
+        return Card(padding: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    IconBadge(symbol: "house.fill", tint: Theme.green)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: casa.nombre)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                        Text(verbatim: "\(asignados) dispositivos asignados")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.muted)
+                    }
+                    Spacer(minLength: 0)
+                    Menu {
+                        Button {
+                            abrirAlerta(
+                                .renombrarCasa(casa), texto: casa.nombre)
+                        } label: {
+                            Label { Text(verbatim: "Renombrar casa") }
+                                icon: { Image(systemName: "pencil") }
+                        }
+                        Button {
+                            abrirAlerta(.nuevaHabitacion(casa), texto: "")
+                        } label: {
+                            Label { Text(verbatim: "Añadir habitación") }
+                                icon: { Image(systemName: "plus") }
+                        }
+                        Button(role: .destructive) {
+                            gestor.borrarCasa(id: casa.id)
+                        } label: {
+                            Label { Text(verbatim: "Borrar casa") }
+                                icon: { Image(systemName: "trash") }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
+                ForEach(habitaciones) { habitacion in
+                    HStack(spacing: 8) {
+                        Text(verbatim: habitacion.nombre)
+                            .font(.system(size: 14))
+                            .foregroundStyle(Theme.text)
+                        Text(verbatim: "\(gestor.organizacion.dispositivos(enHabitacion: habitacion.id, de: gestor.dispositivosTodos).count)")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.faint)
+                        Spacer(minLength: 0)
+                        Menu {
+                            Button {
+                                abrirAlerta(
+                                    .renombrarHabitacion(habitacion),
+                                    texto: habitacion.nombre)
+                            } label: {
+                                Label {
+                                    Text(verbatim: "Renombrar habitación")
+                                } icon: { Image(systemName: "pencil") }
+                            }
+                            Button(role: .destructive) {
+                                gestor.borrarHabitacion(id: habitacion.id)
+                            } label: {
+                                Label {
+                                    Text(verbatim: "Borrar habitación")
+                                } icon: { Image(systemName: "trash") }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Theme.faint)
+                        }
+                    }
+                    .padding(.leading, 52)
+                }
+            }
+        }
+    }
+
     // MARK: - Acciones
 
     private func abrirAlerta(_ nueva: AlertaCasa, texto: String) {
@@ -385,15 +514,31 @@ struct VistaCasasProveedores: View {
 
     private func guardarAlerta() {
         guard let alerta else { return }
+        let nombre = textoAlerta.trimmingCharacters(in: .whitespaces)
         switch alerta {
         case .nuevaCasa:
-            gestor.crearCasa(nombre: textoAlerta)
+            gestor.crearCasa(nombre: nombre)
+        case .nuevaCasaPara(let dispositivos):
+            gestor.crearCasa(nombre: nombre)
+            if let casa = gestor.organizacion.casas.last(
+                where: { $0.nombre == nombre }) {
+                asignarTodos(dispositivos, aCasa: casa.id)
+            }
         case .renombrarCasa(let casa):
-            gestor.renombrarCasa(id: casa.id, nombre: textoAlerta)
+            gestor.renombrarCasa(id: casa.id, nombre: nombre)
         case .nuevaHabitacion(let casa):
-            gestor.crearHabitacion(casaID: casa.id, nombre: textoAlerta)
+            gestor.crearHabitacion(casaID: casa.id, nombre: nombre)
+        case .nuevaHabitacionPara(let casa, let dispositivos):
+            gestor.crearHabitacion(casaID: casa.id, nombre: nombre)
+            if let habitacion = gestor.organizacion
+                .habitaciones(de: casa.id)
+                .last(where: { $0.nombre == nombre }) {
+                asignarTodos(
+                    dispositivos, aCasa: casa.id,
+                    habitacionID: habitacion.id)
+            }
         case .renombrarHabitacion(let habitacion):
-            gestor.renombrarHabitacion(id: habitacion.id, nombre: textoAlerta)
+            gestor.renombrarHabitacion(id: habitacion.id, nombre: nombre)
         }
         self.alerta = nil
         textoAlerta = ""
@@ -657,7 +802,7 @@ struct VistaHistoricoProveedor: View {
             .task(id: dias) { await cargar() }
         }
         .presentationBackground(Theme.background)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.esquema)
     }
 
     private func resumen(_ serie: HistorySeries) -> String {

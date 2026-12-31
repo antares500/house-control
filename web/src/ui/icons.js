@@ -24,6 +24,34 @@ const Garland = [
   ['path', { d: 'M8.5 17.5h7' }],
 ];
 // Un robot aspirador visto desde arriba: el cuerpo, su torreta láser y el parachoques delantero.
+// Niebla: una nube baja sobre líneas de bruma.
+const Fog = [
+  ['path', { d: 'M7 15a4 4 0 1 1 .6-7.96A5.5 5.5 0 0 1 18.3 9 3.5 3.5 0 0 1 17.5 15' }],
+  ['path', { d: 'M4 18h13' }], ['path', { d: 'M7 21h13' }],
+];
+// Un farolillo: cuerpo ovalado con su borla.
+const Lantern = [
+  ['path', { d: 'M9 3h6' }], ['path', { d: 'M12 3v2' }],
+  ['ellipse', { cx: 12, cy: 11, rx: 6, ry: 6 }],
+  ['path', { d: 'M12 5v12' }], ['path', { d: 'M6.5 8.5h11' }], ['path', { d: 'M6.5 13.5h11' }],
+  ['path', { d: 'M10 20h4' }], ['path', { d: 'M12 17v3' }],
+];
+// Una máscara de carnaval.
+const Mask = [
+  ['path', { d: 'M3 9c3-2 6-2 9 1 3-3 6-3 9-1-1 5-4 8-9 8S4 14 3 9Z' }],
+  ['circle', { cx: 8, cy: 11, r: 1.1 }], ['circle', { cx: 16, cy: 11, r: 1.1 }],
+];
+// Un arcoíris.
+const Rainbow = [
+  ['path', { d: 'M3 18a9 9 0 0 1 18 0' }],
+  ['path', { d: 'M6.5 18a5.5 5.5 0 0 1 11 0' }],
+  ['path', { d: 'M10 18a2 2 0 0 1 4 0' }],
+];
+// Un lazo.
+const Ribbon = [
+  ['path', { d: 'M12 10 6 4a3 3 0 1 0 4 5l2 1 2-1a3 3 0 1 0 4-5l-6 6Z' }],
+  ['path', { d: 'm10 12-2 8 3-2 1 2 1-2 3 2-2-8' }],
+];
 const Vacuum = [
   ['circle', { cx: 12, cy: 12, r: 9 }],
   ['circle', { cx: 12, cy: 9.5, r: 2.6 }],
@@ -48,7 +76,7 @@ const ICONS = {
   eyeOff: EyeOff, wifiOff: WifiOff, expand: Maximize2, aperture: Aperture, up: ChevronUp,
   motion: PersonStanding, record: CircleDot, flip: FlipVertical2, cctv: Cctv,
   homebridge: Waypoints, split: SquareSplitHorizontal, duplicate: CopyPlus, window: AppWindow, room: SquareDashed,
-  tree: TreePine, garland: Garland, sparkle: Sparkle, waves: Waves, gift: Gift, star: Star, snowflake: Snowflake,
+  tree: TreePine, garland: Garland, fog: Fog, lantern: Lantern, mask: Mask, rainbow: Rainbow, ribbon: Ribbon, sparkle: Sparkle, waves: Waves, gift: Gift, star: Star, snowflake: Snowflake,
   vacuum: Vacuum, play: Play, pause: Pause, locate: Locate, dock: HousePlug, droplet: Droplet, edit: Pencil,
   volume: Volume2, volumeLow: Volume1, mute: VolumeX, arrowBack: ArrowLeft, menu: Menu, rewind: Rewind, forward: FastForward,
   previous: SkipBack, skip: SkipForward, keyboard: Keyboard, info: Info, input: HdmiPort, apps: LayoutGrid,

@@ -210,6 +210,9 @@ public enum EstadoMarca: Equatable, Sendable {
     case bloqueadoHasta(Date)
     case error(String)
     case desconectado
+    /// La conexión se cortó o se canceló sin que nadie la cerrara:
+    /// no es un error, se reintenta sola con espera.
+    case reconectando
 }
 
 /// Fuente de una marca: cómo construir su proveedor restaurando lo guardado
@@ -247,6 +250,12 @@ public func conReintentoLectura<T: Sendable>(
         do {
             return try await operacion()
         } catch {
+            // Una cancelación no se reintenta en caliente: la recoge
+            // la autoconexión con su espera.
+            if error is CancellationError
+                || (error as? URLError)?.code == .cancelled {
+                throw error
+            }
             ultimoError = error
             if intento + 1 < intentos {
                 await sleep(esperaBase * pow(2, Double(intento)))
@@ -259,7 +268,7 @@ public func conReintentoLectura<T: Sendable>(
 /// Coordinador de autoconexión: restaura, conecta en paralelo, redescubre,
 /// sondea con ritmo adaptativo y deja estado por marca.
 public actor CoordinadorAutoconexion {
-    private let fuentes: [FuenteMarca]
+    private var fuentes: [FuenteMarca]
     private let almacen: any AlmacenSeguro
     private let sleep: @Sendable (TimeInterval) async -> Void
     private let now: @Sendable () -> Date
@@ -363,7 +372,7 @@ public actor CoordinadorAutoconexion {
     /// reintentarlo solo gastaría cuota y podría bloquear la cuenta.
     private static func esReintentable(_ estado: EstadoMarca) -> Bool {
         switch estado {
-        case .error, .bloqueadoHasta:
+        case .error, .bloqueadoHasta, .reconectando:
             return true
         case .conectado, .necesitaCodigo, .necesitaQR, .necesitaClaves,
              .desconectado:
@@ -392,7 +401,7 @@ public actor CoordinadorAutoconexion {
                 if let proveedor = proveedores[fuente.marca] {
                     debidas.append((fuente, proveedor))
                 }
-            case .error:
+            case .error, .reconectando:
                 reconectar.append(fuente)
             case .bloqueadoHasta(let hasta) where hasta <= ahora:
                 reconectar.append(fuente)
@@ -546,6 +555,56 @@ public actor CoordinadorAutoconexion {
         return foto
     }
 
+    /// Fuente que llega tarde (Tuya inyectado tras arrancar): se añade
+    /// o sustituye y conecta ahora, sin esperar a reiniciar la app.
+    public func anadirFuenteYConectar(_ fuente: FuenteMarca) async {
+        fuentes.removeAll { $0.marca == fuente.marca }
+        fuentes.append(fuente)
+        estados[fuente.marca] = .reconectando
+        let (marca, estado, dispositivos, proveedor) = await Self.conectar(
+            fuente: fuente, almacen: almacen, sleep: sleep, now: now)
+        estados[marca] = estado
+        ultimoSondeo[marca] = now()
+        if let proveedor { proveedores[marca] = proveedor }
+        if estado == .conectado {
+            self.dispositivos[marca] = dispositivos
+            ultimoExito[marca] = now()
+            fallosSeguidos[marca] = 0
+        } else if Self.esReintentable(estado) {
+            fallosSeguidos[marca] = (fallosSeguidos[marca] ?? 0) + 1
+        }
+    }
+
+    /// Mensaje humano de un error: nunca el volcado técnico
+    /// («Error Domain=NSURLErrorDomain Code=-999…») en pantalla.
+    public static func mensajeHumano(_ error: Error) -> String {
+        if let url = error as? URLError {
+            switch url.code {
+            case .cancelled:
+                return "Conexión interrumpida. Se reintentará sola."
+            case .notConnectedToInternet, .dataNotAllowed:
+                return "Sin conexión a internet. Se reintentará sola."
+            case .timedOut:
+                return "El servidor tardó demasiado. Se reintentará sola."
+            case .networkConnectionLost:
+                return "Se cortó la conexión. Se reintentará sola."
+            case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
+                return "No se pudo llegar al servidor. Se reintentará sola."
+            case .secureConnectionFailed, .serverCertificateUntrusted,
+                 .serverCertificateHasBadDate, .serverCertificateNotYetValid:
+                return "No se pudo verificar el servidor de forma segura."
+            default:
+                return "No se pudo conectar. Se reintentará sola."
+            }
+        }
+        let texto = (error as? LocalizedError)?.errorDescription ?? ""
+        if texto.isEmpty || texto.contains("Error Domain=")
+            || texto.contains("NSURLError") || texto.contains("UserInfo=") {
+            return "No se pudo conectar. Se reintentará sola."
+        }
+        return texto
+    }
+
     /// Traduce el error de cada marca a un estado que la interfaz entiende.
     static func clasificar(
         _ error: Error,
@@ -571,9 +630,15 @@ public actor CoordinadorAutoconexion {
             return .bloqueadoHasta(now().addingTimeInterval(TimeInterval(segundos)))
         case XiaomiError.regionEnEspera(_, let segundos):
             return .bloqueadoHasta(now().addingTimeInterval(TimeInterval(segundos)))
+        case is CancellationError:
+            // Cancelar una tarea no es un fallo de la marca.
+            return .reconectando
+        case let url as URLError where url.code == .cancelled:
+            // -999 «Operación cancelada»: la petición se cortó (app a
+            // segundo plano, vista cerrada…), no que la cuenta falle.
+            return .reconectando
         default:
-            return .error((error as? LocalizedError)?.errorDescription
-                ?? String(describing: error))
+            return .error(mensajeHumano(error))
         }
     }
 }

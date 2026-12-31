@@ -851,6 +851,95 @@ export function createChristmas(scene, config, houses, { azimuth = () => config.
     }
   }
 
+  // Navidad en la calle real (config.entorno, modo realista): guirnaldas
+  // colgando entre edificios, festón sobre el trazado de la calle y los
+  // árboles que OSM tiene, vestidos de abeto con sus luces. Sin entorno
+  // no se inventa calle: queda la Navidad de la casa de siempre.
+  if (config.entorno) {
+    const e = config.entorno;
+    const calleY = config.building?.baseElevation > 0
+      ? -config.building.baseElevation : -0.3;
+    const centroide = (contorno) => contorno.reduce(
+      (a, p) => [a[0] + p[0] / contorno.length, a[1] + p[1] / contorno.length],
+      [0, 0]);
+    // Catenaria de bombillas entre dos puntos, con su comba.
+    const guirnalda = (a, b, palette) => {
+      const dist = Math.hypot(b[0] - a[0], b[2] - a[2]);
+      const n = Math.max(8, Math.round(dist / 0.55));
+      const pts = [];
+      for (let i = 0; i <= n; i++) {
+        const s = i / n;
+        pts.push(
+          a[0] + (b[0] - a[0]) * s,
+          a[1] + (b[1] - a[1]) * s - Math.sin(Math.PI * s) * Math.min(1.6, dist * 0.08),
+          a[2] + (b[2] - a[2]) * s);
+      }
+      const s = bulbString(pts, palette, 0.22, bulbs, rand);
+      root.add(s.pts);
+      strings.push(s);
+    };
+    // Entre edificios: el propio y cada vecino cercano, y vecinos entre sí.
+    const edificios = [
+      ...(e.edificios[0] ? [{ c: centroide(e.edificios[0].contorno), h: e.edificios[0].altura }] : []),
+      ...e.vecinos.map((v) => ({ c: centroide(v.contorno), h: v.altura })),
+    ].filter(({ c }) => Math.hypot(c[0] - cx, c[1] - cz) < 70);
+    let puestas = 0;
+    for (let i = 0; i < edificios.length && puestas < 14; i++) {
+      for (let j = i + 1; j < edificios.length && puestas < 14; j++) {
+        const a = edificios[i]; const b = edificios[j];
+        const dist = Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1]);
+        if (dist < 9 || dist > 55) continue;
+        const y = calleY + Math.min(9, Math.min(a.h, b.h) * 0.75 + 2);
+        guirnalda([a.c[0], y, a.c[1]], [b.c[0], y, b.c[1]],
+          puestas % 2 ? WARM : MULTI);
+        puestas++;
+      }
+    }
+    // Festón sobre la calle: tramos del trazado real a unos 6 m.
+    for (const calle of e.calles.slice(0, 6)) {
+      const pts = calle.linea;
+      for (let i = 1; i < pts.length; i++) {
+        const dist = Math.hypot(pts[i][0] - pts[i - 1][0],
+          pts[i][1] - pts[i - 1][1]);
+        if (dist < 6 || dist > 60) continue;
+        guirnalda([pts[i - 1][0], calleY + 6, pts[i - 1][1]],
+          [pts[i][0], calleY + 6, pts[i][1]], WARM);
+      }
+    }
+    // Los árboles de la calle, de abeto nevado y con luces los cercanos.
+    const cercanos = [...e.arboles]
+      .sort((a, b) => Math.hypot(a[0] - cx, a[1] - cz)
+        - Math.hypot(b[0] - cx, b[1] - cz))
+      .slice(0, 24);
+    cercanos.forEach(([x, z], i) => {
+      const h = 2.6 + rand() * 1.6;
+      const tree = fir(h, firMaterial, rand);
+      const g = new THREE.Group();
+      g.position.set(x, calleY, z);
+      g.add(tree.mesh);
+      root.add(g);
+      growers.push({ obj: g, delay: 0.1 + rand() * 0.7 });
+      if (i < 8) {
+        const pts = [];
+        const n = Math.round(26 + h * 14);
+        for (let k = 0; k < n; k++) {
+          const s = (k + 0.5) / n;
+          const y = tree.y0 + 0.05 + s * tree.span * 0.9;
+          const a = s * 4 * TAU;
+          const r = tree.outer(y) * 1.02 + 0.03;
+          pts.push(Math.cos(a) * r, y, Math.sin(a) * r);
+        }
+        const s = bulbString(pts, i % 2 ? MULTI : WARM, 0.18, bulbs, rand);
+        const lg = new THREE.Group();
+        lg.position.set(x, calleY, z);
+        lg.add(s.pts);
+        root.add(lg);
+        growers.push({ obj: lg, delay: 0.1 + rand() * 0.7 });
+        strings.push(s);
+      }
+    });
+  }
+
   // Papá Noel: de vez en cuando su trineo vuela sobre la casa, dejando chispas.
   const air = new THREE.Group();
   root.add(air);

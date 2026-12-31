@@ -114,16 +114,30 @@ public final class GestorProveedoresDirectos: ObservableObject {
         desconectar: (@MainActor () -> Void)? = nil,
         conectar: ConectarTuya? = nil
     ) {
-        guard !arrancado else { return }
+        desconectarTuya = desconectar
+        conectarTuyaInyectado = conectar
+        proveedorTuyaInyectado = proveedor
+        if arrancado {
+            // Llegó tarde: antes se ignoraba y Tuya quedaba
+            // «Desconectado» para siempre. Ahora conecta ya.
+            let fuente = FuenteMarca(
+                marca: .tuya,
+                intervaloSondeo: FabricaProveedores.intervaloSondeo(.tuya)
+            ) { _ in proveedor }
+            fuentes.removeAll { $0.marca == .tuya }
+            fuentes.append(fuente)
+            Task { @MainActor in
+                await coordinador.anadirFuenteYConectar(fuente)
+                await sincronizarPublicado()
+            }
+            return
+        }
         fuentes.removeAll { $0.marca == .tuya }
         fuentes.append(FuenteMarca(
             marca: .tuya,
             intervaloSondeo: FabricaProveedores.intervaloSondeo(.tuya)
         ) { _ in proveedor })
         coordinador = CoordinadorAutoconexion(fuentes: fuentes, almacen: almacen)
-        desconectarTuya = desconectar
-        conectarTuyaInyectado = conectar
-        proveedorTuyaInyectado = proveedor
     }
 
     // MARK: - Arranque y sondeo
@@ -268,8 +282,11 @@ public final class GestorProveedoresDirectos: ObservableObject {
                 + fecha.formatted(date: .omitted, time: .shortened)
         case .error(let mensaje):
             return estaConfigurada(marca) ? mensaje : "Sin conectar"
+        case .reconectando:
+            return "Reconectando…"
         case .desconectado:
-            return estaConfigurada(marca) ? "Desconectado" : "Sin conectar"
+            return estaConfigurada(marca)
+                ? "Desconectado · se reintentará solo" : "Sin conectar"
         }
     }
 
@@ -520,8 +537,7 @@ public final class GestorProveedoresDirectos: ObservableObject {
             return true
         } catch {
             await marcarEstado(.error(
-                (error as? LocalizedError)?.errorDescription
-                    ?? "No se pudieron leer las casas de tu cuenta."), marca: .tuya)
+                CoordinadorAutoconexion.mensajeHumano(error)), marca: .tuya)
             return false
         }
     }
@@ -638,6 +654,18 @@ public final class GestorProveedoresDirectos: ObservableObject {
         try await coordinador.perform(
             accion, marca: marca, deviceID: dispositivoID)
         try await refrescar(marca: marca)
+    }
+
+    /// URL temporal de vídeo en directo de una cámara, si su marca
+    /// la ofrece (HLS de Xiaomi/Tuya, etc.). Nil o error explícito si
+    /// el directo exige una sesión P2P aún no integrada: no se finge.
+    public func videoURL(
+        marca: ProviderID, dispositivoID: String
+    ) async throws -> URL? {
+        guard let proveedor = await coordinador.proveedor(marca: marca) else {
+            return nil
+        }
+        return try await proveedor.videoURL(for: dispositivoID)
     }
 
     /// Serie histórica si la marca la expone (energía o sensor).
@@ -1158,8 +1186,7 @@ public final class GestorProveedoresDirectos: ObservableObject {
                 _ = try await confirmarCodigoAqara(url.absoluteString)
             } catch {
                 await marcarEstado(
-                    .error((error as? LocalizedError)?.errorDescription
-                        ?? "La autorización de Aqara no se pudo completar."),
+                    .error(CoordinadorAutoconexion.mensajeHumano(error)),
                     marca: .aqara)
             }
             return true
@@ -1168,8 +1195,7 @@ public final class GestorProveedoresDirectos: ObservableObject {
                 _ = try await confirmarAutorizacionSmartThings(url.absoluteString)
             } catch {
                 await marcarEstado(
-                    .error((error as? LocalizedError)?.errorDescription
-                        ?? "La autorización de SmartThings no se pudo completar."),
+                    .error(CoordinadorAutoconexion.mensajeHumano(error)),
                     marca: .smartThings)
             }
             return true

@@ -596,10 +596,17 @@ public actor RingProvider: DeviceProvider {
         let response = try await query(
             method: "GET", path: path, base: Self.snapshotBase, allowNotFound: true
         )
-        guard response.statusCode == 200, !response.body.isEmpty else {
-            throw RingError.accionNoDisponible("Ring no ha devuelto instantánea ahora mismo")
+        if response.statusCode == 200, !response.body.isEmpty {
+            return response.body
         }
-        return response.body
+        // Respaldo de las notas: la última instantánea guardada.
+        let respaldo = try await query(
+            method: "GET", path: "/clients_api/snapshots/image/\(record.id)",
+            allowNotFound: true)
+        if respaldo.statusCode == 200, !respaldo.body.isEmpty {
+            return respaldo.body
+        }
+        throw RingError.accionNoDisponible("Ring no ha devuelto instantánea ahora mismo")
     }
 
     /// URL temporal de la última grabación, si hay historial y plan que la guarde.

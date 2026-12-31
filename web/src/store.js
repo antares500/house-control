@@ -125,7 +125,10 @@ export function createStore(config, { timers = true } = {}) {
   const tvCfg = new Map((config.tvs || []).map((v) => [v.id, v]));
 
   // `festive`: modo Navidad — nieve alrededor de la casa, sus paredes iluminadas, los árboles y guirnaldas encendidos.
-  const state = { lights: {}, acs: {}, cameras: {}, vacuums: {}, tvs: {}, scene: null, festive: false };
+  // `modos`: los demás modos de ambiente — niebla (combinable) y una festividad cada vez
+  // (Reyes, Año Nuevo europeo o chino, Carnaval, San Juan), que viste casa y calle.
+  const state = { lights: {}, acs: {}, cameras: {}, vacuums: {}, tvs: {}, scene: null, festive: false,
+    modos: { niebla: false, festividad: null } };
   for (const l of config.lights) state.lights[l.id] = defaultLight(l);
   for (const a of config.acs) state.acs[a.id] = defaultAC(a, config.outdoorTemp);
   for (const c of cameraCfg.values()) state.cameras[c.id] = defaultCamera();
@@ -157,6 +160,10 @@ export function createStore(config, { timers = true } = {}) {
       for (const [id, s] of Object.entries(saved.tvs || {})) if (state.tvs[id]) Object.assign(state.tvs[id], s);
       for (const [id, f] of Object.entries(saved.tvFeatures || {})) if (state.tvs[id]) tvFeatures[id] = f;
       state.festive = saved.festive === true;
+      if (saved.modos && typeof saved.modos === 'object') {
+        state.modos.niebla = saved.modos.niebla === true;
+        state.modos.festividad = typeof saved.modos.festividad === 'string' ? saved.modos.festividad : null;
+      }
       for (const [id, list] of Object.entries(saved.events || {})) if (events[id] && Array.isArray(list)) events[id] = list.slice(0, MAX_EVENTS);
       state.scene = saved.scene || null;
       restored = true;
@@ -196,7 +203,7 @@ export function createStore(config, { timers = true } = {}) {
   // infrarrojas) en vez de docenas. Un cambio que el dispositivo rechaza se deshace.
   const COOL_DOWN = { light: 300, ac: 900, camera: 600, vacuum: 800, tv: 400 };
   // Lo que se dice a las demás vistas de esta casa (y adoptan).
-  const shared = () => ({ lights: state.lights, acs: state.acs, cameras: state.cameras, vacuums: state.vacuums, tvs: state.tvs, scene: state.scene, festive: state.festive });
+  const shared = () => ({ lights: state.lights, acs: state.acs, cameras: state.cameras, vacuums: state.vacuums, tvs: state.tvs, scene: state.scene, festive: state.festive, modos: state.modos });
   const outbox = new Map();
 
   const slotOf = (kind, id) => ({ light: state.lights, camera: state.cameras, vacuum: state.vacuums, tv: state.tvs }[kind] || state.acs)[id];
@@ -566,6 +573,23 @@ export function createStore(config, { timers = true } = {}) {
       if (any) { state.scene = null; emit({ type: 'bulk', festive: true }); }
     },
 
+    /* ---------- Modos de ambiente ---------- */
+
+    /** Niebla sobre la casa y su calle; se combina con cualquier festividad. */
+    setNiebla(on) {
+      if (state.modos.niebla === Boolean(on)) return;
+      state.modos.niebla = Boolean(on);
+      emit({ type: 'bulk', modos: true });
+    },
+
+    /** Una festividad cada vez (o ninguna): Reyes, Año Nuevo, chino, Carnaval, San Juan. */
+    setFestividad(id) {
+      const nueva = typeof id === 'string' && id ? id : null;
+      if (state.modos.festividad === nueva) return;
+      state.modos.festividad = nueva;
+      emit({ type: 'bulk', modos: true });
+    },
+
     /* ---------- Teles ---------- */
 
     tvCfg,
@@ -805,6 +829,14 @@ export function createStore(config, { timers = true } = {}) {
         if (state.vacuums[id] && JSON.stringify(state.vacuums[id]) !== JSON.stringify(s)) { Object.assign(state.vacuums[id], s); any = true; }
       }
       if (typeof other.festive === 'boolean' && other.festive !== state.festive) { state.festive = other.festive; any = true; }
+      if (other.modos && typeof other.modos === 'object') {
+        const niebla = other.modos.niebla === true;
+        const festividad = typeof other.modos.festividad === 'string' ? other.modos.festividad : null;
+        if (niebla !== state.modos.niebla || festividad !== state.modos.festividad) {
+          state.modos = { niebla, festividad };
+          any = true;
+        }
+      }
       const scene = other.scene ?? null;
       if (scene !== state.scene) { state.scene = scene; any = true; }
       if (any) emit({ type: 'bulk', remote: true, adopted: true, source: other.source || null });

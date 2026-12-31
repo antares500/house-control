@@ -11,10 +11,21 @@ import { ACUnit } from './ac.js';
 import { CameraUnit, verticalFov } from './camera.js';
 import { festiveUnit } from './festive.js';
 import { createChristmas } from './christmas.js';
+import { createFestividad } from './festividades.js';
 import { VacuumUnit } from './vacuum.js';
 import { TVUnit } from './tv.js';
+import { temaInterfaz, estiloCasa } from '../temas.js';
 
 export const STAGE_BG = '#0a0e1a';
+
+// Fondo del escenario según tema y estilo: claro y arcilla piden un
+// fondo luminoso para que la maqueta blanca se lea; sepia, cálido.
+export function fondoEscenario() {
+  if (estiloCasa() === 'arcilla') return temaInterfaz() === 'claro' ? '#e8ecf2' : '#232936';
+  if (temaInterfaz() === 'claro') return '#dfe6f0';
+  if (temaInterfaz() === 'sepia') return '#241b10';
+  return STAGE_BG;
+}
 
 const rad = THREE.MathUtils.degToRad;
 const clamp = THREE.MathUtils.clamp;
@@ -25,7 +36,7 @@ const ZOOM_MAX = 1.2;
 const PAN_MARGIN = 1;      // metros que el centro de la vista puede pasar del borde del suelo
 const PAN_TILT_MIN = 0.35; // mantiene sensato un arrastre de dos dedos al mirar casi a lo largo del suelo
 
-export function createWorld(canvas, config, store, { onHover, onPick, onLevel = () => {}, onView = () => {}, level: firstLevel, background = STAGE_BG }) {
+export function createWorld(canvas, config, store, { onHover, onPick, onLevel = () => {}, onView = () => {}, level: firstLevel, background = fondoEscenario() }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -144,6 +155,96 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     wake(4);
   }
 
+  // Los demás modos de ambiente: niebla (combinable) y una festividad cada
+  // vez — Reyes, Año Nuevo europeo o chino, Carnaval, San Juan, Orgullo,
+  // 8M — que viste la casa y su calle (festividades.js).
+  let festividad = null;
+  let festividadId = null;
+  function setFestividad(id) {
+    if (id === festividadId) { festividad?.set(Boolean(id)); return; }
+    festividad?.dispose();
+    festividad = null;
+    festividadId = id || null;
+    if (id) {
+      festividad = createFestividad(scene, config, id);
+      festividad.set(true);
+    }
+    wake(4);
+  }
+
+  // Niebla: la escena se vela con la distancia (la casa se sigue leyendo,
+  // la calle y los vecinos se pierden) y bancos bajos derivan a pie de
+  // calle. Entra y sale suave; con «reducir movimiento» no deriva.
+  const niebla = { on: false, nivel: 0, bancos: null, materiales: [] };
+  function crearBancosNiebla() {
+    const grupo = new THREE.Group();
+    const calleY = config.building?.baseElevation > 0
+      ? -config.building.baseElevation : -0.3;
+    const lienzo = document.createElement('canvas');
+    lienzo.width = lienzo.height = 128;
+    const g = lienzo.getContext('2d');
+    const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(214,224,240,0.55)');
+    grad.addColorStop(0.6, 'rgba(214,224,240,0.22)');
+    grad.addColorStop(1, 'rgba(214,224,240,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    const textura = new THREE.CanvasTexture(lienzo);
+    for (let i = 0; i < 14; i++) {
+      const material = new THREE.MeshBasicMaterial({
+        map: textura, transparent: true, opacity: 0, depthWrite: false,
+      });
+      const banco = new THREE.Mesh(
+        new THREE.PlaneGeometry(span * (1.1 + (i % 4) * 0.35), span * 0.55),
+        material);
+      banco.rotation.x = -Math.PI / 2;
+      banco.rotation.z = i * 0.7;
+      banco.position.set(
+        Math.sin(i * 2.4) * span * 0.55,
+        calleY + 0.35 + (i % 3) * 0.45,
+        Math.cos(i * 1.9) * span * 0.55);
+      banco.renderOrder = 5;
+      grupo.add(banco);
+      niebla.materiales.push(material);
+    }
+    grupo.position.set(center.x, 0, center.z);
+    grupo.visible = false;
+    scene.add(grupo);
+    return grupo;
+  }
+  function setNiebla(on) {
+    niebla.on = Boolean(on);
+    if (on && !niebla.bancos) niebla.bancos = crearBancosNiebla();
+    wake(4);
+  }
+  function updateModos(dt) {
+    let ambient = false;
+    if (festividad?.animating) { festividad.update(dt); ambient = true; }
+    const goal = niebla.on ? 1 : 0;
+    if (niebla.nivel !== goal) {
+      niebla.nivel += (goal - niebla.nivel) * (1 - Math.exp(-dt * 1.6));
+      if (Math.abs(goal - niebla.nivel) < 0.004) niebla.nivel = goal;
+      ambient = true;
+    }
+    if (niebla.nivel > 0.001) {
+      ambient = true;
+      const cerca = span * 1.15;
+      const lejos = span * (4.6 - 2.5 * niebla.nivel);
+      scene.fog = new THREE.Fog(0x9fb0c8, cerca, Math.max(cerca + 4, lejos));
+      if (niebla.bancos) {
+        niebla.bancos.visible = true;
+        niebla.bancos.rotation.y += dt * 0.008;
+        niebla.materiales.forEach((material, i) => {
+          material.opacity = niebla.nivel * (0.16 + (i % 4) * 0.045);
+        });
+      }
+    } else {
+      scene.fog = null;
+      if (niebla.bancos) niebla.bancos.visible = false;
+    }
+    return ambient;
+  }
+
   // Las plantas sobre la que se muestra se retiran; las de bajo ella se quedan, sin iluminar, como su base.
   function showLevel() {
     for (const [id, { group }] of floors) group.visible = levelById.get(id).elevation <= level.elevation;
@@ -175,8 +276,10 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   }
 
   // Ambiente nocturno: suficiente para leer el modelo con todas las lámparas apagadas.
-  scene.add(new THREE.HemisphereLight(0x8ea6ff, 0x0b0e17, 0.42));
-  const moon = new THREE.DirectionalLight(0xa9c0ff, 0.6);
+  const luminoso = temaInterfaz() === 'claro' || estiloCasa() === 'arcilla';
+  scene.add(new THREE.HemisphereLight(luminoso ? 0xffffff : 0x8ea6ff,
+    luminoso ? 0xcfd6e2 : 0x0b0e17, luminoso ? 0.95 : 0.42));
+  const moon = new THREE.DirectionalLight(luminoso ? 0xfff2df : 0xa9c0ff, luminoso ? 1.1 : 0.6);
   moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048);
   const sc = moon.shadow.camera;
@@ -404,6 +507,8 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     for (const [id, unit] of vacuums) unit.apply(vacuumState(id), opts);
     for (const [id, unit] of tvs) unit.apply(store.state.tvs[id], opts);
     setFestive(store.state.festive);
+    setNiebla(store.state.modos?.niebla === true);
+    setFestividad(store.state.modos?.festividad || null);
     wake();
   }
 
@@ -650,6 +755,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       christmas.update(dt);
       ambient = true;
     }
+    if (updateModos(dt)) ambient = true;
     for (const unit of vacuums.values()) if (unit.animating && unit.group.visible) ambient = true;
     for (const unit of tvs.values()) if (unit.animating && unit.group.visible) ambient = true;
     if (shadowFrames > 0 || (!active && (wallsMoved || Math.abs(rig.az - shadowAz) > 1))) {
@@ -876,6 +982,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       running = false;
       if (gentle) clearTimeout(gentle);
       christmas?.dispose();
+      festividad?.dispose();
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
       composer.dispose();
@@ -901,6 +1008,8 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
         for (const unit of vacuums.values()) unit.update(0.05);
         for (const unit of tvs.values()) unit.update(0.05);
         christmas?.update(0.05);
+        festividad?.update(0.05);
+        updateModos(0.05);
       }
       for (const shadow of lampShadows) shadow.needsUpdate = true;
       renderer.shadowMap.needsUpdate = true;

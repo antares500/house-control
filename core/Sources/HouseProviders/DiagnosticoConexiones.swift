@@ -73,7 +73,7 @@ public struct SaludMarca: Identifiable, Equatable, Sendable {
             return configurada ? .atencion : .sinConectar
         case .error:
             return configurada ? .error : .sinConectar
-        case .desconectado:
+        case .desconectado, .reconectando:
             return configurada ? .atencion : .sinConectar
         }
     }
@@ -92,6 +92,8 @@ public struct SaludMarca: Identifiable, Equatable, Sendable {
             return configurada
                 ? "Error: " + SaneadorDiagnostico.sanear(mensaje)
                 : "Sin conectar"
+        case .reconectando:
+            return "Reconectando…"
         case .desconectado:
             return configurada ? "Desconectado" : "Sin conectar"
         }

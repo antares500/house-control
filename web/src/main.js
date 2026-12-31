@@ -9,6 +9,7 @@ import { icon } from './ui/icons.js';
 import { isNative, isPhone, isPad, post, incoming, haptic } from './bridge.js';
 import { publishWidgets, runWidgetAction } from './widgets.js';
 import { t } from './i18n.js';
+import { aplicarApariencia, setApariencia } from './temas.js';
 
 const DEMO_PLANS = [
   { id: 'home', name: t('Demo · Apartment') },
@@ -16,6 +17,7 @@ const DEMO_PLANS = [
   { id: 'house', name: t('Demo · House on two floors') },
 ];
 
+aplicarApariencia();
 const app = document.getElementById('app');
 if (isNative) document.documentElement.classList.add('native');
 if (isPhone) document.documentElement.classList.add('ios');
@@ -145,6 +147,7 @@ async function boot() {
     }
     if (moved) { panel.relayout(); applyInsets(); } else panel.refit();
   }
+  incoming.setApariencia = (a) => setApariencia(a);
   incoming.setFold = (rect) => { fold = rect || null; applyLayout(); };
   window.addEventListener('resize', applyLayout);
   applyLayout();

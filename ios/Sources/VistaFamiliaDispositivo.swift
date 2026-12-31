@@ -1,4 +1,5 @@
 import SwiftUI
+import AVKit
 import HouseProviders
 import HouseProvidersBridge
 
@@ -14,6 +15,9 @@ struct VistaFamiliaDispositivo: View {
     @State private var ocupado = false
     @State private var problema: String?
     @State private var confirmarSensible: DeviceAction?
+    @State private var reproductor: AVPlayer?
+    @State private var cargandoVideo = false
+    @State private var problemaVideo: String?
 
     private var perfil: PerfilDispositivo { dispositivo.perfil }
     private var marca: ProviderID { dispositivo.provider }
@@ -23,6 +27,8 @@ struct VistaFamiliaDispositivo: View {
             ScrollView {
                 VStack(spacing: 14) {
                     cabecera
+                    directo
+                    datos
                     if let problema {
                         Text(verbatim: problema)
                             .font(.system(size: 14)).foregroundStyle(Theme.red)
@@ -93,6 +99,90 @@ struct VistaFamiliaDispositivo: View {
             partes.append("batería \(formato(bateria)) %")
         }
         return partes.joined(separator: " · ")
+    }
+
+    /// Directo de cámara/mirilla: se pide la URL temporal a la
+    /// marca y se reproduce aquí. Si la marca exige sesión P2P
+    /// (Xiaomi MISS, Aqara) se dice claro, no se finge imagen.
+    @ViewBuilder private var directo: some View {
+        if perfil.familia == .camara || perfil.familia == .mirilla {
+            seccion("Vídeo en directo") {
+                if let reproductor {
+                    VideoPlayer(player: reproductor)
+                        .frame(height: 220)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    Button("Detener") {
+                        reproductor.pause(); self.reproductor = nil
+                    }
+                } else {
+                    Button {
+                        cargarVideo()
+                    } label: {
+                        if cargandoVideo { ProgressView() }
+                        else {
+                            Label { Text(verbatim: "Ver en directo") }
+                                icon: { Image(systemName: "play.fill") }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(cargandoVideo || dispositivo.isOnline == false)
+                }
+                if let problemaVideo {
+                    Text(verbatim: problemaVideo)
+                        .font(.system(size: 13.5)).foregroundStyle(Theme.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .onDisappear { reproductor?.pause(); reproductor = nil }
+        }
+    }
+
+    private func cargarVideo() {
+        cargandoVideo = true; problemaVideo = nil
+        Task { @MainActor in
+            defer { cargandoVideo = false }
+            do {
+                guard let url = try await gestor.videoURL(
+                    marca: marca, dispositivoID: dispositivo.id)
+                else {
+                    problemaVideo = "Esta cámara no ofrece vídeo "
+                        + "reproducible desde su cuenta todavía."
+                    return
+                }
+                let player = AVPlayer(url: url)
+                reproductor = player
+                player.play()
+            } catch {
+                problemaVideo = error.localizedDescription
+            }
+        }
+    }
+
+    /// Qué es y sus datos, tal como los declara su cuenta.
+    private var datos: some View {
+        seccion("Datos") {
+            filaDato(titulo: "Qué es", valor: perfil.familia.nombre)
+            filaDato(titulo: "Marca", valor: marca.displayName)
+            if let producto = dispositivo.productName, !producto.isEmpty {
+                filaDato(titulo: "Modelo", valor: producto)
+            }
+            if let categoria = dispositivo.category, !categoria.isEmpty {
+                filaDato(titulo: "Categoría", valor: categoria)
+            }
+            if let casa = dispositivo.homeName, !casa.isEmpty {
+                filaDato(titulo: "Casa", valor: casa)
+            }
+            if let habitacion = dispositivo.roomName, !habitacion.isEmpty {
+                filaDato(titulo: "Habitación", valor: habitacion)
+            }
+            filaDato(titulo: "Estado", valor: dispositivo.isOnline == false
+                ? "sin conexión" : "en línea")
+            if let bateria = perfil.bateria {
+                filaDato(titulo: "Batería", valor: "\(formato(bateria)) %")
+            }
+            filaDato(titulo: "Capacidades",
+                     valor: "\(dispositivo.capabilities.count)")
+        }
     }
 
     @ViewBuilder private var encendido: some View {

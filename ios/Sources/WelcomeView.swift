@@ -15,7 +15,7 @@ struct WelcomeView: View {
         .presentationDetents([.large])
         .presentationBackground(Theme.background)
         .presentationDragIndicator(.visible)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.esquema)
         .interactiveDismissDisabled(false)
         .onDisappear { UserDefaults.standard.set(true, forKey: "welcomed") }
     }

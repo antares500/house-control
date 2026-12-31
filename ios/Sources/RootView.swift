@@ -2,6 +2,9 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    /// Cambiar el tema en Ajustes repinta la raíz con la paleta nueva.
+    @AppStorage("apariencia.tema") private var temaApariencia = "oscuro"
+    @AppStorage("apariencia.acento") private var acento = "#3d8bff"
 
     var body: some View {
         @Bindable var model = model
@@ -50,7 +53,7 @@ struct RootView: View {
                           comment: "Alerta; los marcadores son la casa de este dispositivo, el nombre del ordenador enlazado y su casa"))
         }
         .onOpenURL { model.open($0) }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.esquema)
         .tint(Theme.accent)
     }
 }

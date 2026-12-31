@@ -276,7 +276,7 @@ struct DevicePicker: View {
         }
         .presentationBackground(Theme.background)
         .presentationDragIndicator(.visible)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.esquema)
     }
 
     private func detailLine(_ device: RealDevice) -> String? {
@@ -422,7 +422,7 @@ struct AddDevicesView: View {
         }
         .presentationBackground(Theme.background)
         .presentationDragIndicator(.visible)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.esquema)
     }
 
     private func chip(_ titulo: String, id: String) -> some View {

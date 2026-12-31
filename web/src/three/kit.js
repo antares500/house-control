@@ -1,14 +1,36 @@
 // Pequeño kit de modelado: materiales en caché, ayudantes de primitivas y texturas de suelo procedurales.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { estiloCasa } from '../temas.js';
 
 const materials = new Map();
 
+// Estilo de la casa (Ajustes › Apariencia): realista deja el color tal
+// cual; arcilla blanca lo lleva a un blanco cálido mate conservando
+// solo la luminosidad (maqueta de arcilla, las luces siguen luciendo
+// por su emissive); alto contraste satura y separa claros de oscuros.
+export function colorEstilo(color) {
+  const estilo = estiloCasa();
+  if (estilo === 'realista') return color;
+  const c = new THREE.Color(color);
+  const hsl = {};
+  c.getHSL(hsl);
+  if (estilo === 'arcilla') c.setHSL(0.09, 0.08, 0.72 + hsl.l * 0.24);
+  else c.setHSL(hsl.h, Math.min(1, hsl.s * 1.6 + 0.15),
+    hsl.l < 0.5 ? hsl.l * 0.55 : 0.5 + (hsl.l - 0.5) * 1.5);
+  return `#${c.getHexString()}`;
+}
+
 export function mat(color, { rough = 0.85, metal = 0, emissive = null, emissiveIntensity = 1, opacity = 1 } = {}) {
-  const key = [color, rough, metal, emissive, emissiveIntensity, opacity].join('|');
+  const estilo = estiloCasa();
+  const key = [estilo, color, rough, metal, emissive, emissiveIntensity, opacity].join('|');
   let m = materials.get(key);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+    m = new THREE.MeshStandardMaterial({
+      color: colorEstilo(color),
+      roughness: estilo === 'arcilla' ? 0.95 : rough,
+      metalness: estilo === 'arcilla' ? 0 : metal,
+    });
     if (emissive) { m.emissive = new THREE.Color(emissive); m.emissiveIntensity = emissiveIntensity; }
     if (opacity < 1) { m.transparent = true; m.opacity = opacity; }
     materials.set(key, m);
@@ -130,13 +152,20 @@ const floorMaterials = new Map();
 
 export function floorMaterial(kind) {
   const name = FLOORS[kind] ? kind : 'oak';
-  if (!floorMaterials.has(name)) {
-    floorMaterials.set(name, new THREE.MeshStandardMaterial({
-      map: FLOORS[name](),
-      roughness: name === 'tile' || name === 'stone' ? 0.55 : 0.75,
-    }));
+  const estilo = estiloCasa();
+  const clave = `${estilo}:${name}`;
+  if (!floorMaterials.has(clave)) {
+    floorMaterials.set(clave, estilo === 'arcilla'
+      // Arcilla: suelo blanco mate sin textura, como el resto de la maqueta.
+      ? new THREE.MeshStandardMaterial({ color: '#f2ede4', roughness: 0.95 })
+      : new THREE.MeshStandardMaterial({
+        map: FLOORS[name](),
+        // Alto contraste: la textura se tiñe más viva y oscura.
+        color: estilo === 'contraste' ? '#c9b8ff' : '#ffffff',
+        roughness: name === 'tile' || name === 'stone' ? 0.55 : 0.75,
+      }));
   }
-  return floorMaterials.get(name);
+  return floorMaterials.get(clave);
 }
 
 // Suelo cuyas UV están en metros del mundo, para que cada habitación comparta una escala de textura.

@@ -505,7 +505,7 @@ struct ConectarPrimeroView: View {
         }
         .presentationBackground(Theme.background)
         .presentationDragIndicator(.visible)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.esquema)
     }
 
     private var cabecera: some View {
@@ -627,7 +627,7 @@ struct VistaNuevaConexion: View {
         }
         .presentationBackground(Theme.background)
         .presentationDragIndicator(.visible)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.esquema)
         .onAppear { yaConectadas = conexionesActuales }
         .onChange(of: model.homeAssistantName) { _, _ in revisarClasicas() }
         .onChange(of: model.hueName) { _, _ in revisarClasicas() }

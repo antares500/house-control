@@ -106,6 +106,22 @@ public enum Catastro {
             "© Dirección General del Catastro · CartoCiudad © Instituto Geográfico Nacional (CC BY 4.0) · © colaboradores de OpenStreetMap (ODbL)"
     }
 
+    /// Cómo se ve la casa con su dirección puesta: en su edificio
+    /// real, a su planta sobre la calle de verdad (CartoCiudad,
+    /// Catastro y OSM), o a ras de tierra como siempre, sin
+    /// edificio ni calle. Lo elige la persona; sin dirección no
+    /// hay nada que elegir y se ve a ras de tierra.
+    public enum ModoEntorno: String, CaseIterable, Sendable {
+        case realista
+        case suelo
+        public var etiqueta: String {
+            switch self {
+            case .realista: return "En su edificio, sobre la calle real"
+            case .suelo: return "A ras de tierra, como siempre"
+            }
+        }
+    }
+
     public enum Fallo: Error, LocalizedError {
         case sinResultados
         case referenciaInvalida
@@ -639,7 +655,8 @@ public enum Catastro {
     /// La dirección y la referencia van aquí, como dato secundario;
     /// el nombre de la casa va aparte y es de la persona.
     public static func entornoParaPlan(
-        _ casa: CasaCompleta, vivienda: Vivienda? = nil
+        _ casa: CasaCompleta, vivienda: Vivienda? = nil,
+        modo: ModoEntorno = .realista
     ) -> [String: Any] {
         let centro = casa.centro ?? centroDe(casa.parcela)
             ?? centroDe(casa.edificios.first?.contorno ?? [])
@@ -663,6 +680,7 @@ public enum Catastro {
             "fuente": "catastro+cartociudad+osm",
             "atribucion": CasaCompleta.atribucion,
             "referencia": casa.referencia,
+            "modo": modo.rawValue,
         ]
         if let direccion = casa.direccion {
             entorno["direccion"] = direccion
@@ -696,6 +714,54 @@ public enum Catastro {
             if let uso = edificio.uso { datos["uso"] = uso }
             if let ano = edificio.ano { datos["ano"] = ano }
             entorno["edificio"] = datos
+        }
+        // Todos los edificios de la parcela, no solo el primero:
+        // el modelo 3D bruto exterior es la parcela entera tal
+        // como la publica el Catastro (contorno, plantas, uso).
+        entorno["edificios"] = casa.edificios.prefix(20).map {
+            edificio -> [String: Any] in
+            var datos: [String: Any] = [
+                "contorno": latLon(edificio.contorno),
+                "contornoMetros": metros(edificio.contorno),
+            ]
+            if let plantas = edificio.plantas {
+                datos["plantas"] = plantas
+                datos["altura"] = Double(plantas) * alturaPorPlanta
+            }
+            if let superficie = edificio.superficie {
+                datos["superficie"] = superficie
+            }
+            if let uso = edificio.uso { datos["uso"] = uso }
+            if let ano = edificio.ano { datos["ano"] = ano }
+            return datos
+        }
+        // Los locales que componen el inmueble (viviendas, bajos
+        // comerciales, garajes…): referencia, planta, puerta, uso
+        // y superficie de cada uno, para señalar la vivienda
+        // elegida entre los demás y no fingir que el piso es
+        // todo el edificio.
+        entorno["locales"] = casa.viviendas.prefix(200).map {
+            local -> [String: Any] in
+            var datos: [String: Any] = [
+                "referencia": local.referencia,
+                "etiqueta": local.etiqueta,
+            ]
+            if let escalera = local.escalera {
+                datos["escalera"] = escalera
+            }
+            if let planta = local.planta { datos["planta"] = planta }
+            if let puerta = local.puerta { datos["puerta"] = puerta }
+            if let uso = local.uso { datos["uso"] = uso }
+            if let superficie = local.superficie {
+                datos["superficie"] = superficie
+            }
+            if let numero = local.numeroPlanta {
+                datos["numeroPlanta"] = numero
+            }
+            if local.referencia == vivienda?.referencia {
+                datos["elegido"] = true
+            }
+            return datos
         }
         // Calles de OSM con su nombre y su trazado; la de la
         // dirección (CartoCiudad) va arriba en «calle».
@@ -769,7 +835,9 @@ public enum Catastro {
     /// la dirección como dato secundario y el entorno guardado.
     static func conNombreYEntorno(
         _ plan: [String: Any], nombre: String,
-        casa: CasaCompleta, vivienda: Vivienda?
+        casa: CasaCompleta, vivienda: Vivienda?,
+        modo: ModoEntorno = .realista,
+        actualizarEdificio: Bool = false
     ) -> [String: Any] {
         var plan = plan
         plan["name"] = nombrePropio(
@@ -784,8 +852,10 @@ public enum Catastro {
         }
         if let direccion = casa.direccion {
             plan["direccion"] = direccion
+            plan["location"] = direccion
         }
-        plan["entorno"] = entornoParaPlan(casa, vivienda: vivienda)
+        plan["entorno"] = entornoParaPlan(casa, vivienda: vivienda,
+                                          modo: modo)
         // La web lee dónde está la vivienda en su edificio de
         // `plan["building"]` (floor/floors/height, ver config.js):
         // sin esto una planta alta se apoyaba en suelo genérico
@@ -793,12 +863,19 @@ public enum Catastro {
         // desde la vivienda elegida y el edificio del Catastro sin
         // pisar lo que la persona ya hubiera ajustado en el editor.
         var building = plan["building"] as? [String: Any] ?? [:]
-        if building["floor"] == nil, let planta = vivienda?.numeroPlanta {
+        building["modo"] = modo.rawValue
+        // Al poner una dirección nueva el edificio es otro: sus
+        // plantas y su planta se actualizan; al crear el plano
+        // desde Casa completa no se pisa lo ajustado en el editor.
+        if actualizarEdificio || building["floor"] == nil,
+           let planta = vivienda?.numeroPlanta {
             building["floor"] = planta
         }
         if let plantas = casa.edificios.first?.plantas {
-            if building["floors"] == nil { building["floors"] = plantas }
-            if building["height"] == nil {
+            if actualizarEdificio || building["floors"] == nil {
+                building["floors"] = plantas
+            }
+            if actualizarEdificio || building["height"] == nil {
                 building["height"] = Double(plantas) * alturaPorPlanta
             }
         }
@@ -810,11 +887,81 @@ public enum Catastro {
         let centro = casa.centro ?? centroDe(casa.parcela)
             ?? centroDe(casa.edificios.first?.contorno ?? [])
         if let centro {
-            if building["lat"] == nil { building["lat"] = centro.lat }
-            if building["lon"] == nil { building["lon"] = centro.lon }
+            if actualizarEdificio || building["lat"] == nil {
+                building["lat"] = centro.lat
+            }
+            if actualizarEdificio || building["lon"] == nil {
+                building["lon"] = centro.lon
+            }
         }
         if !building.isEmpty { plan["building"] = building }
         return plan
+    }
+
+    /// La dirección como campo secundario de una casa que ya
+    /// existe: nombre propio editable, dirección debajo, y con
+    /// ella la referencia catastral, el modelo 3D bruto exterior
+    /// (parcela, edificios y locales) y la calle real guardados
+    /// en el entorno. Lo dibujado no se toca. Sin `casa` (solo
+    /// se escribió la dirección, o se borró) se guarda el texto
+    /// y el modo, y el entorno anterior se retira si la
+    /// dirección se borra: ya no describe esta casa.
+    public static func aplicarDireccionAPlan(
+        _ actual: [String: Any], nombre: String,
+        direccion: String, casa: CasaCompleta?,
+        vivienda: Vivienda?, modo: ModoEntorno
+    ) -> [String: Any] {
+        var plan = actual
+        let limpia = direccion
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let casa {
+            return conNombreYEntorno(
+                plan, nombre: nombre, casa: casa,
+                vivienda: vivienda, modo: modo,
+                actualizarEdificio: true)
+        }
+        plan["name"] = nombrePropio(
+            nombre, direccion: limpia.isEmpty ? nil : limpia)
+        if limpia.isEmpty {
+            plan.removeValue(forKey: "direccion")
+            plan.removeValue(forKey: "location")
+            plan.removeValue(forKey: "entorno")
+            var building = plan["building"] as? [String: Any] ?? [:]
+            building.removeValue(forKey: "modo")
+            building.removeValue(forKey: "lat")
+            building.removeValue(forKey: "lon")
+            if building.isEmpty { plan.removeValue(forKey: "building") }
+            else { plan["building"] = building }
+        } else {
+            plan["direccion"] = limpia
+            plan["location"] = limpia
+            var building = plan["building"] as? [String: Any] ?? [:]
+            building["modo"] = modo.rawValue
+            plan["building"] = building
+            if var entorno = plan["entorno"] as? [String: Any] {
+                entorno["modo"] = modo.rawValue
+                entorno["direccion"] = limpia
+                plan["entorno"] = entorno
+            }
+        }
+        return plan
+    }
+
+    /// De un candidato de CartoCiudad a la casa completa: su
+    /// referencia si la trae, o la del punto si no, y con ella
+    /// parcela, edificios, locales y calle real del Catastro.
+    public static func casaDeCandidato(
+        _ candidato: Candidato
+    ) async throws -> CasaCompleta {
+        var referencia = candidato.referencia
+        if referencia == nil, let punto = candidato.punto {
+            referencia = try await referenciaEn(punto)
+        }
+        guard let referencia else { throw Fallo.sinResultados }
+        return try await casaCompleta(
+            referencia: referencia,
+            direccion: candidato.direccion,
+            centro: candidato.punto)
     }
 
     // MARK: - Contorno como base del plano

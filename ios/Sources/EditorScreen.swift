@@ -46,7 +46,7 @@ struct EditorScreen: View {
             .environment(model)
             .presentationBackground(Theme.background)
             .presentationDragIndicator(.visible)
-            .preferredColorScheme(.dark)
+            .preferredColorScheme(Theme.esquema)
         }
         .fileImporter(isPresented: $model.editorImporting, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
             model.editorImported(result.map { $0.first }.flatMap { url in url.map { .success($0) } ?? .failure(CocoaError(.userCancelled)) })
@@ -58,7 +58,7 @@ struct EditorScreen: View {
                       defaultFilename: model.editorExport?.filename) { result in
             model.editorExported((try? result.get()) != nil)
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.esquema)
         .statusBarHidden(false)
     }
 }

@@ -315,4 +315,68 @@ final class CatastroTests: XCTestCase {
         XCTAssertEqual((building?["floorHeight"] as? NSNumber)?
             .doubleValue, Catastro.alturaPorPlanta)
     }
+
+    /// La dirección como campo secundario de una casa ya
+    /// dibujada: no toca las habitaciones, guarda referencia,
+    /// edificios y locales del modelo bruto, y el modo elegido
+    /// (realista o a ras de tierra) viaja en entorno y building.
+    func testDireccionSecundariaYModoEntorno() {
+        var casa = Catastro.CasaCompleta(
+            referencia: "5225043DE7052N",
+            direccion: "Calle Mayor 12, 28001 Madrid",
+            centro: .init(lat: 40.4168, lon: -3.7038))
+        casa.direccionFuente = "CartoCiudad"
+        casa.parcela = [
+            .init(lat: 40.4167, lon: -3.7039),
+            .init(lat: 40.4167, lon: -3.7037),
+            .init(lat: 40.4169, lon: -3.7037),
+            .init(lat: 40.4169, lon: -3.7039),
+        ]
+        casa.edificios = [Catastro.Edificio(
+            contorno: casa.parcela, plantas: 5, superficie: 600,
+            uso: "Residencial", ano: 1960)]
+        casa.viviendas = [
+            Catastro.Vivienda(
+                referencia: "5225043DE7052N0001AB", escalera: "1",
+                planta: "00", puerta: "01", uso: "Comercial",
+                superficie: 80),
+            Catastro.Vivienda(
+                referencia: "5225043DE7052N0002CD", escalera: "1",
+                planta: "04", puerta: "B", uso: "Vivienda",
+                superficie: 92),
+        ]
+        let actual: [String: Any] = [
+            "name": "Casa de la abuela",
+            "rooms": [["id": "salon"]],
+        ]
+        let plan = Catastro.aplicarDireccionAPlan(
+            actual, nombre: "Casa de la abuela",
+            direccion: casa.direccion ?? "", casa: casa,
+            vivienda: casa.viviendas[1], modo: .suelo)
+        XCTAssertEqual(plan["name"] as? String, "Casa de la abuela")
+        XCTAssertEqual(plan["direccion"] as? String, casa.direccion)
+        XCTAssertEqual((plan["rooms"] as? [[String: Any]])?.count, 1)
+        let entorno = plan["entorno"] as? [String: Any]
+        XCTAssertEqual(entorno?["referencia"] as? String,
+                       "5225043DE7052N")
+        XCTAssertEqual(entorno?["modo"] as? String, "suelo")
+        XCTAssertEqual((entorno?["edificios"]
+            as? [[String: Any]])?.count, 1)
+        let locales = entorno?["locales"] as? [[String: Any]]
+        XCTAssertEqual(locales?.count, 2)
+        XCTAssertEqual(locales?.first?["uso"] as? String, "Comercial")
+        XCTAssertEqual(locales?.last?["elegido"] as? Bool, true)
+        let building = plan["building"] as? [String: Any]
+        XCTAssertEqual(building?["modo"] as? String, "suelo")
+        XCTAssertEqual(building?["floor"] as? Int, 4)
+        XCTAssertEqual(building?["floors"] as? Int, 5)
+
+        // Borrar la dirección retira el entorno: ya no describe
+        // esta casa y no se inventa calle ninguna.
+        let sinDireccion = Catastro.aplicarDireccionAPlan(
+            plan, nombre: "Casa de la abuela", direccion: "",
+            casa: nil, vivienda: nil, modo: .realista)
+        XCTAssertNil(sinDireccion["direccion"])
+        XCTAssertNil(sinDireccion["entorno"])
+    }
 }

@@ -76,6 +76,7 @@ final class HomeWeb: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         payload["platform"] = "ios"
         // El idioma de la app (la elección del usuario, si no la del dispositivo), para el texto propio de la página.
         payload["lang"] = AppLanguage.code
+        payload["apariencia"] = Theme.aparienciaWeb
         // Un iPad dispone los controles para su pantalla más grande.
         payload["device"] = UIDevice.current.userInterfaceIdiom == .pad ? "pad" : "phone"
         controller.addUserScript(WKUserScript(source: "window.__HOUSE_BOOT__ = \(WebJSON.literal(payload));",
