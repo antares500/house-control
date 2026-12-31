@@ -143,23 +143,82 @@ final class CatastroTests: XCTestCase {
             actual: nil, nombre: "Mi casa", casa: casa,
             habitaciones: nombres, superficieVivienda: 80)
         let habitaciones = plan?["rooms"] as? [[String: Any]] ?? []
+        // Las estancias pedidas más el pasillo que las cose.
         XCTAssertEqual(habitaciones.compactMap { $0["name"] as? String },
-                       nombres)
-        // El reparto suma la superficie de la vivienda, no la huella.
+                       nombres + ["Pasillo"])
+        // El reparto suma la superficie de la vivienda, no la huella
+        // (menos los chaflanes de las esquinas).
+        func areaPoligono(_ puntos: [[NSNumber]]) -> Double {
+            var suma = 0.0
+            for i in puntos.indices {
+                let a = puntos[i].map(\.doubleValue)
+                let b = puntos[(i + 1) % puntos.count].map(\.doubleValue)
+                suma += a[0] * b[1] - b[0] * a[1]
+            }
+            return abs(suma) / 2
+        }
         let area = habitaciones.compactMap {
-            ($0["rect"] as? [NSNumber])?.map(\.doubleValue)
-        }.filter { $0.count == 4 }.map { $0[2] * $0[3] }.reduce(0, +)
-        XCTAssertEqual(area, 80, accuracy: 1.5)
+            $0["polygon"] as? [[NSNumber]]
+        }.map(areaPoligono).reduce(0, +)
+        XCTAssertEqual(area, 80, accuracy: 4)
+        // Cada estancia abre al pasillo y el pasillo a la calle.
+        let puertas = plan?["openings"] as? [[String: Any]] ?? []
+        XCTAssertEqual(puertas.count, nombres.count + 1)
         // Con casa previa entra al este sin pisar lo dibujado.
         let conPrevia = Catastro.planoConPropuesta(
             actual: PlanEditor.blank(name: "Mi casa"), nombre: "Mi casa",
             casa: casa, habitaciones: nombres, superficieVivienda: 80)
         let todas = conPrevia?["rooms"] as? [[String: Any]] ?? []
-        XCTAssertEqual(todas.count, nombres.count + 1)
+        XCTAssertEqual(todas.count, nombres.count + 2)
         let minX = todas.dropFirst().compactMap {
             ($0["rect"] as? [NSNumber])?.map(\.doubleValue).first
         }.min() ?? 0
         XCTAssertGreaterThan(minX, 5)
+    }
+
+    func testPasillosConFormaYEstanciasPoligonales() {
+        let nombres = ["Salón", "Cocina", "Dormitorio", "Dormitorio 2",
+                       "Dormitorio 3", "Baño", "Baño 2", "Estudio"]
+        // Cada forma: pasillo de una pieza con su contorno (L=6
+        // vértices, T=8, U=12, Z=10, Y=10), estancias alrededor sin
+        // huecos salvo chaflanes, y alguna no rectangular.
+        let verticesPasillo: [Catastro.FormaPasillo: Int] = [
+            .recto: 4, .ele: 6, .te: 8, .u: 12, .zeta: 10, .ye: 10,
+        ]
+        for (forma, vertices) in verticesPasillo {
+            let piezas = Catastro.repartoPropuesta(
+                habitaciones: nombres, ancho: 12, fondo: 8,
+                forma: forma)
+            XCTAssertEqual(piezas.count, nombres.count + 1, "\(forma)")
+            let pasillo = piezas.first { $0.nombre == "Pasillo" }
+            XCTAssertEqual(pasillo?.poligono.count, vertices, "\(forma)")
+            let area = piezas.map {
+                Catastro.areaPoligono($0.poligono)
+            }.reduce(0, +)
+            XCTAssertEqual(area, 96, accuracy: 3, "\(forma)")
+            XCTAssertTrue(piezas.contains {
+                $0.nombre != "Pasillo" && $0.poligono.count != 4
+            }, "alguna estancia poligonal en \(forma)")
+            // El salón toca esquina con medio hexágono.
+            let salon = piezas.first { $0.nombre == "Salón" }
+            XCTAssertGreaterThanOrEqual(salon?.poligono.count ?? 0, 5,
+                                        "\(forma)")
+        }
+        // Automática según tamaño y estancias; huella girada igual.
+        XCTAssertEqual(Catastro.formaAutomatica(
+            habitaciones: 4, ancho: 10, fondo: 8), .ele)
+        XCTAssertEqual(Catastro.formaAutomatica(
+            habitaciones: 8, ancho: 12, fondo: 8), .ye)
+        let girado = Catastro.repartoPropuesta(
+            habitaciones: nombres, ancho: 8, fondo: 12, forma: .zeta)
+        XCTAssertEqual(girado.count, nombres.count + 1)
+        // Si la lista ya trae pasillo, no se duplica.
+        let conPasillo = Catastro.repartoPropuesta(
+            habitaciones: nombres + ["Pasillo"], ancho: 12, fondo: 8,
+            forma: .ele)
+        XCTAssertEqual(conPasillo.filter {
+            $0.nombre == "Pasillo"
+        }.count, 1)
     }
 
     func testNombreNuncaDireccionNiReferenciaYEntornoEnElPlan() {

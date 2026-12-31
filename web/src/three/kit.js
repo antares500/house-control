@@ -139,8 +139,28 @@ export function floorMaterial(kind) {
   return floorMaterials.get(name);
 }
 
-// Cuadrilátero de suelo cuyas UV están en metros del mundo, para que cada habitación comparta una escala de textura.
+// Suelo cuyas UV están en metros del mundo, para que cada habitación comparta una escala de textura.
+// Una estancia poligonal (pasillo en L/T/U/Z/Y, trapecio, medio hexágono) se triangula
+// desde su contorno; el resto sigue siendo el cuadrilátero de siempre.
 export function floorMesh(room, kind) {
+  if (room.polygon?.length >= 3) {
+    // Shape vive en (x, y) y al tumbarlo y pasa a -z: se le da (x, -z) y se
+    // invierte el orden si hace falta para que la cara mire hacia arriba.
+    let pts = room.polygon.map(([x, z]) => new THREE.Vector2(x, -z));
+    if (THREE.ShapeUtils.area(pts) < 0) pts = pts.reverse();
+    const geo = new THREE.ShapeGeometry(new THREE.Shape(pts));
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      uv[i * 2] = pos.getX(i) / TILE;
+      uv[i * 2 + 1] = pos.getZ(i) / TILE;
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const mesh = new THREE.Mesh(geo, floorMaterial(kind));
+    mesh.receiveShadow = true;
+    return mesh;
+  }
   const geo = new THREE.PlaneGeometry(room.w, room.d);
   geo.rotateX(-Math.PI / 2);
   geo.translate(room.x + room.w / 2, 0, room.z + room.d / 2);

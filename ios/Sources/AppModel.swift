@@ -787,7 +787,8 @@ final class AppModel {
                                    habitaciones: [String],
                                    superficieVivienda: Double?,
                                    nombre: String? = nil,
-                                   vivienda: Catastro.Vivienda? = nil) -> Bool {
+                                   vivienda: Catastro.Vivienda? = nil,
+                                   forma: Catastro.FormaPasillo = .automatica) -> Bool {
         let actual = plans.hasCustomPlan ? plans.customPlan() : nil
         guard let plan = Catastro.planoConPropuesta(
             actual: actual,
@@ -797,7 +798,7 @@ final class AppModel {
                 referencia: casa.referencia),
             casa: casa, habitaciones: habitaciones,
             superficieVivienda: superficieVivienda,
-            vivienda: vivienda) else { return false }
+            vivienda: vivienda, forma: forma) else { return false }
         do {
             try savePlan(plan)
         } catch {

@@ -24,12 +24,14 @@ function wallSegments(config) {
   };
 
   for (const r of config.rooms) {
+    if (r.polygon) continue; // su contorno lo levantan las paredes poligonales
     line('x', r.z).edges.push({ a: r.x, b: r.x + r.w, inside: 1 });
     line('x', r.z + r.d).edges.push({ a: r.x, b: r.x + r.w, inside: -1 });
     line('z', r.x).edges.push({ a: r.z, b: r.z + r.d, inside: 1 });
     line('z', r.x + r.w).edges.push({ a: r.z, b: r.z + r.d, inside: -1 });
   }
   for (const o of config.openings) {
+    if (o.from[0] !== o.to[0] && o.from[1] !== o.to[1]) continue; // diagonal
     const alongX = o.from[1] === o.to[1];
     const k = alongX ? `x:${key(o.from[1])}` : `z:${key(o.from[0])}`;
     const l = lines.get(k);
@@ -64,6 +66,77 @@ function wallSegments(config) {
       s.freeB = !(run[i + 1] && Math.abs(run[i + 1].a - s.b) < EPS);
     });
     segments.push(...run);
+  }
+  return segments;
+}
+
+
+// Paredes de las estancias poligonales: pasillo en L/T/U/Z/Y, trapecios,
+// medio hexágono, esquinas en chaflán. Cada borde del contorno se parte
+// donde otra estancia comparte ese tramo de pared (interior, se dibuja una
+// sola vez) o donde una abertura colineal lo cruza (puerta, también en
+// diagonal como en los brazos de la Y). Lo demás es fachada.
+function polygonWallSegments(rooms, openings) {
+  const edgesOf = (r) => {
+    const pts = r.polygon || [[r.x, r.z], [r.x + r.w, r.z],
+      [r.x + r.w, r.z + r.d], [r.x, r.z + r.d]];
+    return pts.map((p, i) => ({ a: p, b: pts[(i + 1) % pts.length], room: r }));
+  };
+  const allEdges = rooms.flatMap(edgesOf);
+  const segments = [];
+  const drawnInterior = new Set();
+  const keyPt = (p) => `${Math.round(p[0] * 1000)},${Math.round(p[1] * 1000)}`;
+  for (const room of rooms) {
+    if (!room.polygon) continue;
+    // Sentido del contorno: dice a qué lado del borde queda el interior.
+    let twice = 0;
+    room.polygon.forEach((p, i) => {
+      const q = room.polygon[(i + 1) % room.polygon.length];
+      twice += p[0] * q[1] - q[0] * p[1];
+    });
+    for (const edge of edgesOf(room)) {
+      const dx = edge.b[0] - edge.a[0];
+      const dz = edge.b[1] - edge.a[1];
+      const len = Math.hypot(dx, dz);
+      if (len < 0.01) continue;
+      const ux = dx / len;
+      const uz = dz / len;
+      // Tramos colineales que se solapan: pared compartida o abertura.
+      const overlaps = [];
+      const consider = (p, q, info) => {
+        const d1 = Math.abs((p[0] - edge.a[0]) * uz - (p[1] - edge.a[1]) * ux);
+        const d2 = Math.abs((q[0] - edge.a[0]) * uz - (q[1] - edge.a[1]) * ux);
+        if (d1 > 0.02 || d2 > 0.02) return;
+        const t1 = (p[0] - edge.a[0]) * ux + (p[1] - edge.a[1]) * uz;
+        const t2 = (q[0] - edge.a[0]) * ux + (q[1] - edge.a[1]) * uz;
+        const from = Math.max(0, Math.min(t1, t2));
+        const to = Math.min(len, Math.max(t1, t2));
+        if (to - from > 0.02) overlaps.push({ from, to, ...info });
+      };
+      for (const other of allEdges) {
+        if (other.room !== room) consider(other.a, other.b, { shared: true });
+      }
+      for (const o of openings) consider(o.from, o.to, { opening: o });
+      const cuts = [...new Set([0, len,
+        ...overlaps.flatMap((o) => [o.from, o.to])])].sort((a, b) => a - b);
+      const outward = twice > 0 ? [uz, -ux] : [-uz, ux];
+      for (let i = 0; i < cuts.length - 1; i++) {
+        const from = cuts[i];
+        const to = cuts[i + 1];
+        if (to - from < 0.02) continue;
+        const mid = (from + to) / 2;
+        const shared = overlaps.some((o) => o.shared && o.from < mid && mid < o.to);
+        const opening = overlaps.find((o) => o.opening && o.from < mid && mid < o.to)?.opening || null;
+        const p1 = [edge.a[0] + ux * from, edge.a[1] + uz * from];
+        const p2 = [edge.a[0] + ux * to, edge.a[1] + uz * to];
+        if (shared) {
+          const k = [keyPt(p1), keyPt(p2)].sort().join('|');
+          if (drawnInterior.has(k)) continue;
+          drawnInterior.add(k);
+        }
+        segments.push({ p1, p2, kind: shared ? 'interior' : 'exterior', opening, outward });
+      }
+    }
   }
   return segments;
 }
@@ -340,6 +413,45 @@ export function buildHouse(config, level = config.levels[0]) {
     // Las paredes interiores se dibujan recortadas bajas, pero las lámparas deben seguir contenidas por la
     // pared real de altura completa: un proyector de sombra invisible rellena la parte que falta.
     if (!exterior && Hi < H) piece(s, a, b, Hi, H, 0.04, blocker).receiveShadow = false;
+  }
+
+
+  // Las paredes poligonales se levantan como piezas giradas a lo largo de
+  // cada tramo, con el mismo trato que las de ejes: fachada que se hunde
+  // ante la cámara (lado según su normal, cuantizada a 45°), puerta sin
+  // pared, ventana con cristal y tabique bajo con proyector de sombra.
+  const pieceAlong = (p1, p2, y0, y1, t, materials = wallMats, parent = group) => {
+    const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, y1 - y0, t), materials);
+    m.position.set((p1[0] + p2[0]) / 2, (y0 + y1) / 2, (p1[1] + p2[1]) / 2);
+    m.rotation.y = -Math.atan2(p2[1] - p1[1], p2[0] - p1[0]);
+    m.castShadow = m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+  for (const seg of polygonWallSegments(rooms, openings)) {
+    const exterior = seg.kind === 'exterior';
+    const t = exterior ? EXT_T : INT_T;
+    const type = seg.opening?.type;
+    let parent = group;
+    if (exterior) {
+      const ang = Math.round(Math.atan2(seg.outward[1], seg.outward[0]) / (Math.PI / 4)) * (Math.PI / 4);
+      const side = sideOf(Math.cos(ang), Math.sin(ang));
+      if (type !== 'door') pieceAlong(seg.p1, seg.p2, 0, CURB, t, wallMats, side.curb);
+      parent = side.tall;
+    }
+    if (type === 'door' || type === 'open') continue;
+    if (type === 'window' && exterior) {
+      const { sill, head } = seg.opening;
+      pieceAlong(seg.p1, seg.p2, 0, sill, t, wallMats, parent);
+      pieceAlong(seg.p1, seg.p2, Math.min(head, H), H, t, wallMats, parent);
+      pieceAlong(seg.p1, seg.p2, sill, head, 0.03, glass, parent).castShadow = false;
+      continue;
+    }
+    if (type === 'window') continue;
+    const height = exterior ? H : Hi;
+    pieceAlong(seg.p1, seg.p2, 0, height, t, wallMats, parent);
+    if (!exterior && Hi < H) pieceAlong(seg.p1, seg.p2, Hi, H, 0.04, blocker).receiveShadow = false;
   }
 
   const low = CURB / H;

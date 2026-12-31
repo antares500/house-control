@@ -29,6 +29,7 @@ struct CasaCompletaView: View {
     /// dato secundario, y se guardan así en el plano.
     @State private var nombreCasa = ""
     @State private var propuestaAplicada = false
+    @State private var formaPasillo: Catastro.FormaPasillo = .automatica
     @StateObject private var ubicacion = UbicacionCasa()
 
     var body: some View {
@@ -332,12 +333,30 @@ struct CasaCompletaView: View {
                     }
                 }
             }
+            SectionTitle(verbatim: "¿Cómo es tu pasillo?")
+            Footnote(text: "La mayoría no es recto: gira, se bifurca o rodea. Elige su forma y las habitaciones se reparten alrededor, cada una con su puerta al pasillo.")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Catastro.FormaPasillo.allCases, id: \.self) { forma in
+                        Button {
+                            formaPasillo = forma
+                        } label: {
+                            Text(verbatim: forma.etiqueta)
+                                .font(.system(size: 13.5, weight: .semibold))
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(formaPasillo == forma ? Theme.accent : Theme.muted)
+                        .accessibilityLabel("Pasillo \(forma.etiqueta)")
+                    }
+                }
+            }
             vistaPreviaPropuesta(casa)
             Button {
                 propuestaAplicada = model.aplicarPropuestaCatastral(
                     casa, habitaciones: habitaciones,
                     superficieVivienda: viviendaElegida?.superficie,
-                    nombre: nombreCasa, vivienda: viviendaElegida)
+                    nombre: nombreCasa, vivienda: viviendaElegida,
+                    forma: formaPasillo)
                 if !propuestaAplicada {
                     problema = "No se pudo generar el plano: falta el contorno público o alguna habitación."
                 }
@@ -366,27 +385,51 @@ struct CasaCompletaView: View {
         let ancho = max(4, metros.map { $0[0] }.max() ?? 10)
         let fondo = max(4, metros.map { $0[1] }.max() ?? 8)
         let reparto = Catastro.repartoPropuesta(
-            habitaciones: habitaciones, ancho: ancho, fondo: fondo)
+            habitaciones: habitaciones, ancho: ancho, fondo: fondo,
+            forma: formaPasillo)
         return Canvas { contexto, tamano in
             let escala = min(tamano.width / ancho, tamano.height / fondo)
             let origenX = (tamano.width - ancho * escala) / 2
             let origenY = (tamano.height - fondo * escala) / 2
             for pieza in reparto {
+                // Cada estancia por su contorno: pasillo en L/T/U/Z/Y,
+                // trapecios y medio hexágono se ven como son.
+                var camino = Path()
+                for (indice, punto) in pieza.poligono.enumerated() {
+                    let destino = CGPoint(
+                        x: origenX + punto[0] * escala,
+                        y: origenY + punto[1] * escala)
+                    if indice == 0 { camino.move(to: destino) }
+                    else { camino.addLine(to: destino) }
+                }
+                camino.closeSubpath()
+                let esPasillo = pieza.nombre.lowercased()
+                    .contains("pasillo")
+                    || pieza.nombre.lowercased().contains("recibidor")
+                contexto.fill(camino, with: .color(
+                    (esPasillo ? Theme.warm : Theme.accent)
+                        .opacity(esPasillo ? 0.30 : 0.16)))
+                contexto.stroke(camino, with: .color(
+                    esPasillo ? Theme.warm : Theme.accent),
+                                lineWidth: 1.4)
                 let rect = CGRect(
                     x: origenX + pieza.rect[0] * escala,
                     y: origenY + pieza.rect[1] * escala,
                     width: pieza.rect[2] * escala,
                     height: pieza.rect[3] * escala)
-                contexto.fill(Path(rect),
-                              with: .color(Theme.accent.opacity(0.16)))
-                contexto.stroke(Path(rect),
-                                with: .color(Theme.accent), lineWidth: 1.4)
                 if rect.width > 52, rect.height > 26 {
+                    let centro = pieza.poligono.reduce(
+                        CGPoint.zero) {
+                        CGPoint(x: $0.x + $1[0], y: $0.y + $1[1])
+                    }
+                    let n = CGFloat(max(1, pieza.poligono.count))
                     contexto.draw(
                         Text(pieza.nombre)
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(Theme.text),
-                        at: CGPoint(x: rect.midX, y: rect.midY))
+                        at: CGPoint(
+                            x: origenX + centro.x / n * escala,
+                            y: origenY + centro.y / n * escala))
                 }
             }
         }

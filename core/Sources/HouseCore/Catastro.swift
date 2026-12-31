@@ -909,57 +909,487 @@ public enum Catastro {
         return 1.5
     }
 
-    /// Reparte un rectángulo (ancho × fondo, en metros) entre las
-    /// habitaciones cortando siempre el lado largo en proporción a
-    /// sus pesos: propuesta automática dentro del contorno público.
-    /// Devuelve nombre y rect `[x, z, ancho, fondo]` de cada una.
+    /// Forma del pasillo que cose la propuesta. La mayoría de casas
+    /// no tienen un pasillo recto de punta a punta: gira en L, se
+    /// bifurca en T o en Y, rodea en U o quiebra en Z. `automatica`
+    /// elige según tamaño, proporción y número de estancias; la
+    /// persona puede pedir otra y corregirla en el editor.
+    public enum FormaPasillo: String, CaseIterable, Sendable {
+        case automatica, recto, ele, te, u, zeta, ye
+
+        public var etiqueta: String {
+            switch self {
+            case .automatica: return "Automático"
+            case .recto: return "Recto"
+            case .ele: return "En L"
+            case .te: return "En T"
+            case .u: return "En U"
+            case .zeta: return "En Z"
+            case .ye: return "En Y"
+            }
+        }
+    }
+
+    typealias PuntoPlano = [Double] // [x, z] en metros
+
+    static func areaPoligono(_ p: [PuntoPlano]) -> Double {
+        guard p.count >= 3 else { return 0 }
+        var suma = 0.0
+        for i in p.indices {
+            let a = p[i], b = p[(i + 1) % p.count]
+            suma += a[0] * b[1] - b[0] * a[1]
+        }
+        return abs(suma) / 2
+    }
+
+    static func cajaPoligono(_ p: [PuntoPlano]) -> [Double] {
+        let xs = p.map { $0[0] }, zs = p.map { $0[1] }
+        let x0 = xs.min() ?? 0, z0 = zs.min() ?? 0
+        return [x0, z0, (xs.max() ?? x0) - x0, (zs.max() ?? z0) - z0]
+    }
+
+    /// Recorta un polígono por el semiplano `n·p <= c`
+    /// (Sutherland–Hodgman): así una zona se parte con un corte
+    /// inclinado y las estancias salen trapecios, no rectángulos
+    /// clonados.
+    static func recortar(_ p: [PuntoPlano], normal n: PuntoPlano, c: Double)
+        -> [PuntoPlano] {
+        guard !p.isEmpty else { return [] }
+        var salida: [PuntoPlano] = []
+        for i in p.indices {
+            let a = p[i], b = p[(i + 1) % p.count]
+            let da = n[0] * a[0] + n[1] * a[1] - c
+            let db = n[0] * b[0] + n[1] * b[1] - c
+            if da <= 0 { salida.append(a) }
+            if (da < 0) != (db < 0) {
+                let t = da / (da - db)
+                salida.append([a[0] + (b[0] - a[0]) * t,
+                               a[1] + (b[1] - a[1]) * t])
+            }
+        }
+        return salida
+    }
+
+    /// Parte una zona poligonal entre estancias por peso, cortando
+    /// por el eje largo con una inclinación que alterna: trapecios
+    /// que comparten el corte inclinado, sin huecos ni solapes.
+    static func partirZona(_ zona: [PuntoPlano], nombres: [String],
+                           inclinacion: Double)
+        -> [(nombre: String, poligono: [PuntoPlano])] {
+        guard nombres.count > 1 else {
+            return nombres.map { ($0, zona) }
+        }
+        let caja = cajaPoligono(zona)
+        let horizontal = caja[2] >= caja[3]
+        // Normal del corte: casi perpendicular al eje largo, con la
+        // inclinación pedida para que el tabique no sea recto.
+        var n: PuntoPlano = horizontal ? [1, inclinacion]
+                                  : [inclinacion, 1]
+        let modulo = (n[0] * n[0] + n[1] * n[1]).squareRoot()
+        n = [n[0] / modulo, n[1] / modulo]
+        let pesos = nombres.map(pesoHabitacion)
+        let fraccion = pesos[0] / pesos.reduce(0, +)
+        let objetivo = areaPoligono(zona) * fraccion
+        let proyecciones = zona.map { n[0] * $0[0] + n[1] * $0[1] }
+        var bajo = proyecciones.min() ?? 0
+        var alto = proyecciones.max() ?? 0
+        // Bisección sobre el corte hasta dar a la primera estancia
+        // su parte de superficie.
+        for _ in 0..<40 {
+            let medio = (bajo + alto) / 2
+            if areaPoligono(recortar(zona, normal: n, c: medio))
+                < objetivo { bajo = medio } else { alto = medio }
+        }
+        let c = (bajo + alto) / 2
+        let primera = recortar(zona, normal: n, c: c)
+        let resto = recortar(zona, normal: [-n[0], -n[1]], c: -c)
+        guard primera.count >= 3, resto.count >= 3 else {
+            return nombres.map { ($0, zona) }
+        }
+        return [(nombres[0], primera)]
+            + partirZona(resto, nombres: Array(nombres.dropFirst()),
+                         inclinacion: -inclinacion)
+    }
+
+    /// Chaflán en una esquina exterior de la huella: la esquina se
+    /// sustituye por una o dos caras inclinadas (pentágono, o medio
+    /// hexágono en la esquina del salón, como un mirador). Solo se
+    /// toca el vértice que coincide con la esquina de la huella.
+    static func achaflanar(_ p: [PuntoPlano], ancho: Double, fondo: Double,
+                           medioHexagono: Bool) -> [PuntoPlano] {
+        let esquinas: [PuntoPlano] = [[0, 0], [ancho, 0], [ancho, fondo],
+                                 [0, fondo]]
+        guard let indice = p.firstIndex(where: { punto in
+            esquinas.contains {
+                abs($0[0] - punto[0]) < 0.01
+                    && abs($0[1] - punto[1]) < 0.01
+            }
+        }) else { return p }
+        let esquina = p[indice]
+        let anterior = p[(indice + p.count - 1) % p.count]
+        let siguiente = p[(indice + 1) % p.count]
+        func hacia(_ destino: PuntoPlano, _ distancia: Double) -> PuntoPlano {
+            let dx = destino[0] - esquina[0]
+            let dz = destino[1] - esquina[1]
+            let largo = max(0.001, (dx * dx + dz * dz).squareRoot())
+            let d = min(distancia, largo * 0.45)
+            return [esquina[0] + dx / largo * d,
+                    esquina[1] + dz / largo * d]
+        }
+        var caras: [PuntoPlano]
+        if medioHexagono {
+            // Dos caras inclinadas y una intermedia: medio hexágono.
+            let a = hacia(anterior, 1.9)
+            let b = hacia(siguiente, 1.9)
+            let centro: PuntoPlano = [
+                esquina[0] + (a[0] - esquina[0]) * 0.32
+                    + (b[0] - esquina[0]) * 0.32,
+                esquina[1] + (a[1] - esquina[1]) * 0.32
+                    + (b[1] - esquina[1]) * 0.32]
+            caras = [a, centro, b]
+        } else {
+            caras = [hacia(anterior, 0.9), hacia(siguiente, 0.9)]
+        }
+        var salida = p
+        salida.replaceSubrange(indice...indice, with: caras)
+        return salida
+    }
+
+    /// Pasillo y zonas que deja a su alrededor, para cada forma, en
+    /// una huella `ancho × fondo` con el eje largo en horizontal.
+    /// El pasillo es una sola estancia poligonal (su contorno en L,
+    /// T, U, Z o Y) y las zonas se reparten entre habitaciones.
+    static func pasilloYZonas(forma: FormaPasillo, ancho W: Double,
+                              fondo D: Double)
+        -> (pasillo: [PuntoPlano], zonas: [[PuntoPlano]]) {
+        let h = min(1.35, max(1.0, D * 0.13)) // ancho del pasillo
+        let s0 = max(2.0, D * 0.44 - h / 2)   // borde norte del eje
+        let s1 = s0 + h                       // borde sur del eje
+        func rect(_ x: Double, _ z: Double, _ w: Double, _ d: Double)
+            -> [PuntoPlano] {
+            [[x, z], [x + w, z], [x + w, z + d], [x, z + d]]
+        }
+        let norte = rect(0, 0, W, s0)
+        switch forma {
+        case .automatica, .recto:
+            return (rect(0, s0, W, h),
+                    [norte, rect(0, s1, W, D - s1)])
+        case .ele:
+            let xL = W * 0.72
+            let pasillo: [PuntoPlano] = [[0, s0], [xL, s0], [xL, D],
+                                    [xL - h, D], [xL - h, s1], [0, s1]]
+            return (pasillo, [norte,
+                              rect(0, s1, xL - h, D - s1),
+                              rect(xL, s0, W - xL, D - s0)])
+        case .te:
+            let cx = W / 2
+            let pasillo: [PuntoPlano] = [
+                [0, s0], [W, s0], [W, s1], [cx + h / 2, s1],
+                [cx + h / 2, D], [cx - h / 2, D], [cx - h / 2, s1],
+                [0, s1]]
+            return (pasillo, [norte,
+                              rect(0, s1, cx - h / 2, D - s1),
+                              rect(cx + h / 2, s1, W - cx - h / 2,
+                                   D - s1)])
+        case .u:
+            let a = W * 0.16, b = W * 0.84
+            let pasillo: [PuntoPlano] = [
+                [0, s0], [W, s0], [W, s1], [b + h / 2, s1],
+                [b + h / 2, D], [b - h / 2, D], [b - h / 2, s1],
+                [a + h / 2, s1], [a + h / 2, D], [a - h / 2, D],
+                [a - h / 2, s1], [0, s1]]
+            return (pasillo, [norte,
+                              rect(0, s1, a - h / 2, D - s1),
+                              rect(a + h / 2, s1, b - a - h, D - s1),
+                              rect(b + h / 2, s1, W - b - h / 2,
+                                   D - s1)])
+        case .zeta:
+            let xT = W * 0.68, xB = W * 0.32
+            let pasillo: [PuntoPlano] = [
+                [0, s0], [xT, s0], [xT, D - h], [W, D - h], [W, D],
+                [xB, D], [xB, D - h], [xT - h, D - h],
+                [xT - h, s1], [0, s1]]
+            return (pasillo, [norte,
+                              rect(0, s1, xB, D - s1),
+                              rect(xB, s1, xT - h - xB, D - h - s1),
+                              rect(xT, s0, W - xT, D - h - s0)])
+        case .ye:
+            // Tallo al sur y dos brazos en diagonal hacia las
+            // esquinas norte: el contorno es un solo polígono.
+            let cx = W / 2
+            let jz = s1 // altura de la bifurcación
+            let tl = W * 0.16, tr = W * 0.84
+            let hw = h * 0.72 // semiancho horizontal del brazo
+            let muesca = max(0.7, s0 - 1.3)
+            let pasillo: [PuntoPlano] = [
+                [cx - h / 2, D], [cx - h / 2, jz], [tl - hw, 0],
+                [tl + hw, 0], [cx - 0.8, muesca], [cx + 0.8, muesca],
+                [tr - hw, 0],
+                [tr + hw, 0], [cx + h / 2, jz], [cx + h / 2, D]]
+            let oeste: [PuntoPlano] = [[0, 0], [tl - hw, 0],
+                                  [cx - h / 2, jz], [cx - h / 2, D],
+                                  [0, D]]
+            // Entre los brazos queda un trapecio, no un triángulo.
+            let centro: [PuntoPlano] = [[tl + hw, 0], [tr - hw, 0],
+                                   [cx + 0.8, muesca],
+                                   [cx - 0.8, muesca]]
+            let este: [PuntoPlano] = [[tr + hw, 0], [W, 0], [W, D],
+                                 [cx + h / 2, D], [cx + h / 2, jz]]
+            return (pasillo, [oeste, centro, este])
+        }
+    }
+
+    static func formaAutomatica(habitaciones: Int, ancho: Double,
+                                fondo: Double) -> FormaPasillo {
+        let largo = max(ancho, fondo), corto = min(ancho, fondo)
+        if corto < 5 || habitaciones <= 3 { return .recto }
+        if habitaciones <= 4 { return .ele }
+        if habitaciones >= 8 && largo / corto >= 1.25 { return .ye }
+        if habitaciones >= 7 && largo / corto >= 1.45 { return .zeta }
+        if habitaciones >= 6 && largo / corto < 1.3 { return .u }
+        return .te
+    }
+
+    /// Reparte la huella entre las habitaciones cosidas por un
+    /// pasillo con forma (recto, L, T, U, Z o Y): las estancias
+    /// quedan alrededor del pasillo, con tabiques inclinados
+    /// (trapecios), esquinas en chaflán y el salón con medio
+    /// hexágono si toca esquina. Cada pieza trae su polígono
+    /// `[x, z]` y su caja `rect` envolvente.
     public static func repartoPropuesta(
-        habitaciones: [String], ancho: Double, fondo: Double
-    ) -> [(nombre: String, rect: [Double])] {
+        habitaciones: [String], ancho: Double, fondo: Double,
+        forma: FormaPasillo = .automatica
+    ) -> [(nombre: String, rect: [Double], poligono: [[Double]])] {
         let limpias = habitaciones
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-        guard !limpias.isEmpty, ancho > 0.5, fondo > 0.5 else { return [] }
-        func repartir(_ nombres: [String], _ x: Double, _ z: Double,
-                      _ w: Double, _ d: Double)
-            -> [(nombre: String, rect: [Double])] {
-            guard nombres.count > 1 else {
-                return [(nombres[0], [x, z, w, d])]
-            }
-            let pesos = nombres.map(pesoHabitacion)
-            let total = pesos.reduce(0, +)
-            // Corte por la mitad del peso, sin dejar una estancia sola
-            // con una franja imposible si se puede evitar.
-            var acumulado = 0.0
-            var corte = 1
-            for i in 0..<(nombres.count - 1) {
-                acumulado += pesos[i]
-                corte = i + 1
-                if acumulado >= total / 2 { break }
-            }
-            let fraccion = pesos[..<corte].reduce(0, +) / total
-            if w >= d {
-                let w1 = w * fraccion
-                return repartir(Array(nombres[..<corte]), x, z, w1, d)
-                    + repartir(Array(nombres[corte...]), x + w1, z, w - w1, d)
-            }
-            let d1 = d * fraccion
-            return repartir(Array(nombres[..<corte]), x, z, w, d1)
-                + repartir(Array(nombres[corte...]), x, z + d1, w, d - d1)
+        guard !limpias.isEmpty, ancho > 0.5, fondo > 0.5 else {
+            return []
         }
-        return repartir(limpias, 0, 0, ancho, fondo)
+        // Si la persona ya puso pasillo/recibidor en la lista, ese
+        // es el nombre del pasillo generado; no se duplica.
+        let nombrePasillo = limpias.first {
+            let n = $0.lowercased()
+            return n.contains("pasillo") || n.contains("recibidor")
+        } ?? "Pasillo"
+        let estancias = limpias.filter { $0 != nombrePasillo }
+        guard !estancias.isEmpty else {
+            let p: [PuntoPlano] = [[0, 0], [ancho, 0], [ancho, fondo],
+                              [0, fondo]]
+            return [(nombrePasillo, [0, 0, ancho, fondo], p)]
+        }
+        // Se trabaja con el eje largo en horizontal y se transpone
+        // al final si la huella es más honda que ancha.
+        let transponer = fondo > ancho
+        let W = transponer ? fondo : ancho
+        let D = transponer ? ancho : fondo
+        func salida(_ nombre: String, _ poligono: [PuntoPlano])
+            -> (nombre: String, rect: [Double], poligono: [[Double]]) {
+            let p = transponer ? poligono.map { [$0[1], $0[0]] }
+                               : poligono
+            return (nombre, cajaPoligono(p), p)
+        }
+        // Casa pequeña o de dos estancias: sin pasillo que cosa,
+        // reparto directo con tabiques inclinados.
+        if estancias.count < 3 || D < 4.2 {
+            let huella: [PuntoPlano] = [[0, 0], [W, 0], [W, D], [0, D]]
+            return partirZona(huella, nombres: estancias,
+                              inclinacion: 0.22)
+                .map { salida($0.nombre, $0.poligono) }
+        }
+        let formaReal = forma == .automatica
+            ? formaAutomatica(habitaciones: estancias.count,
+                              ancho: ancho, fondo: fondo)
+            : forma
+        let (pasillo, zonas) = pasilloYZonas(forma: formaReal,
+                                             ancho: W, fondo: D)
+        // Cada estancia a la zona con más capacidad libre según su
+        // superficie: las grandes primero, ninguna zona vacía si
+        // hay estancias para todas.
+        let areaZonas = zonas.map(areaPoligono)
+        let areaTotal = max(1, areaZonas.reduce(0, +))
+        let pesoTotal = estancias.map(pesoHabitacion).reduce(0, +)
+        var capacidad = areaZonas.map { $0 / areaTotal * pesoTotal }
+        var porZona: [[String]] = zonas.map { _ in [] }
+        let ordenadas = estancias.sorted {
+            pesoHabitacion($0) > pesoHabitacion($1)
+        }
+        for nombre in ordenadas {
+            let vacias = porZona.indices.filter { porZona[$0].isEmpty }
+            let quedan = ordenadas.count
+                - porZona.flatMap { $0 }.count
+            let candidatas = (!vacias.isEmpty && quedan <= vacias.count)
+                ? vacias : Array(zonas.indices)
+            let destino = candidatas.max {
+                capacidad[$0] < capacidad[$1]
+            } ?? 0
+            porZona[destino].append(nombre)
+            capacidad[destino] -= pesoHabitacion(nombre)
+        }
+        // Dentro de cada zona, salón y cocina hacia el extremo de
+        // entrada del corte y dormitorios al fondo.
+        func prioridad(_ nombre: String) -> Int {
+            let n = nombre.lowercased()
+            if n.contains("salón") || n.contains("salon")
+                || n.contains("cocina") { return 0 }
+            if n.contains("baño") || n.contains("bano") { return 1 }
+            if n.contains("dormitorio") { return 3 }
+            return 2
+        }
+        var piezas: [(nombre: String, rect: [Double],
+                      poligono: [[Double]])] = []
+        for (indice, zona) in zonas.enumerated()
+        where !porZona[indice].isEmpty {
+            let nombres = porZona[indice].sorted {
+                prioridad($0) < prioridad($1)
+            }
+            for pieza in partirZona(zona, nombres: nombres,
+                                    inclinacion: indice % 2 == 0
+                                        ? 0.22 : -0.22) {
+                let n = pieza.nombre.lowercased()
+                let esSalon = n.contains("salón") || n.contains("salon")
+                let poligono = achaflanar(pieza.poligono, ancho: W,
+                                          fondo: D,
+                                          medioHexagono: esSalon)
+                piezas.append(salida(pieza.nombre, poligono))
+            }
+        }
+        piezas.append(salida(nombrePasillo, pasillo))
+        // El orden de la lista original manda en la vista previa,
+        // con el pasillo al final.
+        return piezas.sorted { a, b in
+            let ia = limpias.firstIndex(of: a.nombre) ?? Int.max
+            let ib = limpias.firstIndex(of: b.nombre) ?? Int.max
+            return ia < ib
+        }
+    }
+
+    /// Puertas de la propuesta: cada estancia abre al pasillo por
+    /// el tramo de pared que comparten (también si es diagonal, en
+    /// los brazos de la Y) y el pasillo abre a la calle por su
+    /// tramo de fachada. Sin pasillo, puertas entre estancias
+    /// vecinas. Devuelve aberturas `door` del plano.
+    static func puertasPropuesta(
+        piezas: [(nombre: String, rect: [Double],
+                  poligono: [[Double]])],
+        ancho: Double, fondo: Double, desplazamiento: Double
+    ) -> [[String: Any]] {
+        func esPasillo(_ nombre: String) -> Bool {
+            let n = nombre.lowercased()
+            return n.contains("pasillo") || n.contains("recibidor")
+        }
+        // Tramo compartido más largo entre dos polígonos: bordes
+        // colineales que se solapan.
+        func tramoCompartido(_ a: [PuntoPlano], _ b: [PuntoPlano])
+            -> (desde: PuntoPlano, hasta: PuntoPlano, largo: Double)? {
+            var mejor: (PuntoPlano, PuntoPlano, Double)?
+            for i in a.indices {
+                let a1 = a[i], a2 = a[(i + 1) % a.count]
+                let dax = a2[0] - a1[0], daz = a2[1] - a1[1]
+                let largoA = (dax * dax + daz * daz).squareRoot()
+                guard largoA > 0.01 else { continue }
+                let ux = dax / largoA, uz = daz / largoA
+                for j in b.indices {
+                    let b1 = b[j], b2 = b[(j + 1) % b.count]
+                    // Colineal: ambos extremos sobre la recta de a.
+                    let d1 = abs((b1[0] - a1[0]) * uz
+                                 - (b1[1] - a1[1]) * ux)
+                    let d2 = abs((b2[0] - a1[0]) * uz
+                                 - (b2[1] - a1[1]) * ux)
+                    guard d1 < 0.02, d2 < 0.02 else { continue }
+                    let t1 = (b1[0] - a1[0]) * ux + (b1[1] - a1[1]) * uz
+                    let t2 = (b2[0] - a1[0]) * ux + (b2[1] - a1[1]) * uz
+                    let desde = max(0, min(t1, t2))
+                    let hasta = min(largoA, max(t1, t2))
+                    guard hasta - desde > 0.85 else { continue }
+                    if mejor == nil || hasta - desde > mejor!.2 {
+                        mejor = ([a1[0] + ux * desde,
+                                  a1[1] + uz * desde],
+                                 [a1[0] + ux * hasta,
+                                  a1[1] + uz * hasta],
+                                 hasta - desde)
+                    }
+                }
+            }
+            return mejor
+        }
+        func puerta(en tramo: (desde: PuntoPlano, hasta: PuntoPlano,
+                               largo: Double)) -> [String: Any] {
+            // Hoja de 0,8 m centrada en el tramo, sin pegarse a
+            // las esquinas.
+            let centro: PuntoPlano = [(tramo.desde[0] + tramo.hasta[0]) / 2,
+                                 (tramo.desde[1] + tramo.hasta[1]) / 2]
+            let ux = (tramo.hasta[0] - tramo.desde[0]) / tramo.largo
+            let uz = (tramo.hasta[1] - tramo.desde[1]) / tramo.largo
+            let mitad = 0.4
+            return ["type": "door",
+                    "from": [centro[0] - ux * mitad + desplazamiento,
+                             centro[1] - uz * mitad],
+                    "to": [centro[0] + ux * mitad + desplazamiento,
+                           centro[1] + uz * mitad]]
+        }
+        var puertas: [[String: Any]] = []
+        let pasillo = piezas.first { esPasillo($0.nombre) }
+        for pieza in piezas where !esPasillo(pieza.nombre) {
+            var tramo = pasillo.flatMap {
+                tramoCompartido(pieza.poligono, $0.poligono)
+            }
+            if tramo == nil {
+                // Sin pasillo (o sin pared con él): puerta a la
+                // vecina con la que más pared comparte.
+                tramo = piezas.filter { $0.nombre != pieza.nombre }
+                    .compactMap {
+                        tramoCompartido(pieza.poligono, $0.poligono)
+                    }
+                    .max { $0.largo < $1.largo }
+            }
+            if let tramo { puertas.append(puerta(en: tramo)) }
+        }
+        // Entrada: tramo de fachada del pasillo, prefiriendo el
+        // extremo sur de una pata y si no el oeste del eje.
+        if let pasillo {
+            var candidatos: [(tramo: (desde: PuntoPlano, hasta: PuntoPlano,
+                                       largo: Double),
+                              peso: Int)] = []
+            let p = pasillo.poligono
+            for i in p.indices {
+                let a = p[i], b = p[(i + 1) % p.count]
+                let enFachada = (abs(a[1] - fondo) < 0.01
+                                 && abs(b[1] - fondo) < 0.01)
+                    || (abs(a[0]) < 0.01 && abs(b[0]) < 0.01)
+                    || (abs(a[0] - ancho) < 0.01
+                        && abs(b[0] - ancho) < 0.01)
+                    || (abs(a[1]) < 0.01 && abs(b[1]) < 0.01)
+                guard enFachada else { continue }
+                let largo = ((b[0] - a[0]) * (b[0] - a[0])
+                             + (b[1] - a[1]) * (b[1] - a[1]))
+                    .squareRoot()
+                guard largo > 0.85 else { continue }
+                let peso = abs(a[1] - fondo) < 0.01 ? 3
+                    : abs(a[0]) < 0.01 ? 2 : 1
+                candidatos.append(((a, b, largo), peso))
+            }
+            if let entrada = candidatos.max(by: {
+                $0.peso < $1.peso
+            }) {
+                puertas.append(puerta(en: entrada.tramo))
+            }
+        }
+        return puertas
     }
 
     /// Crea el plano con la propuesta: las habitaciones aceptadas
     /// repartidas dentro del contorno público, escalado a la
     /// superficie de la vivienda si consta (un piso no ocupa toda la
-    /// huella del edificio). Con casa previa, la propuesta entra al
-    /// este sin pisar lo dibujado. Todo queda editable en el editor:
-    /// corregir detalles, no dibujar desde cero.
+    /// huella del edificio), cosidas por un pasillo con la forma
+    /// pedida y con sus puertas. Con casa previa, la propuesta
+    /// entra al este sin pisar lo dibujado. Todo queda editable en
+    /// el editor: corregir detalles, no dibujar desde cero.
     public static func planoConPropuesta(
         actual: [String: Any]?, nombre: String, casa: CasaCompleta,
         habitaciones: [String], superficieVivienda: Double?,
-        vivienda: Vivienda? = nil
+        vivienda: Vivienda? = nil,
+        forma: FormaPasillo = .automatica
     ) -> [String: Any]? {
         let contorno = casa.edificios.first?.contorno ?? casa.parcela
         let metros = contornoEnMetros(contorno)
@@ -973,7 +1403,8 @@ public enum Catastro {
             if escala < 1 { ancho *= escala; fondo *= escala }
         }
         let reparto = repartoPropuesta(habitaciones: habitaciones,
-                                       ancho: ancho, fondo: fondo)
+                                       ancho: ancho, fondo: fondo,
+                                       forma: forma)
         guard !reparto.isEmpty else { return nil }
         var editor: PlanEditor
         var desplazamiento = 0.0
@@ -993,11 +1424,27 @@ public enum Catastro {
                 named: pieza.nombre,
                 x: pieza.rect[0] + desplazamiento, z: pieza.rect[1],
                 width: pieza.rect[2], depth: pieza.rect[3],
-                polygon: nil,
+                polygon: pieza.poligono.map {
+                    [$0[0] + desplazamiento, $0[1]]
+                },
                 source: ["servicio": "catastro-propuesta",
                          "referencia": casa.referencia])
         }
-        return conNombreYEntorno(editor.plan, nombre: nombre,
+        var plan = editor.plan
+        if var habitaciones = plan["rooms"] as? [[String: Any]] {
+            for i in habitaciones.indices
+            where (habitaciones[i]["source"] as? [String: Any])?["servicio"]
+                as? String == "catastro-propuesta" {
+                habitaciones[i]["approxRect"] = nil
+            }
+            plan["rooms"] = habitaciones
+        }
+        var aberturas = plan["openings"] as? [[String: Any]] ?? []
+        aberturas += puertasPropuesta(piezas: reparto, ancho: ancho,
+                                      fondo: fondo,
+                                      desplazamiento: desplazamiento)
+        plan["openings"] = aberturas
+        return conNombreYEntorno(plan, nombre: nombre,
                                  casa: casa, vivienda: vivienda)
     }
 }

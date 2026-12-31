@@ -259,14 +259,22 @@ export function normalize(raw) {
     const [x, z, w, d] = r.rect;
     need(w > 0 && d > 0, t('Room "{id}" has an empty rect', { id: r.id }));
     const level = levelOf(r, (floor) => t('Room "{id}" is on unknown floor "{floor}"', { id: r.id, floor }));
-    return { id: r.id, name: r.name || r.id, x, z, w, d, floor: r.floor || 'oak', level };
+    // Una estancia puede no ser un rectángulo: `polygon` trae su contorno real
+    // ([x, z] en metros) — pasillo en L/T/U/Z/Y, trapecio, medio hexágono — y
+    // `rect` queda como su caja envolvente para lo que aún piensa en cajas.
+    const polygon = Array.isArray(r.polygon) && r.polygon.length >= 3
+      && r.polygon.every((pt) => Array.isArray(pt) && pt.length === 2 && pt.every(Number.isFinite))
+      ? r.polygon.map((pt) => [pt[0], pt[1]]) : null;
+    return { id: r.id, name: r.name || r.id, x, z, w, d, floor: r.floor || 'oak', level, polygon };
   });
   const roomIds = new Set(rooms.map((r) => r.id));
   const roomLevel = new Map(rooms.map((r) => [r.id, r.level]));
 
   const openings = (raw.openings || []).map((o, i) => {
     need(isPoint(o.from) && isPoint(o.to), t('Opening #{n} needs "from" and "to" points', { n: i + 1 }));
-    need(o.from[0] === o.to[0] || o.from[1] === o.to[1], t('Opening #{n} must be axis-aligned', { n: i + 1 }));
+    // Una puerta puede ir en un tabique diagonal (el brazo de un pasillo en Y);
+    // las paredes poligonales la recortan igual que una alineada a los ejes.
+    need(o.from[0] !== o.to[0] || o.from[1] !== o.to[1], t('Opening #{n} has no length', { n: i + 1 }));
     const level = levelOf(o, (floor) => t('Opening #{n} is on unknown floor "{floor}"', { n: i + 1, floor }));
     return { type: o.type || 'door', from: o.from, to: o.to, sill: o.sill ?? 0.85, head: o.head ?? 2.1, level };
   });

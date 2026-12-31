@@ -595,7 +595,17 @@ export async function bootEditor(root) {
   }
 
   const roomName = (id) => doc.rooms.find((r) => r.id === id)?.name || id || '';
-  const roomAt = ([x, z]) => levelRooms().find((r) => x >= r.rect[0] && x <= r.rect[0] + r.rect[2] && z >= r.rect[1] && z <= r.rect[1] + r.rect[3]);
+  const roomAt = ([x, z]) => levelRooms().find((r) => {
+    if (Array.isArray(r.polygon) && r.polygon.length >= 3) {
+      let inside = false;
+      r.polygon.forEach(([x1, z1], i) => {
+        const [x2, z2] = r.polygon[(i + 1) % r.polygon.length];
+        if ((z1 > z) !== (z2 > z) && x < ((x2 - x1) * (z - z1)) / (z2 - z1) + x1) inside = !inside;
+      });
+      return inside;
+    }
+    return x >= r.rect[0] && x <= r.rect[0] + r.rect[2] && z >= r.rect[1] && z <= r.rect[1] + r.rect[3];
+  });
 
   function renderSidebar() {
     const nodes = [h(`button.row.home-row${sel.kind === 'home' ? '.active' : ''}`, { onclick: () => select({ kind: 'home' }) },
@@ -905,8 +915,16 @@ export async function bootEditor(root) {
     doc.rooms.forEach((r, i) => {
       if (!here('room', r)) return;
       const [x, z, w, d] = r.rect;
+      // Una estancia poligonal (pasillo en L/T/U/Z/Y, trapecio, medio
+      // hexágono) se dibuja por su contorno, no por su caja envolvente.
+      const shape = Array.isArray(r.polygon) && r.polygon.length >= 3
+        ? sv('path', {
+          d: `${r.polygon.map(([px, pz], k) => `${k ? 'L' : 'M'}${px} ${pz}`).join('')}Z`,
+          fill: FLOOR_FILL[r.floor] || FLOOR_FILL.oak,
+        })
+        : sv('rect', { x, y: z, width: w, height: d, fill: FLOOR_FILL[r.floor] || FLOOR_FILL.oak });
       kids.push(sv('g', { class: `p-room${isSel('room', i) ? ' sel' : ''}`, 'data-kind': 'room', 'data-index': i },
-        sv('rect', { x, y: z, width: w, height: d, fill: FLOOR_FILL[r.floor] || FLOOR_FILL.oak }),
+        shape,
         svText({ x: x + w / 2, y: z + d / 2 - 0.02, class: 'p-label' }, r.name || r.id),
         svText({ x: x + w / 2, y: z + d / 2 + 0.3, class: 'p-dim' }, `${fix(w)} × ${fix(d)}`)));
     });
@@ -1162,7 +1180,11 @@ export async function bootEditor(root) {
   function startDrag(kind, index, ev, handle) {
     const start = planPoint(ev);
     if (kind === 'resize') {
-      drag = { kind, index, start, handle, rect: [...doc.rooms[index].rect] };
+      drag = {
+        kind, index, start, handle, rect: [...doc.rooms[index].rect],
+        polygon: Array.isArray(doc.rooms[index].polygon)
+          ? doc.rooms[index].polygon.map((pt) => [...pt]) : null,
+      };
       return;
     }
     if (kind === 'oend') {
@@ -1177,6 +1199,7 @@ export async function bootEditor(root) {
       const [x, z, w, d] = item.rect;
       const inside = ([px, pz]) => px >= x - 1e-6 && px <= x + w + 1e-6 && pz >= z - 1e-6 && pz <= z + d + 1e-6;
       drag.rect = [...item.rect];
+      drag.polygon = Array.isArray(item.polygon) ? item.polygon.map((pt) => [...pt]) : null;
       // Todo lo que está en la habitación viaja con ella.
       drag.riders = [
         ...doc.lights.filter((l) => l.room === item.id).map((o) => ({ o, pos: [...o.pos] })),
@@ -1237,6 +1260,13 @@ export async function bootEditor(root) {
       if (hd.includes('n')) z0 = Math.min(edge(z + pz - drag.start[1], lines.zs, 'z'), z1 - MIN_ROOM);
       if (hd.includes('s')) z1 = Math.max(edge(z + d + pz - drag.start[1], lines.zs, 'z'), z0 + MIN_ROOM);
       item.rect = [fix(x0), fix(z0), fix(x1 - x0), fix(z1 - z0)];
+      if (drag.polygon) {
+        // El contorno se escala con su caja: la forma se conserva.
+        item.polygon = drag.polygon.map(([px, pz]) => [
+          fix(x0 + ((px - x) / w) * (x1 - x0)),
+          fix(z0 + ((pz - z) / d) * (z1 - z0)),
+        ]);
+      }
     } else if (drag.kind === 'oend') {
       const o = doc.openings[drag.index];
       const alongX = drag.from[1] === drag.to[1];
@@ -1260,6 +1290,7 @@ export async function bootEditor(root) {
       }
       item.rect[0] = fix(x + mx);
       item.rect[1] = fix(z + mz);
+      if (drag.polygon) item.polygon = drag.polygon.map(([px, pz]) => [fix(px + mx), fix(pz + mz)]);
       for (const r of drag.riders) r.o.pos = [fix(r.pos[0] + mx), fix(r.pos[1] + mz)];
       for (const r of drag.openings) {
         r.o.from = [fix(r.from[0] + mx), fix(r.from[1] + mz)];
