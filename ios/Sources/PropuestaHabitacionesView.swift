@@ -333,6 +333,8 @@ struct RoborockPlanoView: View {
     @State private var nombres: [Int: String] = [:]
     @State private var nombreCasa = ""
     @State private var confirmarSustitucion = false
+    /// Paredes rectas normalizadas (por defecto) o el contorno tal cual lo vio el lidar.
+    @State private var paredesRectas = true
     @FocusState private var escribiendo: Bool
 
     var body: some View {
@@ -376,8 +378,13 @@ struct RoborockPlanoView: View {
             VStack(spacing: 10) {
                 SectionTitle("Layout")
                 Card(padding: 14) { plano(importado) }
-                Footnote(text: String(localized: "The outline is the segmented floor your robot has cleaned, not the walls or doors of the house. Only the robot's current map is imported (protocol 1.0), and each room's rectangle is the box around its outline, which you can adjust in the editor.",
-                                      comment: "Plano de Roborock: qué es el contorno y qué no es"))
+                Picker("Walls", selection: $paredesRectas) {
+                    Text("Straight walls").tag(true)
+                    Text("As the robot saw it").tag(false)
+                }
+                .pickerStyle(.segmented)
+                Footnote(text: String(localized: "Your robot sees at floor level: a sofa or kitchen units against a wall look like wall to it, and pipes and skirting leave ridges. Straight walls tidies those notches into straight lines, keeping columns and big shapes. Compare both and keep the one that looks like your home; you can still adjust it in the editor.",
+                                      comment: "Plano de Roborock: normalizar paredes rectas frente al contorno del lidar"))
             }
             nombreDeLaCasa
             VStack(spacing: 10) {
@@ -436,9 +443,9 @@ struct RoborockPlanoView: View {
                 ForEach(segmentos) { segmento in
                     let marcada = marcadas.contains(segmento.id)
                     Path { camino in
-                        if segmento.contorno.count >= 3 {
-                            camino.move(to: punto(segmento.contorno[0][0], segmento.contorno[0][1]))
-                            for vertice in segmento.contorno.dropFirst() {
+                        if contornoDe(segmento).count >= 3 {
+                            camino.move(to: punto(contornoDe(segmento)[0][0], contornoDe(segmento)[0][1]))
+                            for vertice in contornoDe(segmento).dropFirst() {
                                 camino.addLine(to: punto(vertice[0], vertice[1]))
                             }
                             camino.closeSubpath()
@@ -452,9 +459,9 @@ struct RoborockPlanoView: View {
                     .fill(Theme.accent.opacity(marcada ? 0.28 : 0.08))
                     .overlay {
                         Path { camino in
-                            if segmento.contorno.count >= 3 {
-                                camino.move(to: punto(segmento.contorno[0][0], segmento.contorno[0][1]))
-                                for vertice in segmento.contorno.dropFirst() {
+                            if contornoDe(segmento).count >= 3 {
+                                camino.move(to: punto(contornoDe(segmento)[0][0], contornoDe(segmento)[0][1]))
+                                for vertice in contornoDe(segmento).dropFirst() {
                                     camino.addLine(to: punto(vertice[0], vertice[1]))
                                 }
                                 camino.closeSubpath()
@@ -603,6 +610,10 @@ struct RoborockPlanoView: View {
             .trimmingCharacters(in: .whitespaces)
     }
 
+    private func contornoDe(_ segmento: RoborockMapa.Segmento) -> [[Double]] {
+        paredesRectas ? segmento.contornoNormalizado : segmento.contorno
+    }
+
     private func crear(_ importado: RoborockService.MapaImportado) {
         let aceptadas = importado.mapa.segmentos
             .filter { marcadas.contains($0.id) && !nombreDe($0, de: importado).isEmpty }
@@ -611,7 +622,7 @@ struct RoborockPlanoView: View {
                     nombre: nombreDe(segmento, de: importado),
                     dispositivos: propuesta.dispositivos(enHabitacion: nombreOriginal(segmento, de: importado)),
                     rect: segmento.rect(altoRejilla: importado.mapa.alto),
-                    poligono: segmento.contorno,
+                    poligono: contornoDe(segmento),
                     origen: ["service": "roborock", "duid": importado.duid, "segment": segmento.id])
             }
         guard !aceptadas.isEmpty else { return }

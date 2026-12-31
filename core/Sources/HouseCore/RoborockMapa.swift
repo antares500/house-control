@@ -70,6 +70,14 @@ public struct RoborockMapa: Equatable {
         /// metros), con la Y invertida: la fila 0 de la rejilla es el fondo del plano.
         /// Es una aproximación: una estancia en L entra como su caja, y el contorno
         /// guardado aparte dice la forma de verdad.
+        /// Contorno con las paredes normalizadas a rectas: el lidar va a ras de suelo
+        /// y toma sofás, muebles de cocina, tubos y rodapiés por pared, dejando
+        /// entrantes y estrías. Aquí se quitan los entrantes pequeños, se alinean
+        /// los tramos casi coincidentes y se borran los escalones cortos; las
+        /// columnas y las formas grandes (L, T…) se conservan. Es una propuesta:
+        /// la pantalla deja comparar con el contorno tal cual y elegir.
+        public var contornoNormalizado: [[Double]] { RoborockMapa.normalizar(contorno) }
+
         public func rect(altoRejilla: Int) -> [Double] {
             [RoborockMapa.redondea(Double(columna) * RoborockMapa.celda),
              RoborockMapa.redondea(Double(altoRejilla - fila - altoCeldas) * RoborockMapa.celda),
@@ -292,6 +300,93 @@ public struct RoborockMapa: Equatable {
         return RoborockMapa(ancho: ancho, alto: alto, izquierda: izquierda, arriba: arriba,
                             rejilla: rejilla, base: base, robot: robot, zonas: zonas,
                             segmentos: segmentos(rejilla: rejilla, ancho: ancho, alto: alto))
+    }
+
+    /// Normaliza un contorno ortogonal a paredes rectas. Pasos, repetidos hasta
+    /// que no cambia: fuera puntos alineados; escalón corto (< 0,35 m) entre dos
+    /// tramos paralelos se funde en uno; entrante estrecho y poco profundo
+    /// (< 1,2 m de ancho, < 0,7 m de fondo: un mueble pegado a la pared) se
+    /// rellena; coordenadas que distan < 0,15 m se alinean a la dominante.
+    public static func normalizar(_ contorno: [[Double]]) -> [[Double]] {
+        guard contorno.count >= 4 else { return contorno }
+        var puntos = contorno
+        for _ in 0..<12 {
+            let antes = puntos
+            puntos = alinear(puntos)
+            puntos = quitarAlineados(puntos)
+            puntos = fundirEscalones(puntos)
+            puntos = rellenarEntrantes(puntos)
+            puntos = quitarAlineados(puntos)
+            if puntos == antes || puntos.count < 4 { break }
+        }
+        return puntos.count >= 4 ? puntos : contorno
+    }
+
+    static func quitarAlineados(_ p: [[Double]]) -> [[Double]] {
+        guard p.count > 3 else { return p }
+        return p.indices.filter { i in
+            let a = p[(i + p.count - 1) % p.count], b = p[i], c = p[(i + 1) % p.count]
+            return abs((b[0]-a[0])*(c[1]-b[1]) - (b[1]-a[1])*(c[0]-b[0])) > 0.0001
+        }.map { p[$0] }
+    }
+
+    /// Alinea x y z que casi coinciden (estrías de tubos/rodapié) a su mediana.
+    static func alinear(_ p: [[Double]]) -> [[Double]] {
+        var salida = p
+        for eje in 0...1 {
+            var grupos: [[Int]] = []
+            for i in p.indices.sorted(by: { p[$0][eje] < p[$1][eje] }) {
+                if let ultimo = grupos.last, let ref = ultimo.first,
+                   abs(p[i][eje] - p[ref][eje]) < 0.15 { grupos[grupos.count-1].append(i) }
+                else { grupos.append([i]) }
+            }
+            for grupo in grupos where grupo.count > 1 {
+                let valores = grupo.map { p[$0][eje] }.sorted()
+                let mediana = redondea(valores[valores.count/2])
+                for i in grupo { salida[i][eje] = mediana }
+            }
+        }
+        return salida
+    }
+
+    /// Un escalón corto entre dos paredes paralelas no es una columna: se funde.
+    static func fundirEscalones(_ p: [[Double]]) -> [[Double]] {
+        guard p.count > 4 else { return p }
+        var salida = p
+        for i in p.indices {
+            let a = p[i], b = p[(i+1) % p.count]
+            let largo = abs(b[0]-a[0]) + abs(b[1]-a[1])
+            if largo > 0, largo < 0.35 {
+                // Se mueve b sobre la línea de a en el eje del escalón.
+                if abs(b[0]-a[0]) > abs(b[1]-a[1]) { salida[(i+1) % p.count][0] = a[0] }
+                else { salida[(i+1) % p.count][1] = a[1] }
+            }
+        }
+        return salida
+    }
+
+    /// Entrante de mueble: dos giros seguidos que entran y salen poco. Se rellena
+    /// quitando los dos vértices interiores si el hueco es estrecho y somero.
+    static func rellenarEntrantes(_ p: [[Double]]) -> [[Double]] {
+        guard p.count > 6 else { return p }
+        var salida = p
+        var i = 0
+        while i < salida.count, salida.count > 6 {
+            let n = salida.count
+            let a = salida[i], b = salida[(i+1)%n], c = salida[(i+2)%n], d = salida[(i+3)%n]
+            let ancho = abs(d[0]-a[0]) + abs(d[1]-a[1])
+            let fondo = max(abs(b[0]-a[0]) + abs(b[1]-a[1]), abs(c[0]-d[0]) + abs(c[1]-d[1]))
+            // a-b y c-d paralelos y en sentido contrario, b-c paralelo a a-d.
+            let entrante = ancho > 0.1 && ancho < 1.2 && fondo > 0.1 && fondo < 0.7
+                && abs(abs(b[0]-a[0]) - abs(c[0]-d[0])) < 0.2
+                && abs(abs(b[1]-a[1]) - abs(c[1]-d[1])) < 0.2
+            if entrante {
+                let quitar: Set<Int> = [(i+1)%n, (i+2)%n]
+                salida = salida.indices.filter { !quitar.contains($0) }.map { salida[$0] }
+                i = 0
+            } else { i += 1 }
+        }
+        return salida
     }
 
     /// Agrupa las celdas de suelo segmentado (bits bajos 7, segmento en el resto; el

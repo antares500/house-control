@@ -145,6 +145,14 @@ final class RoborockMapaTests: XCTestCase {
         XCTAssertEqual((lights.first?["link"] as? [String: Any])?["service"] as? String, "hue")
     }
 
+    func testNormalizarQuitaMuebleYEstrias() {
+        // Rectángulo 4x3 con un mueble pegado abajo (entrante 0,8x0,5) y estría.
+        let crudo: [[Double]] = [[0,0],[1.6,0],[1.6,0.5],[2.4,0.5],[2.4,0],[4,0],[4,3],[0.05,3],[0,2.9]]
+        let recto = RoborockMapa.normalizar(crudo)
+        XCTAssertLessThan(recto.count, crudo.count)
+        XCTAssertFalse(recto.contains { $0[1] == 0.5 })
+    }
+
     func testDispositivosDeLaPropuestaPorNombre() {
         let propuesta = PropuestaHabitaciones.agrupar(dispositivos: [
             ["service": "hue", "id": "1", "name": "Lámpara", "kind": "light", "room": "SALÓN"],
