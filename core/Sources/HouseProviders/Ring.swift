@@ -125,7 +125,7 @@ public enum RingError: Error, Equatable, LocalizedError, Sendable {
         case .sesionCaducada:
             return "La sesión de Ring ha caducado; vuelve a conectar la cuenta."
         case .bloqueado(let segundos):
-            return "Ring bloquea las peticiones durante \(segundos) segundos; espera antes de reintentar."
+            return "Ring bloquea las peticiones durante \(textoCantidadSegundos(segundos)); espera antes de reintentar."
         case .http(let codigo):
             return "Ring ha respondido con un error HTTP \(codigo)."
         case .respuestaInvalida:

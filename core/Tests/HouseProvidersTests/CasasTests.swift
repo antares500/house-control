@@ -143,4 +143,13 @@ final class CasasTests: XCTestCase {
             textoCantidadDispositivos(3, asignados: true),
             "3 dispositivos asignados")
     }
+
+    /// La espera de bloqueo/reenvío también: «1 segundo», nunca
+    /// «1 segundos».
+    func testTextoCantidadSegundos() {
+        XCTAssertEqual(textoCantidadSegundos(0), "0 segundos")
+        XCTAssertEqual(textoCantidadSegundos(1), "1 segundo")
+        XCTAssertEqual(textoCantidadSegundos(2), "2 segundos")
+        XCTAssertEqual(textoCantidadSegundos(60), "60 segundos")
+    }
 }

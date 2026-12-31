@@ -157,7 +157,7 @@ extension AqaraError: LocalizedError {
         case .necesitaCodigo:
             return "Aqara necesita el código de verificación enviado a tu cuenta."
         case .esperaReenvio(let segundos):
-            return "Espera \(segundos) segundos antes de pedir otro código."
+            return "Espera \(textoCantidadSegundos(segundos)) antes de pedir otro código."
         case .sinSesion:
             return "La cuenta Aqara no está autorizada todavía."
         case .accionNoDisponible(let detalle):

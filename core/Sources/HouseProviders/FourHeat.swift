@@ -91,7 +91,7 @@ extension FourHeatError: LocalizedError {
         case .credencialesRechazadas:
             return "La nube 4HEAT rechazó el usuario o la contraseña."
         case .bloqueado(let segundos):
-            return "La nube 4HEAT pide esperar \(segundos) segundos."
+            return "La nube 4HEAT pide esperar \(textoCantidadSegundos(segundos))."
         case .sinFilemap:
             return "Sin el mapa de parámetros confirmado de esta placa, la estufa queda en solo lectura."
         case .encendidoSinConfirmar:

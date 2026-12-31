@@ -175,7 +175,7 @@ extension XiaomiError: LocalizedError {
         case .presupuestoAgotado:
             return "Se alcanzó el presupuesto de peticiones a Xiaomi por ahora; se reanudará solo."
         case .regionEnEspera(let region, let segundos):
-            return "La región \(region.rawValue) de Xiaomi está en espera \(segundos) segundos por un bloqueo; las demás regiones siguen funcionando."
+            return "La región \(region.rawValue) de Xiaomi está en espera \(textoCantidadSegundos(segundos)) por un bloqueo; las demás regiones siguen funcionando."
         case .api(let codigo, let mensaje):
             return "Xiaomi respondió con error \(codigo): \(mensaje)."
         case .respuestaInvalida(let detalle):

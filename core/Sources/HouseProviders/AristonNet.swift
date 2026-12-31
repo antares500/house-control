@@ -116,7 +116,7 @@ public enum AristonNetError: Error, Equatable, LocalizedError, Sendable {
         case .sesionCaducada:
             return "La sesión de Ariston NET ha caducado; vuelve a conectar la cuenta."
         case .bloqueado(let segundos):
-            return "Ariston NET bloquea las peticiones durante \(segundos) segundos; espera antes de reintentar."
+            return "Ariston NET bloquea las peticiones durante \(textoCantidadSegundos(segundos)); espera antes de reintentar."
         case .http(let codigo):
             return "Ariston NET ha respondido con un error HTTP \(codigo)."
         case .respuestaInvalida:

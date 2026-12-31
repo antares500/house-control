@@ -390,3 +390,12 @@ public func textoCantidadDispositivos(
         ? "\(cantidad) dispositivos asignados"
         : "\(cantidad) dispositivos"
 }
+
+/// Espera en segundos en español, con el singular correcto:
+/// «1 segundo», «2 segundos». La usan los mensajes de bloqueo y de
+/// reenvío de las marcas (Aqara, Ariston NET, 4HEAT, Ring, Tapo y
+/// Xiaomi), donde la cuenta atrás puede llegar a 1 y antes salía
+/// «1 segundos».
+public func textoCantidadSegundos(_ segundos: Int) -> String {
+    segundos == 1 ? "1 segundo" : "\(segundos) segundos"
+}

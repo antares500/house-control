@@ -203,7 +203,7 @@ public enum TapoError: Error, Equatable, LocalizedError, Sendable {
         case .sesionCaducada(let cloud):
             return "La sesión de la nube \(cloud.displayName) ha caducado; vuelve a conectar la cuenta."
         case .bloqueado(let segundos):
-            return "TP-Link bloquea las peticiones durante \(segundos) segundos por exceso de llamadas; espera antes de reintentar."
+            return "TP-Link bloquea las peticiones durante \(textoCantidadSegundos(segundos)) por exceso de llamadas; espera antes de reintentar."
         case .http(let codigo):
             return "TP-Link ha respondido con un error HTTP \(codigo)."
         case .nube(let codigo, let mensaje):
