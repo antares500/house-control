@@ -2042,7 +2042,7 @@ export async function bootEditor(root) {
   function buildPhoneLayout() {
     const canvas = h('main.canvas');
     const sheet = h('section.p-sheet', { 'aria-label': t('Details') });
-    const grip = h('div.p-grip', { role: 'button', 'aria-label': t('Resize details') }, h('span'));
+    const grip = h('div.p-grip', { role: 'button', tabindex: 0, 'aria-label': t('Resize details'), 'aria-expanded': 'false' }, h('span'));
     const scrim = h('div.p-scrim');
     const listSheet = h('section.p-modal', { 'aria-label': t('Items') });
     const addSheet = h('section.p-modal.p-add', { 'aria-label': t('Add') });
@@ -2092,6 +2092,7 @@ export async function bootEditor(root) {
     function setSheet(next) {
       ui.sheet = next;
       sheet.dataset.state = next;
+      grip.setAttribute('aria-expanded', String(next === 'full'));
       shell.dataset.sheet = next;
       sheet.style.height = '';
       document.activeElement?.blur?.();
@@ -2104,6 +2105,12 @@ export async function bootEditor(root) {
       gripDrag = { y: ev.clientY, h: sheet.getBoundingClientRect().height, id: ev.pointerId, moved: false };
     };
     grip.addEventListener('pointerdown', startGrip);
+    // Sin arrastrar también se puede: Enter o Espacio alternan como el toque, y las flechas suben o bajan la hoja.
+    grip.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setSheet(ui.sheet === 'full' ? 'peek' : 'full'); grip.focus(); }
+      else if (ev.key === 'ArrowUp') { ev.preventDefault(); setSheet('full'); grip.focus(); }
+      else if (ev.key === 'ArrowDown') { ev.preventDefault(); setSheet('peek'); grip.focus(); }
+    });
     inspector.addEventListener('pointerdown', (ev) => { if (ev.target.closest('.insp-head')) startGrip(ev); });
     window.addEventListener('pointermove', (ev) => {
       if (!gripDrag || ev.pointerId !== gripDrag.id) return;

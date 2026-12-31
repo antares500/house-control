@@ -59,8 +59,8 @@ export function bootConsole(root) {
   const tabBody = h('div.tab-body');
   const connectCard = h('section.card', h('div.card-head', h('span.card-title', icon('link', 15), t('Connect an assistant'))), tabBar, tabBody);
 
-  const controlToggle = toggle((v) => send('agent.settings', { control: v }));
-  const editToggle = toggle((v) => send('agent.settings', { edit: v }));
+  const controlToggle = toggle(t('Lights, climate and scenes'), (v) => send('agent.settings', { control: v }));
+  const editToggle = toggle(t('Your 3D home'), (v) => send('agent.settings', { edit: v }));
   const stopSeg = segmented([['1h', null, t('1 hour')], ['8h', null, t('8 hours')], ['never', null, t('Never')]], (v) => send('agent.settings', { autoStop: v }));
   const permsCard = h('section.card',
     h('div.card-head', h('span.card-title', icon('shield', 15), t('What it may do'))),
@@ -89,8 +89,9 @@ export function bootConsole(root) {
     return h('div.row', h('div.row-icon', icon(iconName, 16)), h('div.row-text', h('div.row-title', title), h('div.row-sub', text)), control);
   }
 
-  function toggle(onChange) {
-    const el = h('button.ai-switch', { role: 'switch', onclick: () => { const v = el.getAttribute('aria-checked') !== 'true'; set(v); onChange(v); } }, h('i'));
+  // El interruptor lleva el nombre de su fila: sin él, un lector de pantalla solo oye «interruptor».
+  function toggle(label, onChange) {
+    const el = h('button.ai-switch', { role: 'switch', 'aria-label': label, onclick: () => { const v = el.getAttribute('aria-checked') !== 'true'; set(v); onChange(v); } }, h('i'));
     const set = (v) => el.setAttribute('aria-checked', String(v));
     return { el, set };
   }
@@ -102,7 +103,7 @@ export function bootConsole(root) {
       buttons.set(value, b);
       return b;
     }));
-    const set = (value) => { for (const [v, b] of buttons) b.classList.toggle('on', v === value); };
+    const set = (value) => { for (const [v, b] of buttons) { b.classList.toggle('on', v === value); b.setAttribute('aria-pressed', String(v === value)); } };
     return { el, set };
   }
 
