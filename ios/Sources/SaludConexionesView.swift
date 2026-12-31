@@ -112,7 +112,7 @@ struct SaludConexionesView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Theme.text).lineLimit(1)
                 }
-                Text(verbatim: detalle(salud))
+                Text(verbatim: salud.textoDetalle)
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -122,24 +122,6 @@ struct SaludConexionesView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .accessibilityElement(children: .combine)
-    }
-
-    private func detalle(_ salud: SaludMarca) -> String {
-        var partes = [salud.textoEstado]
-        if salud.dispositivos > 0 {
-            partes.append("\(salud.dispositivos) dispositivos "
-                + "(\(salud.enLinea) en línea, \(salud.sinConexion) sin conexión)")
-        }
-        if let fecha = salud.ultimaSincronizacion {
-            partes.append("última sincronización "
-                + InformeSaludConexiones.textoAntiguedad(desde: fecha))
-        } else if salud.configurada {
-            partes.append("sin sincronizar en esta sesión")
-        }
-        if salud.fallosSeguidos > 0 {
-            partes.append("\(salud.fallosSeguidos) fallos seguidos")
-        }
-        return partes.joined(separator: " · ")
     }
 
     private func color(_ nivel: NivelSaludMarca) -> Color {

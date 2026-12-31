@@ -99,6 +99,29 @@ public struct SaludMarca: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// Detalle de una fila del panel: estado, dispositivos, última
+    /// sincronización y fallos. Vive aquí, no en cada vista, para que
+    /// iPhone y Mac enseñen exactamente la misma frase.
+    public var textoDetalle: String {
+        var partes = [textoEstado]
+        if dispositivos > 0 {
+            partes.append("\(dispositivos) "
+                + (dispositivos == 1 ? "dispositivo" : "dispositivos")
+                + " (\(enLinea) en línea, \(sinConexion) sin conexión)")
+        }
+        if let fecha = ultimaSincronizacion {
+            partes.append("última sincronización "
+                + InformeSaludConexiones.textoAntiguedad(desde: fecha))
+        } else if configurada {
+            partes.append("sin sincronizar en esta sesión")
+        }
+        if fallosSeguidos > 0 {
+            partes.append("\(fallosSeguidos) "
+                + (fallosSeguidos == 1 ? "fallo seguido" : "fallos seguidos"))
+        }
+        return partes.joined(separator: " · ")
+    }
+
     /// Error ya saneado, si el estado es de error y hay cuenta guardada.
     public var errorSaneado: String? {
         guard case .error(let mensaje) = estado, configurada else { return nil }
@@ -148,10 +171,13 @@ public struct InformeSaludConexiones: Equatable, Sendable {
         if conProblemas == 0 {
             return conectadas == 0
                 ? "Ninguna marca conectada todavía"
-                : "Todo conectado · \(totalDispositivos) dispositivos"
+                : "Todo conectado · \(totalDispositivos) "
+                    + (totalDispositivos == 1
+                        ? "dispositivo" : "dispositivos")
         }
-        return "\(conectadas) de \(marcas.count) marcas conectadas · "
-            + "\(conProblemas) con algo pendiente"
+        return "\(conectadas) de \(marcas.count) "
+            + (marcas.count == 1 ? "marca conectada" : "marcas conectadas")
+            + " · \(conProblemas) con algo pendiente"
     }
 
     /// Texto para copiar y pegar en soporte. Sin secretos: ver la cabecera

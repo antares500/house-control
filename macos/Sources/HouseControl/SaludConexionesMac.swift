@@ -73,7 +73,7 @@ struct VistaSaludConexionesMac: View {
                                     Text(verbatim: salud.marca.displayName)
                                         .fontWeight(.semibold)
                                 }
-                                Text(verbatim: detalle(salud))
+                                Text(verbatim: salud.textoDetalle)
                                     .font(.callout)
                                     .foregroundStyle(AspectoMac.textoSecundario)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -130,24 +130,6 @@ struct VistaSaludConexionesMac: View {
         .frame(width: 560)
         .fondoCristalMac()
         .task { await gestor.refrescarSalud() }
-    }
-
-    private func detalle(_ salud: SaludMarca) -> String {
-        var partes = [salud.textoEstado]
-        if salud.dispositivos > 0 {
-            partes.append("\(salud.dispositivos) dispositivos "
-                + "(\(salud.enLinea) en línea, \(salud.sinConexion) sin conexión)")
-        }
-        if let fecha = salud.ultimaSincronizacion {
-            partes.append("última sincronización "
-                + InformeSaludConexiones.textoAntiguedad(desde: fecha))
-        } else if salud.configurada {
-            partes.append("sin sincronizar en esta sesión")
-        }
-        if salud.fallosSeguidos > 0 {
-            partes.append("\(salud.fallosSeguidos) fallos seguidos")
-        }
-        return partes.joined(separator: " · ")
     }
 
     private func color(_ nivel: NivelSaludMarca) -> Color {

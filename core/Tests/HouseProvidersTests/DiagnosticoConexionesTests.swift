@@ -63,6 +63,35 @@ final class DiagnosticoConexionesTests: XCTestCase {
         XCTAssertEqual(informe.conProblemas, 1)
     }
 
+    func testDetalleYSingular() {
+        let salud = SaludMarca(
+            marca: .tapo, estado: .conectado, configurada: true,
+            dispositivos: [
+                ProviderDevice(provider: .tapo, id: "a", name: "Luz",
+                               isOnline: true),
+            ],
+            foto: FotoSaludMarca(fallosSeguidos: 1))
+        XCTAssertTrue(salud.textoDetalle.contains(
+            "1 dispositivo (1 en línea, 0 sin conexión)"))
+        XCTAssertTrue(salud.textoDetalle.contains("1 fallo seguido"))
+        XCTAssertFalse(salud.textoDetalle.contains("1 dispositivos"))
+        XCTAssertFalse(salud.textoDetalle.contains("1 fallos"))
+        // Con un fallo seguido la marca pide atención, no «todo conectado».
+        let conFallo = InformeSaludConexiones(
+            plataforma: "iPhone", versionApp: "1.0 (1)", marcas: [salud])
+        XCTAssertEqual(conFallo.resumen,
+                       "1 de 1 marca conectada · 1 con algo pendiente")
+        let limpia = SaludMarca(
+            marca: .tapo, estado: .conectado, configurada: true,
+            dispositivos: [
+                ProviderDevice(provider: .tapo, id: "a", name: "Luz",
+                               isOnline: true),
+            ])
+        let informe = InformeSaludConexiones(
+            plataforma: "iPhone", versionApp: "1.0 (1)", marcas: [limpia])
+        XCTAssertEqual(informe.resumen, "Todo conectado · 1 dispositivo")
+    }
+
     func testNivelSinCuentaNoEsError() {
         let salud = SaludMarca(
             marca: .xiaomi, estado: .error("sin sesión"), configurada: false)
