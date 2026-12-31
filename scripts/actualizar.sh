@@ -83,18 +83,22 @@ cambios_que_bloquean() {
        && [ -z "$(git diff --numstat -- "$f")" ]; then
       continue
     fi
-    if [ "$f" = "ios/Resources/Localizable.xcstrings" ] \
-       && python3 -c '
-import json, subprocess, sys
-try:
-    antes = json.loads(subprocess.check_output(
-        ["git", "show", "HEAD:ios/Resources/Localizable.xcstrings"]))
-    ahora = json.load(open("ios/Resources/Localizable.xcstrings"))
-except Exception:
-    sys.exit(1)
-sys.exit(0 if antes == ahora else 1)
-' 2>/dev/null; then
-      git checkout -- "$f"
+    if [ "$f" = "ios/Resources/Localizable.xcstrings" ]; then
+      # Xcode reescribe este catálogo al compilar: lo reformatea y reextrae
+      # claves (añade unas, marca otras), así que casi nunca es el mismo JSON
+      # que el de HEAD y el pull se bloquea («would be overwritten»). La
+      # fuente de verdad es el repositorio, no esa reescritura local: se
+      # guarda una copia por si hubiera una traducción editada a mano y se
+      # restaura la versión de HEAD entera, también del índice (si el cambio
+      # estaba staged, `git checkout --` solo tocaba el árbol de trabajo y
+      # el pull seguía bloqueado).
+      if [ -f "$f" ]; then
+        copia="${TMPDIR:-/tmp}/Localizable.xcstrings.antes-de-actualizar.$(date +%Y%m%d%H%M%S)"
+        cp "$f" "$copia" 2>/dev/null \
+          && echo "▸ Localizable.xcstrings reescrito por Xcode: descartado (copia en $copia)" >&2
+      fi
+      git restore --source=HEAD --staged --worktree -- "$f" 2>/dev/null \
+        || git checkout HEAD -- "$f"
       continue
     fi
     printf '%s\n' "$linea"
