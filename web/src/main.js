@@ -89,7 +89,9 @@ async function boot() {
       if (reason === 'escape') post('close');
       else if (reason === 'agent') post('openAgent');
       else if (reason === 'home') planMenu(anchor); // tocar la casa despliega las casas, también en el iPhone
-      else if (isPhone) post('openSettings'); // la sincronización y el inicio de sesión son pantallas nativas ahí
+      // El engranaje de fuera es el único Ajustes, en iPhone y en Mac: el desplegable de
+      // casas ya no repite «Ajustes…». En navegador (demo) sigue abriendo el menú de planos.
+      else if (isNative) post('openSettings');
       else planMenu(anchor);
     },
   });
@@ -308,8 +310,7 @@ async function boot() {
     if (isNative && isPhone) {
       items.push('-',
         { label: t('New home…'), action: () => post('newHome') },
-        { label: t('Edit home…'), action: () => post('openEditor') },
-        { label: t('Settings…'), action: () => post('openSettings') });
+        { label: t('Edit home…'), action: () => post('openEditor') });
     } else if (isNative) {
       items.push('-',
         { label: t('Edit home…'), action: () => post('openEditor') },
@@ -322,7 +323,6 @@ async function boot() {
           icon: openAtLogin === 'on' ? icon('check', 16, 2.4) : null,
           action: () => post('setOpenAtLogin', { on: openAtLogin !== 'on' }),
         },
-        { label: t('Settings…'), action: () => post('openSettings') },
         { label: t('Quit House Control'), action: () => post('quit') });
     }
     if (anchor?.classList?.contains('home')) panel.setHomeOpen(true);
