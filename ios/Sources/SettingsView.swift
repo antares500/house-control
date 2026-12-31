@@ -944,6 +944,7 @@ struct EditarCasaView: View {
     @State private var vivienda: Catastro.Vivienda?
     @State private var buscando = false
     @State private var problema: String?
+    @State private var confirmarEliminar = false
     @FocusState private var foco: Bool
 
     init(nombre: String, direccion: String,
@@ -1041,6 +1042,16 @@ struct EditarCasaView: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(nombre.trimmingCharacters(
                         in: .whitespaces).isEmpty || buscando)
+                    Button(role: .destructive) {
+                        Haptics.shared.play("medium")
+                        confirmarEliminar = true
+                    } label: {
+                        Label("Eliminar esta casa", systemImage: "trash")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.red)
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
@@ -1057,6 +1068,17 @@ struct EditarCasaView: View {
                     Button("Cancel") { dismiss() }
                 }
             }
+        }
+        .confirmationDialog(
+            "¿Eliminar \(nombre)?",
+            isPresented: $confirmarEliminar, titleVisibility: .visible) {
+            Button("Eliminar", role: .destructive) {
+                model.removeCustomPlan()
+                dismiss()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(verbatim: "Se borra el plano de tu casa de este teléfono y se muestra un ejemplo. Las casas anteriores guardadas no se tocan.")
         }
         .presentationBackground(Theme.background)
         .presentationDragIndicator(.visible)

@@ -42,6 +42,10 @@ final class SettingsModel: ObservableObject {
     var setIsland: (Bool) -> Void = { _ in }
     var selectPlan: (String) -> Void = { _ in }
     var editHome: () -> Void = {}
+    /// Eliminar la casa propia, tras confirmación en la vista.
+    var eliminarCasa: () -> Void = {}
+    @Published var tieneCasaPropia = false
+    @Published var nombreCasaPropia = ""
     var loadPlan: () -> Void = {}
     var revealPlan: () -> Void = {}
     var openConnection: (String) -> Void = { _ in }
@@ -396,6 +400,7 @@ private struct GeneralPane: View {
 
 private struct HomePane: View {
     @EnvironmentObject var model: SettingsModel
+    @State private var confirmarEliminar = false
 
     var body: some View {
         Pane {
@@ -415,7 +420,21 @@ private struct HomePane: View {
                 ActionRow(symbol: "square.and.arrow.down", title: "Load Floor Plan…", detail: "A plan file from another Mac or a backup", action: model.loadPlan)
                 SeparadorMac()
                 ActionRow(symbol: "folder", title: "Reveal Plan File", detail: "The plan as JSON, in the Finder", action: model.revealPlan)
+                if model.tieneCasaPropia {
+                    SeparadorMac()
+                    ActionRow(symbol: "trash", title: "Eliminar esta casa", detail: "Borra el plano de tu casa de este Mac y muestra un ejemplo") {
+                        confirmarEliminar = true
+                    }
+                }
             }
+        }
+        .confirmationDialog(
+            "¿Eliminar \(model.nombreCasaPropia)?",
+            isPresented: $confirmarEliminar, titleVisibility: .visible) {
+            Button("Eliminar", role: .destructive) { model.eliminarCasa() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(verbatim: "Se borra el plano de tu casa de este Mac y se muestra un ejemplo. Las casas anteriores guardadas no se tocan.")
         }
         .sheet(isPresented: $model.mostrarCasaCompleta) {
             CasaCompletaMac(aplicar: model.aplicarContorno)

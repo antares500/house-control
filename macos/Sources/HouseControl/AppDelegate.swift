@@ -1086,6 +1086,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.editor?.host.load()
             }
             model.editHome = { [weak self] in self?.openEditor() }
+            model.eliminarCasa = { [weak self] in
+                guard let self else { return }
+                plans.removeCustom()
+                reloadAll()
+                editor?.host.load()
+                refreshSettings()
+            }
             model.loadPlan = { [weak self] in self?.loadPlan() }
             model.revealPlan = { [weak self] in self?.revealPlan() }
             model.gestorProveedores = gestorProveedores
@@ -1145,6 +1152,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if plans.hasCustomPlan { choices.insert(.init(id: "custom", name: plans.customPlanName ?? cadena("My home")), at: 0) }
         model.plans = choices
         model.activePlan = plans.activePlan
+        model.tieneCasaPropia = plans.hasCustomPlan
+        model.nombreCasaPropia = plans.customPlanName ?? cadena("My home")
         let info = hub.servicesInfo
         func entry(_ id: String) -> [String: Any] { info[id] as? [String: Any] ?? [:] }
         func connected(_ id: String) -> Bool { entry(id)["connected"] as? Bool ?? false }
