@@ -264,8 +264,8 @@ public final class GestorProveedoresDirectos: ObservableObject {
         switch estado(marca) {
         case .conectado:
             let cuenta = dispositivosPorMarca[marca]?.count ?? 0
-            return cuenta == 1 ? "Conectado · 1 dispositivo"
-                : "Conectado · \(cuenta) dispositivos"
+            return "Conectado · "
+                + textoCantidadDispositivos(cuenta)
         case .necesitaCodigo:
             return "Falta el código de verificación"
         case .necesitaQR:

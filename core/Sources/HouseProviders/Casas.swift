@@ -374,3 +374,19 @@ public struct OrganizacionCasas: Codable, Equatable, Sendable {
         return habitacion
     }
 }
+
+/// Cantidad de dispositivos en español, con el singular correcto:
+/// «1 dispositivo», «2 dispositivos»; con `asignados`, «1 dispositivo
+/// asignado» / «2 dispositivos asignados». Vive una sola vez en el
+/// núcleo para que iPhone, Mac y el puente digan lo mismo (antes cada
+/// vista escribía «\(n) dispositivos» y salía «1 dispositivos»).
+public func textoCantidadDispositivos(
+    _ cantidad: Int, asignados: Bool = false
+) -> String {
+    if cantidad == 1 {
+        return asignados ? "1 dispositivo asignado" : "1 dispositivo"
+    }
+    return asignados
+        ? "\(cantidad) dispositivos asignados"
+        : "\(cantidad) dispositivos"
+}

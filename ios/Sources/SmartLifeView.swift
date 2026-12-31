@@ -1,6 +1,7 @@
 #if SMART_LIFE
 import SwiftUI
 import HouseCore
+import HouseProviders
 import HouseProvidersBridge
 
 /// Inicia sesión en Smart Life / Tuya Smart en este iPhone con usuario y
@@ -214,8 +215,10 @@ struct SmartLifeView: View {
                  ? "Ahora enlaza las lámparas y aires acondicionados de "
                     + "tu plano con tus dispositivos: Ajustes › "
                     + "Dispositivos, o en el editor."
-                 : "\(model.linkedDevices) dispositivos de tu plano ya "
-                    + "son los de verdad.")
+                 : model.linkedDevices == 1
+                    ? "1 dispositivo de tu plano ya es el de verdad."
+                    : textoCantidadDispositivos(model.linkedDevices)
+                        + " de tu plano ya son los de verdad.")
                 .font(.system(size: 15))
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)

@@ -129,4 +129,18 @@ final class CasasTests: XCTestCase {
         XCTAssertNil(copia.casa(id: casa.id)?.planoID)
         XCTAssertEqual(copia.casas.count, 1)
     }
+
+    /// El singular se dice bien en todas partes: «1 dispositivo»,
+    /// nunca «1 dispositivos».
+    func testTextoCantidadDispositivos() {
+        XCTAssertEqual(textoCantidadDispositivos(0), "0 dispositivos")
+        XCTAssertEqual(textoCantidadDispositivos(1), "1 dispositivo")
+        XCTAssertEqual(textoCantidadDispositivos(2), "2 dispositivos")
+        XCTAssertEqual(
+            textoCantidadDispositivos(1, asignados: true),
+            "1 dispositivo asignado")
+        XCTAssertEqual(
+            textoCantidadDispositivos(3, asignados: true),
+            "3 dispositivos asignados")
+    }
 }

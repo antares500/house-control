@@ -1161,7 +1161,7 @@ struct VistaCasasProveedoresMac: View {
     ) -> String {
         var partes = [
             casa.marca.displayName,
-            "\(casa.dispositivos.count) dispositivos",
+            textoCantidadDispositivos(casa.dispositivos.count),
         ]
         if let resumen = resumenAsignacion(casa.dispositivos) {
             partes.append(resumen)
@@ -1380,7 +1380,8 @@ struct VistaCasasProveedoresMac: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: casa.nombre)
                         .font(.title3.weight(.semibold))
-                    Text(verbatim: "\(asignados) dispositivos asignados")
+                    Text(verbatim: textoCantidadDispositivos(
+                        asignados, asignados: true))
                         .font(.callout)
                         .foregroundStyle(AspectoMac.textoSecundario)
                 }

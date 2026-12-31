@@ -252,7 +252,7 @@ struct VistaCasasProveedores: View {
     ) -> String {
         var partes = [
             casa.marca.displayName,
-            "\(casa.dispositivos.count) dispositivos",
+            textoCantidadDispositivos(casa.dispositivos.count),
         ]
         if let resumen = resumenAsignacion(casa.dispositivos) {
             partes.append(resumen)
@@ -479,7 +479,8 @@ struct VistaCasasProveedores: View {
                         Text(verbatim: casa.nombre)
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(Theme.text)
-                        Text(verbatim: "\(asignados) dispositivos asignados")
+                        Text(verbatim: textoCantidadDispositivos(
+                            asignados, asignados: true))
                             .font(.system(size: 13))
                             .foregroundStyle(Theme.muted)
                     }
@@ -761,7 +762,7 @@ struct SeccionEnlazarCasasMarca: View {
         _ casa: GestorProveedoresDirectos.CasaDeMarca,
         enlazada: Casa?
     ) -> String {
-        var partes = ["\(casa.dispositivos.count) dispositivos"]
+        var partes = [textoCantidadDispositivos(casa.dispositivos.count)]
         if !casa.habitaciones.isEmpty {
             partes.append(casa.habitaciones.joined(separator: ", "))
         }
