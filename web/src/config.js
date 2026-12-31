@@ -256,7 +256,7 @@ export function homeDisplayName(raw) {
   return name;
 }
 /** Un nombre suelto (menú de casas) con la misma regla: una dirección no se enseña como nombre. */
-export const safeHomeName = (name) => (typeof name === 'string' && name.trim() && !looksLikeAddress(name) ? name.trim() : t('My home'));
+export const safeHomeName = (name) => (typeof name === 'string' && name.trim() && !looksLikeAddress(name) && !/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(name.trim()) ? name.trim() : t('My home'));
 
 // Dónde está la vivienda dentro de su edificio, todo opcional:
 //   "building": { "floor": 4, "floors": 7, "height": 21.5, "floorHeight": 2.9, "lat": …, "lon": … }

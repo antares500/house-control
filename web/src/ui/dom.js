@@ -155,7 +155,7 @@ export function openMenu(host, anchor, items, { onClose, title } = {}) {
     if (item === '-') { menu.append(h('hr')); continue; }
     menu.append(h(`button${item.selected ? '.selected' : ''}`, {
       onclick: () => { close(); item.action(); },
-    }, h('span', item.label), item.icon));
+    }, item.icon, h('span', item.label)));
   }
 
   host.append(menu);

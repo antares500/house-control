@@ -284,14 +284,14 @@ async function boot() {
       // La marca distingue las casas de cuenta de las de plano.
       let label = casa.id === 'custom' && current === 'custom'
         ? config.name : safeHomeName(casa.nombre ?? casa.name);
+      if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(label)) label = casa.marcaNombre || t('My home');
       if (esProveedor && casa.marcaNombre && !label.includes(casa.marcaNombre)) {
         label = `${label} · ${casa.marcaNombre}`;
       }
       return {
         label,
         selected: activa,
-        icon: activa ? icon('check', 16, 2.4)
-          : esProveedor && casa.enlazada ? icon('link', 16, 2.2) : null,
+        icon: icon(activa ? 'check' : 'home', 16, 2.2),
         // Las anteriores se recuperan por restoreEarlier (el Mac
         // no entiende «anterior:» en selectPlan); el resto, y las
         // de proveedor, por selectPlan.
@@ -304,7 +304,7 @@ async function boot() {
     items.push(...DEMO_PLANS.map((p) => ({
       label: p.name,
       selected: p.id === current,
-      icon: p.id === current ? icon('check', 16, 2.4) : null,
+      icon: icon(p.id === current ? 'check' : 'home', 16, 2.2),
       action: switchHome(p.id, () => {
         if (isNative) post('selectPlan', { plan: p.id });
         else location.search = `?plan=${p.id}`;
@@ -312,11 +312,13 @@ async function boot() {
     })));
     if (isNative && isPhone) {
       items.push('-',
-        { label: t('New home…'), action: () => post('newHome') },
-        { label: t('Edit home…'), action: () => post('openEditor') });
+        { label: t('New home…'), icon: icon('home', 16, 2.2), action: () => post('newHome') },
+        { label: t('Edit home…'), icon: icon('edit', 16, 2.2), action: () => post('openEditor') },
+        { label: t('Settings'), icon: icon('settings', 16, 2.2), action: () => post('openSettings') });
     } else if (isNative) {
       items.push('-',
-        { label: t('Edit home…'), action: () => post('openEditor') },
+        { label: t('Edit home…'), icon: icon('edit', 16, 2.2), action: () => post('openEditor') },
+        { label: t('Settings'), icon: icon('settings', 16, 2.2), action: () => post('openSettings') },
         { label: t('AI access…'), action: () => post('openAgent') },
         { label: t('Load floor plan…'), action: () => post('loadPlan') },
         { label: t('Reveal plan file'), action: () => post('revealPlan') },
