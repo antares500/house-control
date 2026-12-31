@@ -68,7 +68,7 @@ async function boot() {
 
   let world;
   let layout = null;
-  let dockH = 86; // altura del panel flotante; la cámara centra la vivienda sobre él
+  let dockH = 102; // altura del panel flotante; la cámara centra la vivienda sobre él
   let safeTop = null;
   // La vivienda se encuadra en lo que dejan libre la cabecera y el panel flotante: al
   // desplegarlo o arrastrarlo, el modelo se recentra sobre él en directo. Junto al modelo

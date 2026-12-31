@@ -125,7 +125,7 @@ html.native #app { padding: 13px 24px 34px; place-items: stretch; }
 /* ---------- tarjeta ---------- */
 
 .card {
-  --dock-h: 86px;       /* altura de la hoja flotante (panel.js); nace colapsada: asa + una fila */
+  --dock-h: 102px;       /* altura de la hoja flotante (panel.js); nace colapsada: asa + una fila */
   --dock-bottom: 12px;  /* su margen inferior flotante: el modelo se ve debajo */
   position: relative;
   width: 440px;
@@ -367,24 +367,26 @@ html.native .card { width: auto; height: auto; box-shadow:
 .panel.hidden { transform: translateY(14px) scale(0.985); }
 .sheet.hidden { transform: translateY(26px); }
 
-.scenes { display: flex; gap: 8px; flex: none; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; touch-action: pan-x; scroll-snap-type: x proximity; }
+/* Modos: tarjetas casi cuadradas con scroll horizontal y margen lateral de verdad
+   (scroll-padding para que el imán no pegue la primera al borde). Las estancias
+   de abajo (.rooms/.room) quedan en píldora: se distinguen de un vistazo. */
+.scenes { display: flex; gap: 8px; flex: none; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 6px; scroll-padding-inline: 16px; touch-action: pan-x; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
 .scenes::-webkit-scrollbar { display: none; }
-.scene { flex: 1 0 72px; scroll-snap-align: start; }
+.scene { flex: 1 0 64px; max-width: 92px; scroll-snap-align: start; }
 .scene span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Colapsada, la hoja enseña una sola fila compacta —las escenas en pastillas, o las
-   habitaciones si no hay escenas— y nada más: ni habitaciones ni lista ni zona de
-   desplazamiento. Al desplegarse, lo demás entra desvaneciéndose tras la fila. */
+/* Colapsada, la hoja enseña una sola fila —los modos en tarjeta cuadrada pequeña,
+   o las habitaciones si no hay modos— y nada más: ni habitaciones ni lista ni zona
+   de desplazamiento. Al desplegarse, lo demás entra desvaneciéndose tras la fila. */
 .dock.peek .panel { padding-bottom: 10px; }
 .dock.peek .scenes {
-  padding-top: 0; padding-bottom: 0;
+  padding-top: 0; padding-bottom: 2px;
 }
-.dock.peek .scene { flex: none; }
 .dock.peek .scene {
-  height: 42px; flex-direction: row; gap: 7px; padding: 0 12px;
-  border-radius: 999px; font-size: 12.5px;
+  flex: 1 0 56px; max-width: 76px; height: 58px; gap: 4px; padding: 6px 4px;
+  border-radius: 14px; font-size: 10.5px;
 }
-.dock.peek .scene .icon { width: 17px; height: 17px; }
+.dock.peek .scene .icon { width: 18px; height: 18px; }
 .dock.peek:not(.peek-rooms) .rooms,
 .dock.peek .list-head,
 .dock.peek .devices { display: none; }
@@ -396,8 +398,8 @@ html.native .card { width: auto; height: auto; box-shadow:
 .dock:not(.peek) .devices { animation: sheet-content-in 440ms var(--ease) 80ms both; }
 .scene {
   position: relative;
-  height: 62px;
-  border-radius: var(--r-m);
+  height: 68px;
+  border-radius: 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -407,7 +409,7 @@ html.native .card { width: auto; height: auto; box-shadow:
   font-weight: 600;
   color: var(--muted);
   background: var(--glass);
-  box-shadow: var(--highlight);
+  box-shadow: var(--highlight), inset 0 0 0 1px var(--line);
   transition: transform 300ms var(--spring), background 220ms, color 220ms, box-shadow 300ms, height 360ms var(--ease), border-radius 360ms var(--ease);
 }
 @media (hover: hover) { .scene:hover { background: var(--glass-hi); color: var(--text); } }

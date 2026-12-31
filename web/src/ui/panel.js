@@ -146,7 +146,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
   /* ---------- panel flotante (dock) ---------- */
 
   const GRABBER_H = 34;
-  const PEEK_H = 86; // asa (34) + una fila compacta (42) + aire inferior (10): colapsado de verdad
+  const PEEK_H = 102; // asa (34) + tarjeta de modo cuadrada (58) + aire inferior (10): colapsado de verdad
   let dockH = 0;          // altura actual en px (0 = aún sin medir)
   let dockMode = 'peek';  // peek | medium | large | sheet | custom
   const splitLayout = () => document.documentElement.classList.contains('split');
