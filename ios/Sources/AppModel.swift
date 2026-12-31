@@ -607,7 +607,7 @@ final class AppModel {
                 lat: centro[0].doubleValue, lon: centro[1].doubleValue)
         }
         casa.locales = (entorno["locales"] as? [[String: Any]] ?? [])
-            .compactMap { local in
+            .compactMap { (local: [String: Any]) -> Catastro.Vivienda? in
                 guard let ref = local["referencia"] as? String
                 else { return nil }
                 return Catastro.Vivienda(
@@ -619,7 +619,7 @@ final class AppModel {
                     superficie: (local["superficie"] as? NSNumber)?
                         .doubleValue)
             }
-        casa.viviendas = casa.locales.filter(\.esHabitable)
+        casa.viviendas = casa.locales.filter(\Catastro.Vivienda.esHabitable)
         return casa
     }
 

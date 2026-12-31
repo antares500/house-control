@@ -71,7 +71,6 @@ struct PropuestaHabitacionesView: View {
         if propuesta.habitaciones.isEmpty {
             sinHabitaciones
         } else {
-            cruceCatastro(importado)
             nombreDeLaCasa
             VStack(spacing: 10) {
                 SectionTitle("Rooms")
@@ -387,6 +386,7 @@ struct RoborockPlanoView: View {
                 Footnote(text: String(localized: "Your robot sees at floor level: a sofa or kitchen units against a wall look like wall to it, and pipes and skirting leave ridges. Straight walls tidies those notches into straight lines, keeping columns and big shapes. Compare both and keep the one that looks like your home; you can still adjust it in the editor.",
                                       comment: "Plano de Roborock: normalizar paredes rectas frente al contorno del lidar"))
             }
+            cruceCatastro(importado)
             nombreDeLaCasa
             VStack(spacing: 10) {
                 SectionTitle("Rooms in the map")

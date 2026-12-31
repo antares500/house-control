@@ -74,6 +74,16 @@ public enum Catastro {
             return partes.isEmpty ? "Casa única" : partes.joined(separator: " · ")
         }
         public var numeroPlanta: Int? { planta.flatMap { Int($0) } }
+        public init(referencia: String, escalera: String? = nil,
+                    planta: String? = nil, puerta: String? = nil,
+                    uso: String? = nil, superficie: Double? = nil) {
+            self.referencia = referencia
+            self.escalera = escalera
+            self.planta = planta
+            self.puerta = puerta
+            self.uso = uso
+            self.superficie = superficie
+        }
     }
 
     /// Todo lo que se sabe de la casa y su entorno, listo para dibujar.
@@ -105,6 +115,31 @@ public enum Catastro {
         public var locales: [Vivienda] = []
         /// Avisos honestos de lo que no se pudo traer.
         public var avisos: [String] = []
+
+        public init(referencia: String, direccion: String? = nil,
+                    direccionFuente: String? = nil, centro: Punto? = nil,
+                    parcela: [Punto] = [], edificios: [Edificio] = [],
+                    calles: [Calle] = [], vecinos: [Vecino] = [],
+                    arboles: [Punto] = [], uso: String? = nil,
+                    superficie: Double? = nil, ano: Int? = nil,
+                    viviendas: [Vivienda] = [], locales: [Vivienda] = [],
+                    avisos: [String] = []) {
+            self.referencia = referencia
+            self.direccion = direccion
+            self.direccionFuente = direccionFuente
+            self.centro = centro
+            self.parcela = parcela
+            self.edificios = edificios
+            self.calles = calles
+            self.vecinos = vecinos
+            self.arboles = arboles
+            self.uso = uso
+            self.superficie = superficie
+            self.ano = ano
+            self.viviendas = viviendas
+            self.locales = locales
+            self.avisos = avisos
+        }
 
         public static let atribucion =
             "© Dirección General del Catastro · CartoCiudad © Instituto Geográfico Nacional (CC BY 4.0) · © colaboradores de OpenStreetMap (ODbL)"
