@@ -18,6 +18,11 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     private(set) var isReady = false
     private var bootProvider: () -> [String: Any]
     private var evalTimer: Timer?
+    /// Reintentos del vigilante de arranque, como en iOS (HomeWeb): una página
+    /// que nunca informa «ready» se recarga con espera creciente en vez de
+    /// quedarse en blanco hasta reiniciar la aplicación.
+    private var retries = 0
+    private var watchdog: DispatchWorkItem?
 
     /// Dónde vive la interfaz web: la carpeta indicada por el entorno, el bundle de la
     /// aplicación empaquetada o, al ejecutar el ejecutable suelto desde Xcode/SwiftPM,
@@ -106,7 +111,11 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         }
     }
 
-    func load() {
+    /// Una carga pedida desde fuera (cambio de casa, proceso de WebContent
+    /// terminado) empieza de cero el contador de reintentos; solo el propio
+    /// vigilante pasa `reintentando: true` para no reiniciarlo.
+    func load(reintentando: Bool = false) {
+        if !reintentando { retries = 0 }
         isReady = false
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
@@ -131,10 +140,34 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
                 <code>scripts/build-app.sh</code> y abre <code>build/HouseControl.app</code>,
                 o define <code>HOUSE_WEB_DIR</code> apuntando a <code>web/dist</code>.</p></body>
                 """, baseURL: nil)
+            // Sin interfaz web no hay «ready» que esperar: el vigilante no
+            // debe recargar este aviso en bucle.
+            watchdog?.cancel()
             return
         }
         let base = ProcessInfo.processInfo.environment["HOUSE_DEV_URL"] ?? AssetSchemeHandler.indexURL
         webView.load(URLRequest(url: URL(string: "\(base)?mode=\(mode)")!))
+        // Como en iOS: cada reintento espera más que el anterior (un arranque
+        // lento no debe cortarse a los 8 s una y otra vez) y, si aun así la
+        // página no responde, se deja constancia en el registro en vez de
+        // quedarse en blanco en silencio.
+        armWatchdog(after: 8 + Double(retries) * 7)
+    }
+
+    private func armWatchdog(after seconds: Double) {
+        watchdog?.cancel()
+        let check = DispatchWorkItem { [weak self] in
+            guard let self, !self.isReady else { return }
+            guard self.retries < 4 else {
+                NSLog("House Control web (%@): la página no respondió tras %d reintentos; se espera a la próxima recarga",
+                      self.mode, self.retries)
+                return
+            }
+            self.retries += 1
+            self.load(reintentando: true)
+        }
+        watchdog = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: check)
     }
 
     /// Escribe un PNG de lo que muestra la página. Funciona con una ventana fuera de pantalla,
@@ -171,7 +204,19 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             NSLog("House Control web (%@): %@", mode, body["text"] as? String ?? "")
             return
         }
-        if body["type"] as? String == "ready" { isReady = true }
+        if body["type"] as? String == "booting" {
+            // La página vive y está arrancando (main.js lo manda antes del
+            // trabajo pesado): no es «ready» todavía, pero tampoco un
+            // WebContent sin respuesta, así que el vigilante le da más
+            // margen en vez de cortarla a los 8 s. Igual que en iOS.
+            if !isReady { armWatchdog(after: 25) }
+            return
+        }
+        if body["type"] as? String == "ready" {
+            isReady = true
+            retries = 0
+            watchdog?.cancel()
+        }
         onMessage?(body)
     }
 
@@ -185,5 +230,33 @@ final class WebHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             return
         }
         decisionHandler(.allow)
+    }
+
+    /// macOS puede terminar el proceso de la página (memoria, caída de
+    /// WebContent): sin esto el panel, el editor o la isla se quedaban en
+    /// blanco hasta reiniciar la aplicación. Se recarga con el contador a
+    /// cero, como en iOS.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        NSLog("House Control web (%@): proceso de WebContent terminado; se recarga", mode)
+        load()
+    }
+
+    /// Una navegación que falla antes de «ready» no debe esperar al
+    /// vigilante ni quedarse en blanco: se reintenta por la misma vía con
+    /// espera creciente. La cancelación es nuestra (enlaces externos al
+    /// navegador) y se ignora.
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        navigationFailed(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        navigationFailed(error)
+    }
+
+    private func navigationFailed(_ error: Error) {
+        guard !isReady, (error as NSError).code != NSURLErrorCancelled else { return }
+        NSLog("House Control web (%@): navegación fallida antes de ready: %@", mode, error.localizedDescription)
+        armWatchdog(after: 1 + Double(retries) * 7)
     }
 }
