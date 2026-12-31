@@ -1,5 +1,16 @@
 import Foundation
 
+/// Cantidad con su sustantivo en español, singular correcto:
+/// «1 planta», «2 plantas». Vive una sola vez en el núcleo para que
+/// el resumen del inmueble y las vistas de iPhone y Mac digan lo
+/// mismo (antes cada sitio escribía «\(n) plantas» y salía
+/// «1 plantas», «1 calles» o «1 locales»).
+public func textoCantidad(
+    _ cantidad: Int, singular: String, plural: String
+) -> String {
+    cantidad == 1 ? "1 \(singular)" : "\(cantidad) \(plural)"
+}
+
 /// Cruce de tres fuentes públicas/reales para identificar el inmueble
 /// y sus zonas sin inventar nada:
 ///
@@ -159,11 +170,11 @@ extension Catastro {
         public var orientacion: OrientacionPortal?
         public var resumen: String {
             guard let primera = candidatas.first else {
-                return "El robot recorre \(Int(sueloRobot.rounded())) m² en \(estancias) estancias; sin locales del Catastro no se puede decir de qué vivienda es."
+                return "El robot recorre \(Int(sueloRobot.rounded())) m² en " + textoCantidad(estancias, singular: "estancia", plural: "estancias") + "; sin locales del Catastro no se puede decir de qué vivienda es."
             }
             let nivel = primera.confianza >= 0.7 ? "probablemente"
                 : primera.confianza >= 0.45 ? "quizá" : "dudosamente"
-            var texto = "El robot recorre \(Int(sueloRobot.rounded())) m² en \(estancias) estancias: \(nivel) es \(primera.vivienda.etiquetaCorta)"
+            var texto = "El robot recorre \(Int(sueloRobot.rounded())) m² en " + textoCantidad(estancias, singular: "estancia", plural: "estancias") + ": \(nivel) es \(primera.vivienda.etiquetaCorta)"
             if let superficie = primera.vivienda.superficie {
                 texto += " (\(Int(superficie.rounded())) m² construidos en el Catastro)"
             }
@@ -274,14 +285,25 @@ extension Catastro.CasaCompleta {
             let plantas = edificios.compactMap(\.plantas).max()
             partes.append(edificios.count == 1
                 ? "1 edificio en la parcela"
-                    + (plantas.map { " de \($0) plantas" } ?? "")
+                    + (plantas.map {
+                        " de " + textoCantidad(
+                            $0, singular: "planta", plural: "plantas")
+                    } ?? "")
                 : "\(edificios.count) edificios en la parcela"
-                    + (plantas.map { ", el mayor de \($0) plantas" } ?? ""))
+                    + (plantas.map {
+                        ", el mayor de " + textoCantidad(
+                            $0, singular: "planta", plural: "plantas")
+                    } ?? ""))
         }
         let todos = locales.isEmpty ? viviendas : locales
         if !todos.isEmpty {
             let plantas = Catastro.plantasDelInmueble(todos).count
-            partes.append("\(todos.count) locales en \(plantas) plantas")
+            partes.append(
+                textoCantidad(todos.count, singular: "local",
+                              plural: "locales")
+                + " en "
+                + textoCantidad(plantas, singular: "planta",
+                                plural: "plantas"))
         }
         if let uso, !uso.isEmpty { partes.append("uso \(uso.lowercased())") }
         if let superficie {
@@ -302,16 +324,18 @@ extension Catastro.CasaCompleta {
             partes.append("calles " + nombres.prefix(4)
                 .joined(separator: ", "))
         } else if !calles.isEmpty {
-            partes.append("\(calles.count) calles sin nombre cartografiado")
+            partes.append(textoCantidad(calles.count, singular: "calle",
+                                    plural: "calles")
+                          + " sin nombre cartografiado")
         }
         if !vecinos.isEmpty {
-            partes.append(vecinos.count == 1
-                ? "1 edificio vecino"
-                : "\(vecinos.count) edificios vecinos")
+            partes.append(textoCantidad(
+                vecinos.count, singular: "edificio vecino",
+                plural: "edificios vecinos"))
         }
         if !arboles.isEmpty {
-            partes.append(arboles.count == 1
-                ? "1 árbol" : "\(arboles.count) árboles")
+            partes.append(textoCantidad(
+                arboles.count, singular: "árbol", plural: "árboles"))
         }
         return partes.isEmpty ? nil
             : "Alrededores: " + partes.joined(separator: " · ")
@@ -500,7 +524,7 @@ extension Catastro {
                     $0.planta == vivienda.planta
                 }), suya.locales.count > 1 {
                     partes.append(
-                        "comparte planta con \(suya.locales.count - 1) locales más")
+                        "comparte planta con " + textoCantidad(suya.locales.count - 1, singular: "local", plural: "locales") + " más")
                 }
             }
             if let orientacion = orientacionPortal(casa) {

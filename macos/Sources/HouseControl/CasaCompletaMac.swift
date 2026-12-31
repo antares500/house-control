@@ -97,14 +97,21 @@ struct CasaCompletaMac: View {
                     ForEach(casa.edificios.indices, id: \.self) { indice in
                         let edificio = casa.edificios[indice]
                         if let plantas = edificio.plantas {
-                            filaDato("Edificio", "\(plantas) plantas")
+                            filaDato("Edificio", textoCantidad(plantas, singular: "planta", plural: "plantas"))
                         }
                     }
                     if !casa.calles.isEmpty || !casa.arboles.isEmpty {
                         filaDato("Entorno",
-                                 "\(casa.calles.count) calles · "
-                                 + "\(casa.vecinos.count) edificios vecinos · "
-                                 + "\(casa.arboles.count) árboles")
+                                 textoCantidad(casa.calles.count,
+                                               singular: "calle",
+                                               plural: "calles") + " · "
+                                 + textoCantidad(casa.vecinos.count,
+                                                 singular: "edificio vecino",
+                                                 plural: "edificios vecinos")
+                                 + " · "
+                                 + textoCantidad(casa.arboles.count,
+                                                 singular: "árbol",
+                                                 plural: "árboles"))
                     }
                     ForEach(casa.avisos, id: \.self) { aviso in
                         HStack(alignment: .top, spacing: 8) {

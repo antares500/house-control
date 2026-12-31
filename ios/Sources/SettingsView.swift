@@ -1127,19 +1127,29 @@ struct EditarCasaView: View {
                     .foregroundStyle(Theme.muted)
                 if let edificio = casa.edificios.first,
                    let plantas = edificio.plantas {
-                    Text("Edificio de \(plantas) plantas"
+                    Text("Edificio de " + textoCantidad(plantas, singular: "planta", plural: "plantas")
                         + (edificio.uso.map { " · \($0)" } ?? "")
                         + (edificio.ano.map { " · \($0)" } ?? ""))
                         .font(.system(size: 13.5))
                         .foregroundStyle(Theme.muted)
                 }
                 if !casa.viviendas.isEmpty {
-                    Text("\(casa.viviendas.count) locales componen el inmueble")
+                    Text(casa.viviendas.count == 1
+                        ? "1 local compone el inmueble"
+                        : "\(casa.viviendas.count) locales componen el inmueble")
                         .font(.system(size: 13.5))
                         .foregroundStyle(Theme.muted)
                 }
                 if let calle = Catastro.calleDeDireccion(casa.direccion) {
-                    Text("Calle real: \(calle), con \(casa.vecinos.count) edificios vecinos y \(casa.arboles.count) árboles alrededor")
+                    Text("Calle real: \(calle), con "
+                        + textoCantidad(casa.vecinos.count,
+                                        singular: "edificio vecino",
+                                        plural: "edificios vecinos")
+                        + " y "
+                        + textoCantidad(casa.arboles.count,
+                                        singular: "árbol",
+                                        plural: "árboles")
+                        + " alrededor")
                         .font(.system(size: 13.5))
                         .foregroundStyle(Theme.muted)
                 }

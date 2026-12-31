@@ -678,7 +678,7 @@ struct CasaCompletaView: View {
                 $0.plantas ?? $0.altura.map { Int($0 / 3) }
             }.max()
             datos.append(("building.fill", "Vecinos",
-                          maxima.map { "\(casa.vecinos.count) · hasta \($0) plantas" }
+                          maxima.map { "\(casa.vecinos.count) · hasta " + textoCantidad($0, singular: "planta", plural: "plantas") }
                               ?? "\(casa.vecinos.count)"))
         }
         if !casa.arboles.isEmpty {
@@ -735,13 +735,20 @@ struct CasaCompletaView: View {
         if let ano = casa.ano, ano > 0 { filas.append("Año de construcción: \(ano)") }
         for edificio in casa.edificios {
             var partes: [String] = []
-            if let plantas = edificio.plantas { partes.append("\(plantas) plantas") }
+            if let plantas = edificio.plantas { partes.append(textoCantidad(plantas, singular: "planta", plural: "plantas")) }
             if let superficie = edificio.superficie { partes.append("\(Int(superficie)) m²") }
             if let uso = edificio.uso { partes.append(uso) }
             if !partes.isEmpty { filas.append("Edificio: " + partes.joined(separator: " · ")) }
         }
         if !casa.calles.isEmpty || !casa.arboles.isEmpty {
-            filas.append("Entorno: \(casa.calles.count) calles, \(casa.vecinos.count) edificios vecinos, \(casa.arboles.count) árboles")
+            filas.append("Entorno: "
+                + textoCantidad(casa.calles.count, singular: "calle",
+                                plural: "calles") + ", "
+                + textoCantidad(casa.vecinos.count,
+                                singular: "edificio vecino",
+                                plural: "edificios vecinos") + ", "
+                + textoCantidad(casa.arboles.count, singular: "árbol",
+                                plural: "árboles"))
         }
         return filas
     }
@@ -1105,7 +1112,7 @@ struct CroquisCatastro: View {
                 if let plantas = edificio.plantas,
                    let primero = edificio.contorno.first {
                     contexto.draw(
-                        Text("\(plantas) plantas")
+                        Text(verbatim: textoCantidad(plantas, singular: "planta", plural: "plantas"))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Theme.accent),
                         at: proyectar(primero))

@@ -497,4 +497,23 @@ final class CatastroTests: XCTestCase {
         XCTAssertNil(viejo.aCasaCompleta().resumenAlrededores)
         XCTAssertNil(viejo.aCasaCompleta().resumenInmueble)
     }
+
+    func testTextoCantidadSingularYPlural() {
+        XCTAssertEqual(
+            textoCantidad(0, singular: "planta", plural: "plantas"),
+            "0 plantas")
+        XCTAssertEqual(
+            textoCantidad(1, singular: "planta", plural: "plantas"),
+            "1 planta")
+        XCTAssertEqual(
+            textoCantidad(2, singular: "planta", plural: "plantas"),
+            "2 plantas")
+        XCTAssertEqual(
+            textoCantidad(1, singular: "árbol", plural: "árboles"),
+            "1 árbol")
+        XCTAssertEqual(
+            textoCantidad(1, singular: "edificio vecino",
+                          plural: "edificios vecinos"),
+            "1 edificio vecino")
+    }
 }
