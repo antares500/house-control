@@ -1,6 +1,6 @@
 // Convierte las habitaciones + aberturas de un plano en suelos, paredes y ventanas.
 import * as THREE from 'three';
-import { box, mat, at, floorMesh } from './kit.js';
+import { box, cyl, mat, at, floorMesh } from './kit.js';
 import { SLAB } from '../config.js';
 
 const EXT_T = 0.2;   // grosor de la pared exterior
