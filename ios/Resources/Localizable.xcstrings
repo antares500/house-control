@@ -4872,7 +4872,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Elige **Pair Phone…** (**Pair iPhone…** en versiones anteriores): aparecerá un código."
+            "value" : "Elige **Enlazar teléfono…** (**Pair Phone…** en inglés; **Pair iPhone…** en versiones anteriores): aparecerá un código."
           }
         },
         "fr" : {
@@ -15769,7 +15769,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O pulsa **Copy Pairing Link** en el ordenador y pégalo aquí."
+            "value" : "O pulsa **Copiar enlace de vinculación** (**Copy Pairing Link** en inglés) en el ordenador y pégalo aquí."
           }
         },
         "fr" : {
@@ -25678,7 +25678,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa Copy Pairing Link en el ordenador y pégalo abajo."
+            "value" : "Usa «Copiar enlace de vinculación» («Copy Pairing Link» en inglés) en el ordenador y pégalo abajo."
           }
         },
         "fr" : {
