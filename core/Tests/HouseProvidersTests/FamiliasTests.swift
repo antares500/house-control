@@ -114,6 +114,61 @@ final class FamiliasTests: XCTestCase {
         XCTAssertEqual(altavoz.volumen?.valor, 30)
         XCTAssertEqual(altavoz.genericos.count, 1)
     }
+
+    /// Histórico de energía en el perfil: la magnitud declarada con
+    /// histórico y unidad entra por periodo (la pantalla la pide a
+    /// `historico`) y no se repite en el historial genérico; sin
+    /// unidad no entra por periodo y queda consultable como
+    /// «sin dato» en el genérico. Antes `energiaPorCodigo` nunca se
+    /// rellenaba y `historialEnergia` salía siempre vacío.
+    func testHistorialEnergiaEnPerfil() {
+        let enchufe = dispositivo(.smartThings, categoria: "Plug",
+                                  capacidades: [
+            .power(code: "main:switch:switch", channel: nil,
+                   isOn: true),
+            .energy(code: "main:powerMeter:power", kind: .power,
+                    value: 42, unit: "W"),
+            .energy(code: "main:energyMeter:energy",
+                    kind: .totalConsumption, value: 1.5, unit: "kWh"),
+            .energyHistory(EnergyHistoryState(
+                code: "main:powerMeter:power", kinds: [.power])),
+            .energyHistory(EnergyHistoryState(
+                code: "main:energyMeter:energy",
+                kinds: [.totalConsumption])),
+        ]).perfil
+        XCTAssertEqual(enchufe.historialEnergia.count, 2)
+        XCTAssertEqual(enchufe.historialEnergia.first?.codigo,
+                       "main:powerMeter:power")
+        XCTAssertEqual(enchufe.historialEnergia.first?.unidad, "W")
+        XCTAssertEqual(enchufe.historialEnergia.last?.magnitud,
+                       .totalConsumption)
+        XCTAssertTrue(enchufe.historiales.isEmpty)
+
+        // Mismo código con dos magnitudes (informe SmartThings):
+        // manda la primera, la potencia en W que devuelve la serie.
+        let informe = dispositivo(.smartThings, capacidades: [
+            .energy(code: "main:powerConsumptionReport:powerConsumption",
+                    kind: .power, value: 80, unit: "W"),
+            .energy(code: "main:powerConsumptionReport:powerConsumption",
+                    kind: .totalConsumption, value: 2, unit: "kWh"),
+            .energyHistory(EnergyHistoryState(
+                code: "main:powerConsumptionReport:powerConsumption",
+                kinds: [.power])),
+        ]).perfil
+        XCTAssertEqual(informe.historialEnergia.count, 1)
+        XCTAssertEqual(informe.historialEnergia.first?.magnitud, .power)
+        XCTAssertEqual(informe.historialEnergia.first?.unidad, "W")
+
+        // Sin unidad declarada: no se ofrece por periodo.
+        let sinUnidad = dispositivo(.smartThings, capacidades: [
+            .energy(code: "main:powerMeter:power", kind: .power,
+                    value: nil, unit: nil),
+            .energyHistory(EnergyHistoryState(
+                code: "main:powerMeter:power", kinds: [.power])),
+        ]).perfil
+        XCTAssertTrue(sinUnidad.historialEnergia.isEmpty)
+        XCTAssertEqual(sinUnidad.historiales.count, 1)
+    }
 }
 
 extension FamiliasTests {

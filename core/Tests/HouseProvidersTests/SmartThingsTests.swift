@@ -327,4 +327,129 @@ final class SmartThingsTests: XCTestCase {
         try await provider.ejecutarEscena(id: "escena-1")
         XCTAssertEqual(transporte.peticiones.last, "POST /v1/scenes/escena-1/execute")
     }
+
+    /// Histórico de energía y eventos de cámara desde
+    /// `history/devices`: una capacidad `energyHistory` por magnitud
+    /// declarada (la pantalla las pide por código), muestras con su
+    /// fecha y unidad, eventos de movimiento/botón con su fecha, y
+    /// lo de otro dispositivo o sin señal no entra. Sin cuenta real:
+    /// transporte falso, no verificado contra Samsung.
+    func testHistorialEnergiaYEventosCamara() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = [
+            "{\"items\":[{\"locationId\":\"casa-1\",\"name\":\"Casa\"}]}"
+        ]
+        transporte.respuestas["GET /v1/locations/casa-1/rooms"] = [
+            "{\"items\":[]}"
+        ]
+        transporte.respuestas["GET /v1/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"enchufe-1","label":"Enchufe",
+               "locationId":"casa-1",
+               "components":[{"id":"main",
+                 "categories":[{"name":"Plug"}],
+                 "capabilities":[{"id":"switch"},{"id":"powerMeter"},
+                   {"id":"energyMeter"}]}]},
+              {"deviceId":"camara-1","label":"Cámara",
+               "locationId":"casa-1",
+               "components":[{"id":"main",
+                 "categories":[{"name":"Camera"}],
+                 "capabilities":[{"id":"videoStream"},
+                   {"id":"motionSensor"},{"id":"button"}]}]}
+            ]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/enchufe-1/status"] = [
+            """
+            {"components":{"main":{
+              "switch":{"switch":{"value":"on"}},
+              "powerMeter":{"power":{"value":42,"unit":"W"}},
+              "energyMeter":{"energy":{"value":1.5,"unit":"kWh"}}
+            }}}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/camara-1/status"] = [
+            """
+            {"components":{"main":{
+              "motionSensor":{"motion":{"value":"inactive"}}
+            }}}
+            """
+        ]
+        // Epoch en milisegundos: una y dos horas antes de `fecha`.
+        let hora = Int64(fecha.timeIntervalSince1970 * 1000)
+        transporte.respuestas["GET /v1/history/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"enchufe-1","component":"main",
+               "capability":"powerMeter","attribute":"power",
+               "value":10,"unit":"W","epoch":\(hora - 7_200_000),
+               "hash":1},
+              {"deviceId":"enchufe-1","component":"main",
+               "capability":"powerMeter","attribute":"power",
+               "value":20,"unit":"W","epoch":\(hora - 3_600_000),
+               "hash":2},
+              {"deviceId":"enchufe-1","component":"main",
+               "capability":"energyMeter","attribute":"energy",
+               "value":1.5,"unit":"kWh","epoch":\(hora - 3_600_000),
+               "hash":3},
+              {"deviceId":"otro-1","component":"main",
+               "capability":"powerMeter","attribute":"power",
+               "value":999,"unit":"W","epoch":\(hora - 3_600_000),
+               "hash":4},
+              {"deviceId":"camara-1","component":"main",
+               "capability":"motionSensor","attribute":"motion",
+               "value":"active","epoch":\(hora - 3_600_000),
+               "hash":5},
+              {"deviceId":"camara-1","component":"main",
+               "capability":"motionSensor","attribute":"motion",
+               "value":"inactive","epoch":\(hora - 1_800_000),
+               "hash":6},
+              {"deviceId":"camara-1","component":"main",
+               "capability":"button","attribute":"button",
+               "value":"pushed","epoch":\(hora - 900_000),
+               "hash":7}
+            ]}
+            """
+        ]
+        let provider = proveedor(
+            transporte: transporte, sesion: sesion(expiraEn: 3600))
+        let devices = try await provider.discoverDevices()
+        let enchufe = try XCTUnwrap(
+            devices.first { $0.id == "enchufe-1" })
+        // Una capacidad de histórico por magnitud: el perfil ofrece
+        // potencia y consumo total en la pantalla de energía.
+        XCTAssertEqual(enchufe.perfil.historialEnergia.count, 2)
+        XCTAssertTrue(enchufe.perfil.historiales.isEmpty)
+        let camara = try XCTUnwrap(
+            devices.first { $0.id == "camara-1" })
+        XCTAssertEqual(camara.perfil.mirilla?.hasEventHistory, true)
+
+        let consulta = HistoryQuery(
+            from: fecha.addingTimeInterval(-7 * 86_400), to: fecha,
+            resolution: .hour)
+        let potencia = try await provider.history(
+            deviceID: "enchufe-1", code: "main:powerMeter:power",
+            query: consulta)
+        XCTAssertEqual(potencia?.unit, "W")
+        XCTAssertEqual(potencia?.samples.map(\.value), [10, 20])
+        XCTAssertEqual(
+            potencia?.samples.last?.date,
+            fecha.addingTimeInterval(-3600))
+        let consumo = try await provider.history(
+            deviceID: "enchufe-1", code: "main:energyMeter:energy",
+            query: consulta)
+        XCTAssertEqual(consumo?.samples.map(\.value), [1.5])
+        // Magnitud no declarada: nil, sin serie inventada.
+        let noDeclarada = try await provider.history(
+            deviceID: "enchufe-1", code: "main:voltageMeasurement:voltage",
+            query: consulta)
+        XCTAssertNil(noDeclarada)
+
+        let eventos = try await provider.doorEvents(
+            deviceID: "camara-1", query: consulta)
+        XCTAssertEqual(eventos.map(\.kind), ["button", "motion"])
+        XCTAssertEqual(
+            eventos.first?.date, fecha.addingTimeInterval(-900))
+    }
 }

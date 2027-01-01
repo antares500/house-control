@@ -34,9 +34,19 @@ struct VistaFamiliaDispositivoMac: View {
     @State private var cargandoGrabacion = false
     @State private var problemaGrabacion: String?
     @State private var periodoHistorialDias = 7
+    /// Serie de energía por periodo, separada de la del historial
+    /// genérico: rangos distintos no comparten estado ni se
+    /// presentan el uno con la etiqueta del otro.
+    @State private var seriesHistorialEnergia: [String: HistorySeries] = [:]
+    @State private var cargandoHistorialEnergia = false
+    @State private var problemaHistorialEnergia: String?
+    /// Ya se pidió la serie del periodo: sin serie tras pedirla es
+    /// «sin dato», no una sección a medias.
+    @State private var historialEnergiaConsultado = false
     @State private var seriesHistorial: [String: HistorySeries] = [:]
-    @State private var cargandoHistorial = false
-    @State private var problemaHistorial: String?
+    @State private var cargandoHistorial: Set<String> = []
+    @State private var problemaHistorial: [String: String] = [:]
+    @State private var sinDatoHistorial: Set<String> = []
     @State private var colorElegido = Color.white
     @State private var colorInicializado = false
 
@@ -289,8 +299,9 @@ struct VistaFamiliaDispositivoMac: View {
                             .fixedSize(horizontal: false, vertical: true)
                     } else if let eventos {
                         if eventos.isEmpty {
-                            Text(verbatim: "La cuenta no ha devuelto "
-                                + "eventos de los últimos 30 días. Sin "
+                            Text(verbatim: "Sin dato: la cuenta no ha "
+                                + "devuelto eventos de los últimos "
+                                + "30 días. Sin "
                                 + "plan de grabación de la marca puede no "
                                 + "haber historial guardado, o no haberse "
                                 + "podido leer la fecha de los eventos.")
@@ -548,6 +559,7 @@ struct VistaFamiliaDispositivoMac: View {
         switch tipo.lowercased() {
         case "ding": return "Han llamado al timbre"
         case "motion": return "Movimiento detectado"
+        case "button": return "Botón pulsado"
         case "intercom_unlock": return "Apertura de puerta"
         default: return "Otro evento"
         }
@@ -1183,23 +1195,25 @@ struct VistaFamiliaDispositivoMac: View {
                     Text(verbatim: "30 días").tag(30)
                 }
                 .pickerStyle(.segmented)
-                if cargandoHistorial { ProgressView() }
-                if let problemaHistorial {
-                    Text(verbatim: problemaHistorial)
+                if cargandoHistorialEnergia { ProgressView() }
+                if let problemaHistorialEnergia {
+                    Text(verbatim: problemaHistorialEnergia)
                         .font(.system(size: 13.5))
                         .foregroundStyle(AspectoMac.rojo)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(Array(perfil.historialEnergia.enumerated()),
                         id: \.offset) { _, magnitud in
-                    if let serie = seriesHistorial[magnitud.codigo] {
+                    if let serie = seriesHistorialEnergia[magnitud.codigo] {
                         if serie.samples.isEmpty {
                             filaDato(
-                                titulo: nombreEnergia(magnitud.magnitud),
-                                valor: "sin muestras en este periodo")
+                                titulo: nombreHistorialEnergia(
+                                    magnitud.magnitud),
+                                valor: "sin dato")
                         } else {
                             filaDato(
-                                titulo: nombreEnergia(magnitud.magnitud),
+                                titulo: nombreHistorialEnergia(
+                                    magnitud.magnitud),
                                 valor: resumenHistorial(
                                     serie, unidadDeclarada: magnitud.unidad))
                             if let primera = serie.samples.first,
@@ -1218,7 +1232,32 @@ struct VistaFamiliaDispositivoMac: View {
                                     .fixedSize(horizontal: false,
                                                vertical: true)
                             }
+                            // Últimas muestras tal cual, con su
+                            // fecha real: sin serie inventada ni
+                            // agregación que la cuenta no declara.
+                            ForEach(Array(serie.samples.suffix(5)
+                                .enumerated()), id: \.offset) {
+                                _, muestra in
+                                filaDato(
+                                    titulo: muestra.date.formatted(
+                                        date: .abbreviated,
+                                        time: .shortened),
+                                    valor: textoNumero(
+                                        muestra.value,
+                                        unidad: (serie.unit?
+                                            .isEmpty == false)
+                                            ? serie.unit
+                                            : magnitud.unidad))
+                            }
                         }
+                    } else if historialEnergiaConsultado,
+                              problemaHistorialEnergia == nil {
+                        // La cuenta no devolvió serie para esta
+                        // magnitud en el periodo: «sin dato».
+                        filaDato(
+                            titulo: nombreHistorialEnergia(
+                                magnitud.magnitud),
+                            valor: "sin dato")
                     }
                 }
                 if marca == .tuya {
@@ -1241,7 +1280,7 @@ struct VistaFamiliaDispositivoMac: View {
     ) -> String {
         let valores = serie.samples.map(\.value)
         guard let minimo = valores.min(), let maximo = valores.max()
-        else { return "sin muestras en este periodo" }
+        else { return "sin dato" }
         // La unidad de la serie manda; si no trae, la declarada por
         // el punto. Nunca una supuesta.
         let unidad = (serie.unit?.isEmpty == false)
@@ -1253,8 +1292,10 @@ struct VistaFamiliaDispositivoMac: View {
     }
 
     private func cargarHistorialEnergia() async {
-        cargandoHistorial = true; problemaHistorial = nil
-        defer { cargandoHistorial = false }
+        cargandoHistorialEnergia = true
+        problemaHistorialEnergia = nil
+        historialEnergiaConsultado = false
+        defer { cargandoHistorialEnergia = false }
         let hasta = Date()
         let desde = hasta.addingTimeInterval(
             -Double(periodoHistorialDias) * 86_400)
@@ -1269,10 +1310,19 @@ struct VistaFamiliaDispositivoMac: View {
                     series[magnitud.codigo] = serie
                 }
             } catch {
-                problemaHistorial = error.localizedDescription
+                problemaHistorialEnergia = error.localizedDescription
             }
         }
-        seriesHistorial = series
+        seriesHistorialEnergia = series
+        historialEnergiaConsultado = true
+    }
+
+    /// Nombre de la magnitud en el historial: la potencia histórica
+    /// no es «Potencia ahora».
+    private func nombreHistorialEnergia(
+        _ magnitud: EnergyKind
+    ) -> String {
+        magnitud == .power ? "Potencia" : nombreEnergia(magnitud)
     }
 
     @ViewBuilder private var resto: some View {

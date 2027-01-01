@@ -1811,15 +1811,19 @@ public actor SmartThingsProvider: DeviceProvider {
                     }
                 }
             }
-        if device.locationID != nil, !magnitudesEnergia.isEmpty {
-            var kinds: [EnergyKind] = []
-            for (_, kind) in magnitudesEnergia where !kinds.contains(kind) {
-                kinds.append(kind)
+        if device.locationID != nil {
+            // Una capacidad por magnitud declarada, como Tuya y
+            // Xiaomi: con una sola y la lista de magnitudes, el
+            // perfil solo ofrecía la primera (potencia) y el
+            // consumo total con histórico quedaba sin pantalla.
+            var codigosVistos: Set<String> = []
+            for (codigo, kind) in magnitudesEnergia
+            where codigosVistos.insert(codigo).inserted {
+                capabilities.append(.energyHistory(EnergyHistoryState(
+                    code: codigo, kinds: [kind],
+                    resolutions: [], maxRangeDays: nil
+                )))
             }
-            capabilities.append(.energyHistory(EnergyHistoryState(
-                code: magnitudesEnergia.first?.0, kinds: kinds,
-                resolutions: [], maxRangeDays: nil
-            )))
         }
         // Eventos de cámara solo si declara cámara y una señal de evento
         // (movimiento o botón) y se conoce la ubicación. Va después de

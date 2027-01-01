@@ -379,6 +379,18 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 admiteColor = true
             case .energy(let codigo, let magnitud, let valor, let unidad):
                 energia.append((magnitud, valor, unidad))
+                // Código → magnitud/unidad para casar el histórico
+                // declarado con su magnitud: sin esto
+                // `historialEnergia` quedaba siempre vacío y ninguna
+                // pantalla ofrecía la serie (SmartThings, Tuya…).
+                // Si un mismo código trae dos magnitudes (el informe
+                // `powerConsumptionReport` de SmartThings: potencia
+                // en W y acumulado en kWh bajo el mismo código), la
+                // primera manda, que es la que su `history()`
+                // devuelve como serie; la segunda no la pisa.
+                if energiaPorCodigo[codigo] == nil {
+                    energiaPorCodigo[codigo] = (magnitud, unidad)
+                }
             case .temperature(let codigo, let valor, let unidad):
                 // La primera temperatura declarada es la principal;
                 // las demás (humo, retorno, ACS…) no la pisan en
@@ -510,12 +522,14 @@ public struct PerfilDispositivo: Equatable, Sendable {
         self.energia = energia
         // Solo con código y unidad declarados en la magnitud
         // correspondiente; el resto no se ofrece por periodo.
-        self.historialEnergia = codigosHistorialEnergia.compactMap {
-            codigo in
+        let historialEnergia = codigosHistorialEnergia.compactMap {
+            codigo -> (codigo: String, magnitud: EnergyKind,
+                       unidad: String)? in
             guard let (magnitud, unidad) = energiaPorCodigo[codigo],
                   let unidad, !unidad.isEmpty else { return nil }
             return (codigo, magnitud, unidad)
         }
+        self.historialEnergia = historialEnergia
         self.temperatura = temperatura
         self.humedad = humedad
         self.humedadDeclarada = humedadDeclarada
@@ -537,7 +551,17 @@ public struct PerfilDispositivo: Equatable, Sendable {
         self.presencia = presencia
         self.volumen = volumen
         self.genericos = genericos
-        self.historiales = historiales
+        // Una magnitud ya ofrecida por periodo en
+        // «Historial de energía» no se repite en el «Historial»
+        // genérico de 30 días: misma serie, dos secciones y dos
+        // rangos con el mismo estado se pisaban. Sin unidad
+        // declarada no entra por periodo y sí queda aquí como
+        // «sin dato» consultable, sin duplicados por código.
+        var codigosHistoriales: Set<String> = []
+        self.historiales = historiales.filter { historial in
+            !historialEnergia.contains { $0.codigo == historial.0 }
+                && codigosHistoriales.insert(historial.0).inserted
+        }
         self.sensores = sensores
         self.capacidadesExtra = capacidadesExtra
         if familiaDispositivo == .caldera {
