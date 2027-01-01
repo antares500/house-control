@@ -1110,7 +1110,8 @@ struct VistaFamiliaDispositivoMac: View {
                                       sensible: esSensible(codigo))
                             })) {
                             ForEach(valores, id: \.self) {
-                                Text(verbatim: $0).tag($0)
+                                Text(verbatim: etiquetaValorGenerico(
+                                    codigo: codigo, valor: $0)).tag($0)
                             }
                         }
                         .disabled(!escribible || ocupado)
@@ -1133,7 +1134,10 @@ struct VistaFamiliaDispositivoMac: View {
                             .disabled(ocupado)
                         } else {
                             filaDato(titulo: tituloGenerico(codigo),
-                                     valor: valor ?? "—")
+                                     valor: valor.map {
+                                         etiquetaValorGenerico(
+                                             codigo: codigo, valor: $0)
+                                     } ?? "—")
                         }
                     default:
                         EmptyView()
@@ -1362,6 +1366,9 @@ struct VistaFamiliaDispositivoMac: View {
         // luz al cumplirse: confirma como el resto de acciones que
         // cortan la corriente.
         if esCuentaAtras(codigo) { return true }
+        // Qué hace el enchufe al volver la corriente decide si algo
+        // se enciende solo tras un corte: confirma antes de cambiarlo.
+        if codigo == "relay_status" { return true }
         guard case .array(let codigos)? =
             dispositivo.raw["accionesSensibles"] else { return false }
         return codigos.contains { $0.stringValue == codigo }
@@ -1393,6 +1400,7 @@ struct VistaFamiliaDispositivoMac: View {
         case "P2PCaptureEnabled": return "Captura de la cámara"
         case "record_switch": return "Grabación de la cámara"
         case "cruise_switch": return "Patrulla de la cámara"
+        case "relay_status": return "Al volver la corriente"
         case "ptz": return "Giro e inclinación"
         default: break
         }
@@ -1403,6 +1411,26 @@ struct VistaFamiliaDispositivoMac: View {
             .replacingOccurrences(of: "_", with: " ")
         guard let primera = texto.first else { return codigo }
         return primera.uppercased() + texto.dropFirst()
+    }
+
+    /// Valor de un enum genérico en español cuando se conoce su
+    /// significado; el valor que se envía sigue siendo el declarado
+    /// por el dispositivo, sin traducir. `relay_status` (enchufes,
+    /// regletas e interruptores Tuya) llega en dos dialectos según
+    /// el modelo —`power_on`/`power_off`/`last` o
+    /// `on`/`off`/`memory`— y solo se ofrecen los valores que cada
+    /// dispositivo declara: sin declaración escribible queda en
+    /// solo lectura con su estado legible, sin inventar el resto.
+    private func etiquetaValorGenerico(
+        codigo: String, valor: String
+    ) -> String {
+        guard codigo == "relay_status" else { return valor }
+        switch valor.lowercased() {
+        case "power_on", "on": return "Encendido"
+        case "power_off", "off": return "Apagado"
+        case "last", "memory": return "Como estaba antes del corte"
+        default: return valor
+        }
     }
 
     /// Valor legible de un booleano de solo lectura. La polaridad
