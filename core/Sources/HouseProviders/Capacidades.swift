@@ -6,6 +6,12 @@ public enum EnergyKind: String, Codable, Equatable, Sendable {
     case voltage
     case current
     case totalConsumption
+    /// Consumo del día en curso, si la marca lo declara aparte del
+    /// acumulado: mismo nombre en todas las marcas, no se confunde
+    /// con el total.
+    case todayConsumption
+    /// Consumo del mes en curso, si la marca lo declara aparte.
+    case monthConsumption
 }
 
 /// Capacidad de un dispositivo, ya interpretada para la interfaz.

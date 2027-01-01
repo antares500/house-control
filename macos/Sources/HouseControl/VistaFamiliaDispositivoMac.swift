@@ -1250,7 +1250,9 @@ struct VistaFamiliaDispositivoMac: View {
         case .power: return "Potencia"
         case .voltage: return "Tensión"
         case .current: return "Corriente"
-        case .totalConsumption: return "Consumo"
+        case .totalConsumption: return "Consumo total"
+        case .todayConsumption: return "Consumo de hoy"
+        case .monthConsumption: return "Consumo del mes"
         }
     }
 

@@ -852,7 +852,18 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                     devices.append(providerDevice(from: childRecord))
                 }
             }
-            if record.state["current_power"] == nil,
+            // Medición completa del enchufe: get_energy_usage se pide
+            // también cuando ya consta la potencia pero falta tensión,
+            // corriente o consumo de hoy/del mes (antes solo se pedía
+            // sin potencia y esas magnitudes nunca llegaban en un
+            // enchufe que sí declaraba current_power). Solo se rellenan
+            // las claves ausentes; lo que el aparato no declare sigue
+            // sin aparecer, sin inventar valores.
+            let medicionIncompleta = [
+                "current_power", "voltage_mv", "current_ma",
+                "today_energy", "month_energy",
+            ].contains { record.state[$0] == nil }
+            if medicionIncompleta,
                let energy = try? await passthrough(
                    record: record,
                    inner: ["method": .string("get_energy_usage"), "params": .object([:])]
@@ -1002,12 +1013,26 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                 code: "current_ma", kind: .current, value: ma / 1000, unit: "A"
             ))
         }
+        // Hoy, mes y acumulado son magnitudes distintas con nombre
+        // propio: antes today_energy se rotulaba como el total y, si
+        // venían hoy y acumulado a la vez, el acumulado se perdía por
+        // el else-if. Cada una aparece solo si el estado la declara;
+        // month_energy sigue la misma convención Wh de today_energy.
+        // Tiempos de funcionamiento o coste que declare el estado sin
+        // unidad constatada quedan en el volcado genérico de abajo.
         if let wh = state["today_energy"]?.numberValue {
             capabilities.append(.energy(
-                code: "today_energy", kind: .totalConsumption,
+                code: "today_energy", kind: .todayConsumption,
                 value: wh / 1000, unit: "kWh"
             ))
-        } else if let wh = state["total_wh"]?.numberValue {
+        }
+        if let wh = state["month_energy"]?.numberValue {
+            capabilities.append(.energy(
+                code: "month_energy", kind: .monthConsumption,
+                value: wh / 1000, unit: "kWh"
+            ))
+        }
+        if let wh = state["total_wh"]?.numberValue {
             capabilities.append(.energy(
                 code: "total_wh", kind: .totalConsumption,
                 value: wh / 1000, unit: "kWh"
@@ -1038,7 +1063,8 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             "device_on", "relay_state", "state", "brightness",
             "color_temp", "color_temp_range", "hue", "saturation",
             "current_power", "power_mw", "voltage_mv", "current_ma",
-            "today_energy", "total_wh", "battery_percent", "battery",
+            "today_energy", "month_energy", "total_wh",
+            "battery_percent", "battery",
             "current_temp", "temperature", "current_humidity",
             "humidity", "ptz",
         ]
