@@ -17,7 +17,12 @@ import Foundation
 //   con doorbots, authorized_doorbots, stickup_cams, chimes y other.
 // - Acciones: floodlight_light_on/off, siren_on/off, play_sound del chime,
 //   volumen por ajustes, motion_detection_enabled por PATCH de settings y
-//   unlock_door del intercom por device_rpc.
+//   unlock_door del intercom por device_rpc. En ese mismo PATCH, dentro de
+//   motion_settings, constan advanced_motion_detection_enabled y
+//   advanced_motion_detection_human_only_mode (tipos públicos de
+//   ring-client-api: CameraData.settings los declara en el listado y
+//   CameraDeviceSettingsData.motion_settings los escribe); solo se ofrecen
+//   si el listado los trae como booleanos en una familia de vídeo.
 // - Instantánea: GET https://app-snaps.ring.com/snapshots/next/<id>.
 //   Historial: GET /clients_api/doorbots/<id>/history; grabación de un
 //   evento (también la más reciente): GET /clients_api/dings/<id>/share/play
@@ -473,6 +478,28 @@ public actor RingProvider: DeviceProvider {
                 writable: true
             ))
         }
+        // Detección avanzada y «solo personas»: solo si la cuenta los
+        // declara como booleanos en `settings` de una cámara/timbre.
+        // Sin declaración no se ofrece el interruptor, y un valor que
+        // no sea booleano no se convierte en estado inventado. La
+        // escritura va por el mismo PATCH de ajustes de movimiento
+        // que ya usa `motion_detection_enabled` (ver `perform`).
+        if isVideoFamily || kind == "intercom_handset_video" {
+            if let avanzada = settings[
+                "advanced_motion_detection_enabled"]?.boolValue {
+                capabilities.append(.genericBool(
+                    code: "ring_advanced_motion_detection",
+                    value: avanzada, writable: true
+                ))
+            }
+            if let soloPersonas = settings[
+                "advanced_motion_detection_human_only_mode"]?.boolValue {
+                capabilities.append(.genericBool(
+                    code: "ring_people_only_motion",
+                    value: soloPersonas, writable: true
+                ))
+            }
+        }
         if let volume = settings["doorbell_volume"]?.numberValue {
             // La cuenta declara el valor pero no su rango: se enseña
             // en solo lectura y no se ofrece escritura con un
@@ -846,6 +873,17 @@ public actor RingProvider: DeviceProvider {
             )
         case .genericBool(let code, let value) where code == "ring_motion_detection":
             try await perform(.setCameraMotionDetection(value), on: deviceID)
+        case .genericBool(let code, let value)
+            where code == "ring_advanced_motion_detection":
+            try await setMotionSetting(
+                record: record, settings: settings,
+                campo: "advanced_motion_detection_enabled", valor: value)
+        case .genericBool(let code, let value)
+            where code == "ring_people_only_motion":
+            try await setMotionSetting(
+                record: record, settings: settings,
+                campo: "advanced_motion_detection_human_only_mode",
+                valor: value)
         case .genericNumber(let code, let value) where code == "ring_volume":
             try await setVolume(record: record, settings: settings, value: value)
         case .genericEnum(let code, let value) where code == "ring_chime_sound":
@@ -864,6 +902,26 @@ public actor RingProvider: DeviceProvider {
         default:
             throw RingError.accionNoDisponible("acción no soportada en Ring")
         }
+    }
+
+    /// Ajuste booleano de movimiento por el PATCH ya conocido de
+    /// ajustes del dispositivo, dentro de `motion_settings` y con el
+    /// nombre de campo tal como lo declara la cuenta en `settings`.
+    /// Si el listado no lo declara como booleano, se rechaza: no se
+    /// manda un campo que este dispositivo no ha declarado.
+    private func setMotionSetting(
+        record: RingDeviceRecord, settings: [String: JSONValue],
+        campo: String, valor: Bool
+    ) async throws {
+        guard settings[campo]?.boolValue != nil else {
+            throw RingError.accionNoDisponible(
+                "este dispositivo no declara ese ajuste de movimiento")
+        }
+        _ = try await query(
+            method: "PATCH",
+            path: "/devices/v1/devices/\(record.id)/settings",
+            json: ["motion_settings": .object([campo: .bool(valor)])]
+        )
     }
 
     private func setVolume(

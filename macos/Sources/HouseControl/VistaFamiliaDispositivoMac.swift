@@ -1991,6 +1991,9 @@ struct VistaFamiliaDispositivoMac: View {
         case "ring_chime_sound": return "Probar sonido del Chime"
         case "ring_motion_detection": return "Detección de movimiento"
         case "ring_motion_events": return "Avisos de movimiento"
+        case "ring_advanced_motion_detection":
+            return "Detección avanzada de movimiento"
+        case "ring_people_only_motion": return "Detectar solo personas"
         // Ariston NET: títulos legibles; el código enviado no cambia.
         case "PlantMode": return "Modo de la instalación"
         case "ChFlowTemp": return "Temperatura de impulsión"
