@@ -33,6 +33,10 @@ struct VistaFamiliaDispositivoMac: View {
     @State private var fechaGrabacion: Date?
     @State private var cargandoGrabacion = false
     @State private var problemaGrabacion: String?
+    @State private var seriesHistorial: [String: HistorySeries] = [:]
+    @State private var sinDatoHistorial: Set<String> = []
+    @State private var cargandoHistorial: Set<String> = []
+    @State private var problemaHistorial: [String: String] = [:]
     @State private var colorElegido = Color.white
     @State private var colorInicializado = false
 
@@ -66,6 +70,7 @@ struct VistaFamiliaDispositivoMac: View {
                     aspirador
                     alarmaYMedia
                     resto
+                    historial
                     genericos
                     capacidadesExtra
                 }
@@ -123,6 +128,14 @@ struct VistaFamiliaDispositivoMac: View {
         if dispositivo.isOnline == false { partes.append("sin conexión") }
         if let bateria = perfil.bateria {
             partes.append("batería \(formato(bateria)) %")
+        } else if perfil.bateriaDeclarada {
+            partes.append("batería sin dato")
+        }
+        if let lectura = dispositivo.raw["ultima_lectura"]?
+            .numberValue {
+            partes.append("lectura de "
+                + Date(timeIntervalSince1970: lectura).formatted(
+                    date: .abbreviated, time: .shortened))
         }
         return partes.joined(separator: " · ")
     }
@@ -1119,10 +1132,12 @@ struct VistaFamiliaDispositivoMac: View {
                                  "\(formato($0)) %"
                              } ?? "sin dato")
                 }
-                if let presencia = perfil.presencia,
-                   let ocupadoAhora = presencia.occupied {
-                    filaDato(titulo: "Presencia",
-                             valor: ocupadoAhora ? "hay alguien" : "sin nadie")
+                if let presencia = perfil.presencia {
+                    filaDato(
+                        titulo: "Presencia",
+                        valor: presencia.occupied.map {
+                            $0 ? "hay alguien" : "sin nadie"
+                        } ?? "sin dato")
                 }
                 if let aparato = perfil.electrodomestico {
                     if let programa = aparato.program {
@@ -1160,8 +1175,132 @@ struct VistaFamiliaDispositivoMac: View {
                     if let valor = sensor.valor {
                         filaDato(titulo: tituloGenerico(sensor.codigo),
                                  valor: "\(formato(valor)) \(sensor.unidad ?? "")")
+                    } else {
+                        filaDato(titulo: sensor.codigo, valor: "sin dato")
                     }
                 }
+            }
+        }
+    }
+
+
+    /// Historial de las magnitudes que la marca declara con serie
+    /// (energía del enchufe, temperatura/humedad del termómetro,
+    /// contacto de la puerta). Se pide al tocar, últimos 30 días;
+    /// si la cuenta no devuelve serie es «sin dato», sin gráfica
+    /// de relleno. En el modelo 3D estos mismos datos van en su
+    /// sitio (la puerta, la habitación del termómetro) al
+    /// acercarse; aquí se enseñan en la ficha del dispositivo.
+    @ViewBuilder private var historial: some View {
+        if !perfil.historiales.isEmpty {
+            seccion("Historial") {
+                ForEach(Array(perfil.historiales.enumerated()),
+                        id: \.offset) { _, magnitud in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(verbatim: tituloGenerico(magnitud.codigo))
+                                .font(.system(size: 15, weight: .semibold))
+                            Spacer()
+                            if cargandoHistorial.contains(magnitud.codigo) {
+                                ProgressView()
+                            }
+                            Button(
+                                seriesHistorial[magnitud.codigo] == nil
+                                    && !sinDatoHistorial
+                                        .contains(magnitud.codigo)
+                                    ? "Ver 30 días" : "Actualizar"
+                            ) {
+                                cargarHistorial(magnitud.codigo)
+                            }
+                            .disabled(cargandoHistorial
+                                .contains(magnitud.codigo))
+                        }
+                        if let problema = problemaHistorial[magnitud.codigo] {
+                            Text(verbatim: problema)
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(AspectoMac.rojo)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else if sinDatoHistorial.contains(magnitud.codigo) {
+                            Text(verbatim: "Sin dato: la cuenta no ha "
+                                + "devuelto historial de los últimos "
+                                + "30 días para esta magnitud.")
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(AspectoMac.textoSecundario)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else if let serie = seriesHistorial[magnitud.codigo] {
+                            if magnitud.codigo.hasSuffix(":contact-state") {
+                                // Apertura y cierre emparejados como
+                                // inicio y fin de la misma línea; un
+                                // extremo sin fecha es «sin dato».
+                                let intervalos = IntervaloApertura
+                                    .intervalos(desde: serie.samples)
+                                if intervalos.isEmpty {
+                                    Text(verbatim: "Sin dato de "
+                                        + "aperturas en los últimos "
+                                        + "30 días.")
+                                        .font(.system(size: 13.5))
+                                        .foregroundStyle(AspectoMac.textoSecundario)
+                                }
+                                ForEach(Array(intervalos.suffix(10)
+                                    .enumerated()), id: \.offset) {
+                                    _, intervalo in
+                                    filaDato(
+                                        titulo: "Abierta",
+                                        valor: textoIntervalo(intervalo))
+                                }
+                            } else {
+                                filaDato(
+                                    titulo: "Últimos 30 días",
+                                    valor: serie.textoResumen)
+                                ForEach(Array(serie.samples.suffix(5)
+                                    .enumerated()), id: \.offset) {
+                                    _, muestra in
+                                    filaDato(
+                                        titulo: muestra.date.formatted(
+                                            date: .abbreviated,
+                                            time: .shortened),
+                                        valor: "\(formato(muestra.value))"
+                                            + (serie.unit.map { " \($0)" }
+                                                ?? ""))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func textoIntervalo(_ intervalo: IntervaloApertura) -> String {
+        let apertura = intervalo.apertura?.formatted(
+            date: .abbreviated, time: .shortened) ?? "sin dato"
+        let cierre = intervalo.cierre?.formatted(
+            date: .abbreviated, time: .shortened) ?? "sin cierre"
+        return "\(apertura) → \(cierre)"
+    }
+
+    private func cargarHistorial(_ codigo: String) {
+        cargandoHistorial.insert(codigo)
+        problemaHistorial[codigo] = nil
+        Task { @MainActor in
+            defer { cargandoHistorial.remove(codigo) }
+            let hasta = Date()
+            do {
+                let serie = try await gestor.historico(
+                    marca: marca, dispositivoID: dispositivo.id,
+                    codigo: codigo,
+                    consulta: HistoryQuery(
+                        from: hasta.addingTimeInterval(-30 * 86_400),
+                        to: hasta, resolution: .day))
+                if let serie, !serie.samples.isEmpty {
+                    seriesHistorial[codigo] = serie
+                    sinDatoHistorial.remove(codigo)
+                } else {
+                    seriesHistorial[codigo] = nil
+                    sinDatoHistorial.insert(codigo)
+                }
+            } catch {
+                problemaHistorial[codigo] = error.localizedDescription
             }
         }
     }
@@ -1522,6 +1661,12 @@ struct VistaFamiliaDispositivoMac: View {
         case "ContactSensorState", "contact-state":
             return "Puerta / ventana"
         case "battery-level": return "Batería"
+        case "electric-power": return "Potencia ahora"
+        case "power-consumption": return "Consumo acumulado"
+        case "voltage": return "Tensión"
+        case "electric-current": return "Corriente"
+        case "temperature": return "Temperatura"
+        case "relative-humidity", "humidity": return "Humedad"
         case "not-closed-duration": return "Tiempo sin cerrar"
         case "Occupancy": return "Presencia"
         case "MotionDetected": return "Movimiento"

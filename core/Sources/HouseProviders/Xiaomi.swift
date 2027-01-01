@@ -241,6 +241,12 @@ struct XiaomiProperty: Equatable, Sendable {
     var format: String
     var readable: Bool
     var writable: Bool
+    /// La especificación declara `notify`: el dispositivo reporta
+    /// cambios a la nube, que es lo que puede alimentar un historial.
+    var notifiable: Bool = false
+    /// Fecha de la última lectura si `prop/get` la devuelve
+    /// (`updateTime`); sin ella no se inventa ninguna.
+    var updatedAt: Date?
     var unit: String?
     var minValue: Double?
     var maxValue: Double?
@@ -792,6 +798,7 @@ public actor XiaomiProvider: DeviceProvider {
                     format: property["format"]?.stringValue ?? "string",
                     readable: access.contains("read"),
                     writable: access.contains("write"),
+                    notifiable: access.contains("notify"),
                     unit: property["unit"]?.stringValue,
                     minValue: range?["min"]?.numberValue,
                     maxValue: range?["max"]?.numberValue,
@@ -976,13 +983,28 @@ public actor XiaomiProvider: DeviceProvider {
                     isWrite: false
                 )
                 for item in array(json["result"]) ?? [] {
+                    // Solo lecturas de este dispositivo: un
+                    // siid/piid igual de otro no es su dato.
                     guard case .object(let object) = item,
+                          object["did"]?.stringValue == nil
+                            || object["did"]?.stringValue == device.did,
                           let siid = object["siid"]?.numberValue.map(Int.init),
                           let piid = object["piid"]?.numberValue.map(Int.init),
                           let index = spec.properties.firstIndex(where: {
                               $0.siid == siid && $0.piid == piid
                           }) else { continue }
-                    spec.properties[index].value = object["value"]
+                    // Un código de error en la lectura es «sin
+                    // dato», no un valor: no se conserva el anterior
+                    // como si fuera actual.
+                    if let codigo = object["code"]?.numberValue,
+                       codigo != 0 {
+                        spec.properties[index].value = nil
+                        spec.properties[index].updatedAt = nil
+                    } else {
+                        spec.properties[index].value = object["value"]
+                        spec.properties[index].updatedAt =
+                            Self.fechaLectura(object["updateTime"])
+                    }
                 }
                 device.spec = spec
                 devices[id] = device
@@ -1209,6 +1231,224 @@ public actor XiaomiProvider: DeviceProvider {
         throw XiaomiError.videoPendienteP2P
     }
 
+
+    // MARK: - Historial real, sin series inventadas
+
+    /// Serie histórica de una magnitud declarada, si la cuenta la
+    /// guarda. Vía principal documentada por Xiaomi para
+    /// estadísticas de dispositivo: `app/v2/user/statistics` con
+    /// `did`, `key` en formato `siid.piid`, `data_type`
+    /// `stat_hour_v3`/`stat_day_v3`/`stat_month_v3`, rango en
+    /// segundos y `limit` menor que 300; la respuesta trae
+    /// `result` con `time` y `value` como texto `"[valor]"` (o
+    /// `"[mínimo,máximo]"`, que no se resume en un número fingido:
+    /// esas entradas se descartan). La estadística solo existe si
+    /// el fabricante configuró esa magnitud para ese modelo; si
+    /// no, la nube devuelve vacío o error de parámetros y aquí
+    /// eso es «sin dato» (`nil`), no una gráfica de relleno.
+    ///
+    /// Para sensores (temperatura, humedad, contacto de puerta),
+    /// si la estadística no da serie se consulta el historial de
+    /// propiedades reportadas `app/user/get_user_device_data`
+    /// (`did`, `uid`, `key` `siid.piid`, `type` `prop`,
+    /// `time_start`, `time_end`, `limit`), también documentado
+    /// por Xiaomi para datos reportados con fecha. Solo entran
+    /// muestras con fecha y valor legibles; cualquier otra forma
+    /// de respuesta es «sin dato». Sin verificar con cuenta real.
+    public func history(
+        deviceID: String, code: String?, query: HistoryQuery
+    ) async throws -> HistorySeries? {
+        guard let code,
+              let device = devices[resolveKey(deviceID)],
+              let spec = device.spec,
+              let property = spec.properties.first(where: {
+                  $0.code == code && $0.readable
+              }),
+              Self.esMagnitudConHistorial(property) else {
+            return nil
+        }
+        let unidad = Self.unidadVisible(property)
+        // El contacto de puerta no pasa por estadísticas: un
+        // conteo agregado no es una apertura ni un cierre.
+        if query.resolution != .minute,
+           property.name != "contact-state" {
+            let tipo = switch query.resolution {
+            case .hour: "stat_hour_v3"
+            case .day: "stat_day_v3"
+            case .month: "stat_month_v3"
+            case .minute: ""
+            }
+            let json = try await cloud(
+                region: device.region,
+                path: "app/v2/user/statistics",
+                body: [
+                    "did": .string(device.did),
+                    "key": .string("\(property.siid).\(property.piid)"),
+                    "data_type": .string(tipo),
+                    "time_start": .number(
+                        Double(Int(query.from.timeIntervalSince1970))),
+                    "time_end": .number(
+                        Double(Int(query.to.timeIntervalSince1970))),
+                    "limit": .number(299),
+                ],
+                isWrite: false
+            )
+            let muestras = Self.muestrasEstadisticas(json)
+            if !muestras.isEmpty {
+                return HistorySeries(
+                    code: code, unit: unidad,
+                    resolution: query.resolution, samples: muestras)
+            }
+        }
+        // Energía sin estadística configurada: sin dato, no se
+        // reconstruye consumo desde lecturas sueltas.
+        guard property.name == "temperature"
+            || property.name == "relative-humidity"
+            || property.name == "humidity"
+            || property.name == "contact-state",
+              let sesion = sessions[device.region] else {
+            return nil
+        }
+        let json = try await cloud(
+            region: device.region,
+            path: "app/user/get_user_device_data",
+            body: [
+                "did": .string(device.did),
+                "uid": .string(sesion.userID),
+                "key": .string("\(property.siid).\(property.piid)"),
+                "type": .string("prop"),
+                "time_start": .number(
+                    Double(Int(query.from.timeIntervalSince1970))),
+                "time_end": .number(
+                    Double(Int(query.to.timeIntervalSince1970))),
+                "limit": .number(1000),
+            ],
+            isWrite: false
+        )
+        let muestras = Self.muestrasReportadas(json)
+        guard !muestras.isEmpty else { return nil }
+        return HistorySeries(
+            code: code, unit: unidad,
+            resolution: query.resolution, samples: muestras)
+    }
+
+    /// Magnitudes cuya serie se sabe interpretar sin inventar.
+    static func esMagnitudConHistorial(
+        _ property: XiaomiProperty
+    ) -> Bool {
+        switch property.name {
+        case "electric-power", "power-consumption", "temperature",
+             "relative-humidity", "humidity":
+            return true
+        case "contact-state":
+            return property.servicio == "magnet-sensor"
+                && property.format == "bool"
+        default:
+            return false
+        }
+    }
+
+    /// Muestras de `app/v2/user/statistics`: `result` con `time`
+    /// en segundos y `value` texto `"[valor]"`. Un valor con dos
+    /// números es mínimo/máximo del periodo: no se convierte en
+    /// media ni en un extremo, se descarta. Pura para probarla.
+    static func muestrasEstadisticas(
+        _ json: [String: JSONValue]
+    ) -> [HistorySample] {
+        if let codigo = json["code"]?.numberValue, codigo != 0 {
+            return []
+        }
+        var muestras: [HistorySample] = []
+        for item in array(json["result"]) ?? [] {
+            guard case .object(let objeto) = item,
+                  let fecha = fechaLectura(objeto["time"]),
+                  let texto = objeto["value"]?.stringValue else {
+                continue
+            }
+            let limpio = texto.trimmingCharacters(
+                in: CharacterSet(charactersIn: "[] "))
+            let partes = limpio.split(separator: ",")
+            guard partes.count == 1,
+                  let valor = Double(
+                    partes[0].trimmingCharacters(in: .whitespaces))
+            else { continue }
+            muestras.append(HistorySample(date: fecha, value: valor))
+        }
+        return muestras.sorted { $0.date < $1.date }
+    }
+
+    /// Muestras de `app/user/get_user_device_data`: `result` con
+    /// `time` en segundos y `value` numérico, booleano o texto
+    /// numérico/booleano. Contacto de puerta: 1 cerrado, 0
+    /// abierto, misma polaridad que el estado actual. Lo que no
+    /// case con esa forma no se interpreta. Pura para probarla.
+    static func muestrasReportadas(
+        _ json: [String: JSONValue]
+    ) -> [HistorySample] {
+        if let codigo = json["code"]?.numberValue, codigo != 0 {
+            return []
+        }
+        var muestras: [HistorySample] = []
+        for item in array(json["result"]) ?? [] {
+            guard case .object(let objeto) = item,
+                  let fecha = fechaLectura(objeto["time"]),
+                  let valor = valorNumerico(objeto["value"]) else {
+                continue
+            }
+            muestras.append(HistorySample(date: fecha, value: valor))
+        }
+        return muestras.sorted { $0.date < $1.date }
+    }
+
+    static func valorNumerico(_ valor: JSONValue?) -> Double? {
+        switch valor {
+        case .number(let numero):
+            return numero
+        case .bool(let activo):
+            return activo ? 1 : 0
+        case .string(let texto):
+            let limpio = texto.trimmingCharacters(
+                in: CharacterSet(charactersIn: "[] "))
+            if let numero = Double(limpio) { return numero }
+            switch limpio.lowercased() {
+            case "true": return 1
+            case "false": return 0
+            default: return nil
+            }
+        default:
+            return nil
+        }
+    }
+
+    /// Fecha en segundos desde 1970 si el valor es eso y cae en
+    /// un rango plausible; milisegundos u otra cosa no se
+    /// reinterpretan como fecha inventada.
+    static func fechaLectura(_ valor: JSONValue?) -> Date? {
+        guard let segundos = valor?.numberValue
+            ?? valor?.stringValue.flatMap(Double.init),
+              segundos > 946_684_800, segundos < 4_102_444_800
+        else { return nil }
+        return Date(timeIntervalSince1970: segundos)
+    }
+
+    /// Unidad visible: la declarada, con símbolo para grados y
+    /// porcentaje; sin declaración, `nil`.
+    static func unidadVisible(_ property: XiaomiProperty) -> String? {
+        switch property.unit {
+        case "celsius": return "°C"
+        case "fahrenheit": return "°F"
+        case "percentage": return "%"
+        case let declarada?:
+            return declarada.isEmpty ? nil : declarada
+        case nil:
+            return nil
+        }
+    }
+
+    static func esPorcentaje(_ property: XiaomiProperty) -> Bool {
+        property.unit == "percentage" || property.unit == "%"
+    }
+
     // MARK: - Transporte de nube
 
     /// Llamada a la nube de dispositivos de una región con la sesión guardada.
@@ -1387,13 +1627,59 @@ public actor XiaomiProvider: DeviceProvider {
         var raw = device.raw
         raw["did"] = .string(device.did)
         raw["region"] = .string(device.region.rawValue)
+        // Fecha de lectura más reciente que la nube haya dado para
+        // alguna propiedad; si ninguna trae fecha, no hay fila.
+        if let fecha = device.spec?.properties
+            .compactMap(\.updatedAt).max() {
+            raw["ultima_lectura"] =
+                .number(fecha.timeIntervalSince1970)
+        }
+        // Historial consultable solo para magnitudes con serie
+        // interpretable: energía del enchufe, temperatura, humedad
+        // y contacto de puerta. Que se ofrezca no promete datos: si
+        // la cuenta no guarda serie de ese modelo, la respuesta es
+        // «sin dato», nunca una serie inventada.
+        if let spec = device.spec {
+            for property in spec.properties where property.readable {
+                switch property.name {
+                case "electric-power", "power-consumption":
+                    capabilities.append(.energyHistory(
+                        EnergyHistoryState(
+                            code: property.code,
+                            kinds: [property.name == "electric-power"
+                                ? .power : .totalConsumption],
+                            resolutions: [.hour, .day, .month])))
+                case "temperature", "relative-humidity", "humidity":
+                    capabilities.append(.sensorHistory(
+                        SensorHistoryState(
+                            code: property.code,
+                            kind: property.name,
+                            unit: Self.unidadVisible(property),
+                            resolutions: [.hour, .day, .month])))
+                case "contact-state"
+                    where property.servicio == "magnet-sensor"
+                        && property.format == "bool":
+                    capabilities.append(.sensorHistory(
+                        SensorHistoryState(
+                            code: property.code,
+                            kind: property.name,
+                            unit: nil,
+                            resolutions: [.day])))
+                default:
+                    break
+                }
+            }
+        }
         return ProviderDevice(
             provider: .xiaomi,
             id: device.key,
             name: device.name,
             homeName: device.homeName,
             roomName: device.roomName,
-            category: device.region.rawValue,
+            // La región no es una categoría: va en `raw` y la clave
+            // del dispositivo ya la lleva. Pintarla como categoría
+            // («Categoría: de») era un dato falso.
+            category: nil,
             productName: device.model,
             isOnline: device.isOnline,
             capabilities: capabilities,
@@ -1411,28 +1697,42 @@ public actor XiaomiProvider: DeviceProvider {
                 isOn: property.value?.boolValue ?? number.map { $0 != 0 }
             )
         case "brightness":
+            // Sin rango declarado no se inventa 0–100: entra
+            // genérico y la pantalla lo enseña en solo lectura.
+            guard let minimo = property.minValue,
+                  let maximo = property.maxValue else {
+                return capacidadGenerica(for: property)
+            }
             return .brightness(
                 code: property.code,
-                range: (property.minValue ?? 0)...(property.maxValue ?? 100),
+                range: minimo...maximo,
                 value: number
             )
         case "color-temperature":
+            guard let minimo = property.minValue,
+                  let maximo = property.maxValue else {
+                return capacidadGenerica(for: property)
+            }
             return .colorTemperature(
                 code: property.code,
-                range: (property.minValue ?? 1700)...(property.maxValue ?? 6500),
+                range: minimo...maximo,
                 value: number
             )
         case "temperature":
             // La especificación declara la unidad como `celsius` o
             // `fahrenheit`; en pantalla va el símbolo, no la palabra.
-            let unidad: String = switch property.unit {
-            case "celsius": "°C"
-            case "fahrenheit": "°F"
-            case let declarada?: declarada
-            case nil: "°C"
+            // Sin unidad declarada no se supone °C: valor a secas.
+            return .temperature(
+                code: property.code, value: number,
+                unit: Self.unidadVisible(property))
+        case "relative-humidity":
+            return .humidity(code: property.code, value: number)
+        case "humidity":
+            // «humidity» a secas solo es porcentaje si la
+            // especificación declara esa unidad.
+            guard Self.esPorcentaje(property) else {
+                return capacidadGenerica(for: property)
             }
-            return .temperature(code: property.code, value: number, unit: unidad)
-        case "relative-humidity", "humidity":
             return .humidity(code: property.code, value: number)
         case "battery-level", "battery":
             // No toda batería MIoT es un porcentaje: hay modelos que
@@ -1441,7 +1741,8 @@ public actor XiaomiProvider: DeviceProvider {
             // «batería 0 %» sería mentir; enumerada entra genérica
             // con su descripción declarada, en solo lectura si así
             // lo declara el acceso.
-            if !property.valueList.isEmpty {
+            if !property.valueList.isEmpty
+                || !Self.esPorcentaje(property) {
                 return capacidadGenerica(for: property)
             }
             return .battery(code: property.code, percentage: number)
@@ -1462,9 +1763,22 @@ public actor XiaomiProvider: DeviceProvider {
                 writable: false
             )
         case "remaining-time", "left-time":
+            // Solo se convierte si la unidad declarada lo dice;
+            // suponer minutos sería inventar el tiempo restante.
+            let segundos: Double? = switch property.unit {
+            case "minutes", "minute", "min":
+                number.map { $0 * 60 }
+            case "seconds", "second", "s":
+                number
+            default:
+                nil
+            }
+            guard segundos != nil || number == nil else {
+                return capacidadGenerica(for: property)
+            }
             return .appliance(ApplianceState(
                 code: property.code,
-                remainingSeconds: number.map { $0 * 60 },
+                remainingSeconds: segundos,
                 isRunning: number.map { $0 > 0 }
             ))
         case "door-state", "door-open":

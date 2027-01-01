@@ -389,4 +389,137 @@ final class XiaomiTests: XCTestCase {
             $0 == .battery(code: "2:3:battery-level", percentage: 80)
         })
     }
+
+    /// Enchufe, termómetro y puerta con datos actuales reales de la
+    /// especificación, fecha de lectura si la nube la da, historial
+    /// por estadísticas documentadas y, para la puerta, historial
+    /// de contacto emparejado en intervalos apertura–cierre. Sin
+    /// rangos, unidades ni porcentajes inventados.
+    func testHistorialesYDatosActualesSinInventar() async throws {
+        let enchufeSpec = """
+        {"type":"urn:enchufe","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:outlet:00007801","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:on:00000006","format":"bool","access":["read","write","notify"]},
+            {"iid":2,"type":"urn:miot-spec-v2:property:brightness:0000000D","format":"uint8","access":["read","write"]}
+          ],"actions":[]},
+          {"iid":3,"type":"urn:miot-spec-v2:service:power-consumption:00007802","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:electric-power:00000001","format":"float","access":["read","notify"],"unit":"watt"},
+            {"iid":2,"type":"urn:miot-spec-v2:property:power-consumption:00000002","format":"float","access":["read","notify"],"unit":"kilowatt-hour"}
+          ],"actions":[]}
+        ]}
+        """
+        let puertaSpec = """
+        {"type":"urn:puerta","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:magnet-sensor:00007810","properties":[
+            {"iid":1012,"type":"urn:miot-spec-v2:property:contact-state:00000001","format":"bool","access":["read","notify"]}
+          ],"actions":[]},
+          {"iid":3,"type":"urn:miot-spec-v2:service:battery:00007811","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:battery-level:00000002","format":"uint8","access":["read","notify"]}
+          ],"actions":[]}
+        ]}
+        """
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, #"{"result":{"list":[{"did":"enchufe-1","name":"Enchufe lavadora","model":"ejemplo.plug.1","spec_urn":"urn:enchufe"},{"did":"puerta-1","name":"Puerta entrada","model":"ejemplo.magnet.1","spec_urn":"urn:puerta"}]}}"#)
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                return (200, query.contains("enchufe")
+                    ? enchufeSpec : puertaSpec)
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[{"did":"enchufe-1","siid":2,"piid":1,"value":true,"code":0,"updateTime":1700000000},{"did":"enchufe-1","siid":2,"piid":2,"value":80,"code":0},{"did":"enchufe-1","siid":3,"piid":1,"value":123.4,"code":0,"updateTime":1700000060},{"did":"enchufe-1","siid":3,"piid":2,"value":null,"code":-1},{"did":"puerta-1","siid":2,"piid":1012,"value":false,"code":0,"updateTime":1700000120},{"did":"puerta-1","siid":3,"piid":1,"value":1,"code":0}]}"#)
+            case "/app/v2/user/statistics":
+                let cuerpo = request.httpBody
+                    .flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                if cuerpo.contains("puerta-1") {
+                    // Sin estadística configurada para la puerta.
+                    return (200, #"{"code":-8,"message":"invalid params","result":[]}"#)
+                }
+                return (200, #"{"code":0,"message":"ok","result":[{"value":"[1.5]","time":1699920000},{"value":"[2.5]","time":1700006400},{"value":"[1.0,3.0]","time":1700092800}]}"#)
+            case "/app/user/get_user_device_data":
+                return (200, #"{"code":0,"result":[{"time":1699990000,"value":false},{"time":1699993600,"value":true},{"time":1699997200,"value":false}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "42", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"),
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_100_000)))
+        let devices = try await provider.discoverDevices()
+        let enchufe = devices[0]
+        // Potencia ahora con su unidad declarada; consumo con
+        // error de lectura = sin dato, no cero.
+        XCTAssertTrue(enchufe.capabilities.contains {
+            $0 == .energy(code: "3:1:electric-power", kind: .power,
+                          value: 123.4, unit: "watt")
+        })
+        XCTAssertTrue(enchufe.capabilities.contains {
+            $0 == .energy(code: "3:2:power-consumption",
+                          kind: .totalConsumption,
+                          value: nil, unit: "kilowatt-hour")
+        })
+        // Brillo sin rango declarado: no se inventa 0–100.
+        XCTAssertFalse(enchufe.capabilities.contains {
+            if case .brightness = $0 { return true }
+            return false
+        })
+        // La región no se pinta como categoría y la fecha de
+        // lectura es la que dio la nube.
+        XCTAssertNil(enchufe.category)
+        XCTAssertEqual(enchufe.raw["region"]?.stringValue, "de")
+        XCTAssertEqual(
+            enchufe.raw["ultima_lectura"]?.numberValue, 1_700_000_060)
+        // Historial de consumo por estadísticas: la entrada
+        // mínimo/máximo no se convierte en un número fingido.
+        let consulta = HistoryQuery(
+            from: Date(timeIntervalSince1970: 1_699_000_000),
+            to: Date(timeIntervalSince1970: 1_700_100_000),
+            resolution: .day)
+        let serieConsumo = try await provider.history(
+            deviceID: "de|enchufe-1",
+            code: "3:2:power-consumption", query: consulta)
+        XCTAssertEqual(serieConsumo?.samples.map(\.value), [1.5, 2.5])
+        XCTAssertEqual(
+            serieConsumo?.samples.first?.date,
+            Date(timeIntervalSince1970: 1_699_920_000))
+        let cuerpoEstadisticas = transport.requests
+            .first { $0.url?.path == "/app/v2/user/statistics" }?
+            .httpBody.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        let datos = cuerpoEstadisticas
+            .removingPercentEncoding ?? cuerpoEstadisticas
+        XCTAssertTrue(datos.contains("\"key\":\"3.2\""), datos)
+        XCTAssertTrue(
+            datos.contains("\"data_type\":\"stat_day_v3\""), datos)
+
+        let puerta = devices[1]
+        // Batería sin unidad ni lista: no es un porcentaje.
+        XCTAssertFalse(puerta.capabilities.contains {
+            if case .battery = $0 { return true }
+            return false
+        })
+        XCTAssertEqual(
+            puerta.raw["ultima_lectura"]?.numberValue, 1_700_000_120)
+        // Puerta: estadística vacía y serie reportada real,
+        // emparejada apertura–cierre y apertura sin cierre.
+        let seriePuerta = try await provider.history(
+            deviceID: "de|puerta-1",
+            code: "2:1012:contact-state", query: consulta)
+        XCTAssertEqual(seriePuerta?.samples.map(\.value), [0, 1, 0])
+        let intervalos = IntervaloApertura.intervalos(
+            desde: seriePuerta?.samples ?? [])
+        XCTAssertEqual(intervalos.count, 2)
+        // La serie empieza ya abierta: apertura sin dato.
+        XCTAssertNil(intervalos[0].apertura)
+        XCTAssertEqual(
+            intervalos[0].cierre,
+            Date(timeIntervalSince1970: 1_699_993_600))
+        XCTAssertEqual(
+            intervalos[1].apertura,
+            Date(timeIntervalSince1970: 1_699_997_200))
+        XCTAssertNil(intervalos[1].cierre)
+    }
 }

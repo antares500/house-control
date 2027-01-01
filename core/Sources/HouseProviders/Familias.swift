@@ -251,12 +251,15 @@ public struct PerfilDispositivo: Equatable, Sendable {
     public let energia: [(magnitud: EnergyKind, valor: Double?, unidad: String?)]
     public let temperatura: (valor: Double?, unidad: String?)?
     public let humedad: Double?
-    /// Hay capacidad de humedad declarada aunque aún no haya valor:
-    /// la vista enseña «sin dato» en vez de ocultar la medida.
+    /// La marca declara humedad aunque ahora no dé valor: en
+    /// pantalla es «sin dato», no ausencia de la magnitud.
     public let humedadDeclarada: Bool
     public let bateria: Double?
-    /// Hay capacidad de batería declarada aunque aún no haya valor.
     public let bateriaDeclarada: Bool
+    /// Historiales consultables que la marca declara (energía o
+    /// sensor), con su código y unidad. Ofrecerlos no promete
+    /// datos: si la cuenta no guarda serie, se dice «sin dato».
+    public let historiales: [(codigo: String, unidad: String?)]
     public let camara: (privacidad: Bool?, visionNocturna: Bool?,
                         movimiento: Bool?, grabacion: Bool?, ptz: Bool)?
     public let controlCamara: CameraControlState?
@@ -308,168 +311,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
         var humedadDeclarada = false
         var bateria: Double?
         var bateriaDeclarada = false
-        var camara: (Bool?, Bool?, Bool?, Bool?, Bool)?
-        var controlCamara: CameraControlState?
-        var mirilla: DoorViewerState?
-        var termostato: (Double?, Double?, ClosedRange<Double>?, String?, [String])?
-        var circuitos: [ClimateCircuitState] = []
-        var cerradura: (Bool?, Bool)?
-        var persiana: (Double?, ClosedRange<Double>, Bool)?
-        var ventilador: (Bool?, Double?, ClosedRange<Double>?)?
-        var electrodomestico: ApplianceState?
-        var aspirador: VacuumState?
-        var alarma: AlarmState?
-        var reproductor: MediaPlayerState?
-        var sirena: SirenState?
-        var presencia: PresenceState?
-        var volumen: (String, Double?, ClosedRange<Double>?, Bool)?
-        var genericos: [Capability] = []
-        var sensores: [(String, Double?, String?)] = []
-        var capacidadesExtra: [CapacidadExtra] = []
-        // Papeles de caldera que llegan como genéricos con su código
-        // declarado (en 4HEAT, los papeles del filemap: `powerLevel` y
-        // `alarm`): se agrupan en la especificación de caldera en vez
-        // de quedar como controles crudos en «Más controles». Solo con
-        // código exacto conocido; cualquier otro registro sigue
-        // genérico o extra, sin nombre inventado.
-        var potenciaCodigo: String?
-        var potenciaValor: Double?
-        var potenciaTexto: String?
-        var potenciaRango: ClosedRange<Double>?
-        var potenciaValores: [String] = []
-        var potenciaEscribible = false
-        var alarmaCaldera: Bool?
-        var alarmaTextoCaldera: String?
-        var estadoCalderaTexto: String?
-        func esCodigoPotencia(_ codigo: String) -> Bool {
-            ["powerlevel", "power_level", "nivelpotencia",
-             "nivel_potencia", "potencia"].contains(codigo.lowercased())
-        }
-        func esCodigoAlarma(_ codigo: String) -> Bool {
-            ["alarm", "alarma", "bloqueo", "block"]
-                .contains(codigo.lowercased())
-        }
-        func esCodigoEstado(_ codigo: String) -> Bool {
-            ["state", "estado", "status", "operatingstate",
-             "operating_state"].contains(codigo.lowercased())
-        }
-
-        for capacidad in dispositivo.capabilities {
-            switch capacidad {
-            case .power:
-                break
-            case .brightness(_, let rango, let valor):
-                brillo = (rango, valor)
-            case .colorTemperature(_, let rango, let valor):
-                temperaturaColor = (rango, valor)
-            case .color(_, let valor):
-                color = valor
-                admiteColor = true
-            case .energy(_, let magnitud, let valor, let unidad):
-                energia.append((magnitud, valor, unidad))
-            case .temperature(_, let valor, let unidad):
-                temperatura = (valor, unidad)
-            case .humidity(_, let valor):
-                humedad = valor
-                humedadDeclarada = true
-            case .battery(_, let porcentaje):
-                bateria = porcentaje
-                bateriaDeclarada = true
-            case .camera(let privacidad, let nocturna, let movimiento,
-                         let grabacion, let ptz):
-                camara = (privacidad, nocturna, movimiento, grabacion, ptz)
-            case .cameraControl(let estado):
-                controlCamara = estado
-            case .doorViewer(let estado):
-                mirilla = estado
-            case .thermostat(let actual, let consigna, let rango,
-                             let modo, let modos):
-                termostato = (actual, consigna, rango, modo, modos)
-            case .climateCircuit(let estado):
-                circuitos.append(estado)
-            case .lock(_, let cerrada, let escribible):
-                cerradura = (cerrada, escribible)
-            case .cover(_, let posicion, let rango, let escribible):
-                persiana = (posicion, rango, escribible)
-            case .fan(let encendido, let velocidad, let rango):
-                ventilador = (encendido, velocidad, rango)
-            case .appliance(let estado):
-                electrodomestico = estado
-            case .vacuum(let estado):
-                aspirador = estado
-            case .alarm(let estado):
-                alarma = estado
-            case .mediaPlayer(let estado):
-                reproductor = estado
-            case .siren(let estado):
-                sirena = estado
-            case .presence(let estado):
-                presencia = estado
-            case .sensor(let codigo, let valor, let unidad):
-                sensores.append((codigo, valor, unidad))
-            case .genericNumber(let codigo, let valor, let rango,
-                                _, let escribible)
-                where codigo.lowercased().contains("volume")
-                    || codigo.lowercased().contains("volumen"):
-                volumen = (codigo, valor, rango, escribible)
-            case .genericNumber(let codigo, let valor, let rango,
-                                _, let escribible)
-                where familiaDispositivo == .caldera
-                    && esCodigoPotencia(codigo):
-                potenciaCodigo = codigo
-                potenciaValor = valor
-                potenciaRango = rango
-                potenciaEscribible = escribible
-            case .genericEnum(let codigo, let valor, let valores,
-                              let escribible)
-                where familiaDispositivo == .caldera
-                    && esCodigoPotencia(codigo):
-                potenciaCodigo = codigo
-                potenciaTexto = valor
-                potenciaValores = valores
-                potenciaEscribible = escribible
-            case .genericBool(let codigo, let valor, let escribible)
-                where familiaDispositivo == .caldera && !escribible
-                    && esCodigoAlarma(codigo):
-                // Solo lectura: una alarma escribible podría ser el
-                // desbloqueo de la marca y se queda en genéricos con
-                // su confirmación, no se convierte en dato.
-                alarmaCaldera = valor
-            case .genericEnum(let codigo, let valor, _, let escribible)
-                where familiaDispositivo == .caldera && !escribible
-                    && esCodigoAlarma(codigo):
-                alarmaTextoCaldera = valor
-            case .genericText(let codigo, let valor, let escribible)
-                where familiaDispositivo == .caldera && !escribible
-                    && esCodigoAlarma(codigo):
-                alarmaTextoCaldera = valor
-            case .genericEnum(let codigo, let valor, _, let escribible)
-                where familiaDispositivo == .caldera && !escribible
-                    && esCodigoEstado(codigo):
-                estadoCalderaTexto = valor
-            case .genericText(let codigo, let valor, let escribible)
-                where familiaDispositivo == .caldera && !escribible
-                    && esCodigoEstado(codigo):
-                estadoCalderaTexto = valor
-            case .genericBool, .genericNumber, .genericEnum, .genericText:
-                genericos.append(capacidad)
-            case .unknown(let codigo, let tipo, _):
-                capacidadesExtra.append(
-                    CapacidadExtra(codigo: codigo, tipo: tipo))
-            case .sensorHistory, .energyHistory:
-                break
-            }
-        }
-        self.brillo = brillo
-        self.temperaturaColor = temperaturaColor
-        self.color = color
-        self.admiteColor = admiteColor
-        self.energia = energia
-        self.temperatura = temperatura
-        self.humedad = humedad
-        self.humedadDeclarada = humedadDeclarada
-        self.bateria = bateria
-        self.bateriaDeclarada = bateriaDeclarada
+        self.historiales = historiales
         self.camara = camara
         self.controlCamara = controlCamara
         self.mirilla = mirilla
@@ -538,5 +380,85 @@ public struct PerfilDispositivo: Equatable, Sendable {
             && a.circuitos == b.circuitos
             && a.caldera == b.caldera
             && a.capacidadesExtra == b.capacidadesExtra
+    }
+}
+
+/// Intervalo de puerta/ventana abierta para pintarlo en su sitio
+/// del modelo 3D (al acercarse a la puerta) como una sola línea
+/// con inicio y fin: apertura y cierre emparejados, no dos eventos
+/// sueltos. Solo se construye desde muestras reales con fecha que
+/// dé la API de la marca (1 = con contacto/cerrado, 0 = abierto);
+/// sin fechas de eventos no hay intervalos y no se inventa
+/// ninguno. Un extremo `nil` significa que la serie consultada no
+/// lo trae (ya estaba abierta al empezar el rango, o sigue abierta
+/// al terminar), nunca una hora supuesta.
+public struct IntervaloApertura: Equatable, Sendable {
+    public var apertura: Date?
+    public var cierre: Date?
+    public init(apertura: Date?, cierre: Date?) {
+        self.apertura = apertura
+        self.cierre = cierre
+    }
+
+    /// Empareja aperturas y cierres de una serie de contacto.
+    /// Muestras repetidas en el mismo estado no abren intervalos
+    /// nuevos; valores que no sean 0/1 se ignoran porque no se
+    /// sabe qué significan.
+    public static func intervalos(
+        desde muestras: [HistorySample]
+    ) -> [IntervaloApertura] {
+        var intervalos: [IntervaloApertura] = []
+        var aperturaPendiente: Date?
+        var hayAperturaPendiente = false
+        var estadoAnterior: Double?
+        for muestra in muestras.sorted(by: { $0.date < $1.date }) {
+            guard muestra.value == 0 || muestra.value == 1 else {
+                continue
+            }
+            defer { estadoAnterior = muestra.value }
+            if muestra.value == 0 {
+                if estadoAnterior == 1 {
+                    aperturaPendiente = muestra.date
+                    hayAperturaPendiente = true
+                } else if estadoAnterior == nil {
+                    // La serie empieza ya abierta: no consta
+                    // cuándo abrió, apertura sin dato.
+                    aperturaPendiente = nil
+                    hayAperturaPendiente = true
+                }
+            } else if estadoAnterior == 0 {
+                intervalos.append(IntervaloApertura(
+                    apertura: aperturaPendiente, cierre: muestra.date))
+                aperturaPendiente = nil
+                hayAperturaPendiente = false
+            } else if estadoAnterior == nil {
+                // La serie empieza cerrada: no consta apertura
+                // anterior en el rango, no se finge intervalo.
+                continue
+            }
+        }
+        if hayAperturaPendiente {
+            intervalos.append(IntervaloApertura(
+                apertura: aperturaPendiente, cierre: nil))
+        }
+        return intervalos
+    }
+
+    /// Intervalos que tocan un día concreto, para el gráfico del
+    /// día junto a la puerta. Un intervalo sin cierre llega hasta
+    /// el fin del rango consultado, no hasta una hora inventada:
+    /// quien pinta decide el borde con el rango que pidió.
+    public static func intervalos(
+        desde muestras: [HistorySample], enDia dia: Date,
+        calendario: Calendar = .current
+    ) -> [IntervaloApertura] {
+        let inicio = calendario.startOfDay(for: dia)
+        guard let fin = calendario.date(
+            byAdding: .day, value: 1, to: inicio) else { return [] }
+        return intervalos(desde: muestras).filter { intervalo in
+            let desde = intervalo.apertura ?? inicio
+            let hasta = intervalo.cierre ?? fin
+            return desde < fin && hasta > inicio
+        }
     }
 }
