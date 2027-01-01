@@ -4884,7 +4884,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scegli **Pair Phone…** (**Pair iPhone…** nelle versioni precedenti): appare un codice."
+            "value" : "Scegli **Abbina telefono…** (**Pair Phone…** in inglese; **Pair iPhone…** nelle versioni precedenti): appare un codice."
           }
         },
         "ja" : {
@@ -15781,7 +15781,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oppure fai clic su **Copy Pairing Link** sul computer e incolla qui il link."
+            "value" : "Oppure fai clic su **Copia link di abbinamento** (**Copy Pairing Link** in inglese) sul computer e incolla qui il link."
           }
         },
         "ja" : {
@@ -25690,7 +25690,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa “Copy Pairing Link” sul computer e incolla il link qui sotto."
+            "value" : "Usa “Copia link di abbinamento” (“Copy Pairing Link” in inglese) sul computer e incolla il link qui sotto."
           }
         },
         "ja" : {
