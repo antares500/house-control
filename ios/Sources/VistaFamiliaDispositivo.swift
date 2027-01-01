@@ -2050,6 +2050,35 @@ struct VistaFamiliaDispositivo: View {
         case "basic_flip": return "Girar la imagen de la cámara"
         case "basic_indicator": return "LED de estado de la cámara"
         case "relay_status": return "Al volver la corriente"
+        // Cámara y enchufe Xiaomi (MIoT): títulos legibles de lo
+        // declarado que queda genérico; el código enviado y las
+        // opciones declaradas no cambian ni se traducen, porque
+        // la etiqueta elegida es la que casa con el valor.
+        case "default-power-on-state":
+            return "Al volver la corriente"
+        case "night-shot": return "Visión nocturna"
+        case "recording-mode": return "Modo de grabación"
+        case "detection-sensitivity":
+            return "Sensibilidad de detección"
+        case "motion-detection": return "Detección de movimiento"
+        case "human-tracking", "motion-tracking":
+            return "Seguimiento"
+        case "alarm-interval": return "Intervalo entre avisos"
+        case "motion-detection-start-time":
+            return "Detección desde"
+        case "motion-detection-end-time": return "Detección hasta"
+        case "image-rollover": return "Girar la imagen"
+        case "image-distortion-correction":
+            return "Corrección de distorsión"
+        case "wdr-mode": return "Rango dinámico amplio"
+        case "time-watermark": return "Marca de hora en la imagen"
+        case "indicator-light": return "Luz indicadora"
+        case "physical-mask": return "Tapa física de la lente"
+        case "region-privacy-switch":
+            return "Zona de privacidad"
+        case "remaining-recording-duration":
+            return "Grabación restante en la tarjeta"
+        case "fault": return "Fallo declarado"
         case "ptz": return "Giro e inclinación"
         // Genéricos Ring con nombre legible; el código enviado no
         // cambia (`ring_volume` ya sale como «Volumen» tipado).

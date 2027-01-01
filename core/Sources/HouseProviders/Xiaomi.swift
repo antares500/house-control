@@ -942,6 +942,90 @@ public actor XiaomiProvider: DeviceProvider {
         return nil
     }
 
+    /// Palabras de una descripción declarada, en minúsculas.
+    static func palabrasDescripcion(_ descripcion: String?) -> [String] {
+        (descripcion ?? "").lowercased()
+            .split { !$0.isLetter }
+            .map(String.init)
+    }
+
+    /// Si la descripción declarada de una opción de `night-shot`
+    /// es la de apagado. Solo palabras enteras conocidas: una
+    /// descripción en otro idioma no se adivina.
+    static func descripcionNocturnaApagada(
+        _ descripcion: String?
+    ) -> Bool {
+        let palabras = palabrasDescripcion(descripcion)
+        return palabras.contains("off")
+            || palabras.contains("apagado")
+            || palabras.contains("apagada")
+            || palabras.contains("desactivado")
+            || palabras.contains("desactivada")
+    }
+
+    /// La visión nocturna solo se interpreta como interruptor si
+    /// la especificación declara su lista de valores con una
+    /// opción de apagado identificable y otra descrita distinta;
+    /// si no, entra genérica con las opciones declaradas.
+    static func nocturnaIdentificable(
+        _ property: XiaomiProperty
+    ) -> Bool {
+        property.name == "night-shot"
+            && property.valueList.contains {
+                descripcionNocturnaApagada($0.descripcion)
+            }
+            && property.valueList.contains {
+                $0.descripcion != nil
+                    && !descripcionNocturnaApagada($0.descripcion)
+            }
+    }
+
+    /// Estado del interruptor de visión nocturna según la opción
+    /// declarada que casa con el valor actual: apagado solo si su
+    /// descripción lo dice; cualquier otro modo descrito
+    /// (encendido, auto, color…) es encendido. Valor sin opción
+    /// declarada o sin descripción: sin dato, no un estado fingido.
+    static func estadoNocturna(
+        _ property: XiaomiProperty
+    ) -> Bool? {
+        guard nocturnaIdentificable(property),
+              let valor = property.value,
+              let opcion = property.valueList.first(where: {
+                  coincideValorEnumerado($0.valor, valor)
+              }), opcion.descripcion != nil else { return nil }
+        return !descripcionNocturnaApagada(opcion.descripcion)
+    }
+
+    /// Valor declarado que se escribe al apagar o encender la
+    /// visión nocturna: el de la opción descrita como apagado, y
+    /// al encender el de «auto» si consta, si no el de
+    /// «encendido» y si no la primera opción descrita que no sea
+    /// apagado. Sin lista identificable, `nil`: no se escribe.
+    static func valorNocturna(
+        en property: XiaomiProperty, encendida: Bool
+    ) -> JSONValue? {
+        guard nocturnaIdentificable(property) else { return nil }
+        if !encendida {
+            return property.valueList.first {
+                descripcionNocturnaApagada($0.descripcion)
+            }?.valor
+        }
+        let candidatas = property.valueList.filter {
+            $0.descripcion != nil
+                && !descripcionNocturnaApagada($0.descripcion)
+        }
+        func conPalabra(_ palabras: [String]) -> JSONValue? {
+            candidatas.first {
+                !Set(palabrasDescripcion($0.descripcion))
+                    .isDisjoint(with: palabras)
+            }?.valor
+        }
+        return conPalabra(["auto", "automatico", "automático",
+                           "intelligent", "inteligente"])
+            ?? conPalabra(["on", "encendido", "encendida"])
+            ?? candidatas.first?.valor
+    }
+
     /// Nombre corto de un URN MIoT: el segmento anterior al valor.
     static func shortName(_ urn: String) -> String {
         let parts = urn.split(separator: ":").map(String.init)
@@ -1054,20 +1138,47 @@ public actor XiaomiProvider: DeviceProvider {
                 device: device, spec: spec, name: "color-temperature", value: .number(value)
             )
         case .setCameraPrivacy(let isOn):
-            try await write(device: device, spec: spec, name: "privacy", value: .bool(isOn))
+            try await escribirInterruptorCamara(
+                device: device, spec: spec, nombre: "privacy",
+                encendido: isOn)
         case .setCameraNightVision(let isOn):
-            // night-shot MIoT: 0 apagado, 1 encendido, 2 auto.
-            try await write(device: device, spec: spec, name: "night-shot",
-                            value: .number(isOn ? 2 : 0))
+            // `night-shot` no significa lo mismo en todos los
+            // modelos: la especificación de unas cámaras declara
+            // 0 = encendido, 1 = apagado, 2 = auto y la de otras
+            // 0 = apagado, 1 = encendido, 2 = auto (y más modos).
+            // Se escribe el valor cuya descripción declarada es
+            // «apagado» o, al encender, «auto» si consta y si no
+            // «encendido»; sin lista declarada identificable no se
+            // inventa ningún número y la propiedad queda genérica
+            // con sus opciones tal como las declara el modelo.
+            guard let property = spec.properties.first(where: {
+                $0.name == "night-shot" && $0.writable
+            }), let valor = Self.valorNocturna(
+                en: property, encendida: isOn
+            ) else {
+                throw XiaomiError.accionNoDisponible(
+                    "visión nocturna sin valores declarados "
+                    + "en la especificación")
+            }
+            try await write(device: device, spec: spec,
+                            code: property.code, value: valor)
         case .setCameraMotionDetection(let isOn):
-            try await write(device: device, spec: spec, name: "motion-detection",
-                            value: .bool(isOn))
+            try await escribirInterruptorCamara(
+                device: device, spec: spec, nombre: "motion-detection",
+                encendido: isOn)
         case .setCameraTracking(let isOn):
             // human-tracking o motion-tracking según declare el modelo.
-            if spec.properties.contains(where: { $0.name == "human-tracking" && $0.writable }) {
-                try await write(device: device, spec: spec, name: "human-tracking", value: .bool(isOn))
+            if spec.properties.contains(where: {
+                $0.name == "human-tracking" && $0.writable
+                    && $0.format == "bool"
+            }) {
+                try await escribirInterruptorCamara(
+                    device: device, spec: spec, nombre: "human-tracking",
+                    encendido: isOn)
             } else {
-                try await write(device: device, spec: spec, name: "motion-tracking", value: .bool(isOn))
+                try await escribirInterruptorCamara(
+                    device: device, spec: spec, nombre: "motion-tracking",
+                    encendido: isOn)
             }
         case .ptzMove(let pan, let tilt, _):
             try await moverPTZ(device: device, spec: spec, pan: pan, tilt: tilt)
@@ -1114,6 +1225,22 @@ public actor XiaomiProvider: DeviceProvider {
         default:
             throw XiaomiError.accionNoDisponible("acción no mapeada en MIoT")
         }
+    }
+
+    /// Interruptor de cámara declarado booleano y escribible; si
+    /// la especificación lo declara de otro formato, no se le
+    /// manda un booleano inventado: queda genérico en pantalla.
+    private func escribirInterruptorCamara(
+        device: XiaomiRawDevice, spec: XiaomiSpec,
+        nombre: String, encendido: Bool
+    ) async throws {
+        guard let property = spec.properties.first(where: {
+            $0.name == nombre && $0.writable && $0.format == "bool"
+        }) else {
+            throw XiaomiError.accionNoDisponible(nombre)
+        }
+        try await write(device: device, spec: spec,
+                        code: property.code, value: .bool(encendido))
     }
 
     private func write(
@@ -1568,32 +1695,68 @@ public actor XiaomiProvider: DeviceProvider {
     private func providerDevice(_ device: XiaomiRawDevice) -> ProviderDevice {
         var capabilities: [Capability] = []
         if let spec = device.spec {
-            // Cámara PTZ: el supercomponente manda. ptz-camera /
-            // ptz-calibrate declaran motor; human/motion-tracking el
-            // seguimiento. Esas propiedades no se duplican genéricas.
+            // Cámara según lo declarado, no según una lista de
+            // modelos: servicio `camera-control` o propiedades y
+            // acciones propias de cámara en la especificación
+            // (una cámara fija de otra marca en Mi Home puede no
+            // llevar «.camera.» en el modelo). El supercomponente
+            // manda y esas propiedades no se duplican genéricas,
+            // pero solo se consumen las que se saben interpretar:
+            // interruptores booleanos declarados como tales y
+            // `night-shot` con lista de valores identificable; lo
+            // demás queda genérico con lo declarado, no desaparece.
             let nombres = Set(spec.properties.map(\.name))
             let acciones = Set(spec.actions.map(\.name))
+            let servicios = Set(spec.properties.map(\.servicio))
             let esCamara = device.model.contains(".camera.")
-                || nombres.contains("ptz-camera")
-                || acciones.contains("ptz-calibrate")
-            let tienePTZ = nombres.contains("ptz-camera")
-                || acciones.contains("ptz-calibrate")
-                || acciones.contains("ptz-move")
-            let consumidas: Set<String> = esCamara
-                ? ["ptz-camera", "ptz-status", "night-shot",
-                   "motion-detection", "human-tracking", "motion-tracking",
-                   "privacy"]
-                : []
+                || servicios.contains("camera-control")
+                || !nombres.intersection([
+                    "night-shot", "recording-mode", "human-tracking",
+                    "motion-tracking", "ptz-camera",
+                ]).isEmpty
+                || !acciones.intersection([
+                    "ptz-calibrate", "ptz-move", "start-hls-stream",
+                ]).isEmpty
+            // `ptz-camera` en falso es una cámara fija que declara
+            // la propiedad: sin motor no hay botones PTZ. Sin
+            // lectura (valor desconocido) se conserva lo declarado.
+            let ptzDeclarado = spec.properties
+                .first { $0.name == "ptz-camera" }?.value?.boolValue
+            let tienePTZ = ptzDeclarado != false
+                && (nombres.contains("ptz-camera")
+                    || acciones.contains("ptz-calibrate")
+                    || acciones.contains("ptz-move"))
+            var consumidas: Set<String> = []
+            if esCamara {
+                consumidas = ["ptz-camera", "ptz-status"]
+                for nombre in ["privacy", "motion-detection",
+                               "human-tracking", "motion-tracking"]
+                where spec.properties.contains(where: {
+                    $0.name == nombre && $0.format == "bool"
+                }) {
+                    consumidas.insert(nombre)
+                }
+                if let nocturna = spec.properties.first(where: {
+                    $0.name == "night-shot"
+                }), Self.nocturnaIdentificable(nocturna) {
+                    consumidas.insert("night-shot")
+                }
+            }
             for property in spec.properties where !consumidas.contains(property.name) {
                 capabilities.append(capability(for: property))
             }
             if esCamara {
                 func boolProp(_ nombre: String) -> Bool? {
-                    spec.properties.first { $0.name == nombre }?
-                        .value?.boolValue
+                    spec.properties.first {
+                        $0.name == nombre && $0.format == "bool"
+                    }?.value?.boolValue
                 }
-                let nocturna = spec.properties.first { $0.name == "night-shot" }?
-                    .value?.numberValue.map { $0 != 0 }
+                // Encendida o apagada según la descripción
+                // declarada de su valor actual, nunca por ser
+                // distinto de cero: hay modelos con 0 = encendido.
+                let nocturna = spec.properties
+                    .first { $0.name == "night-shot" }
+                    .flatMap(Self.estadoNocturna)
                 capabilities.append(.camera(
                     privacy: boolProp("privacy"),
                     nightVision: nocturna,
@@ -1601,8 +1764,12 @@ public actor XiaomiProvider: DeviceProvider {
                     recording: nil,
                     panTilt: tienePTZ
                 ))
-                if tienePTZ || nombres.contains("human-tracking")
-                    || nombres.contains("motion-tracking") {
+                if tienePTZ
+                    || spec.properties.contains(where: {
+                        ($0.name == "human-tracking"
+                            || $0.name == "motion-tracking")
+                            && $0.format == "bool"
+                    }) {
                     capabilities.append(.cameraControl(CameraControlState(
                         code: "xiaomi-camera",
                         ptz: tienePTZ ? PTZState(

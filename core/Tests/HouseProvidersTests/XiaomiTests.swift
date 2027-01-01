@@ -522,4 +522,162 @@ final class XiaomiTests: XCTestCase {
             Date(timeIntervalSince1970: 1_699_997_200))
         XCTAssertNil(intervalos[1].cierre)
     }
+
+    /// Cámara según lo declarado, sin lista de modelos: una fija
+    /// cuyo modelo no lleva «.camera.» entra como cámara por su
+    /// servicio `camera-control`, `ptz-camera` en falso no enseña
+    /// PTZ y la visión nocturna se lee y se escribe por la
+    /// descripción declarada de cada valor. Hay especificaciones
+    /// con 0 = encendido, 1 = apagado, 2 = auto y otras con
+    /// 0 = apagado, 1 = encendido, 2 = auto: apagar nunca puede
+    /// escribir el valor que el modelo declara como encendido.
+    /// Sin lista declarada, `night-shot` queda genérico y el
+    /// interruptor no inventa ningún número.
+    func testCamaraSegunEspecificacionYNocturnaDeclarada() async throws {
+        func specCamara(nocturna: String) -> String {
+            """
+            {"type":"urn:camara","services":[
+              {"iid":2,"type":"urn:miot-spec-v2:service:camera-control:00007820","properties":[
+                {"iid":1,"type":"urn:miot-spec-v2:property:on:00000006","format":"bool","access":["read","write","notify"]},
+                {"iid":2,"type":"urn:miot-spec-v2:property:ptz-camera:00000007","format":"bool","access":["read","notify"]},
+                {"iid":3,"type":"urn:miot-spec-v2:property:night-shot:00000008","format":"uint8","access":["read","write","notify"]\(nocturna)},
+                {"iid":11,"type":"urn:miot-spec-v2:property:recording-mode:00000009","format":"uint8","access":["read","write","notify"],"value-list":[{"value":0,"description":"No Record"},{"value":1,"description":"Motion Record"},{"value":2,"description":"All Record"}]}
+              ],"actions":[]},
+              {"iid":5,"type":"urn:miot-spec-v2:service:motion-detection:00007821","properties":[
+                {"iid":1,"type":"urn:miot-spec-v2:property:motion-detection:0000000A","format":"bool","access":["read","write","notify"]},
+                {"iid":3,"type":"urn:miot-spec-v2:property:detection-sensitivity:0000000B","format":"uint8","access":["read","write","notify"],"value-list":[{"value":0,"description":"Low"},{"value":1,"description":"High"}]}
+              ],"actions":[]}
+            ]}
+            """
+        }
+        // Dialecto A: 0 encendido, 1 apagado, 2 auto.
+        let specA = specCamara(
+            nocturna: ",\"value-list\":[{\"value\":0,\"description\":\"On\"},"
+                + "{\"value\":1,\"description\":\"Off\"},"
+                + "{\"value\":2,\"description\":\"Auto\"}]")
+        // Dialecto B: 0 apagado, 1 encendido, 2 auto.
+        let specB = specCamara(
+            nocturna: ",\"value-list\":[{\"value\":0,\"description\":\"Off\"},"
+                + "{\"value\":1,\"description\":\"On\"},"
+                + "{\"value\":2,\"description\":\"Auto\"}]")
+        // Sin lista declarada: no se sabe qué número apaga.
+        let specC = specCamara(nocturna: "")
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, #"{"result":{"list":[{"did":"cam-a","name":"Salón A","model":"ejemplo.fija.1","spec_urn":"urn:cam-a"},{"did":"cam-b","name":"Salón B","model":"ejemplo.fija.2","spec_urn":"urn:cam-b"},{"did":"cam-c","name":"Salón C","model":"ejemplo.fija.3","spec_urn":"urn:cam-c"}]}}"#)
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                if query.contains("cam-a") { return (200, specA) }
+                if query.contains("cam-b") { return (200, specB) }
+                return (200, specC)
+            case "/app/miotspec/prop/get":
+                // A y B están apagadas en su dialecto (1 y 0);
+                // C devuelve un número sin lista que lo explique.
+                return (200, #"{"result":[{"did":"cam-a","siid":2,"piid":1,"value":true},{"did":"cam-a","siid":2,"piid":2,"value":false},{"did":"cam-a","siid":2,"piid":3,"value":1},{"did":"cam-a","siid":2,"piid":11,"value":1},{"did":"cam-a","siid":5,"piid":1,"value":true},{"did":"cam-a","siid":5,"piid":3,"value":1},{"did":"cam-b","siid":2,"piid":2,"value":false},{"did":"cam-b","siid":2,"piid":3,"value":0},{"did":"cam-c","siid":2,"piid":2,"value":false},{"did":"cam-c","siid":2,"piid":3,"value":1}]}"#)
+            case "/app/miotspec/prop/set":
+                return (200, #"{"result":[{"code":0}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "42", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"),
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_000_000)))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 3)
+        for camara in devices {
+            XCTAssertEqual(camara.familia, .camara)
+            // Fija declarada (`ptz-camera` falso): sin PTZ y sin
+            // control de cámara vacío.
+            XCTAssertTrue(camara.capabilities.contains {
+                if case .camera(_, _, _, _, let ptz) = $0 {
+                    return !ptz
+                }
+                return false
+            })
+            XCTAssertFalse(camara.capabilities.contains {
+                if case .cameraControl = $0 { return true }
+                return false
+            })
+        }
+        // Apagada en los dos dialectos, aunque el número difiera.
+        for camara in [devices[0], devices[1]] {
+            XCTAssertTrue(camara.capabilities.contains {
+                if case .camera(_, let nocturna, _, _, _) = $0 {
+                    return nocturna == false
+                }
+                return false
+            })
+        }
+        // Detección y modo de grabación declarados, con sus
+        // opciones tal como las declara la especificación.
+        XCTAssertTrue(devices[0].capabilities.contains {
+            if case .camera(_, _, let movimiento, _, _) = $0 {
+                return movimiento == true
+            }
+            return false
+        })
+        XCTAssertTrue(devices[0].capabilities.contains {
+            if case .genericEnum(let code, let value, let valores,
+                                 let writable) = $0 {
+                return code == "2:11:recording-mode"
+                    && value == "Motion Record"
+                    && valores == ["No Record", "Motion Record",
+                                   "All Record"]
+                    && writable
+            }
+            return false
+        })
+        // Sin lista: sin dato en el interruptor y genérico visible.
+        XCTAssertTrue(devices[2].capabilities.contains {
+            if case .camera(_, let nocturna, _, _, _) = $0 {
+                return nocturna == nil
+            }
+            return false
+        })
+        XCTAssertTrue(devices[2].capabilities.contains {
+            if case .genericNumber(let code, let value, _, _, _) = $0 {
+                return code == "2:3:night-shot" && value == 1
+            }
+            return false
+        })
+
+        func escrituras() -> [String] {
+            transport.requests
+                .filter { $0.url?.path == "/app/miotspec/prop/set" }
+                .map {
+                    ($0.httpBody.flatMap {
+                        String(data: $0, encoding: .utf8)
+                    } ?? "").removingPercentEncoding ?? ""
+                }
+        }
+        // Encender escribe el «auto» declarado en los dos
+        // dialectos; apagar escribe su «apagado» declarado
+        // (1 en A, 0 en B), nunca un número fijo.
+        try await provider.perform(
+            .setCameraNightVision(true), on: "de|cam-a")
+        try await provider.perform(
+            .setCameraNightVision(false), on: "de|cam-a")
+        try await provider.perform(
+            .setCameraNightVision(false), on: "de|cam-b")
+        let cuerpos = escrituras()
+        XCTAssertEqual(cuerpos.count, 3)
+        XCTAssertTrue(cuerpos[0].contains("\"value\":2"), cuerpos[0])
+        XCTAssertTrue(cuerpos[1].contains("\"value\":1"), cuerpos[1])
+        XCTAssertTrue(cuerpos[2].contains("\"value\":0"), cuerpos[2])
+        // Sin lista declarada no se escribe nada.
+        do {
+            try await provider.perform(
+                .setCameraNightVision(false), on: "de|cam-c")
+            XCTFail("sin lista declarada no debe escribir")
+        } catch {
+            XCTAssertEqual(escrituras().count, 3)
+        }
+    }
+
 }
