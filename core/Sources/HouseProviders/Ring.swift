@@ -19,9 +19,10 @@ import Foundation
 //   volumen por ajustes, motion_detection_enabled por PATCH de settings y
 //   unlock_door del intercom por device_rpc.
 // - Instantánea: GET https://app-snaps.ring.com/snapshots/next/<id>.
-//   Historial: GET /clients_api/doorbots/<id>/history; grabación compartida:
-//   GET /clients_api/dings/<id>/share/play. El directo es WebRTC con
-//   señalización propia y queda fuera de esta tanda.
+//   Historial: GET /clients_api/doorbots/<id>/history; grabación de un
+//   evento (también la más reciente): GET /clients_api/dings/<id>/share/play
+//   con el identificador del evento tal como lo lista el historial.
+//   El directo es WebRTC con señalización propia y queda fuera de esta tanda.
 
 /// Respuesta HTTP mínima que necesita el cliente Ring.
 public struct RingHTTPResponse: Sendable {
@@ -349,8 +350,10 @@ public actor RingProvider: DeviceProvider {
             throw RingError.respuestaInvalida
         }
         accessToken = token
-        let expiresIn = object["expires_in"]?.numberValue ?? 3600
-        accessTokenExpiresAt = clock.now().addingTimeInterval(expiresIn)
+        // Sin `expires_in` declarado no se inventa una caducidad:
+        // queda sin fecha y el 401 de `query` renueva si hace falta.
+        accessTokenExpiresAt = object["expires_in"]?.numberValue
+            .map { clock.now().addingTimeInterval($0) }
         if let newRefresh = object["refresh_token"]?.stringValue,
            newRefresh != refreshToken {
             refreshToken = newRefresh
@@ -444,7 +447,9 @@ public actor RingProvider: DeviceProvider {
             ?? raw["wifi_signal_strength"]?.numberValue {
             capabilities.append(.sensor(code: "wifi_rssi", value: signal, unit: "dBm"))
         }
-        if let led = raw["led_status"]?.stringValue {
+        // Solo «on»/«off» declaran estado; cualquier otro valor es
+        // sin dato y no se enseña como apagado.
+        if let led = raw["led_status"]?.stringValue, led == "on" || led == "off" {
             capabilities.append(.power(code: "ring_light", channel: nil, isOn: led == "on"))
         }
         if let siren = objectValue(raw["siren_status"])["seconds_remaining"]?.numberValue {
@@ -519,8 +524,10 @@ public actor RingProvider: DeviceProvider {
             provider: .ring,
             id: id,
             name: name,
-            homeName: raw["location_id"]?.stringValue
-                ?? raw["location_id"]?.numberValue.map { String(Int($0)) },
+            // `location_id` es un identificador, no el nombre de la
+            // casa: no se enseña como casa. Queda en `raw` hasta que
+            // conste la llamada que resuelve el nombre de la ubicación.
+            homeName: nil,
             category: family,
             productName: kind,
             isOnline: raw["online"]?.boolValue ?? health["online"]?.boolValue,
@@ -531,8 +538,14 @@ public actor RingProvider: DeviceProvider {
     }
 
     private func batteryPercentage(_ raw: [String: JSONValue]) -> Double? {
-        let first = raw["battery_life"]?.numberValue
-        let second = raw["battery_life_2"]?.numberValue
+        // Un porcentaje fuera de 0–100 no es un dato enseñable:
+        // se trata como sin dato, no se recorta ni se inventa.
+        func valida(_ valor: Double?) -> Double? {
+            guard let valor, (0...100).contains(valor) else { return nil }
+            return valor
+        }
+        let first = valida(raw["battery_life"]?.numberValue)
+        let second = valida(raw["battery_life_2"]?.numberValue)
         switch (first, second) {
         case let (a?, b?): return min(a, b)
         case let (a?, nil): return a
@@ -621,8 +634,9 @@ public actor RingProvider: DeviceProvider {
             guard let date = Self.eventDate(in: event.raw),
                   date >= query.from, date <= query.to
             else { return nil }
-            // Grabación e instantánea por evento: el payload revisado no
-            // las declara por evento, así que no se afirma ninguna.
+            // La grabación de este evento se pide aparte por su
+            // identificador (`recordingURL`); la instantánea por
+            // evento no consta en el payload y no se afirma.
             return DoorEvent(id: event.id, date: date, kind: event.kind)
         }
         .sorted { $0.date > $1.date }
@@ -719,12 +733,56 @@ public actor RingProvider: DeviceProvider {
         try await snapshot(deviceID: deviceID)
     }
 
-    /// URL temporal de la última grabación, si hay historial y plan que la guarde.
+    /// URL temporal de la grabación de un evento concreto del
+    /// historial, por la misma vía ya conocida de `share/play` con
+    /// el identificador tal como lo lista el historial de este
+    /// dispositivo. Si el evento no consta en ese historial, no se
+    /// pide nada: la grabación no se atribuye a este dispositivo
+    /// sin evidencia. Nil si la cuenta no devuelve URL reproducible
+    /// (sin plan de grabación o evento sin vídeo guardado).
+    /// Sin verificar con cuenta real.
+    public func recordingURL(
+        deviceID: String, eventID: String
+    ) async throws -> URL? {
+        let events = try await history(deviceID: deviceID, limit: 50)
+        guard events.contains(where: { $0.id == eventID }) else {
+            throw RingError.accionNoDisponible(
+                "ese evento no consta en el historial de este dispositivo")
+        }
+        return try await recordingURL(eventID: eventID)
+    }
+
+    /// URL temporal de la última grabación, si hay historial con
+    /// fecha legible y plan que la guarde. La más reciente se elige
+    /// por la fecha que declara cada evento, no por el orden de la
+    /// lista: si ningún evento trae fecha legible, no consta cuál
+    /// es la última y se devuelve nil en vez de enseñar otra como
+    /// si lo fuera.
     public func lastRecordingURL(deviceID: String) async throws -> URL? {
-        let events = try await history(deviceID: deviceID, limit: 1)
-        guard let event = events.first else { return nil }
+        let events = try await history(deviceID: deviceID, limit: 50)
+        let fechados = events.compactMap { event in
+            Self.eventDate(in: event.raw).map { (event: event, date: $0) }
+        }
+        guard let ultimo = fechados.max(by: { $0.date < $1.date }) else {
+            return nil
+        }
+        return try await recordingURL(eventID: ultimo.event.id)
+    }
+
+    /// Vía común de reproducción compartida de un evento; el
+    /// identificador se valida como componente de ruta antes de
+    /// interpolarlo, sin inventar ningún campo de la respuesta:
+    /// solo se acepta la `url` que declare la cuenta.
+    private func recordingURL(eventID: String) async throws -> URL? {
+        guard !eventID.isEmpty,
+              eventID.allSatisfy({ $0.isLetter || $0.isNumber
+                  || $0 == "-" || $0 == "_" })
+        else {
+            throw RingError.accionNoDisponible(
+                "identificador de evento no válido")
+        }
         let response = try await query(
-            method: "GET", path: "/clients_api/dings/\(event.id)/share/play",
+            method: "GET", path: "/clients_api/dings/\(eventID)/share/play",
             allowNotFound: true
         )
         guard response.statusCode == 200,

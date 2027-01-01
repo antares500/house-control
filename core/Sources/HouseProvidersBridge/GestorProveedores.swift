@@ -715,6 +715,19 @@ public final class GestorProveedoresDirectos: ObservableObject {
         return try await proveedor.lastRecordingURL(deviceID: dispositivoID)
     }
 
+    /// URL temporal de la grabación de un evento concreto del
+    /// historial, si la cuenta la da por evento. Nil sin marca
+    /// conectada o sin grabación reproducible de ese evento.
+    public func grabacionURL(
+        marca: ProviderID, dispositivoID: String, eventoID: String
+    ) async throws -> URL? {
+        guard let proveedor = await coordinador.proveedor(marca: marca) else {
+            return nil
+        }
+        return try await proveedor.recordingURL(
+            deviceID: dispositivoID, eventID: eventoID)
+    }
+
     /// Serie histórica si la marca la expone (energía o sensor).
     public func historico(
         marca: ProviderID, dispositivoID: String, codigo: String?,

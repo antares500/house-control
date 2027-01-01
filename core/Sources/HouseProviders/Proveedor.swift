@@ -60,8 +60,15 @@ public protocol DeviceProvider: Sendable {
 
     /// URL temporal de la última grabación guardada, si la cuenta la da
     /// (suele exigir plan de grabación de la marca). Nil si no hay
-    /// grabación reproducible; no se inventa reproducción por evento.
+    /// grabación reproducible o no consta cuál es la más reciente.
     func lastRecordingURL(deviceID: String) async throws -> URL?
+
+    /// URL temporal de la grabación de un evento concreto del
+    /// historial (`DoorEvent.id`), si la cuenta la da por evento
+    /// (suele exigir plan de grabación de la marca). Nil si ese
+    /// evento no tiene grabación reproducible; la marca que no
+    /// declare esta vía no la ofrece y no se inventa.
+    func recordingURL(deviceID: String, eventID: String) async throws -> URL?
 
     /// Automatizaciones del propio dispositivo que expone la cuenta.
     func deviceAutomations(deviceID: String) async throws -> [DeviceAutomation]
@@ -83,5 +90,6 @@ public extension DeviceProvider {
     func activeDoorEvents(deviceID: String) async throws -> [DoorEvent] { [] }
     func snapshotImage(deviceID: String) async throws -> Data? { nil }
     func lastRecordingURL(deviceID: String) async throws -> URL? { nil }
+    func recordingURL(deviceID: String, eventID: String) async throws -> URL? { nil }
     func deviceAutomations(deviceID: String) async throws -> [DeviceAutomation] { [] }
 }

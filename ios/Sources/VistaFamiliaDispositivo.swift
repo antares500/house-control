@@ -30,6 +30,10 @@ struct VistaFamiliaDispositivo: View {
     @State private var cargandoEventosActivos = false
     @State private var problemaEventosActivos: String?
     @State private var reproductorGrabacion: AVPlayer?
+    /// Fecha del evento cuya grabación suena, si se eligió del
+    /// historial; nil para la última grabación, cuya fecha la
+    /// cuenta no devuelve a esta pantalla.
+    @State private var fechaGrabacion: Date?
     @State private var cargandoGrabacion = false
     @State private var problemaGrabacion: String?
     @State private var colorElegido = Color.white
@@ -205,10 +209,11 @@ struct VistaFamiliaDispositivo: View {
                             .fixedSize(horizontal: false, vertical: true)
                     } else if let eventosActivos {
                         if eventosActivos.isEmpty {
-                            Text(verbatim: "Sin llamada ni movimiento "
-                                + "activo ahora en este dispositivo. "
-                                + "Esto se consulta al abrir y al "
-                                + "actualizar; no es un aviso en el "
+                            Text(verbatim: "La cuenta no ha devuelto "
+                                + "llamada ni movimiento activo con "
+                                + "fecha legible en este dispositivo "
+                                + "ahora. Esto se consulta al abrir y "
+                                + "al actualizar; no es un aviso en el "
                                 + "teléfono.")
                                 .font(.system(size: 13.5))
                                 .foregroundStyle(Theme.muted)
@@ -304,20 +309,45 @@ struct VistaFamiliaDispositivo: View {
                                         date: .abbreviated,
                                         time: .shortened))
                                         .foregroundStyle(Theme.muted)
+                                    // Grabación de este evento, solo
+                                    // si la cuenta declara que el
+                                    // dispositivo graba.
+                                    if perfil.camara?.grabacion == true {
+                                        Button {
+                                            cargarGrabacion(evento: evento)
+                                        } label: {
+                                            Image(systemName:
+                                                "play.circle.fill")
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .disabled(cargandoGrabacion)
+                                        .accessibilityLabel(
+                                            "Ver grabación de este evento")
+                                    }
                                 }
                             }
                         }
                     }
-                    // Última grabación solo si la cuenta declara que
-                    // este dispositivo graba; sin eso no se promete.
+                    // Reproductor común: la grabación elegida del
+                    // historial o la última, solo si la cuenta
+                    // declara que este dispositivo graba.
                     if perfil.camara?.grabacion == true {
                         if let reproductorGrabacion {
                             VideoPlayer(player: reproductorGrabacion)
                                 .frame(height: 220)
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
+                            if let fechaGrabacion {
+                                Text(verbatim: "Grabación del evento del "
+                                    + fechaGrabacion.formatted(
+                                        date: .abbreviated,
+                                        time: .shortened) + ".")
+                                    .font(.system(size: 13.5))
+                                    .foregroundStyle(Theme.muted)
+                            }
                             Button("Detener") {
                                 reproductorGrabacion.pause()
                                 self.reproductorGrabacion = nil
+                                fechaGrabacion = nil
                             }
                         } else {
                             Button {
@@ -355,6 +385,7 @@ struct VistaFamiliaDispositivo: View {
             .onDisappear {
                 reproductorGrabacion?.pause()
                 reproductorGrabacion = nil
+                fechaGrabacion = nil
             }
         }
     }
@@ -422,12 +453,41 @@ struct VistaFamiliaDispositivo: View {
                 else {
                     problemaGrabacion = "La cuenta no ha devuelto una "
                         + "grabación reproducible. Puede faltar el plan "
-                        + "de grabación de la marca o no haber eventos "
-                        + "grabados."
+                        + "de grabación de la marca, no haber eventos "
+                        + "grabados o no haberse podido leer la fecha "
+                        + "del evento más reciente."
                     return
                 }
                 let player = AVPlayer(url: url)
                 reproductorGrabacion = player
+                fechaGrabacion = nil
+                player.play()
+            } catch {
+                problemaGrabacion = error.localizedDescription
+            }
+        }
+    }
+
+    /// Grabación de un evento concreto del historial, con su
+    /// fecha real enseñada junto al reproductor.
+    private func cargarGrabacion(evento: DoorEvent) {
+        cargandoGrabacion = true; problemaGrabacion = nil
+        Task { @MainActor in
+            defer { cargandoGrabacion = false }
+            do {
+                guard let url = try await gestor.grabacionURL(
+                    marca: marca, dispositivoID: dispositivo.id,
+                    eventoID: evento.id)
+                else {
+                    problemaGrabacion = "La cuenta no ha devuelto una "
+                        + "grabación reproducible de este evento. "
+                        + "Puede faltar el plan de grabación de la "
+                        + "marca o no haberse guardado su vídeo."
+                    return
+                }
+                let player = AVPlayer(url: url)
+                reproductorGrabacion = player
+                fechaGrabacion = evento.date
                 player.play()
             } catch {
                 problemaGrabacion = error.localizedDescription
@@ -463,13 +523,13 @@ struct VistaFamiliaDispositivo: View {
             if let habitacion = dispositivo.roomName, !habitacion.isEmpty {
                 filaDato(titulo: "Habitación", valor: habitacion)
             }
-            filaDato(titulo: "Estado", valor: dispositivo.isOnline == false
-                ? "sin conexión" : "en línea")
-            if perfil.bateriaDeclarada {
-                filaDato(titulo: "Batería",
-                         valor: perfil.bateria.map {
-                             "\(formato($0)) %"
-                         } ?? "sin dato")
+            // Sin dato de conexión no se afirma «en línea».
+            filaDato(titulo: "Estado", valor: dispositivo.isOnline == true
+                ? "en línea"
+                : dispositivo.isOnline == false
+                    ? "sin conexión" : "sin dato")
+            if let bateria = perfil.bateria {
+                filaDato(titulo: "Batería", valor: "\(formato(bateria)) %")
             }
             filaDato(titulo: "Capacidades",
                      valor: "\(dispositivo.capabilities.count)")
@@ -1037,11 +1097,26 @@ struct VistaFamiliaDispositivo: View {
             || perfil.presencia != nil || !perfil.sensores.isEmpty {
             seccion(perfil.familia.nombre) {
                 if let cerradura = perfil.cerradura {
-                    filaInterruptor(titulo: "Cerrada",
-                                    encendido: cerradura.cerrada) {
-                        pedir(.setLock(isLocked: $0), sensible: true)
+                    if cerradura.cerrada == nil {
+                        // Sin estado declarado (p. ej. el intercom
+                        // Ring, que solo abre): «sin dato» y botón
+                        // de abrir, no un interruptor apagado que
+                        // finge que la puerta está abierta.
+                        filaDato(titulo: "Cerradura", valor: "sin dato")
+                        if cerradura.escribible {
+                            Button("Abrir puerta") {
+                                pedir(.setLock(isLocked: false),
+                                      sensible: true)
+                            }
+                            .disabled(ocupado)
+                        }
+                    } else {
+                        filaInterruptor(titulo: "Cerrada",
+                                        encendido: cerradura.cerrada) {
+                            pedir(.setLock(isLocked: $0), sensible: true)
+                        }
+                        .disabled(!cerradura.escribible)
                     }
-                    .disabled(!cerradura.escribible)
                 }
                 if let persiana = perfil.persiana {
                     filaDeslizador(titulo: "Posición",
@@ -1252,15 +1327,20 @@ struct VistaFamiliaDispositivo: View {
         }
     }
 
-    private func filaInterruptor(
+    @ViewBuilder private func filaInterruptor(
         titulo: String, encendido: Bool?,
         alCambiar: @escaping (Bool) -> Void
     ) -> some View {
-        Toggle(isOn: Binding(
-            get: { encendido ?? false }, set: alCambiar)) {
-            Text(verbatim: titulo)
+        if let encendido {
+            Toggle(isOn: Binding(
+                get: { encendido }, set: alCambiar)) {
+                Text(verbatim: titulo)
+            }
+            .disabled(ocupado)
+        } else {
+            // Sin dato no se pinta un interruptor apagado.
+            filaDato(titulo: titulo, valor: "sin dato")
         }
-        .disabled(ocupado || encendido == nil)
     }
 
     private func filaDeslizador(
