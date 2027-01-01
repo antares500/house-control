@@ -110,7 +110,9 @@ public actor AqaraCuentaProvider: DeviceProvider {
         guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw AqaraError.respuestaInvalida("sin JSON")
         }
-        let codigo = (obj["code"] as? NSNumber)?.intValue ?? 0
+        guard let codigo = (obj["code"] as? NSNumber)?.intValue else {
+            throw AqaraError.respuestaInvalida("respuesta sin código")
+        }
         if [108, 109, 802, 804].contains(codigo) { throw AqaraError.sinSesion }
         if codigo == 106 {
             throw AqaraError.respuestaInvalida("Aqara rechaza la firma de la aplicación; no tienes que conseguir nada")
@@ -134,10 +136,12 @@ public actor AqaraCuentaProvider: DeviceProvider {
             + "\"password\": \(esc(Self.cifrar(contrasena, clavePublicaRSA: clave)))}"
         let r = resultado(try await peticion(
             "app/v1.0/lumi/user/login", payload: payload, metodo: "POST", firmada: false))
-        guard let token = r["token"] as? String else {
-            throw AqaraError.respuestaInvalida("login sin token")
+        guard let token = r["token"] as? String, !token.isEmpty,
+              let userId = r["userId"].map({ "\($0)" }), !userId.isEmpty
+        else {
+            throw AqaraError.respuestaInvalida("login sin token o sin usuario")
         }
-        let s = AqaraSesionCuenta(token: token, userId: "\(r["userId"] ?? "")", phoneId: phoneId)
+        let s = AqaraSesionCuenta(token: token, userId: userId, phoneId: phoneId)
         sesion = s; onSesion(s)
     }
     /// Renueva el token; si Aqara no lo acepta, re-login con la cuenta.
@@ -175,12 +179,21 @@ public actor AqaraCuentaProvider: DeviceProvider {
             .contains(where: m.contains) {
             // Contacto, movimiento, vibración y fuga no miden
             // temperatura ni humedad: no se les emite el termómetro.
+            // Su estado (puerta abierta/cerrada…) tampoco se emite:
+            // en el código no consta el recurso privado que lo da y
+            // no se inventa un código; queda solo la batería, que la
+            // vista enseña «sin dato» si la cuenta no la devuelve.
             return [.battery(code: "battery_percentage", percentage: nil)]
         }
-        if ["plug", "switch", "ctrl_", "relay", "light", "bulb", "dimmer"]
-            .contains(where: m.contains) {
+        if m.contains("plug") {
             return [.power(code: "4.1.85", channel: nil, isOn: nil),
                     .energy(code: "0.12.85", kind: .power, value: nil, unit: nil)]
+        }
+        if ["switch", "ctrl_", "relay", "light", "bulb", "dimmer"]
+            .contains(where: m.contains) {
+            // Interruptor o luz: no se les supone medidor de energía
+            // ni un «Potencia: sin dato» permanente.
+            return [.power(code: "4.1.85", channel: nil, isOn: nil)]
         }
         return [.unknown(code: modelo, type: "sin clasificar", value: nil)]
     }
@@ -201,7 +214,7 @@ public actor AqaraCuentaProvider: DeviceProvider {
                         name: (d["deviceName"] as? String) ?? (d["originalName"] as? String) ?? modelo,
                         homeName: d["homeName"] as? String, roomName: d["positionName"] as? String,
                         category: modelo, productName: modelo,
-                        isOnline: ((d["state"] as? NSNumber)?.intValue ?? 0) != 0,
+                        isOnline: (d["state"] as? NSNumber).map { $0.intValue != 0 },
                         capabilities: Self.capacidades(modelo: modelo)))
                 }
                 inicio += lista.count
@@ -250,7 +263,32 @@ public actor AqaraCuentaProvider: DeviceProvider {
             }
         }
         for i in lista.indices {
-            guard let v = valores[lista[i].id] else { continue }
+            // Sin respuesta para este dispositivo, sus valores
+            // anteriores dejan de ser «actuales»: quedan «sin dato»
+            // en vez de enseñarse como si acabaran de leerse. No
+            // consta fecha de lectura en esta vía, así que tampoco
+            // se enseña ninguna.
+            guard let v = valores[lista[i].id] else {
+                if ids.contains(lista[i].id) {
+                    lista[i].isOnline = nil
+                    lista[i].capabilities = lista[i].capabilities.map { cap in
+                        switch cap {
+                        case .temperature(let code, _, let unit):
+                            return .temperature(code: code, value: nil, unit: unit)
+                        case .humidity(let code, _):
+                            return .humidity(code: code, value: nil)
+                        case .battery(let code, _):
+                            return .battery(code: code, percentage: nil)
+                        case .power(let code, let channel, _):
+                            return .power(code: code, channel: channel, isOn: nil)
+                        case .energy(let code, let kind, _, let unit):
+                            return .energy(code: code, kind: kind, value: nil, unit: unit)
+                        default: return cap
+                        }
+                    }
+                }
+                continue
+            }
             if let off = v["device_offline_status"] { lista[i].isOnline = off != 1 }
             lista[i].capabilities = lista[i].capabilities.map { cap in
                 switch cap {
@@ -260,16 +298,26 @@ public actor AqaraCuentaProvider: DeviceProvider {
                         value: bruto.map { abs($0) > 100 ? $0 / 100 : $0 }, unit: unit)
                 case .humidity(let code, _):
                     let bruto = v["0.2.85"] ?? v["humidity_value"]
+                    let valor = bruto.map { $0 > 100 ? $0 / 100 : $0 }
                     return .humidity(code: code,
-                        value: bruto.map { $0 > 100 ? $0 / 100 : $0 })
+                        value: valor.flatMap {
+                            (0...100).contains($0) ? $0 : nil
+                        })
                 case .battery(let code, _):
+                    let bruto = v["battery_percentage"] ?? v["battery_level"]
                     return .battery(code: code,
-                        percentage: v["battery_percentage"] ?? v["battery_level"])
+                        percentage: bruto.flatMap {
+                            (0...100).contains($0) ? $0 : nil
+                        })
                 case .power(let code, let channel, _):
                     let bruto = v["plug_status"] ?? v["ctrl_ch0_status"]
                         ?? v["ctrl_ch1_status"] ?? v["4.1.85"]
+                    // Solo 1/0 constan como encendido/apagado; otro
+                    // valor es «sin dato», no un apagado falso.
                     return .power(code: code, channel: channel,
-                                  isOn: bruto.map { $0 == 1 })
+                                  isOn: bruto.flatMap {
+                                      $0 == 1 ? true : ($0 == 0 ? false : nil)
+                                  })
                 case .energy(let code, let kind, _, let unit):
                     return .energy(code: code, kind: kind,
                                    value: v["load_power"] ?? v["0.12.85"], unit: unit)

@@ -421,9 +421,12 @@ public actor AqaraProvider: DeviceProvider {
             throw AqaraError.respuestaInvalida(
                 "autorización de cuenta sin access_token o refresh_token")
         }
-        let expiresIn = camposJSON["expires_in"]?.numberValue
+        guard let expiresIn = camposJSON["expires_in"]?.numberValue
             ?? camposJSON["expires_in"]?.stringValue.flatMap(Double.init)
-            ?? 7 * 86_400
+        else {
+            throw AqaraError.respuestaInvalida(
+                "autorización de cuenta sin caducidad declarada")
+        }
         let nueva = AqaraSession(
             accessToken: acceso, refreshToken: refresco,
             openId: camposJSON["openId"]?.stringValue,
@@ -466,9 +469,12 @@ public actor AqaraProvider: DeviceProvider {
         else {
             throw AqaraError.respuestaInvalida("token sin accessToken o refreshToken")
         }
-        let expiresIn = fields["expiresIn"]?.numberValue
+        guard let expiresIn = fields["expiresIn"]?.numberValue
             ?? fields["expiresIn"]?.stringValue.flatMap(Double.init)
-            ?? 7 * 86_400
+        else {
+            throw AqaraError.respuestaInvalida(
+                "token sin caducidad declarada")
+        }
         let newSession = AqaraSession(
             accessToken: access,
             refreshToken: refresh,
@@ -550,7 +556,7 @@ public actor AqaraProvider: DeviceProvider {
         }
 
         try await loadConfigurations(for: &found)
-        try await loadValues(for: &found)
+        try await loadValues(for: &found, limpiarSinRespuesta: false)
 
         // Un did repetido en el listado no debe tumbar la app: gana el último.
         devices = Dictionary(found.map { ($0.did, $0) }, uniquingKeysWith: { _, nuevo in nuevo })
@@ -571,7 +577,9 @@ public actor AqaraProvider: DeviceProvider {
             modelType: fields["modelType"]?.numberValue.map(Int.init),
             firmware: fields["firmwareVersion"]?.stringValue,
             name: fields["deviceName"]?.stringValue ?? did,
-            isOnline: fields["state"]?.numberValue.map { $0 == 1 },
+            isOnline: fields["state"]?.numberValue.flatMap {
+                $0 == 1 ? true : ($0 == 0 ? false : nil)
+            },
             raw: fields
         )
     }
@@ -685,7 +693,7 @@ public actor AqaraProvider: DeviceProvider {
                         endpointId: endpointId,
                         functionCode: functionCode,
                         traitCode: traitCode,
-                        type: parameter["type"]?.stringValue ?? "String",
+                        type: parameter["type"]?.stringValue ?? "",
                         readable: parameter["readable"]?.boolValue ?? false,
                         writable: parameter["writable"]?.boolValue ?? false,
                         unit: parameter["unit"]?.stringValue,
@@ -700,13 +708,24 @@ public actor AqaraProvider: DeviceProvider {
         return (types, traits)
     }
 
-    /// Estado en lote: traits legibles de 50 en 50.
-    private func loadValues(for found: inout [AqaraRawDevice]) async throws {
+    /// Estado en lote: traits legibles de 50 en 50. Al refrescar, un
+    /// trait que la respuesta no trae queda «sin dato»: enseñar el
+    /// valor anterior como actual sería un dato falso. En el listado
+    /// inicial se conserva el valor que traiga la configuración, que
+    /// acaba de llegar de la cuenta en esa misma pasada.
+    private func loadValues(
+        for found: inout [AqaraRawDevice], limpiarSinRespuesta: Bool
+    ) async throws {
         struct Ref { var device: Int; var trait: Int }
         var refs: [Ref] = []
         for (deviceIndex, device) in found.enumerated() {
             for (traitIndex, trait) in device.traits.enumerated() where trait.readable {
                 refs.append(Ref(device: deviceIndex, trait: traitIndex))
+            }
+        }
+        if limpiarSinRespuesta {
+            for ref in refs {
+                found[ref.device].traits[ref.trait].value = nil
             }
         }
         for batch in refs.chunked(into: 50) {
@@ -753,7 +772,7 @@ public actor AqaraProvider: DeviceProvider {
         try await ensureSession()
         let ids = deviceIDs.isEmpty ? deviceOrder : deviceIDs
         var subset = ids.compactMap { devices[$0] }
-        try await loadValues(for: &subset)
+        try await loadValues(for: &subset, limpiarSinRespuesta: true)
         for device in subset { devices[device.did] = device }
         return subset.map(mapDevice)
     }
@@ -1035,6 +1054,8 @@ public actor AqaraProvider: DeviceProvider {
         var targetRange: ClosedRange<Double>?
         var thermostatMode: String?
         var thermostatModes: [String] = []
+        var hayConsigna = false
+        var hayModoTermostato = false
         // Desbloqueo remoto: si hay estado de cerradura, el interruptor
         // «Cerrada» ya lo ofrece con confirmación y no se duplica como
         // genérico; sin estado, el genérico sensible es la única vía.
@@ -1063,8 +1084,24 @@ public actor AqaraProvider: DeviceProvider {
             if codigosDeColor.contains(trait.code) { continue }
             let number = trait.value?.numberValue
                 ?? trait.value?.stringValue.flatMap(Double.init)
+            // Booleano estricto: solo true/false, «true»/«false» o
+            // 1/0 constan como estado. Cualquier otro texto o número
+            // es «sin dato», nunca un «apagado»/«sin contacto» falso.
             let bool = trait.value?.boolValue
-                ?? trait.value?.stringValue.map { $0 == "true" || $0 == "1" }
+                ?? trait.value?.stringValue.flatMap {
+                    switch $0.lowercased() {
+                    case "true", "1": return true
+                    case "false", "0": return false
+                    default: return nil
+                    }
+                }
+                ?? trait.value?.numberValue.flatMap {
+                    $0 == 1 ? true : ($0 == 0 ? false : nil)
+                }
+            // Un porcentaje fuera de 0–100 no es un porcentaje: sin dato.
+            let porcentaje = number.flatMap {
+                (0...100).contains($0) ? $0 : nil
+            }
             switch trait.traitCode {
             case "OnOff":
                 capabilities.append(.power(
@@ -1073,17 +1110,24 @@ public actor AqaraProvider: DeviceProvider {
                     isOn: bool
                 ))
             case "CurrentLevel":
-                capabilities.append(.brightness(
-                    code: trait.code,
-                    range: range(trait, fallback: 0...100),
-                    value: number
-                ))
+                // Sin rango declarado no se inventa 0–100: dato
+                // genérico legible, sin deslizador que prometa un
+                // recorrido que la cuenta no ha declarado.
+                if let rango = rangoDeclarado(trait) {
+                    capabilities.append(.brightness(
+                        code: trait.code, range: rango, value: number))
+                } else {
+                    capabilities.append(genericCapability(
+                        trait, number: number, bool: bool))
+                }
             case "ColorTemperature":
-                capabilities.append(.colorTemperature(
-                    code: trait.code,
-                    range: range(trait, fallback: 2_700...6_500),
-                    value: number
-                ))
+                if let rango = rangoDeclarado(trait) {
+                    capabilities.append(.colorTemperature(
+                        code: trait.code, range: rango, value: number))
+                } else {
+                    capabilities.append(genericCapability(
+                        trait, number: number, bool: bool))
+                }
             case "CurrentTemperature":
                 currentTemperature = number
                 // Unidad solo si el trait la declara: sin ella no se
@@ -1092,9 +1136,11 @@ public actor AqaraProvider: DeviceProvider {
                     code: trait.code, value: number, unit: trait.unit
                 ))
             case "TargetTemperature":
+                hayConsigna = true
                 targetTemperature = number
-                targetRange = range(trait, fallback: 5...35)
+                targetRange = rangoDeclarado(trait)
             case "ThermostatMode":
+                hayModoTermostato = true
                 thermostatMode = trait.value?.stringValue
                 thermostatModes = trait.supportedValues
             case "CurrentHumidity", "Humidity":
@@ -1104,7 +1150,7 @@ public actor AqaraProvider: DeviceProvider {
                 // de solo lectura con su unidad, sin convertirla.
                 if trait.unit == nil || trait.unit == "%" {
                     capabilities.append(.humidity(
-                        code: trait.code, value: number))
+                        code: trait.code, value: porcentaje))
                 } else {
                     capabilities.append(medidaGenerica(trait, number: number))
                 }
@@ -1113,7 +1159,7 @@ public actor AqaraProvider: DeviceProvider {
                 // otra unidad declarada no se disfraza de %.
                 if trait.unit == nil || trait.unit == "%" {
                     capabilities.append(.battery(
-                        code: trait.code, percentage: number))
+                        code: trait.code, percentage: porcentaje))
                 } else {
                     capabilities.append(medidaGenerica(trait, number: number))
                 }
@@ -1146,11 +1192,14 @@ public actor AqaraProvider: DeviceProvider {
                     writable: trait.writable || desbloqueoRemotoEscribible
                 ))
             case "TargetPositionPercentage", "CurrentPositionPercentage":
-                capabilities.append(.cover(
-                    code: trait.code, position: number,
-                    range: range(trait, fallback: 0...100),
-                    writable: trait.writable
-                ))
+                if let rango = rangoDeclarado(trait) {
+                    capabilities.append(.cover(
+                        code: trait.code, position: number,
+                        range: rango, writable: trait.writable))
+                } else {
+                    capabilities.append(genericCapability(
+                        trait, number: number, bool: bool))
+                }
             case "CameraActiveStatus":
                 // Solo como privacidad de la sección Cámara, con su
                 // confirmación; no duplicar como genérico.
@@ -1207,7 +1256,7 @@ public actor AqaraProvider: DeviceProvider {
             capabilities.append(.color(
                 code: parDeColor.tono.code, value: actual))
         }
-        if targetTemperature != nil || thermostatMode != nil {
+        if hayConsigna || hayModoTermostato {
             capabilities.append(.thermostat(
                 currentTemperature: currentTemperature,
                 targetTemperature: targetTemperature,
@@ -1239,7 +1288,7 @@ public actor AqaraProvider: DeviceProvider {
             id: device.did,
             parentID: device.parentDid,
             name: device.name,
-            homeName: device.positionId,
+            homeName: nil,
             roomName: nil,
             category: device.deviceTypes.isEmpty
                 ? device.model
@@ -1251,13 +1300,14 @@ public actor AqaraProvider: DeviceProvider {
         )
     }
 
-    private func range(
-        _ trait: AqaraTrait,
-        fallback: ClosedRange<Double>
-    ) -> ClosedRange<Double> {
+    /// Rango solo si el trait lo declara entero y coherente; sin
+    /// declaración no hay rango de reserva que enseñar ni deslizar.
+    private func rangoDeclarado(
+        _ trait: AqaraTrait
+    ) -> ClosedRange<Double>? {
         guard let minValue = trait.minValue, let maxValue = trait.maxValue,
               minValue < maxValue
-        else { return fallback }
+        else { return nil }
         return minValue...maxValue
     }
 

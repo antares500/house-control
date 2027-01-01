@@ -194,7 +194,8 @@ final class AqaraTests: XCTestCase {
 
         let luz = try XCTUnwrap(dispositivos.first { $0.id == "luz.1" })
         XCTAssertEqual(luz.parentID, "hub.1")
-        XCTAssertEqual(luz.homeName, "casa.1")
+        // El positionId crudo no es el nombre de la casa.
+        XCTAssertNil(luz.homeName)
         XCTAssertTrue(luz.capabilities.contains {
             if case .power(_, _, let isOn) = $0 { return isOn == true }
             return false
@@ -355,6 +356,146 @@ final class AqaraTests: XCTestCase {
         XCTAssertTrue(perfil.bateriaDeclarada)
         XCTAssertNil(perfil.humedad)
         XCTAssertNil(perfil.bateria)
+    }
+
+
+    /// Auditoría sin datos falsos: texto no booleano, porcentaje
+    /// imposible y rango no declarado quedan «sin dato» o genéricos,
+    /// nunca apagado/sin contacto/porcentaje inventados. Y sin vía
+    /// de historial constatada, historial y eventos vienen vacíos.
+    func testSinDatosFalsosNiHistorialInventado() async throws {
+        let reloj = AqaraRelojFalso(Date(timeIntervalSince1970: 1_700_000_000))
+        let transporte = AqaraTransporteFalso()
+        transporte.respuestas["query.device.info"] = [
+            """
+            {"code":0,"message":"Success","result":{"totalCount":3,"data":[
+              {"did":"enchufe.1","parentDid":"","positionId":"casa.1","model":"lumi.plug.agl001","modelType":3,"state":2,"firmwareVersion":"1.0","deviceName":"Enchufe"},
+              {"did":"puerta.1","parentDid":"","positionId":"casa.1","model":"lumi.sensor_magnet.agl001","modelType":3,"state":1,"firmwareVersion":"1.0","deviceName":"Puerta"},
+              {"did":"camara.1","parentDid":"","positionId":"casa.1","model":"lumi.camera.agl001","modelType":3,"firmwareVersion":"1.0","deviceName":"Cámara"}
+            ]}}
+            """
+        ]
+        transporte.respuestas["spec.query.qlinkmodel.config"] = [
+            """
+            {"code":0,"message":"Success","result":{"data":{
+              "lumi.plug.agl001":{"model":"lumi.plug.agl001","deviceTypesList":["Plug"],"endpoints":[
+                {"endpointId":1,"deviceType":"Plug","functions":[{"functionCode":"Output","traits":[
+                  {"traitCode":"OnOff","parameter":{"readable":true,"writable":true,"type":"Bool"}},
+                  {"traitCode":"CurrentPower","parameter":{"readable":true,"writable":false,"type":"Float"}},
+                  {"traitCode":"CurrentLevel","parameter":{"readable":true,"writable":true,"type":"Integer"}}
+                ]}]}
+              ]},
+              "lumi.sensor_magnet.agl001":{"model":"lumi.sensor_magnet.agl001","deviceTypesList":["ContactSensor"],"endpoints":[
+                {"endpointId":1,"deviceType":"ContactSensor","functions":[{"functionCode":"Sensor","traits":[
+                  {"traitCode":"ContactSensorState","parameter":{"readable":true,"writable":false,"type":"Bool"}},
+                  {"traitCode":"BatteryPercentage","parameter":{"readable":true,"writable":false,"type":"Integer","min":0,"max":100}}
+                ]}]}
+              ]},
+              "lumi.camera.agl001":{"model":"lumi.camera.agl001","deviceTypesList":["Camera"],"endpoints":[
+                {"endpointId":1,"deviceType":"Camera","functions":[{"functionCode":"Camera","traits":[
+                  {"traitCode":"CameraActiveStatus","parameter":{"readable":true,"writable":true,"type":"Bool"}}
+                ]}]}
+              ]}
+            }}}
+            """
+        ]
+        transporte.respuestas["spec.query.trait"] = [
+            """
+            {"code":0,"message":"Success","result":{"data":[
+              {"deviceId":"enchufe.1","endpointId":1,"functionCode":"Output","traitCode":"OnOff","value":"encendido"},
+              {"deviceId":"enchufe.1","endpointId":1,"functionCode":"Output","traitCode":"CurrentPower","value":12},
+              {"deviceId":"enchufe.1","endpointId":1,"functionCode":"Output","traitCode":"CurrentLevel","value":70},
+              {"deviceId":"puerta.1","endpointId":1,"functionCode":"Sensor","traitCode":"ContactSensorState","value":"abierta"},
+              {"deviceId":"puerta.1","endpointId":1,"functionCode":"Sensor","traitCode":"BatteryPercentage","value":140},
+              {"deviceId":"camara.1","endpointId":1,"functionCode":"Camera","traitCode":"CameraActiveStatus","value":"si"}
+            ]}}
+            """
+        ]
+        let proveedor = AqaraProvider(
+            configuration: configuracion(),
+            session: sesion(expiraEn: 30 * 86_400, desde: reloj.fecha),
+            transport: transporte,
+            clock: reloj,
+            makeNonce: { "nonce-fijo" }
+        )
+        let dispositivos = try await proveedor.discoverDevices()
+
+        let enchufe = try XCTUnwrap(dispositivos.first { $0.id == "enchufe.1" })
+        XCTAssertNil(enchufe.isOnline)
+        XCTAssertTrue(enchufe.capabilities.contains {
+            if case .power(_, _, let isOn) = $0 { return isOn == nil }
+            return false
+        })
+        XCTAssertTrue(enchufe.capabilities.contains {
+            if case .energy(_, .power, let value, let unit) = $0 {
+                return value == 12 && unit == nil
+            }
+            return false
+        })
+        // Sin rango declarado no hay brillo con 0–100 inventado.
+        XCTAssertFalse(enchufe.capabilities.contains {
+            if case .brightness = $0 { return true }
+            return false
+        })
+        XCTAssertTrue(enchufe.capabilities.contains {
+            if case .genericNumber(let code, let value, let range, _, _) = $0 {
+                return code.hasSuffix("CurrentLevel") && value == 70
+                    && range == nil
+            }
+            return false
+        })
+
+        let puerta = try XCTUnwrap(dispositivos.first { $0.id == "puerta.1" })
+        XCTAssertTrue(puerta.capabilities.contains {
+            if case .genericBool(let code, let value, let writable) = $0 {
+                return code.hasSuffix("ContactSensorState")
+                    && value == nil && !writable
+            }
+            return false
+        })
+        XCTAssertTrue(puerta.capabilities.contains {
+            if case .battery(_, let percentage) = $0 {
+                return percentage == nil
+            }
+            return false
+        })
+
+        let camara = try XCTUnwrap(dispositivos.first { $0.id == "camara.1" })
+        XCTAssertNil(camara.isOnline)
+        XCTAssertTrue(camara.capabilities.contains {
+            if case .camera(let privacidad, _, _, _, _) = $0 {
+                return privacidad == nil
+            }
+            return false
+        })
+
+        // Sin vía constatada en el código, no hay historial que dar.
+        let consulta = HistoryQuery(
+            from: reloj.fecha.addingTimeInterval(-86_400),
+            to: reloj.fecha, resolution: .hour)
+        let historial = try await proveedor.history(
+            deviceID: "puerta.1", code: nil, query: consulta)
+        XCTAssertNil(historial)
+        let eventos = try await proveedor.doorEvents(
+            deviceID: "camara.1", query: consulta)
+        XCTAssertTrue(eventos.isEmpty)
+
+        // Vía privada: interruptor sin medidor supuesto, enchufe con
+        // energía sin unidad inventada.
+        let interruptor = AqaraCuentaProvider.capacidades(
+            modelo: "lumi.switch.agl001")
+        XCTAssertFalse(interruptor.contains {
+            if case .energy = $0 { return true }
+            return false
+        })
+        let enchufePrivado = AqaraCuentaProvider.capacidades(
+            modelo: "lumi.plug.agl001")
+        XCTAssertTrue(enchufePrivado.contains {
+            if case .energy(_, .power, let value, let unit) = $0 {
+                return value == nil && unit == nil
+            }
+            return false
+        })
     }
 
     func testCuotaDegradaIntervaloYSeExpone() async throws {

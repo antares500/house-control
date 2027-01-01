@@ -707,18 +707,29 @@ struct VistaFamiliaDispositivo: View {
             seccion("Clima") {
                 if let actual = termostato.actual {
                     filaDato(titulo: "Temperatura",
-                             valor: "\(formato(actual)) °C")
+                             valor: textoNumero(actual,
+                                                unidad: unidadClima))
                 }
                 if let consigna = termostato.consigna {
-                    Stepper(value: Binding(
-                        get: { consigna },
-                        set: { ejecutar(.setThermostatTarget($0)) }),
-                        in: termostato.rango
-                            ?? rangoConsignaSinDeclarar(consigna),
-                        step: 0.5) {
-                        Text(verbatim: "Consigna \(formato(consigna)) °C")
+                    if marca == .aqara, termostato.rango == nil {
+                        // Aqara sin rango declarado: dato legible,
+                        // sin stepper con recorrido inventado.
+                        filaDato(titulo: "Consigna",
+                                 valor: textoNumero(consigna,
+                                                    unidad: unidadClima))
+                    } else {
+                        Stepper(value: Binding(
+                            get: { consigna },
+                            set: { ejecutar(.setThermostatTarget($0)) }),
+                            in: termostato.rango
+                                ?? rangoConsignaSinDeclarar(consigna),
+                            step: 0.5) {
+                            Text(verbatim: "Consigna "
+                                + textoNumero(consigna,
+                                              unidad: unidadClima))
+                        }
+                        .disabled(ocupado)
                     }
-                    .disabled(ocupado)
                 }
                 if !termostato.modos.isEmpty {
                     Picker("Modo", selection: Binding(
@@ -1073,10 +1084,16 @@ struct VistaFamiliaDispositivo: View {
         if let reproductor = perfil.reproductor {
             seccion("Reproductor") {
                 if let codigo = reproductor.codigoVolumen {
-                    filaDeslizador(titulo: "Volumen",
-                                   valor: reproductor.volumen,
-                                   rango: reproductor.rangoVolumen ?? 0...100) {
-                        ejecutar(.genericNumber(code: codigo, value: $0))
+                    if let rango = reproductor.rangoVolumen {
+                        filaDeslizador(titulo: "Volumen",
+                                       valor: reproductor.volumen,
+                                       rango: rango) {
+                            ejecutar(.genericNumber(code: codigo, value: $0))
+                        }
+                    } else {
+                        filaDato(titulo: "Volumen",
+                                 valor: textoNumero(reproductor.volumen,
+                                                    unidad: nil))
                     }
                 }
                 if let codigo = reproductor.codigoSilencio {
@@ -1452,7 +1469,7 @@ struct VistaFamiliaDispositivo: View {
                                      valor: valor.map {
                                          etiquetaValorGenerico(
                                              codigo: codigo, valor: $0)
-                                     } ?? "—")
+                                     } ?? "sin dato")
                         }
                     default:
                         EmptyView()
@@ -1479,6 +1496,8 @@ struct VistaFamiliaDispositivo: View {
         titulo: String, encendido: Bool?,
         alCambiar: @escaping (Bool) -> Void
     ) -> some View {
+        // Sin estado consta «sin dato»: un interruptor apagado y
+        // deshabilitado afirmaría un apagado que nadie ha leído.
         if let encendido {
             Toggle(isOn: Binding(
                 get: { encendido }, set: alCambiar)) {
@@ -1548,6 +1567,13 @@ struct VistaFamiliaDispositivo: View {
         case .todayConsumption: return "Consumo de hoy"
         case .monthConsumption: return "Consumo del mes"
         }
+    }
+
+    /// Unidad de clima: en Aqara solo la que declare el trait de
+    /// temperatura actual; sin declaración no se inventa «°C». En el
+    /// resto de marcas la consigna del contrato común va en °C.
+    private var unidadClima: String? {
+        marca == .aqara ? perfil.temperatura?.unidad : "°C"
     }
 
     /// Límites del stepper cuando la marca no declara rango de consigna.
