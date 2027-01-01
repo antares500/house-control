@@ -4860,7 +4860,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wähle **Pair Phone…** (in älteren Versionen **Pair iPhone…**) – ein Code erscheint."
+            "value" : "Wähle **Telefon koppeln …** (**Pair Phone…** auf Englisch; in älteren Versionen **Pair iPhone…**) – ein Code erscheint."
           }
         },
         "el" : {
@@ -15757,7 +15757,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oder klicke auf dem Computer auf **Copy Pairing Link** und füge den Link hier ein."
+            "value" : "Oder klicke auf dem Computer auf **Kopplungslink kopieren** (**Copy Pairing Link** auf Englisch) und füge den Link hier ein."
           }
         },
         "el" : {
@@ -25666,7 +25666,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verwende auf dem Computer „Copy Pairing Link“ und füge den Link unten ein."
+            "value" : "Verwende auf dem Computer „Kopplungslink kopieren“ („Copy Pairing Link“ auf Englisch) und füge den Link unten ein."
           }
         },
         "el" : {
