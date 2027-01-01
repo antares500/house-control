@@ -32,6 +32,11 @@
   ni similares. Constan como fuera de alcance, no como ausentes a cerrar, y
   ningún agente gasta trabajo en eso. Foco: dispositivos, configuraciones,
   interfaces y uso.
+- **Prioridad de cierre** (Andres, 2027-01-01): cámaras y enchufes primero
+  en todas las marcas; termómetros y sensores de puerta de Xiaomi y Aqara
+  también prioritarios. Las luces quedan detrás de eso. Lo ya cerrado de luz
+  no se deshace: el siguiente cierre de cada marca va a cámara/enchufe (y en
+  Xiaomi/Aqara, termómetro o sensor de puerta).
 - **Capacidades escondidas:** no solo lo que la app nativa enseña; también
   lo que la API declara y la oficial no enseña o entierra, sacado a la
   interfaz unificada con su rango, sin inventar payloads.
