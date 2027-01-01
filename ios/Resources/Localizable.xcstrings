@@ -4878,7 +4878,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choisissez **Pair Phone…** (**Pair iPhone…** dans les anciennes versions) – un code apparaît."
+            "value" : "Choisissez **Jumeler un téléphone…** (**Pair Phone…** en anglais ; **Pair iPhone…** dans les anciennes versions) – un code apparaît."
           }
         },
         "it" : {
@@ -15775,7 +15775,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ou cliquez sur **Copy Pairing Link** sur l’ordinateur et collez le lien ici."
+            "value" : "Ou cliquez sur **Copier le lien de jumelage** (**Copy Pairing Link** en anglais) sur l’ordinateur et collez le lien ici."
           }
         },
         "it" : {
@@ -25684,7 +25684,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Utilisez « Copy Pairing Link » sur l’ordinateur et collez le lien ci-dessous."
+            "value" : "Utilisez « Copier le lien de jumelage » (« Copy Pairing Link » en anglais) sur l’ordinateur et collez le lien ci-dessous."
           }
         },
         "it" : {
