@@ -163,16 +163,24 @@ public actor AqaraCuentaProvider: DeviceProvider {
             return [.camera(privacy: nil, nightVision: nil, motionDetection: nil,
                             recording: nil, panTilt: false)]
         }
-        if ["sensor_ht", "weather", "sensor_th", "airmonitor", ".th.", "temp",
-            "magnet", "motion", "vibration", "sensor_wleak"].contains(where: m.contains) {
-            return [.temperature(code: "0.1.85", value: nil, unit: "°C"),
+        if ["sensor_ht", "weather", "sensor_th", "airmonitor", ".th.", "temp"]
+            .contains(where: m.contains) {
+            // Sin unidad: la vía privada no la declara en el código y
+            // no se inventa «°C»; el valor se enseña a secas.
+            return [.temperature(code: "0.1.85", value: nil, unit: nil),
                     .humidity(code: "0.2.85", value: nil),
                     .battery(code: "battery_percentage", percentage: nil)]
+        }
+        if ["magnet", "motion", "vibration", "sensor_wleak"]
+            .contains(where: m.contains) {
+            // Contacto, movimiento, vibración y fuga no miden
+            // temperatura ni humedad: no se les emite el termómetro.
+            return [.battery(code: "battery_percentage", percentage: nil)]
         }
         if ["plug", "switch", "ctrl_", "relay", "light", "bulb", "dimmer"]
             .contains(where: m.contains) {
             return [.power(code: "4.1.85", channel: nil, isOn: nil),
-                    .energy(code: "0.12.85", kind: .power, value: nil, unit: "W")]
+                    .energy(code: "0.12.85", kind: .power, value: nil, unit: nil)]
         }
         return [.unknown(code: modelo, type: "sin clasificar", value: nil)]
     }

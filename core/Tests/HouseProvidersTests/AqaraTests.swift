@@ -219,6 +219,144 @@ final class AqaraTests: XCTestCase {
         })
     }
 
+    /// Termómetro legible: temperatura/humedad/batería con la unidad
+    /// declarada y nada inventado; otra unidad declarada o una medida
+    /// desconocida quedan como dato genérico de solo lectura.
+    func testTermometroConUnidadesDeclaradas() async throws {
+        let reloj = AqaraRelojFalso(Date(timeIntervalSince1970: 1_700_000_000))
+        let transporte = AqaraTransporteFalso()
+        transporte.respuestas["query.device.info"] = [
+            """
+            {"code":0,"message":"Success","result":{"totalCount":2,"data":[
+              {"did":"termo.1","parentDid":"","positionId":"casa.1","model":"lumi.sensor_ht.agl001","modelType":3,"state":1,"firmwareVersion":"1.0","deviceName":"Termómetro salón"},
+              {"did":"termo.2","parentDid":"","positionId":"casa.1","model":"lumi.sensor_ht.agl002","modelType":3,"state":1,"firmwareVersion":"1.0","deviceName":"Termómetro cocina"}
+            ]}}
+            """
+        ]
+        transporte.respuestas["spec.query.qlinkmodel.config"] = [
+            """
+            {"code":0,"message":"Success","result":{"data":{
+              "lumi.sensor_ht.agl001":{"model":"lumi.sensor_ht.agl001","deviceTypesList":["TemperatureSensor"],"endpoints":[
+                {"endpointId":1,"deviceType":"TemperatureSensor","functions":[{"functionCode":"Sensor","traits":[
+                  {"traitCode":"CurrentTemperature","parameter":{"readable":true,"writable":false,"type":"Float","unit":"°C","min":-40,"max":60}},
+                  {"traitCode":"CurrentHumidity","parameter":{"readable":true,"writable":false,"type":"Float","unit":"%","min":0,"max":100}},
+                  {"traitCode":"BatteryPercentage","parameter":{"readable":true,"writable":false,"type":"Integer","min":0,"max":100}},
+                  {"traitCode":"MedidaDeclarada","parameter":{"readable":true,"writable":false,"type":"Float","unit":"hPa","min":0,"max":2000}}
+                ]}]}
+              ]},
+              "lumi.sensor_ht.agl002":{"model":"lumi.sensor_ht.agl002","deviceTypesList":["TemperatureSensor"],"endpoints":[
+                {"endpointId":1,"deviceType":"TemperatureSensor","functions":[{"functionCode":"Sensor","traits":[
+                  {"traitCode":"CurrentTemperature","parameter":{"readable":true,"writable":false,"type":"Float"}},
+                  {"traitCode":"CurrentHumidity","parameter":{"readable":true,"writable":false,"type":"Float","unit":"%RH","min":0,"max":100}}
+                ]}]}
+              ]}
+            }}}
+            """
+        ]
+        transporte.respuestas["spec.query.trait"] = [
+            """
+            {"code":0,"message":"Success","result":{"data":[
+              {"deviceId":"termo.1","endpointId":1,"functionCode":"Sensor","traitCode":"CurrentTemperature","value":21.5},
+              {"deviceId":"termo.1","endpointId":1,"functionCode":"Sensor","traitCode":"CurrentHumidity","value":45},
+              {"deviceId":"termo.1","endpointId":1,"functionCode":"Sensor","traitCode":"BatteryPercentage","value":88},
+              {"deviceId":"termo.1","endpointId":1,"functionCode":"Sensor","traitCode":"MedidaDeclarada","value":1013},
+              {"deviceId":"termo.2","endpointId":1,"functionCode":"Sensor","traitCode":"CurrentTemperature","value":19},
+              {"deviceId":"termo.2","endpointId":1,"functionCode":"Sensor","traitCode":"CurrentHumidity","value":50}
+            ]}}
+            """
+        ]
+        let proveedor = AqaraProvider(
+            configuration: configuracion(),
+            session: sesion(expiraEn: 30 * 86_400, desde: reloj.fecha),
+            transport: transporte,
+            clock: reloj,
+            makeNonce: { "nonce-fijo" }
+        )
+
+        let dispositivos = try await proveedor.discoverDevices()
+        let termo = try XCTUnwrap(dispositivos.first { $0.id == "termo.1" })
+        XCTAssertTrue(termo.capabilities.contains {
+            if case .temperature(_, let value, let unit) = $0 {
+                return value == 21.5 && unit == "°C"
+            }
+            return false
+        })
+        XCTAssertTrue(termo.capabilities.contains {
+            if case .humidity(_, let value) = $0 { return value == 45 }
+            return false
+        })
+        XCTAssertTrue(termo.capabilities.contains {
+            if case .battery(_, let percentage) = $0 { return percentage == 88 }
+            return false
+        })
+        // Medida desconocida declarada: dato genérico de solo lectura
+        // con su unidad y rango, no un control escribible.
+        XCTAssertTrue(termo.capabilities.contains {
+            if case .genericNumber(let code, let value, let range,
+                                   let unit, let writable) = $0 {
+                return code.hasSuffix("MedidaDeclarada") && value == 1013
+                    && range == 0...2000 && unit == "hPa" && !writable
+            }
+            return false
+        })
+
+        let cocina = try XCTUnwrap(dispositivos.first { $0.id == "termo.2" })
+        // Sin unidad declarada no se inventa «°C».
+        XCTAssertTrue(cocina.capabilities.contains {
+            if case .temperature(_, let value, let unit) = $0 {
+                return value == 19 && unit == nil
+            }
+            return false
+        })
+        // Humedad con otra unidad declarada no se disfraza de %:
+        // queda como dato genérico con «%RH».
+        XCTAssertFalse(cocina.capabilities.contains {
+            if case .humidity = $0 { return true }
+            return false
+        })
+        XCTAssertTrue(cocina.capabilities.contains {
+            if case .genericNumber(let code, let value, _, let unit,
+                                   let writable) = $0 {
+                return code.hasSuffix("CurrentHumidity") && value == 50
+                    && unit == "%RH" && !writable
+            }
+            return false
+        })
+    }
+
+    /// Vía privada: un sensor de contacto no recibe termómetro y el
+    /// termómetro no lleva unidad inventada.
+    func testCapacidadesCuentaSinTermometroFalso() {
+        let puerta = AqaraCuentaProvider.capacidades(
+            modelo: "lumi.sensor_magnet.aq2")
+        XCTAssertFalse(puerta.contains {
+            if case .temperature = $0 { return true }
+            return false
+        })
+        XCTAssertFalse(puerta.contains {
+            if case .humidity = $0 { return true }
+            return false
+        })
+        let termo = AqaraCuentaProvider.capacidades(
+            modelo: "lumi.sensor_ht.agl001")
+        XCTAssertTrue(termo.contains {
+            if case .temperature(_, _, let unit) = $0 { return unit == nil }
+            return false
+        })
+        // Presencia declarada sin valor: el perfil la conserva para
+        // que la vista enseñe «sin dato» en vez de ocultarla.
+        let perfil = PerfilDispositivo(dispositivo: ProviderDevice(
+            provider: .aqara, id: "termo.1", name: "Termómetro",
+            capabilities: [
+                .humidity(code: "humedad", value: nil),
+                .battery(code: "bateria", percentage: nil),
+            ]))
+        XCTAssertTrue(perfil.humedadDeclarada)
+        XCTAssertTrue(perfil.bateriaDeclarada)
+        XCTAssertNil(perfil.humedad)
+        XCTAssertNil(perfil.bateria)
+    }
+
     func testCuotaDegradaIntervaloYSeExpone() async throws {
         let reloj = AqaraRelojFalso(Date(timeIntervalSince1970: 1_700_000_000))
         let transporte = AqaraTransporteFalso()

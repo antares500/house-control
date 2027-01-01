@@ -251,7 +251,12 @@ public struct PerfilDispositivo: Equatable, Sendable {
     public let energia: [(magnitud: EnergyKind, valor: Double?, unidad: String?)]
     public let temperatura: (valor: Double?, unidad: String?)?
     public let humedad: Double?
+    /// Hay capacidad de humedad declarada aunque aún no haya valor:
+    /// la vista enseña «sin dato» en vez de ocultar la medida.
+    public let humedadDeclarada: Bool
     public let bateria: Double?
+    /// Hay capacidad de batería declarada aunque aún no haya valor.
+    public let bateriaDeclarada: Bool
     public let camara: (privacidad: Bool?, visionNocturna: Bool?,
                         movimiento: Bool?, grabacion: Bool?, ptz: Bool)?
     public let controlCamara: CameraControlState?
@@ -300,7 +305,9 @@ public struct PerfilDispositivo: Equatable, Sendable {
         var energia: [(EnergyKind, Double?, String?)] = []
         var temperatura: (Double?, String?)?
         var humedad: Double?
+        var humedadDeclarada = false
         var bateria: Double?
+        var bateriaDeclarada = false
         var camara: (Bool?, Bool?, Bool?, Bool?, Bool)?
         var controlCamara: CameraControlState?
         var mirilla: DoorViewerState?
@@ -364,8 +371,10 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 temperatura = (valor, unidad)
             case .humidity(_, let valor):
                 humedad = valor
+                humedadDeclarada = true
             case .battery(_, let porcentaje):
                 bateria = porcentaje
+                bateriaDeclarada = true
             case .camera(let privacidad, let nocturna, let movimiento,
                          let grabacion, let ptz):
                 camara = (privacidad, nocturna, movimiento, grabacion, ptz)
@@ -458,7 +467,9 @@ public struct PerfilDispositivo: Equatable, Sendable {
         self.energia = energia
         self.temperatura = temperatura
         self.humedad = humedad
+        self.humedadDeclarada = humedadDeclarada
         self.bateria = bateria
+        self.bateriaDeclarada = bateriaDeclarada
         self.camara = camara
         self.controlCamara = controlCamara
         self.mirilla = mirilla

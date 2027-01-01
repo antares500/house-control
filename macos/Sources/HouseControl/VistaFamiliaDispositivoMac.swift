@@ -950,8 +950,9 @@ struct VistaFamiliaDispositivoMac: View {
         if perfil.cerradura != nil || perfil.persiana != nil
             || perfil.ventilador != nil || perfil.volumen != nil
             || !perfil.energia.isEmpty || perfil.temperatura != nil
-            || perfil.humedad != nil || perfil.electrodomestico != nil
-            || perfil.presencia != nil || !perfil.sensores.isEmpty {
+            || perfil.humedadDeclarada || perfil.electrodomestico != nil
+            || perfil.presencia != nil || perfil.bateriaDeclarada
+            || !perfil.sensores.isEmpty {
             seccion(perfil.familia.nombre) {
                 if let cerradura = perfil.cerradura {
                     filaInterruptor(titulo: "Cerrada",
@@ -1003,20 +1004,29 @@ struct VistaFamiliaDispositivoMac: View {
                 }
                 ForEach(Array(perfil.energia.enumerated()), id: \.offset) {
                     _, energia in
-                    if let valor = energia.valor {
-                        filaDato(titulo: nombreEnergia(energia.magnitud),
-                                 valor: "\(formato(valor)) \(energia.unidad ?? "")")
-                    }
+                    // Medida declarada sin valor: «sin dato», no se
+                    // oculta; la unidad es solo la declarada.
+                    filaDato(titulo: nombreEnergia(energia.magnitud),
+                             valor: textoNumero(energia.valor,
+                                                unidad: energia.unidad))
                 }
                 if perfil.caldera == nil,
-                   let temperatura = perfil.temperatura,
-                   let valor = temperatura.valor {
+                   let temperatura = perfil.temperatura {
                     filaDato(titulo: "Temperatura",
-                             valor: "\(formato(valor)) \(temperatura.unidad ?? "°C")")
+                             valor: textoNumero(temperatura.valor,
+                                                unidad: temperatura.unidad))
                 }
-                if let humedad = perfil.humedad {
+                if perfil.humedadDeclarada {
                     filaDato(titulo: "Humedad",
-                             valor: "\(formato(humedad)) %")
+                             valor: perfil.humedad.map {
+                                 "\(formato($0)) %"
+                             } ?? "sin dato")
+                }
+                if perfil.bateriaDeclarada {
+                    filaDato(titulo: "Batería",
+                             valor: perfil.bateria.map {
+                                 "\(formato($0)) %"
+                             } ?? "sin dato")
                 }
                 if let presencia = perfil.presencia,
                    let ocupadoAhora = presencia.occupied {
@@ -1092,7 +1102,7 @@ struct VistaFamiliaDispositivoMac: View {
                                 codigo: codigo, valor: valor,
                                 rango: rango, unidad: unidad,
                                 escribible: escribible)
-                        } else if let rango {
+                        } else if escribible, let rango {
                             filaDeslizador(titulo: tituloGenerico(codigo),
                                            valor: valor,
                                            rango: rango,
@@ -1101,11 +1111,11 @@ struct VistaFamiliaDispositivoMac: View {
                                                      value: $0),
                                       sensible: esSensible(codigo))
                             }
-                            .disabled(!escribible)
                         } else {
-                            // Sin rango declarado no se inventa un
-                            // deslizador: valor y unidad, en solo
-                            // lectura.
+                            // Solo lectura (medida declarada: presión,
+                            // humedad con otra unidad…) o sin rango
+                            // declarado: dato legible con su unidad,
+                            // no un deslizador deshabilitado.
                             filaDato(
                                 titulo: tituloGenerico(codigo),
                                 valor: textoNumero(valor, unidad: unidad))
@@ -1264,7 +1274,7 @@ struct VistaFamiliaDispositivoMac: View {
     /// Número con su unidad declarada; sin unidad, solo el número.
     private func textoNumero(_ valor: Double?,
                              unidad: String?) -> String {
-        guard let valor else { return "—" }
+        guard let valor else { return "sin dato" }
         guard let unidad, !unidad.isEmpty else { return formato(valor) }
         return "\(formato(valor)) \(unidad)"
     }
@@ -1392,6 +1402,10 @@ struct VistaFamiliaDispositivoMac: View {
         let partes = codigo.split(separator: ":").map(String.init)
         if partes.count >= 3, Int(partes[0]) != nil, Int(partes[1]) != nil {
             texto = partes.dropFirst(2).joined(separator: ":")
+        } else if partes.count >= 3, Int(partes[0]) != nil {
+            // Código Aqara «endpoint:función:trait»: se enseña el
+            // trait, no el código entero; el enviado no cambia.
+            texto = partes.dropFirst(2).joined(separator: ":")
         } else if partes.count >= 4, partes[0] == "action" {
             texto = partes.dropFirst(3).joined(separator: ":")
         }
@@ -1409,6 +1423,14 @@ struct VistaFamiliaDispositivoMac: View {
         case "SmokeDetected": return "Humo"
         case "CODetected": return "Monóxido de carbono"
         case "Reachable": return "Alcanzable"
+        case "CurrentTemperature": return "Temperatura"
+        case "CurrentHumidity", "Humidity": return "Humedad"
+        case "BatteryPercentage", "RemainingBattery", "BatteryLevel":
+            return "Batería"
+        case "CurrentPower", "ActivePower": return "Potencia"
+        case "CurrentVoltage", "Voltage": return "Tensión"
+        case "CurrentCurrent", "Current": return "Corriente"
+        case "TotalEnergy", "EnergyConsumed": return "Energía total"
         case "CameraActiveStatus": return "Cámara activa"
         case "P2PCaptureEnabled": return "Captura de la cámara"
         case "record_switch": return "Grabación de la cámara"
@@ -1428,6 +1450,17 @@ struct VistaFamiliaDispositivoMac: View {
         }
         texto = texto.replacingOccurrences(of: "-", with: " ")
             .replacingOccurrences(of: "_", with: " ")
+        // Trait en CamelCase sin título conocido: palabras separadas,
+        // sin inventar el significado («Atmospheric Pressure»).
+        var separado = ""
+        for caracter in texto {
+            if caracter.isUppercase, let anterior = separado.last,
+               anterior.isLowercase {
+                separado.append(" ")
+            }
+            separado.append(caracter)
+        }
+        texto = separado
         guard let primera = texto.first else { return codigo }
         return primera.uppercased() + texto.dropFirst()
     }

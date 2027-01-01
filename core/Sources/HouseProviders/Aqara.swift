@@ -1086,8 +1086,10 @@ public actor AqaraProvider: DeviceProvider {
                 ))
             case "CurrentTemperature":
                 currentTemperature = number
+                // Unidad solo si el trait la declara: sin ella no se
+                // inventa «°C» y la vista enseña el número a secas.
                 capabilities.append(.temperature(
-                    code: trait.code, value: number, unit: trait.unit ?? "°C"
+                    code: trait.code, value: number, unit: trait.unit
                 ))
             case "TargetTemperature":
                 targetTemperature = number
@@ -1096,28 +1098,44 @@ public actor AqaraProvider: DeviceProvider {
                 thermostatMode = trait.value?.stringValue
                 thermostatModes = trait.supportedValues
             case "CurrentHumidity", "Humidity":
-                capabilities.append(.humidity(code: trait.code, value: number))
+                // La capacidad común de humedad se pinta en %: solo
+                // entra si la unidad declarada es esa o no consta.
+                // Con otra unidad declarada queda como dato genérico
+                // de solo lectura con su unidad, sin convertirla.
+                if trait.unit == nil || trait.unit == "%" {
+                    capabilities.append(.humidity(
+                        code: trait.code, value: number))
+                } else {
+                    capabilities.append(medidaGenerica(trait, number: number))
+                }
             case "BatteryPercentage", "RemainingBattery", "BatteryLevel":
-                capabilities.append(.battery(code: trait.code, percentage: number))
+                // Igual que la humedad: la batería común es porcentaje;
+                // otra unidad declarada no se disfraza de %.
+                if trait.unit == nil || trait.unit == "%" {
+                    capabilities.append(.battery(
+                        code: trait.code, percentage: number))
+                } else {
+                    capabilities.append(medidaGenerica(trait, number: number))
+                }
             case "CurrentPower", "ActivePower":
                 capabilities.append(.energy(
                     code: trait.code, kind: .power, value: number,
-                    unit: trait.unit ?? "W"
+                    unit: trait.unit
                 ))
             case "CurrentVoltage", "Voltage":
                 capabilities.append(.energy(
                     code: trait.code, kind: .voltage, value: number,
-                    unit: trait.unit ?? "V"
+                    unit: trait.unit
                 ))
             case "CurrentCurrent", "Current":
                 capabilities.append(.energy(
                     code: trait.code, kind: .current, value: number,
-                    unit: trait.unit ?? "A"
+                    unit: trait.unit
                 ))
             case "TotalEnergy", "EnergyConsumed":
                 capabilities.append(.energy(
                     code: trait.code, kind: .totalConsumption, value: number,
-                    unit: trait.unit ?? "kWh"
+                    unit: trait.unit
                 ))
             case "LockState":
                 // Escribible también si solo se puede desbloquear a
@@ -1241,6 +1259,23 @@ public actor AqaraProvider: DeviceProvider {
               minValue < maxValue
         else { return fallback }
         return minValue...maxValue
+    }
+
+    /// Medida conocida con unidad declarada distinta de la de su
+    /// capacidad común: dato genérico de solo lectura con la unidad
+    /// y el rango que declara el trait, sin convertir ni escribir.
+    private func medidaGenerica(
+        _ trait: AqaraTrait, number: Double?
+    ) -> Capability {
+        let bounds: ClosedRange<Double>? =
+            if let minValue = trait.minValue, let maxValue = trait.maxValue,
+               minValue < maxValue {
+                minValue...maxValue
+            } else { nil }
+        return .genericNumber(
+            code: trait.code, value: number, range: bounds,
+            unit: trait.unit, writable: false
+        )
     }
 
     private func genericCapability(
