@@ -245,7 +245,8 @@ public enum ColorMath {
 ///
 /// Estado (`DeviceReading.vacuum`): `status` es uno de `statuses`; `battery` 0…100; `fan` uno de
 /// `fans`; `mop` uno de `mops` (para una aspiradora que friega); `area` en m² y `time` en minutos de
-/// la limpieza en curso o la última; `error` un texto corto mientras `status` es «error».
+/// la limpieza en curso o la última; `error` un texto corto con el fallo que la aspiradora
+/// informa, en cualquier estado (vacío o ausente: sin fallo).
 ///
 /// Comandos (`send(kind: .vacuum, …)`, patch): `action` es una de `actions`; «clean» con
 /// `rooms` (los ids de habitación propios de la plataforma, de `vacuumFeatures.rooms`) limpia solo esas; `fan`

@@ -50,7 +50,7 @@
 | 1 | Ring | Sección completa abajo, verificada contra la cabeza `06cef1e`; instantánea/historial/última grabación hechos en local el 2027-01-01, pendientes de push y de cuenta real |
 | 2 | Xiaomi | Sección completa abajo, verificada contra la cabeza `06cef1e`; acciones MIoT con botón hechas en local el 2027-01-01, pendientes de push y de cuenta real |
 | 3 | Aqara | Sección completa abajo, verificada contra la cabeza `06cef1e`; controles sensibles con confirmación hechos en local el 2027-01-01, pendientes de push, de identidad y de cuenta real |
-| 4 | Roborock | Pendiente |
+| 4 | Roborock | Sección completa abajo, verificada contra la cabeza `06cef1e`; error del robot visible en cualquier estado hecho en local el 2027-01-01, pendiente de push y de cuenta real |
 | 5 | Philips Hue | Pendiente |
 | 6 | Tapo | Pendiente |
 | 7 | Tuya | Pendiente |
@@ -407,3 +407,122 @@ puerta privada con identidad secreta de la app) y
 `docs/fuentes-home-assistant.md` (sin integración oficial de nube Aqara en
 Home Assistant; las vías abiertas son locales o de proyecto propio, no
 contrato nativo).
+
+---
+
+## 4. Roborock (app Roborock)
+
+Verificado contra el código en la cabeza `06cef1e6d536e0eacb9e9ba8e96b427b96a992f4`
+(rama `espanol-integraciones-directas`). Descargados en esta pasada, solo
+lectura y con blob SHA comprobado local = remoto:
+`core/Sources/HouseCore/RoborockService.swift` (941 líneas, blob
+`93a8716151dd1af0942ebadd3e5c1a9b0c100c5f`),
+`RoborockProtocol.swift` (281, `699ec3513cf40cb418c4e191b48675687eec4bad`),
+`RoborockMQTT.swift` (404, `97ccd1c15d6d0af7bac0c8f5d659bd6209b04909`),
+`RoborockMapa.swift` (681, `77e8f343f9c7fbdc6c971131463ac362b0dba283`) y
+`web/src/ui/vacuum.js` (171, `2d71c12ffd4a34d17b772db20b90d083e2eddc6d`),
+además del subconjunto ya descargado para Ring/Xiaomi/Aqara. Sin cuenta
+Roborock real: **nada de lo siguiente está verificado contra la nube de
+Roborock**, solo contra el código, y sin compilar aquí (no hay `swiftc`,
+`xtool` ni `swift`, comprobado con `which`).
+
+Hecho de partida que condiciona toda la tabla: Roborock **no es un proveedor
+de `HouseProviders`** como Ring/Xiaomi/Aqara; es un servicio del panel
+(`RoborockService: DeviceService`, `RoborockService.swift:14`) y su
+supercomponente de familia es la hoja de aspirador del panel
+(`web/src/ui/vacuum.js`, vocabulario común `VacuumVocabulary` en
+`DeviceService.swift:253`), no `VistaFamiliaDispositivo`. Entra solo con la
+cuenta, sin identidad inyectada: código por correo contra la nube privada de
+la app oficial (cabecera de `RoborockService.swift`), sesión guardada en el
+llavero y compartida con los dispositivos emparejados. Solo controla robots
+del protocolo `1.0` (líneas S, Q y Qrevo según la cabecera); los `A01`/`B01`
+se listan sin control (`Robot.supported`, `:84`). Todo lo demás va al robot
+como RPC cifrado sobre el broker MQTT de Roborock (`call`, `:678`): sin
+servidor local ni Home Assistant, pero tampoco hay API pública de terceros
+constatada en las fuentes; es la nube privada de la app con la cuenta del
+dueño.
+
+| Función de la app Roborock | Qué hace | ¿Se puede aquí? | Estado verificado contra el código | Qué falta |
+|---|---|---|---|---|
+| Inicio de sesión con la cuenta | Entrar y controlar desde cualquier sitio con internet | Cuenta en la nube, sin identidad inyectada: código por correo como en la oficial | **Parcial.** `requestCode`/`connect` (`RoborockService.swift:201`, `:234`) buscan la región del correo entre las cuatro bases (`bases`, `:125`), piden código (`/api/v4/email/code/send` o `/api/v1/sendEmailCode`) y entran con él (`/api/v4/auth/email/login/code` o `/api/v1/loginWithCode`); interfaz correo + código en `RoborockView` (`ConnectionViews.swift:731`) y Mac por mensajes `roborock.requestCode`/`roborock.connect` (`AppDelegate.swift:808`). Límites dichos al usuario: cuentas Mi Home/Xiaomi Home no entran, y aceptar el acuerdo o resolver la región exige abrir la oficial una vez (códigos 3009/3006/3039 en `failure`, `:326`) | Probar con cuenta real de cada región; la contraseña como vía alternativa no está (la oficial también ofrece código, según `docs/plan-espanol-integraciones-directas.md`) |
+| Sesión guardada y compartida | No volver a entrar en cada arranque; la conexión vale en iPhone y Mac emparejados | Cuenta en la nube | **Hecho en código.** Sesión `UserData` con bloque `rriot` guardada en el llavero (`Config`, `:52`), `shareable`/`adopt` (`:153`, `:158`) la comparten con emparejados, y si Roborock la termina se marca `needsSignIn` y la interfaz pide entrar otra vez (`ConnectionViews.swift:756`) en vez de fallar en silencio | Probar caducidad y adopción real entre dispositivos |
+| Listado de robots, casa y habitaciones | Ver los dispositivos de la cuenta, su casa y sus habitaciones | Cuenta en la nube | **Parcial.** `fetchHome` (`:437`) lee `rrHomeId` (`/api/v1/getHomeDetail`) y la casa por API IoT firmada Hawk (`iot`, `:386`, `/v3/user/homes/…`); `home(from:)` (`:455`) recoge productos, dispositivos y compartidos (`receivedDevices`) y habitaciones. Pero `devices()` (`:482`) filtra `isVacuum` (`category == "robot.vacuum.cleaner"`, `:83`): el resto de productos de la app no aparece, y un robot no `1.0` se lista «aún no admitido» y sin conexión. Lectura de casa cacheada media hora por límites de ritmo (`loadHome`, `:412`) | Protocolos `A01`/`B01`; resto de productos (fila propia); probar con cuenta real |
+| Añadir un robot nuevo | Alta guiada con su Wi-Fi y habitación | No consta vía con la cuenta: exige proximidad y aprovisionamiento de la app oficial | **Ausente.** Ningún flujo de alta en `RoborockService.swift` ni en `RoborockView`; solo se lee la cuenta ya configurada, y si no hay casa el error manda a añadirlo primero en la oficial (`fetchHome`, `:449`) | No prometerlo: guiar a darlo de alta en la app Roborock y que aparezca aquí al refrescar |
+| Estado, batería y progreso | Ver qué hace el robot, batería, superficie y tiempo de la limpieza | Cuenta en la nube | **Hecho en código.** `refresh` (`:534`) pide `get_status` por MQTT y `RoborockStatus.reading` (`RoborockProtocol.swift:261`) traduce estado (tabla `panelStatus`, `:193`), batería, `clean_area` a m² y `clean_time` a minutos; la hoja los enseña (`vacuum.js`, `vacuumStatus` y estadísticas de la hoja) | Probar con robot real los códigos de estado nuevos, que hoy caen a «idle» por defecto (`panelStatus`, `:204`) |
+| Errores y «necesita ayuda» | Saber qué le pasa al robot (cepillo atascado, sin depósito, atrapado…) | Cuenta en la nube: el robot ya lo informa en `get_status` | **Parcial, con cierre local el 2027-01-01 pendiente de push.** Había tabla de textos (`errorText`, `RoborockProtocol.swift:243`, códigos 1–41) pero solo se emitía si el estado del panel era «error» (estados 9 y 12); un robot pausado por un fallo no enseñaba el motivo y el error viejo nunca se limpiaba porque la clave faltaba. Los cambios empujados por MQTT ya traían `error_code` (dp 120, `received`, `RoborockService.swift:795`) y se perdían igual. Ahora `reading` emite siempre `error` (texto si `error_code != 0`, vacío si no) y la tarjeta y la hoja lo enseñan en cualquier estado (`vacuum.js`: `vacuumStatus`, clase `alert` y `statusText` con estado · fallo). Sigue parcial: códigos fuera de la tabla salen «Error N» y no hay aviso fuera de la tarjeta | Subir el cierre, compilar y probarlo con un fallo real; ampliar la tabla solo con códigos constatados |
+| Limpiar toda la casa | Empezar la limpieza completa con un toque | Cuenta en la nube | **Hecho en código.** Acción `clean` sin habitaciones → `app_start` (`command`, `RoborockService.swift:646`), desde la tarjeta y la hoja (`vacuum.js`, botón principal) vía `store.vacuum` (`web/src/store.js:734`) y `send` (`:616`) | Probar con robot real |
+| Pausar y seguir | Pausar la limpieza y continuarla donde iba | Cuenta en la nube | **Hecho en código.** `pause` → `app_pause`; `clean` estando pausado reanuda la de habitaciones o zonas si el robot dice que era esa (`resume_segment_clean`/`resume_zoned_clean` según `in_cleaning`, `command`, `:652`) en vez de empezar la casa entera | Probar reanudación real de zona creada en la oficial |
+| Parar | Detener la limpieza sin volver a la base | Cuenta en la nube | **Hecho en código.** `stop` → `app_stop` (`command`, `:657`); botón Parar en la hoja si `features.stop` (`vacuum.js`), y `features` lo declara siempre (`RoborockStatus.features`, `RoborockProtocol.swift:276`) | Probar con robot real; si un modelo no lo admite, el rechazo «unknown_method» ya se dice (`check`, `:665`) |
+| Volver a la base y cargar | Mandar el robot a cargar | Cuenta en la nube | **Hecho en código.** `dock` → `app_charge` (`command`, `:658`); botón «Go home» deshabilitado si ya está en base, cargando o volviendo (`vacuum.js`) | Probar con robot real |
+| Encontrar el robot | Que pite para localizarlo | Cuenta en la nube | **Hecho en código.** `locate` → `find_me` (`command`, `:659`); botón de localizar en la cabecera de la hoja si `features.locate` (`vacuum.js`) | Probar con robot real |
+| Limpiar habitaciones concretas | Elegir una o varias habitaciones y limpiar solo esas | Cuenta en la nube | **Parcial.** Segmentos de `get_room_mapping` con nombres de la cuenta (`rooms`, `RoborockService.swift:555`, refrescados en `refresh`), selección múltiple en la hoja (`vacuum.js`, `drawRooms`) y `clean` con `rooms` → `app_segment_clean` con `segments` (`command`, `:649`). Falta lo que la oficial deja ajustar por tarea: orden de habitaciones, repeticiones y preferencias por estancia (fila de plan por habitación); sin nombre en la cuenta se inventa «Habitación N» (`rooms`, `:560`) | Orden y repeticiones solo con payload constatado; no inventar nombres |
+| Limpiar una zona | Dibujar una zona en el mapa y limpiarla | Cuenta en la nube en la oficial; aquí no consta cómo se manda una zona nueva | **Parcial.** Solo se sabe reanudar una limpieza de zona pausada que empezó la oficial (`resume_zoned_clean`, `command`, `:653`); crear la zona y mandarla no está en `RoborockService.swift` ni en la hoja (buscado «zoned»: solo la reanudación) | Dibujo de zona sobre el mapa ya importable y payload constatado antes de ofrecerlo; no inventar coordenadas ni formato |
+| Limpieza localizada | Limpiar un punto concreto | Cuenta en la nube en la oficial; vía no constatada en el código | **Ausente.** Ninguna acción de punto en `VacuumVocabulary.actions` (`DeviceService.swift:256`: clean/pause/stop/dock/locate) ni método en `command` | Solo con payload constatado |
+| Modos de limpieza | Aspirar, fregar, aspirar y fregar, SmartPlan y personalizado según modelo | Cuenta en la nube para succión y agua por separado; el modo como tal no consta en el código | **Parcial.** No hay modo semántico: hay succión y agua como dos ajustes (filas siguientes). Los códigos de ventilador de solo fregona, personalizado e inteligente (105/106/109/110) se leen como «sin succión» (`fan`, `RoborockProtocol.swift:212`) y la hoja enseña «—» pudiendo aun así elegir una potencia, que cambiaría el modo sin decirlo | Enseñar «solo fregona / personalizado / inteligente» como dato cuando el robot lo informe, sin ofrecer cambiarlo a ciegas; SmartPlan solo si consta su vía |
+| Potencia de succión | Ajustar la aspiración | Cuenta en la nube | **Parcial.** Cuatro niveles del panel (quiet/balanced/turbo/max) → `set_custom_mode` con código 101–104 o porcentaje 38/60/75/100 según lo que el robot informe (`fanValue`/`isPercentFan`, `RoborockProtocol.swift:217`; `send`, `RoborockService.swift:622`). `features` ofrece siempre los cuatro (`features`, `:277`) aunque el modelo tenga más o menos niveles, y un nivel intermedio real se redondea al más cercano al leer (`fan`, `:212`) | Ofrecer solo niveles que el modelo declare, cuando conste cómo los declara; probar modelos de porcentaje y de código |
+| Caudal de agua de fregado | Ajustar el agua o apagar el fregado | Cuenta en la nube si el robot friega | **Parcial.** `set_water_box_custom_mode` 200–203 (off/low/medium/high, `mopValue`, `RoborockProtocol.swift:237`; `send`, `:627`), y la hoja solo lo ofrece si el robot informa `water_box_mode` (`features`, `:278`). El código 207 se lee como medium y cualquier otro como «—» (`mop`, `:229`); frecuencia de lavado y ruta de fregado de la oficial no están | Probar con modelo que friegue; no ofrecer niveles que el robot no informe |
+| Plan por habitación | Succión, agua, frecuencia y ruta distintas por estancia | Cuenta en la nube en la oficial; vía no constatada en el código | **Ausente.** Ningún ajuste por segmento en `RoborockService.swift`, `VacuumVocabulary` ni la hoja; la limpieza por habitaciones manda solo los ids de segmento | Solo con payload constatado; es de lo que más separa de la oficial tras horarios y rutinas |
+| Mapa y ruta en tiempo real | Ver el mapa, dónde está el robot y por dónde ha limpiado | Cuenta en la nube: el mapa ya se pide aquí | **Parcial.** `get_map_v1` se pide y se analiza entero (`callMapa`, `RoborockService.swift:721`; `RoborockMapa.analizar`, `RoborockMapa.swift:237`, con rejilla, segmentos, base, robot y zonas), pero solo para importar el plano y crear la casa (`importarMapa`, `:579`; `importarPlanoRoborock`, `AppModel.swift:954`), eligiendo el primer robot compatible. En la hoja del aspirador no hay mapa ni ruta, y no se sondea en vivo | Enseñar el mapa ya analizado en la hoja (solo lectura primero) sin sondeo agresivo; ruta solo si el mapa la trae constatada |
+| Editar el mapa | Dividir/fusionar habitaciones, nombrar habitaciones, umbrales, alfombras, muebles y tipos de suelo | Cuenta en la nube en la oficial; vía de escritura no constatada en el código | **Ausente.** Los nombres se leen (`rooms`, `:555`) y los segmentos se importan, pero ninguna escritura de mapa en `RoborockService.swift` (buscado: solo `get_map_v1` y `get_room_mapping` de lectura) | No inventar el formato de escritura; nombrar en House Control no es paridad con la cuenta |
+| Paredes virtuales y zonas prohibidas | Ver y poner zonas de no ingreso, paredes y zonas sin fregona | Cuenta en la nube en la oficial; aquí el mapa ya las trae | **Cliente sin interfaz.** El analizador recoge las zonas del mapa con su tipo y esquinas (`Zona`, `RoborockMapa.swift:36`; bloques 6/9/10/12/19 en `analizar`, `:274`), pero nadie las pinta: buscado `.zonas` en el subconjunto, sin consumidor en iOS ni en la hoja. Crearlas o editarlas: ausente, sin payload constatado | Pintarlas en solo lectura sobre el mapa importado o en la hoja; editar solo con payload constatado |
+| Varios pisos / varios mapas | Mapas por planta y cambio de mapa | Cuenta en la nube en la oficial; vía no constatada en el código | **Ausente.** `importarMapa` pide el mapa actual del primer robot compatible (`:579`) y `get_room_mapping` el del mapa activo; no hay listado de mapas ni cambio de planta en el código revisado | Solo con vía constatada; mientras, decir que se importa el mapa activo |
+| Limpieza programada | Horarios con días, hora, modo y habitaciones | Cuenta en la nube en la oficial; vía no constatada en el código | **Ausente.** Ningún símbolo de horario en `RoborockService.swift`, `RoborockProtocol.swift` ni la hoja (buscado «timer»/«schedule»: solo temporizadores internos de MQTT) | Es función central de la oficial: buscar vía constatada antes que pulido; no inventar el payload de temporizadores |
+| Rutinas de un toque | Guardar tareas frecuentes y lanzarlas con un toque | Cuenta en la nube en la oficial; vía no constatada en el código | **Ausente.** Ninguna rutina en el servicio ni en la hoja (buscado «routine»/«scene»: nada) | Igual que horarios: vía constatada primero |
+| Carga fuera de horas pico | Cargar en horario valle | Cuenta en la nube en la oficial; vía no constatada en el código | **Ausente.** Nada de carga programada en el código revisado | Solo con vía constatada |
+| Estado de accesorios y consumibles | Ver desgaste de cepillos, filtro, mopa y cuándo cambiarlos | Cuenta en la nube en la oficial; vía no constatada en el código | **Ausente.** Ninguna lectura de consumibles en `RoborockService.swift` ni en la hoja (buscado «consumable»: nada); solo se lee `get_status` | Solo lectura si consta el método; no inventar nombres de método ni campos |
+| Historial de limpieza | Limpiezas pasadas con mapa, superficie y tiempo | Cuenta en la nube en la oficial; vía no constatada en el código | **Ausente.** Solo superficie y tiempo de la limpieza en curso o la última (`reading`, `RoborockProtocol.swift:261`); ningún historial (buscado «history»/«record»: nada) | Solo con vía constatada |
+| Base multifunción | Vaciado, lavado y secado de mopa, rellenado y sus ajustes | Cuenta en la nube en la oficial según modelo; vía no constatada en el código | **Ausente.** Los estados de base 6301–6310 se leen como «cleaning» genérico (`panelStatus`, `RoborockProtocol.swift:196`) y no hay ninguna acción ni ajuste de base en `command` ni en la hoja | Enseñar el estado de base como dato si consta qué significa cada código; acciones solo con payload constatado |
+| Vista remota, cámara y mascotas | Ver por la cámara del robot, fotos de obstáculos, instantáneas y búsqueda de mascotas en modelos con cámara | No consta vía con la cuenta en las fuentes revisadas | **Ausente.** Ningún vídeo ni foto en el servicio ni en la hoja; `docs/matriz-paridad-familias.md` ya lo marcaba «◐ modelos concretos» sin vía | No prometerlo sin vía constatada; es además lo más sensible en privacidad |
+| Actualización de firmware | Ver versión y actualizar el robot | No consta vía en el código | **Ausente.** Ni versión leída ni actualización (buscado «firmware»/«ota»: nada en los archivos Roborock); el modelo y producto sí se enseñan en el listado (`devices()`, `:482`) | Como mucho, enseñar la versión si consta dónde viene; actualizar, en la oficial |
+| Compartir y miembros de la casa | Compartir el robot con otra cuenta y gestionar quién lo usa | Cuenta en la nube en la oficial; gestión no constatada en el código | **Parcial.** Lo compartido con esta cuenta sí entra y se controla igual que lo propio (`receivedDevices` en `home(from:)`, `:463`), pero compartir con otros o revocar no está en el servicio ni en la interfaz | Decir que se gestiona en la oficial; no inventar la invitación |
+| Notificaciones | Avisos de fin de limpieza, errores y consumibles | No consta vía con la cuenta en las fuentes revisadas | **Ausente.** Ningún registro de avisos en el servicio; el error solo se ve al abrir la tarjeta u hoja (fila de errores) | Avisos propios solo si el sondeo los sostiene sin gastar batería; no prometer push de Roborock |
+| Otros productos de la app | Aspiradoras en seco y húmedo, lavadoras-secadoras y cortacésped de la misma cuenta | Cuenta en la nube en la oficial; aquí ni se listan | **Ausente.** `devices()` filtra solo robot aspirador (`:482`, comentario en `:479`: «el panel no tiene como qué mostrarlos») y `docs/catalogo-ramas-producto.md` los da por parciales/pendientes, que el código no sostiene: no hay familia ni cliente para ellos en lo revisado | Familia y cliente por rama antes de listarlos; corregir el catálogo o anotar que «parcial» es aspiración, no código |
+
+### Conteo Roborock (33 funciones)
+
+- **Hecho en código (7):** sesión guardada y compartida, estado/batería/
+  progreso, limpiar toda la casa, pausar y seguir, parar, volver a la base
+  y encontrar el robot. Todo sin verificar con cuenta real.
+- **Parcial (10):** inicio de sesión, listado, errores (con el cierre local
+  de esta pasada dentro), habitaciones, zonas (solo reanudar), modos,
+  succión, agua, mapa (solo importar plano) y compartir (solo recibir).
+- **Cliente sin interfaz (1):** paredes virtuales y zonas prohibidas, que
+  el analizador de mapa ya recoge y nadie pinta.
+- **Ausente (15):** añadir robot, limpieza localizada, plan por habitación,
+  editar mapa, varios pisos, horarios, rutinas, carga fuera de pico,
+  consumibles, historial, base multifunción, vista remota/cámara, firmware,
+  notificaciones y otros productos de la app.
+  7 + 10 + 1 + 15 = 33 filas contadas mecánicamente.
+
+### Siguiente paso de mayor valor en Roborock
+
+Subir en commit independiente lo de esta pasada (error del robot visible en
+cualquier estado y limpiado al desaparecer, en `RoborockProtocol.swift`,
+`DeviceService.swift` y `web/src/ui/vacuum.js`, con esta sección de matriz),
+compilar en Xcode y probarlo con una cuenta y un robot Roborock reales
+provocando un fallo en pausa. El siguiente cierre sin inventar payload es
+enseñar lo ya leído y hoy tirado: el mapa analizado con sus zonas en solo
+lectura en la hoja del aspirador, y el modo «solo fregona / personalizado /
+inteligente» como dato en vez de «—». Después, las funciones centrales que
+faltan (horarios, rutinas, zona nueva, plan por habitación, consumibles)
+exigen vía y payload constatados antes de tocar la interfaz; y de fondo,
+los protocolos `A01`/`B01`, que hoy dejan robots nuevos listados sin control.
+
+### Fuentes Roborock
+
+Fichas y página oficiales (URLs literales de la búsqueda, 2027-01-01):
+
+- Ficha oficial Roborock en Google Play en español (mapas y rutas, habitaciones, zonas, programada, localizada, rutinas, modos Aspirar/Fregar/SmartPlan/Personalizado, succión/caudal/frecuencia/ruta, edición de mapa, paredes virtuales y no ingreso, vista remota y mascotas, cortacésped, húmeda/seca y lavadora): https://play.google.com/store/apps/details?id=com.roborock.smart&hl=es_NI
+- Página oficial de la app Roborock en español (limpieza por casa/habitaciones/zonas, rutinas diarias programadas, mapeo rápido, mapas 2D/3D, multipiso hasta cuatro, edición de habitaciones/no ingreso/secuencia, carga fuera de pico): https://ar.roborock.com/pages/roborock-app
+- Ficha oficial Roborock en App Store en español (lo mismo que Google Play): https://apps.apple.com/bo/app/roborock/id1462875428
+- Página oficial de la app Roborock en inglés (lo anterior y estado de accesorios): https://uk.roborock.com/pages/roborock-app
+- Ficha oficial Roborock en Google Play en inglés: https://play.google.com/store/apps/details?id=com.roborock.smart&hl=en
+
+Del repositorio: `docs/catalogo-ramas-producto.md` (7 ramas Roborock; da por
+parciales húmeda/seca, lavadora y base, que el código revisado no sostiene),
+`docs/matriz-paridad-familias.md` (aspirador: mapa/ruta, habitaciones/zonas/
+puntual, no-go, succión, fregado, base, rutinas, vista remota y
+consumibles), `docs/connections.md` (cuenta con código por correo, Mi Home
+no soportado, protocolos S/Q/Qrevo sí y nuevos no) y
+`docs/plan-espanol-integraciones-directas.md` (correo y código, sin datos
+extra conocidos).

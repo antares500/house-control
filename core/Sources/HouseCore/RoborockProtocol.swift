@@ -263,7 +263,10 @@ enum RoborockStatus {
         let errorCode = int("error_code") ?? 0
         let panel = panelStatus(state: code, battery: battery)
         if let panel { state["status"] = panel }
-        if panel == "error" { state["error"] = errorText(errorCode) }
+        // El fallo que el robot informa, esté en el estado que esté (pausado por un
+        // cepillo atascado no es «error» en el panel, pero el dueño tiene que verlo);
+        // vacío cuando ya no hay fallo, para que el panel lo quite de la tarjeta.
+        state["error"] = errorCode != 0 ? errorText(errorCode) : ""
         if let fan = int("fan_power").flatMap(Self.fan) { state["fan"] = fan }
         if let mop = int("water_box_mode").flatMap(Self.mop) { state["mop"] = mop }
         if let area = status.double("clean_area") { state["area"] = (area / 1e5).rounded() / 10 }

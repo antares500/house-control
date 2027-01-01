@@ -23,7 +23,7 @@ const batteryIcon = (v) => (v.status === 'charging' ? 'batteryCharging' : v.batt
 /** "Cleaning · 64%", "Docked · 100%", "Offline", o el error. */
 export function vacuumStatus(v) {
   if (v.online === false) return t('Offline');
-  if (v.status === 'error' && v.error) return v.error;
+  if (v.error) return v.error;
   return `${VACUUM_STATUS[v.status] || v.status} · ${t('{percent}%', { percent: formatNumber(Math.round(v.battery)) })}`;
 }
 
@@ -49,7 +49,7 @@ export function vacuumTile({ store, cfg, open, roomLabel }) {
     update() {
       const v = store.state.vacuums[cfg.id];
       el.classList.toggle('on', BUSY.includes(v.status) || v.status === 'paused');
-      el.classList.toggle('alert', v.status === 'error');
+      el.classList.toggle('alert', v.status === 'error' || Boolean(v.error));
       el.classList.toggle('offline', v.online === false);
       el.style.setProperty('--c', VACUUM_COLOR[v.status] || VACUUM_COLOR.idle);
       const where = roomLabel();
@@ -145,8 +145,10 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
         h('span.live', { style: { background: VACUUM_COLOR[v.status] || VACUUM_COLOR.idle, boxShadow: BUSY.includes(v.status) ? `0 0 8px ${VACUUM_COLOR[v.status]}` : 'none' } }));
       battery.textContent = formatNumber(Math.round(v.battery));
       batteryIco.replaceChildren(icon(batteryIcon(v), 22, 1.8));
-      statusText.textContent = v.online === false ? t('Offline') : v.status === 'error' && v.error ? v.error : VACUUM_STATUS[v.status] || '';
-      statusText.classList.toggle('alert', v.status === 'error');
+      statusText.textContent = v.online === false ? t('Offline')
+        : v.error ? (v.status === 'error' ? v.error : `${VACUUM_STATUS[v.status] || ''} · ${v.error}`)
+        : VACUUM_STATUS[v.status] || '';
+      statusText.classList.toggle('alert', v.status === 'error' || Boolean(v.error));
       stats.textContent = v.area || v.time
         ? t('{area} m² · {time}', { area: formatNumber(v.area, v.area < 10 ? 1 : 0), time: formatDuration(Math.max(1, Math.round(v.time))) }) : '';
       const cleaning = v.status === 'cleaning';
