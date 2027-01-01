@@ -72,9 +72,18 @@ public struct IdentidadTapoGuardada: Codable, Equatable, Sendable {
     }
 
     public var estaCompleta: Bool {
-        ![claveAcceso, claveSecreta, tipoApp, urlBase]
+        // La base NBU es opcional (casas y habitaciones de la cuenta);
+        // si viene, tiene que ser una URL https con host, porque el
+        // cliente solo envía el token a dominios TP-Link por https y
+        // una URL inválida se perdería en silencio.
+        let nbu = urlNBU.trimmingCharacters(in: .whitespaces)
+        let nbuValida = nbu.isEmpty
+            || (URL(string: nbu)?.scheme?.lowercased() == "https"
+                && URL(string: nbu)?.host != nil)
+        return ![claveAcceso, claveSecreta, tipoApp, urlBase]
             .contains { $0.trimmingCharacters(in: .whitespaces).isEmpty }
             && URL(string: urlBase) != nil
+            && nbuValida
     }
 
     public func identidad() -> TapoAppIdentity? {
@@ -89,7 +98,9 @@ public struct IdentidadTapoGuardada: Codable, Equatable, Sendable {
             queryIdentity: parametrosIdentidad,
             refreshPath: rutaRenovacion.isEmpty
                 ? "api/v2/account/refreshToken" : rutaRenovacion,
-            nbuBaseURL: urlNBU.isEmpty ? nil : URL(string: urlNBU)
+            nbuBaseURL: urlNBU.trimmingCharacters(in: .whitespaces).isEmpty
+                ? nil
+                : URL(string: urlNBU.trimmingCharacters(in: .whitespaces))
         )
     }
 }

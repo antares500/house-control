@@ -433,6 +433,14 @@ struct VistaMarcaProveedora: View {
                                 campo("urlBase", titulo: "URL base de la nube",
                                       prompt: "https://…", secreto: false,
                                       teclado: .URL)
+                                campo("urlNBU",
+                                      titulo: "URL NBU de casas y habitaciones (opcional)",
+                                      prompt: "https://…", secreto: false,
+                                      teclado: .URL)
+                                Text(verbatim: "Solo si tu identidad trae la base NBU de TP-Link: con ella, cámaras, enchufes y demás aparecen en la casa y la habitación de tu cuenta Tapo. Vacía, se conecta igual y la organización es la de House Control. La app oficial no la pide.")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(Theme.muted)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     case .xiaomi:
@@ -671,7 +679,10 @@ struct VistaMarcaProveedora: View {
                 + "inicio de sesión, y esa identidad no va en el código de "
                 + "House Control: si no la aportas, Tapo queda sin conectar "
                 + "y así se muestra. El MFA por correo se pide aquí cuando "
-                + "TP-Link lo exige."
+                + "TP-Link lo exige. Las casas y habitaciones de tu cuenta "
+                + "Tapo solo llegan si la identidad avanzada trae su base "
+                + "NBU opcional; sin ella, la organización es la de House "
+                + "Control."
         case .xiaomi:
             texto = "Compatibilidad no oficial con la nube de Xiaomi Mi "
                 + "Home: puede cambiar sin aviso. Se entra con tu usuario "
@@ -832,7 +843,9 @@ struct VistaMarcaProveedora: View {
                 tipoApp: campos["tipoApp"] ?? "",
                 versionApp: campos["versionApp"] ?? "",
                 plataforma: campos["plataforma"] ?? "",
-                urlBase: campos["urlBase"] ?? "")
+                urlBase: campos["urlBase"] ?? "",
+                urlNBU: (campos["urlNBU"] ?? "")
+                    .trimmingCharacters(in: .whitespaces))
             ejecutar {
                 try await gestor.conectarTapo(
                     correo: campos["correo"] ?? "",

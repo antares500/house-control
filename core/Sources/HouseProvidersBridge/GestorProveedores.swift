@@ -357,7 +357,8 @@ public final class GestorProveedoresDirectos: ObservableObject {
                     "tipoApp": identidad?.tipoApp ?? "",
                     "versionApp": identidad?.versionApp ?? "",
                     "plataforma": identidad?.plataforma ?? "",
-                    "urlBase": identidad?.urlBase ?? ""]
+                    "urlBase": identidad?.urlBase ?? "",
+                    "urlNBU": identidad?.urlNBU ?? ""]
         case .xiaomi:
             let c = try? almacen.leerCodable(
                 CredencialesXiaomi.self, marca: marca,

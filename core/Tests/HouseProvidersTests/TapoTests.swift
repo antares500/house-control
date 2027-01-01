@@ -321,6 +321,53 @@ final class TapoTests: XCTestCase {
         XCTAssertEqual(transport.requests(containing: "account/login").count, attempts)
     }
 
+    /// Con base NBU en la identidad, el listado coloca cámara y
+    /// enchufe en la casa y habitación que devuelve la cuenta; el
+    /// formato es el que ya espera el cliente, sin verificar contra
+    /// una cuenta real.
+    func testCasasYHabitacionesNBU() async throws {
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if url.path.contains("nbu/homes") {
+                return Self.json("""
+                {"error_code":0,"result":{"homes":[
+                  {"name":"Casa de ejemplo","rooms":[
+                    {"name":"Salón","deviceIds":["camara1","enchufe1"]}
+                  ]}
+                ]}}
+                """)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json("""
+                {"error_code":0,"result":{"total":2,"deviceList":[
+                  {"deviceId":"camara1","alias":"Q2FtYXJh","deviceType":"SMART.IPCAMERA","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"},
+                  {"deviceId":"enchufe1","alias":"RW5jaHVmZQ==","deviceType":"SMART.TAPOPLUG","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+        }
+        var identidad = identity(.tapo)
+        identidad.nbuBaseURL = URL(string: "https://nbu-wap.tplinkcloud.com")
+        let provider = TapoProvider(
+            email: "persona@ejemplo.es",
+            password: "contrasena-ejemplo",
+            terminalUUID: "terminal-estable-ejemplo",
+            identities: [.tapo: identidad],
+            transport: transport,
+            clock: TapoFakeClock(),
+            nonceProvider: { "nonce-ejemplo" }
+        )
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 2)
+        for device in devices {
+            XCTAssertEqual(device.homeName, "Casa de ejemplo")
+            XCTAssertEqual(device.roomName, "Salón")
+        }
+        XCTAssertEqual(
+            transport.requests.filter { $0.url.path.contains("nbu/homes") }.count, 1)
+    }
+
     func testURLNoConfiableNoRecibeToken() {
         XCTAssertTrue(TapoProvider.isTrustedTPLinkURL(
             URL(string: "https://eu-wap.tplinkcloud.com")!
