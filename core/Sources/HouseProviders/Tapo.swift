@@ -1027,21 +1027,57 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             ?? state["humidity"]?.numberValue {
             capabilities.append(.humidity(code: "humidity", value: humidity))
         }
-        if capabilities.isEmpty {
-            // Desconocido: se muestra con lo que declare, en solo lectura.
-            for (key, value) in record.raw.sorted(by: { $0.key < $1.key }) {
-                switch value {
-                case .bool(let bool):
-                    capabilities.append(.genericBool(code: key, value: bool, writable: false))
-                case .number(let number):
-                    capabilities.append(.genericNumber(
-                        code: key, value: number, range: nil, unit: nil, writable: false
-                    ))
-                case .string(let text):
-                    capabilities.append(.genericText(code: key, value: text, writable: false))
-                default:
-                    capabilities.append(.unknown(code: key, type: "json", value: value))
-                }
+        // ORM: todo campo declarado y no mapeado arriba se conserva en
+        // solo lectura, también cuando algo ya mapeó (antes solo se
+        // volcaba si no mapeaba nada y el resto se perdía en silencio:
+        // sensores de hub, TRV, robot, cerradura y los extras de
+        // cámara/enchufe). Escalar va a «Más controles» como dato y lo
+        // compuesto a «Capacidades extra» como aviso; nada se ofrece
+        // escribible sin escritura constatada para ese campo.
+        var consumidos: Set<String> = [
+            "device_on", "relay_state", "state", "brightness",
+            "color_temp", "color_temp_range", "hue", "saturation",
+            "current_power", "power_mw", "voltage_mv", "current_ma",
+            "today_energy", "total_wh", "battery_percent", "battery",
+            "current_temp", "temperature", "current_humidity",
+            "humidity", "ptz",
+        ]
+        if record.isSmart {
+            // En SMART ya son interruptores de cámara; en IOT no
+            // consta la escritura y quedan como dato de solo lectura.
+            consumidos.formUnion(["privacy_mode", "motion_detection"])
+        }
+        // Identidad y metadatos ya enseñados en otra parte (nombre,
+        // modelo, casa/habitación, en línea) o hijos ya listados
+        // como dispositivos propios: no son capacidades extra.
+        let metadatos: Set<String> = [
+            "nickname", "alias", "deviceName", "model", "deviceModel",
+            "deviceId", "device_id", "id", "mac", "camera_id",
+            "deviceType", "device_type", "type", "category",
+            "homeName", "roomName", "status", "online",
+            "appServerUrl", "children", "child_device_list",
+        ]
+        // Sin estado leído aún se vuelca el registro del listado,
+        // como antes; con estado, el estado manda.
+        let fuente = state.isEmpty ? record.raw : state
+        for (key, value) in fuente.sorted(by: { $0.key < $1.key })
+        where !consumidos.contains(key) && !metadatos.contains(key) {
+            switch value {
+            case .bool(let bool):
+                capabilities.append(.genericBool(
+                    code: key, value: bool, writable: false))
+            case .number(let number):
+                capabilities.append(.genericNumber(
+                    code: key, value: number, range: nil, unit: nil,
+                    writable: false))
+            case .string(let text) where !text.isEmpty:
+                capabilities.append(.genericText(
+                    code: key, value: text, writable: false))
+            case .null, .string:
+                break
+            case .array, .object:
+                capabilities.append(.unknown(
+                    code: key, type: "json", value: value))
             }
         }
         return capabilities

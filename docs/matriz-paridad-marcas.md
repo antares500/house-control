@@ -756,15 +756,27 @@ iluminación y accesorios), y `docs/plan-espanol-integraciones-directas.md`
 
 ## 6. Tapo (app Tapo de TP-Link, con Kasa heredada)
 
-Verificado contra el código en la cabeza `06cef1e6d536e0eacb9e9ba8e96b427b96a992f4`
-(rama `espanol-integraciones-directas`). Descargado en esta pasada, solo
-lectura y con blob SHA comprobado local = remoto:
-`core/Sources/HouseProviders/Tapo.swift` (1524 líneas, 61865 bytes, blob
-`1449d493f4f91b24f69b20e56ca77a0284c2790e`), además del subconjunto ya
-descargado para las marcas anteriores. Sin cuenta ni dispositivo Tapo
-reales: **nada de lo siguiente está verificado contra una cuenta TP-Link
-real**, solo contra el código, y sin compilar aquí (no hay `swiftc`, `xtool`
-ni `swift`, comprobado con `which`; sí `node`).
+Verificado contra el código en la cabeza
+`91e2f4bbc2b594e810890e3edb0e2bdc2edfb699` (rama
+`espanol-integraciones-directas`; líneas citadas de esa cabeza).
+Descargado en esta pasada, solo lectura y con blob SHA comprobado
+local = remoto: `core/Sources/HouseProviders/Tapo.swift` (1588 líneas,
+blob `5035cc58569ffee3aeb289b28f29d58eb996832b`), esta matriz (blob
+`949f930ab5a4870beaaaf48d34fda11642ef53c7`), `MapeadorFunciones.swift`,
+`Familias.swift`, `Modelos.swift`, `VariantesCamara.swift`, ambas vistas
+de familia (iOS y Mac), `FabricaProveedores.swift`,
+`CredencialesProveedores.swift`, ambas vistas de conexión y
+`docs/catalogo-ramas-producto.md`. Corrección de esta pasada: los
+cierres de color, detección de movimiento, privacidad y PTZ que la
+versión anterior de esta sección daba como «locales pendientes de push»
+**ya están en el código de la cabeza actual** (`capabilities`,
+`Tapo.swift:908`; escritura en `performSmart`, `:1067`), y el índice ya
+anunciaba los extras no mapeados siempre visibles cuando el código aún
+solo los volcaba si nada mapeaba: ese cierre se hace en esta pasada, en
+local y pendiente de integrar (fila de sensores y conteo). Sin cuenta ni
+dispositivo Tapo reales: **nada de lo siguiente está verificado contra
+una cuenta TP-Link real**, solo contra el código, y sin compilar aquí
+(no hay `swiftc`, `xtool` ni `swift`, comprobado con `which`).
 
 Hecho de partida que condiciona toda la tabla: Tapo sí entra por la nube
 como pide Andres («nada en local, todo en las apps»): `TapoProvider` es un
@@ -777,7 +789,7 @@ no va en el repositorio y que la oficial nunca pide a su usuario. Sin una
 identidad válida aportada desde fuera, `FabricaProveedores.construirTapo`
 (`FabricaProveedores.swift:133`) ni construye el proveedor y la marca queda
 sin conectar, dicho claro en la pantalla de conexión (`notaHonesta` en
-`ProveedoresDirectosView.swift:668` y su gemela de Mac). Es decir: la vía es
+`ProveedoresDirectosView.swift:663` y su gemela de Mac). Es decir: la vía es
 la cuenta en la nube, pero hoy exige más datos que la app oficial, y eso es
 el hueco mayor de la marca, no un detalle.
 
@@ -788,11 +800,11 @@ el hueco mayor de la marca, no un detalle.
 | Listado de dispositivos Tapo y Kasa | Ver todos los dispositivos de la cuenta, también los Kasa sincronizados | Cuenta en la nube, con identidad | **Hecho en código.** `discoverDevices()` (`:580`) une ambas nubes deduplicando por id (gana el registro SMART), `listDevices` (`:626`) pagina Tapo (`getDeviceListByPage`) y lista Kasa (`getDeviceList`), alias base64 decodificado una vez (`displayName`, `:756`) e hijos de regleta/pasarela al refrescar (`refreshRecord`, `:820`) | Probar con cuenta real con dispositivos en ambas nubes; la caché de 30 min (`listCacheSeconds`, `:314`) retrasa ver un alta reciente |
 | Casas y habitaciones | Organizar por casas y habitaciones y ver cada dispositivo en la suya | Cuenta en la nube si la identidad trae la base NBU; no consta sin ella | **Parcial.** `applyHomesAndRooms` (`:700`) lee casas/habitaciones del app-server NBU solo si `identity.nbuBaseURL` viene en la identidad, y ninguna pantalla pide esa URL (`IdentidadTapoGuardada.urlNBU` existe en `CredencialesProveedores.swift:56` pero `conectar()` en iOS/Mac no la rellena): por la interfaz actual nunca llega. La casa/habitación propias de House Control sí se asignan, pero no son las de Tapo | Pedir la base NBU en la identidad avanzada o constatar otra vía; crear/editar casas Tapo, ausente |
 | Grupos y control en lote | Agrupar dispositivos y controlarlos juntos con un toque | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún grupo Tapo leído ni escrito en `Tapo.swift` (buscado «group»: nada); los grupos propios de House Control no son los de la cuenta Tapo | Solo con vía constatada; no fingirlo con envíos uno a uno sin decirlo |
-| Encender y apagar | Enchufe, interruptor, luz o tira desde cualquier sitio | Cuenta en la nube, con identidad | **Hecho en código.** Capacidad `power` solo si el estado trae `device_on`/`relay_state`/`state` de hijo (`capabilities`, `:908`), interruptor en el supercomponente de familia (`VistaFamiliaDispositivo.swift`, `encendido`, y gemela de Mac) y escritura en ambos dialectos: SMART `set_device_info` (`performSmart`, `:1045`) e IOT `set_relay_state` (`performIOT`, `:1099`) | Probar con enchufe e interruptor reales de ambos dialectos |
+| Encender y apagar | Enchufe, interruptor, luz o tira desde cualquier sitio | Cuenta en la nube, con identidad | **Hecho en código.** Capacidad `power` solo si el estado trae `device_on`/`relay_state`/`state` de hijo (`capabilities`, `:908`), interruptor en el supercomponente de familia (`VistaFamiliaDispositivo.swift`, `encendido`, y gemela de Mac) y escritura en ambos dialectos: SMART `set_device_info` (`performSmart`, `:1067`) e IOT `set_relay_state` (`performIOT`, `:1126`) | Probar con enchufe e interruptor reales de ambos dialectos |
 | Tomas de regleta por separado | Cada toma de una regleta con su nombre y su interruptor | Cuenta en la nube, con identidad | **Hecho en código.** Hijos SMART por `get_child_device_list` y control con `control_child`; hijos IOT desde `children` de sysinfo y `child_ids` en `set_relay_state` (`refreshRecord`, `:820`; `performSmart`/`performIOT`) | Probar con regleta real; el nombre del hijo SMART sale de su `nickname` y el IOT puede salir genérico |
 | Brillo | Regular la intensidad de bombillas, tiras y dimmers | Cuenta en la nube, solo si declara `brightness` | **Hecho en código.** Capacidad con rango 1–100 fijo del cliente (`capabilities`, `:908`), deslizador en la hoja de luz del supercomponente y escritura recortada a 1–100 en ambos dialectos | El rango no es el declarado por cada luz (no consta que lo declare); probar con bombilla y dimmer reales |
 | Temperatura de blanco | Blanco cálido a frío según la lámpara | Cuenta en la nube, solo si declara `color_temp` | **Parcial.** Si el estado trae `color_temp_range` se usa ese rango declarado; si no, suelo fijo 2500–6500 K del cliente (`capabilities`, `:908`), contra la regla de mostrar solo rangos presentes. Escritura en ambos dialectos | Sin rango declarado, enseñar solo el valor o acotar con lo constatado; probar con lámpara real |
-| Color | Elegir color en bombillas y tiras RGB | Cuenta en la nube, solo si declara tono/saturación | **Hecho en código, con cierre local el 2027-01-01 pendiente de push.** El cliente ya escribía color en ambos dialectos (`setColor` → tono/saturación, `hsv(fromHex:)`, `:1174`) pero era cliente sin interfaz: la capacidad salía con valor `nil`, el perfil la perdía y la hoja de luz ni enseñaba color. Ahora la capacidad lleva el color actual si constan tono y saturación (`hex(hue:saturation:)`, `:1150`), el perfil guarda la presencia aparte del valor (`admiteColor` en `Familias.swift:246`) y el supercomponente (iOS y Mac) ofrece selector solo si la capacidad está presente, aplicado con botón para no inundar la nube de llamadas | Subir el cierre, compilar y probarlo con bombilla RGB real; si solo consta tono o saturación, el selector arranca en blanco y se dice así en la matriz, no en la pantalla |
+| Color | Elegir color en bombillas y tiras RGB | Cuenta en la nube, solo si declara tono/saturación | **Hecho en código.** El cliente escribe color en ambos dialectos (`setColor` → tono/saturación, `hsv(fromHex:)`, `:1201`), la capacidad lleva el color actual si constan tono y saturación (`hex(hue:saturation:)`, `:1177`), el perfil guarda la presencia aparte del valor (`admiteColor` en `Familias.swift:246`) y el supercomponente (iOS y Mac) ofrece selector solo si la capacidad está presente, aplicado con botón para no inundar la nube de llamadas | Compilar y probarlo con bombilla RGB real; si solo consta tono o saturación, el selector arranca en blanco y se dice así en la matriz, no en la pantalla |
 | Efectos y escenas de luz | Efectos dinámicos y escenas de tiras y bombillas | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de efecto o escena en `Tapo.swift` (buscado «effect»/«scene»: nada), aunque el catálogo de ramas los da por cubiertos en iluminación | Leer solo los efectos que cada luz declare y ofrecerlos cuando conste la escritura; corregir el catálogo si no consta |
 | Energía en tiempo real | Potencia, tensión y corriente de enchufes con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `current_power`/`power_mw`, `voltage_mv` y `current_ma` normalizados a W/V/A (`capabilities`, `:908`), con `get_energy_usage` de apoyo si falta la potencia (`refreshRecord`, `:820`) y filas en el supercomponente (`resto`, `nombreEnergia`) | Probar con enchufe con medición real; sin refresco continuo, el valor es el de la última lectura |
 | Historial de energía y estimación de factura | Consumo por días/semanas, tarifa eléctrica y coste estimado | Cuenta en la nube en la oficial; aquí solo consta el acumulado | **Parcial.** Se enseña `today_energy`/`total_wh` en kWh si viene (`capabilities`, `:908`); no hay historial por periodos, ni tarifa, ni estimación, ni capacidad de historial alimentada por Tapo | Historial solo con vía constatada; la tarifa es dato del usuario y no debe pedirse hasta que haya historial que estimar |
@@ -803,62 +815,71 @@ el hueco mayor de la marca, no un detalle.
 | Smart Actions: atajos | Ejecutar un conjunto de acciones con un toque (apagar todo, modo noche) | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún atajo Tapo leído ni ejecutado en `Tapo.swift`; las escenas propias de House Control no son las de la cuenta | Solo con vía constatada; no presentar lo propio como si fuera de Tapo |
 | Smart Actions: automatizaciones | Disparadores (hora, geolocalización, sensor, cámara), condiciones y acciones | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ninguna automatización Tapo en el cliente (buscado «automation»/«trigger»: nada); la geolocalización además exigiría permiso y presencia del teléfono | Es de lo central de la oficial: vía constatada antes de tocar la interfaz |
 | Notificaciones instantáneas | Avisos de detección, sensores y estado en el teléfono | Cuenta en la nube en la oficial; no consta vía para terceros | **Ausente.** Ningún registro de avisos ni flujo de eventos en `Tapo.swift`; House Control solo se entera al refrescar | No prometer avisos Tapo sin vía constatada |
-| Cámara en directo | Ver la cámara en vivo desde cualquier sitio, con audio | Cuenta en la nube en la oficial (relay); aquí no consta vía implementada | **Ausente, dicho sin fingir.** `videoURL` (`:1201`), `relayLiveURL` y `tapoCareHLSURL` lanzan `videoPendiente` con mensaje explícito; el contrato `TapoCameraVideo` (`:235`) está preparado y el formato esperado se declara MPEG-TS (`VariantesCamara.swift:36`), pero no hay reproducción | Directo por relay solo con flujo constatado y cuenta real; es el hueco mayor de cámaras |
+| Cámara en directo | Ver la cámara en vivo desde cualquier sitio, con audio | Cuenta en la nube en la oficial (relay); aquí no consta vía implementada | **Ausente, dicho sin fingir.** `videoURL` (`:1228`), `relayLiveURL` (`:1238`) y `tapoCareHLSURL` (`:1234`) lanzan `videoPendiente` con mensaje explícito; el contrato `TapoCameraVideo` (`:233`) está preparado y el formato esperado se declara MPEG-TS (`VariantesCamara.swift:36`), pero no hay reproducción | Directo por relay solo con flujo constatado y cuenta real; es el hueco mayor de cámaras |
 | Tapo Care: grabaciones e IA | Historial en la nube hasta 30 días y detecciones IA con suscripción | Cuenta en la nube con suscripción en la oficial; no consta vía para terceros | **Ausente.** Solo el contrato y el error explícito de arriba; ni listado de grabaciones ni eventos | No prometerlo sin vía constatada y sin suscripción del usuario |
 | Grabación en microSD y reproducción | Grabar en tarjeta y reproducir lo grabado desde la app | En la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de tarjeta ni reproducción en `Tapo.swift` | Solo con vía constatada |
 | Audio bidireccional y disuasión | Hablar por la cámara, sirena y foco disuasorios | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de audio, sirena o foco de cámara en `Tapo.swift` | Solo con vía constatada; la sirena de hub es otra fila |
-| Detección de movimiento y ajustes | Activar la detección y sus tipos (persona, mascota, línea, zona) y sensibilidad | Cuenta en la nube, solo dialecto SMART si declara `motion_detection` | **Parcial, defecto cerrado en local el 2027-01-01 pendiente de push.** Antes el supercomponente enseñaba el interruptor y `TapoProvider` rechazaba `setCameraMotionDetection`. Ahora `performSmart` escribe el mismo campo booleano declarado, `motion_detection`, por la escritura `set_device_info` ya existente (la de `privacy_mode`/`device_on`), sin método ni payload nuevos; la capacidad solo se declara en dialecto SMART, porque en IOT no consta esa escritura y el interruptor ya no aparece para fallar. Tipos de detección y sensibilidad: ausentes | Probar con cámara Tapo real que el campo acepta la escritura; tipos solo si el estado los declara; escritura IOT solo si consta |
-| Privacidad de cámara | Tapar la lente / dejar de grabar y emitir | Cuenta en la nube, solo dialecto SMART si declara `privacy_mode` | **Parcial, acotado en el mismo cierre local.** Interruptor con confirmación en el supercomponente y escritura `privacy_mode` en `performSmart`; la capacidad ya solo se declara en SMART con `privacy_mode` presente: en IOT el interruptor ya no aparece para ser rechazado, y `lens_mask` a secas ya no lo enseña porque no consta que sea el campo que se escribe | Probar con cámara Tapo real; constatar la escritura IOT o la de `lens_mask` antes de volver a ofrecerlas |
+| Detección de movimiento y ajustes | Activar la detección y sus tipos (persona, mascota, línea, zona) y sensibilidad | Cuenta en la nube, solo dialecto SMART si declara `motion_detection` | **Parcial.** `performSmart` escribe el mismo campo booleano declarado, `motion_detection`, por la escritura `set_device_info` ya existente (la de `privacy_mode`/`device_on`), sin método ni payload nuevos; la capacidad solo se declara en dialecto SMART, porque en IOT no consta esa escritura y el interruptor ya no aparece para fallar. Tipos de detección y sensibilidad: ausentes | Probar con cámara Tapo real que el campo acepta la escritura; tipos solo si el estado los declara; escritura IOT solo si consta |
+| Privacidad de cámara | Tapar la lente / dejar de grabar y emitir | Cuenta en la nube, solo dialecto SMART si declara `privacy_mode` | **Parcial.** Interruptor con confirmación en el supercomponente y escritura `privacy_mode` en `performSmart`; la capacidad ya solo se declara en SMART con `privacy_mode` presente: en IOT el interruptor ya no aparece para ser rechazado, y `lens_mask` a secas ya no lo enseña porque no consta que sea el campo que se escribe | Probar con cámara Tapo real; constatar la escritura IOT o la de `lens_mask` antes de volver a ofrecerlas |
 | Visión nocturna | Automática/encendida/apagada según modelo | Cuenta en la nube en la oficial; no consta en el código | **Ausente.** La capacidad de cámara sale siempre con `nightVision: nil` (`capabilities`, `:908`), así que el interruptor del supercomponente nunca aparece para Tapo, y ninguna acción la escribe | Leerla solo si el estado la declara, con sus modos reales, no como interruptor a secas |
-| Giro, inclinación, patrulla y seguimiento | Mover la cámara, posiciones marcadas, patrulla y seguimiento de movimiento | Cuenta en la nube en la oficial; aquí no consta la escritura | **Ausente, defecto cerrado en local el 2027-01-01 pendiente de push.** En el código no consta método ni payload PTZ ni qué ejes declara un campo `ptz` presente, así que ya no se marca `panTilt` ni aparecen botones `ptzMove` que el proveedor rechazaba (antes además se inventaban ejes horizontal y vertical por defecto). Si el estado trae `ptz`, se avisa en solo lectura en «Más controles» como «Giro e inclinación: sin control aquí», sin perder el campo en silencio. Posiciones, patrulla y seguimiento: ausentes | Botones solo con escritura constatada y ejes declarados por cada cámara; mientras, moverla en la oficial |
-| Sensores de hub | Movimiento, contacto, fuga de agua, presencia y botón, con sus avisos | Cuenta en la nube si el hub los expone como hijos; mapeo no constatado | **Parcial.** Los hijos de pasarela se listan (`refreshRecord`, `:820`), pero `capabilities` no mapea movimiento/contacto/fuga/presencia: si el hijo ya mapeó algo (p. ej. batería), el resto de campos se pierde en silencio, porque el volcado genérico solo ocurre si no mapeó nada (`capabilities`, `:908`) | Mapeo por campo presente y volcado de lo no mapeado siempre, no solo si está vacío; avisos, fila de notificaciones |
+| Giro, inclinación, patrulla y seguimiento | Mover la cámara, posiciones marcadas, patrulla y seguimiento de movimiento | Cuenta en la nube en la oficial; aquí no consta la escritura | **Ausente, sin botones que fallen.** En el código no consta método ni payload PTZ ni qué ejes declara un campo `ptz` presente, así que no se marca `panTilt` ni aparecen botones `ptzMove` que el proveedor rechazaría. Si el estado trae `ptz`, se avisa en solo lectura en «Más controles» como «Sin control aquí», sin perder el campo en silencio. Posiciones, patrulla y seguimiento: ausentes | Botones solo con escritura constatada y ejes declarados por cada cámara; mientras, moverla en la oficial |
+| Sensores de hub | Movimiento, contacto, fuga de agua, presencia y botón, con sus avisos | Cuenta en la nube si el hub los expone como hijos; mapeo no constatado | **Parcial, con cierre local en esta pasada pendiente de integrar.** Los hijos de pasarela se listan (`refreshRecord`, `:820`) y `capabilities` (`:908`) no mapea movimiento/contacto/fuga/presencia como capacidad tipada; hasta la cabeza actual, si el hijo ya mapeaba algo (p. ej. batería) el resto de campos se perdía en silencio, porque el volcado genérico solo ocurría si no mapeaba nada. Ahora todo campo declarado y no mapeado se conserva siempre en solo lectura: escalar como dato en «Más controles» y compuesto como aviso en «Capacidades extra» del supercomponente (iOS y Mac), sin ofrecer escritura sin payload constatado y sin duplicar nombre/modelo/casa/hijos ya enseñados | Mapeo tipado por campo presente (movimiento/contacto/fuga/presencia con título y unidad propios); avisos, fila de notificaciones |
 | Temperatura, humedad y batería | Clima de sensores y batería de dispositivos a pilas | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `current_temp`/`temperature`, `current_humidity`/`humidity` y `battery_percent`/`battery` se enseñan en el supercomponente (`capabilities`, `:908`; cabecera y datos de `VistaFamiliaDispositivo`) | Probar con sensor real; sin historial de clima |
-| Termostato, válvula TRV y mando IR | Consigna y modo de calefacción; emitir infrarrojos aprendidos del hub | Cuenta en la nube en la oficial; mapeo no constatado | **Parcial.** Ningún mapeo de termostato ni IR en `capabilities`: caen a genérico de solo lectura solo si nada más mapeó, y la escritura genérica de `performSmart` existe pero ninguna pantalla la ofrece para estos campos | Mapeo por campo con rangos declarados antes que controles genéricos |
-| Robot aspirador Tapo | Limpiar, pausar, volver a la base, succión, mapa y zonas | Cuenta en la nube en la oficial; mapeo no constatado | **Parcial.** El robot entra en el listado como dispositivo más, pero `capabilities` no construye capacidad de aspirador para Tapo: como mucho encendido o genéricos, sin limpieza/base/mapa en el supercomponente | Capacidad de aspirador desde campos presentes, como Roborock, solo con estado constatado |
-| Timbre y cerradura | Eventos y vídeo del timbre; abrir/cerrar y credenciales de la cerradura | Cuenta en la nube en la oficial; no consta vía en el código | **Parcial.** Pueden aparecer en el listado, pero no hay mapeo de cerradura, ni eventos de timbre, ni vídeo (`capabilities` no crea `lock` ni mirilla para Tapo). Las credenciales de cerradura no deben pasar por aquí sin vía y confirmación | Estado de cerradura solo si el campo consta y con confirmación sensible; timbre, con la vía de vídeo |
+| Termostato, válvula TRV y mando IR | Consigna y modo de calefacción; emitir infrarrojos aprendidos del hub | Cuenta en la nube en la oficial; mapeo no constatado | **Parcial.** Ningún mapeo de termostato ni IR en `capabilities`: sus campos declarados caen a genérico de solo lectura siempre (cierre local de esta pasada), y la escritura genérica de `performSmart` existe pero ninguna pantalla la ofrece para estos campos | Mapeo por campo con rangos declarados antes que controles genéricos |
+| Robot aspirador Tapo | Limpiar, pausar, volver a la base, succión, mapa y zonas | Cuenta en la nube en la oficial; mapeo no constatado | **Parcial.** El robot entra en el listado como dispositivo más, pero `capabilities` no construye capacidad de aspirador para Tapo: encendido si lo declara y el resto de campos en genérico de solo lectura (cierre local de esta pasada), sin limpieza/base/mapa en el supercomponente | Capacidad de aspirador desde campos presentes, como Roborock, solo con estado constatado |
+| Timbre y cerradura | Eventos y vídeo del timbre; abrir/cerrar y credenciales de la cerradura | Cuenta en la nube en la oficial; no consta vía en el código | **Parcial.** Pueden aparecer en el listado y sus campos declarados se enseñan en solo lectura (cierre local de esta pasada), pero no hay mapeo de cerradura, ni eventos de timbre, ni vídeo (`capabilities` no crea `lock` ni mirilla para Tapo). Las credenciales de cerradura no deben pasar por aquí sin vía y confirmación | Estado de cerradura solo si el campo consta y con confirmación sensible; timbre, con la vía de vídeo |
 | Compartir con familia | Invitar a otra cuenta TP-Link con permisos (solo ver, básico, avanzado) | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de compartir en `Tapo.swift` (buscado «share»: nada) | No prometerlo sin vía constatada; compartir la casa propia de House Control es otra cosa y debe decirse |
 | Renombrar, icono, ubicación y eliminar | Cambiar nombre/icono/habitación/zona horaria y desvincular el dispositivo | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** El alias solo se lee y decodifica (`displayName`, `:756`); ninguna escritura de nombre ni baja en `Tapo.swift` | Renombrar solo con vía constatada; eliminar/desvincular, en la oficial |
-| Firmware | Ver versión y actualizar dispositivos | En la oficial; no consta vía en el código | **Ausente.** Ni versión leída ni actualización (buscado «firmware»: nada en `Tapo.swift`) | Como mucho enseñar la versión si consta dónde viene; actualizar, en la oficial |
+| Firmware | Ver versión y actualizar dispositivos | En la oficial; no consta vía en el código | **Parcial, por el cierre local de esta pasada.** Sin campo de versión mapeado ni actualización (buscado «firmware»: nada en `Tapo.swift`), pero si el estado declara la versión como campo de texto, el volcado de no mapeados la enseña en solo lectura en «Más controles» con su código; actualizar sigue sin vía | Título legible si consta qué campo trae la versión; actualizar, en la oficial |
 | Voz y plataformas de terceros | Alexa, Google, Siri, Matter/HomeKit y SmartThings desde la oficial | Cuenta/plataformas de terceros; no consta aquí | **Fuera de alcance** (nada de asistentes de voz, Andres 2027-01-01). Ninguna configuración de voz ni de terceros en el cliente; Apple Home o SmartThings son conexiones propias de House Control, no la de Tapo | No prometerlo: se configura en la oficial |
 | Estado en tiempo real | Ver cambios al instante y estado de conexión de cada dispositivo | Cuenta en la nube al refrescar; sin flujo de eventos constatado | **Parcial.** Estado en línea desde el listado (`onlineValue`, `:785`) y estado completo al refrescar por passthrough (`refresh`, `:797`), con presupuesto anti-bloqueo (pausa mínima y espera tras `-20004`); pero el listado se reutiliza 30 min y no hay eventos en vivo, así que un cambio en la oficial puede tardar en verse | Refresco al abrir el dispositivo y decir la antigüedad del listado; eventos solo con vía constatada |
 
 ### Conteo Tapo (38 funciones)
 
 - **Hecho en código (7):** listado Tapo+Kasa, encender/apagar, tomas de
-  regleta, brillo, color (con el cierre local de esta pasada dentro),
-  energía en tiempo real y temperatura/humedad/batería. Todo por la nube y
-  sin verificar con cuenta real; todo exige la identidad de aplicación.
-- **Parcial (11):** cuenta y control fuera de casa (identidad necesaria),
-  casas/habitaciones (NBU sin pantalla que lo pida), temperatura de blanco
-  (rango fijo si no declara), historial de energía (solo acumulado),
-  detección de movimiento (interruptor SMART ya escribible en local, sin
-  tipos ni sensibilidad y sin probar con cuenta real), privacidad (solo
-  SMART con `privacy_mode` declarado), sensores de hub, termostato/TRV/IR,
-  robot, timbre/cerradura y estado en tiempo real (refresco con caché, sin
-  eventos).
-- **Cliente sin interfaz (0):** ninguna como fila propia tras el cierre del
-  color; la escritura genérica de `performSmart` sin pantalla que la ofrezca
-  está dentro de las filas parciales de sensores, TRV/IR y robot.
-- **Ausente (19):** añadir dispositivo, grupos, efectos/escenas de luz,
-  apagado por umbral, horarios, temporizador, modo Ausente, atajos,
-  automatizaciones, notificaciones, directo de cámara, Tapo Care, microSD,
-  audio/disuasión, visión nocturna, giro/inclinación/patrulla/seguimiento
-  (con aviso de solo lectura si la cámara declara `ptz`, sin botones que
-  fallen), compartir, renombrar/eliminar, firmware y 1 fuera de alcance (voz/terceros).
-  7 + 11 + 0 + 19 + 1 fuera de alcance = 38 filas contadas mecánicamente.
+  regleta, brillo, color, energía en tiempo real y
+  temperatura/humedad/batería. Todo por la nube y sin verificar con
+  cuenta real; todo exige la identidad de aplicación.
+- **Parcial (12):** cuenta y control fuera de casa (identidad
+  necesaria), casas/habitaciones (NBU sin pantalla que lo pida),
+  temperatura de blanco (rango fijo si no declara), historial de
+  energía (solo acumulado), detección de movimiento (interruptor SMART
+  escribible en la cabeza actual, sin tipos ni sensibilidad y sin
+  probar con cuenta real), privacidad (solo SMART con `privacy_mode`
+  declarado), sensores de hub, termostato/TRV/IR, robot,
+  timbre/cerradura y firmware (versión solo si el estado la declara
+  como campo de texto, por el volcado local de esta pasada) y estado
+  en tiempo real (refresco con caché, sin eventos). En sensores, TRV,
+  robot, cerradura y firmware el avance de esta pasada es el mismo
+  cierre: ningún campo declarado se pierde ya en silencio.
+- **Cliente sin interfaz (0):** ninguna como fila propia; la escritura
+  genérica de `performSmart` sin pantalla que la ofrezca está dentro
+  de las filas parciales de sensores, TRV/IR y robot.
+- **Ausente (18):** añadir dispositivo (fuera de alcance por
+  aprovisionamiento, contado aquí como ausente en la tabla), grupos,
+  efectos/escenas de luz, apagado por umbral, horarios, temporizador,
+  modo Ausente, atajos, automatizaciones, notificaciones, directo de
+  cámara, Tapo Care, microSD, audio/disuasión, visión nocturna,
+  giro/inclinación/patrulla/seguimiento (con aviso de solo lectura si
+  la cámara declara `ptz`, sin botones que fallen), compartir y
+  renombrar/eliminar, y 1 fuera de alcance (voz/terceros).
+  7 + 12 + 0 + 18 + 1 fuera de alcance = 38 filas contadas
+  mecánicamente sobre la tabla.
 
 ### Siguiente paso de mayor valor en Tapo
 
-Subir en commit independiente los cierres locales pendientes (selector de
-color y, del 2027-01-01, detección de movimiento escribible en SMART,
-privacidad acotada a `privacy_mode` declarado y PTZ sin botones que fallen
-con aviso de solo lectura), compilar en Xcode y probarlos con bombilla RGB
-y cámara reales de la cuenta de Andres: sin identidad de aplicación ni
-cuenta real, nada de eso está verificado contra TP-Link. El siguiente
-cierre sin inventar payload es el volcado de campos no mapeados siempre (no
-solo si nada mapeó) para que sensores, TRV, robot y cerradura dejen de perder
-campos en silencio. De fondo quedan la identidad de aplicación (sin ella no
-hay entrada solo con la cuenta, contra la regla de no pedir más que la
+Integrar el cierre local de esta pasada (volcado de campos declarados
+no mapeados siempre en solo lectura, en `capabilities` de
+`Tapo.swift`), compilar en Xcode y probarlo con cámara, enchufe con
+medición, bombilla RGB y sensor de hub reales de la cuenta de Andres:
+sin identidad de aplicación ni cuenta real, nada de eso está
+verificado contra TP-Link, y con cuenta real se verá qué campos
+declara cada aparato para mapearlos con título, unidad y rango
+propios en vez de genéricos. El siguiente cierre sin inventar payload
+es la temperatura de blanco sin rango declarado (enseñar solo el
+valor o acotar con lo constatado, sin el suelo fijo 2500–6500 K del
+cliente). De fondo quedan la identidad de aplicación (sin ella no hay
+entrada solo con la cuenta, contra la regla de no pedir más que la
 oficial) y el vídeo de cámaras, ambos sin vía constatada en el código.
 
 ### Fuentes Tapo
