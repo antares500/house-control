@@ -265,13 +265,16 @@ public final class DeviceHub {
             if link.kind == .light, let known = reading?.lightFeatures { lightFeatures[id] = known }
             if link.kind == .ac {
                 var ac = reading?.online == false ? [:] : reading?.ac ?? [:]
-                if let sensor = link.sensor, let t = readings[sensor.service]?[sensor.id]?.temperature { ac["roomTemp"] = t }
+                // Una temperatura de un sensor sin conexión no es la de ahora: no se usa.
+                if let sensor = link.sensor, let reading = readings[sensor.service]?[sensor.id],
+                   reading.online != false, let t = reading.temperature { ac["roomTemp"] = t }
                 if !ac.isEmpty { acs[id] = ac }
                 if let known = reading?.features { features[id] = known }
             }
         }
         for (id, sensor) in tuyaSensors {
-            if let t = readings[sensor.service]?[sensor.id]?.temperature { acs[id] = ["roomTemp": t] }
+            if let reading = readings[sensor.service]?[sensor.id], reading.online != false,
+               let t = reading.temperature { acs[id] = ["roomTemp": t] }
         }
         return ["lights": lights, "lightFeatures": lightFeatures, "acs": acs, "features": features, "cameras": cameras, "cameraFeatures": cameraFeatures,
                 "vacuums": vacuums, "vacuumFeatures": vacuumFeatures, "tvs": tvs, "tvFeatures": tvFeatures]

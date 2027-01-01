@@ -4,7 +4,9 @@ import Foundation
 /// Un Philips Hue Bridge en la red local, por su propia API (CLIP v2). Sin nube y sin cuenta:
 /// el bridge entrega una clave cuando se pulsa su botón redondo. Las lámparas Hue se vuelven
 /// las lámparas del plano; la temperatura que informan los sensores de movimiento Hue puede
-/// hacer de lectura de habitación de un aire. El stream de eventos del bridge avisa al concentrador al momento cuando una lámpara cambia en otro sitio.
+/// hacer de lectura de habitación de un aire, y su movimiento, luz ambiental y batería se
+/// enseñan como estado actual con la fecha del último informe del bridge cuando la trae.
+/// El bridge no expone historial de sensor ni de enchufe: solo el estado actual. El stream de eventos del bridge avisa al concentrador al momento cuando una lámpara cambia en otro sitio.
 @MainActor
 public final class HueService: DeviceService {
     public let id = "hue"
@@ -29,6 +31,10 @@ public final class HueService: DeviceService {
     private let streamSession: URLSession
     private var stream: Task<Void, Never>?
     private var watched: Set<String> = []
+    /// Los recursos hermanos de cada sensor listado (movimiento, luz ambiental, batería),
+    /// por el id de su recurso de temperatura: el flujo de eventos nombra esos ids, no el
+    /// de temperatura, y sin esto un cambio de movimiento no despertaría al concentrador.
+    private var sensorSiblings: [String: Set<String>] = [:]
     /// El rango de blanco que cada lámpara declara (`mirek_schema`), recordado al listar o leer:
     /// al escribir hay que limitar el mirek a ese rango, y el envío solo trae el id y el cambio.
     private var mirekRanges: [String: (min: Double, max: Double)] = [:]
@@ -139,11 +145,14 @@ public final class HueService: DeviceService {
         async let sensors = get("/clip/v2/resource/temperature")
         async let hardware = get("/clip/v2/resource/device")
         async let links = get("/clip/v2/resource/zigbee_connectivity")
-        // Movimiento y batería de los sensores: si un bridge viejo no los da, el listado sigue.
+        // Movimiento, luz ambiental y batería de los sensores: si un bridge viejo no los
+        // da, el listado sigue y esas lecturas simplemente no se enseñan.
         async let motions = try? get("/clip/v2/resource/motion")
+        async let lightLevels = try? get("/clip/v2/resource/light_level")
         async let powers = try? get("/clip/v2/resource/device_power")
         let (lightList, roomList, sensorList, deviceList, linkList) = try await (lights, rooms, sensors, hardware, links)
         let motionList = await motions ?? []
+        let lightLevelList = await lightLevels ?? []
         let powerList = await powers ?? []
 
         let roomOf = Self.roomIndex(roomList)
@@ -151,8 +160,12 @@ public final class HueService: DeviceService {
             guard let id = d["id"] as? String, let name = (d["metadata"] as? [String: Any])?["name"] as? String else { return nil }
             return (id, name)
         }, uniquingKeysWith: { a, _ in a })
+        // Solo un estado declarado y distinto de «connected» marca sin conexión: sin
+        // recurso de conectividad (o sin estado en él) no se afirma ni una cosa ni otra
+        // aquí; el modelo común enseña «en línea» por defecto, y eso consta en la matriz.
         let offline = Set(linkList.compactMap { l -> String? in
-            (l["status"] as? String) == "connected" ? nil : (l["owner"] as? [String: Any])?["rid"] as? String
+            guard let status = l["status"] as? String, !status.isEmpty, status != "connected" else { return nil }
+            return (l["owner"] as? [String: Any])?["rid"] as? String
         })
 
         var out: [ServiceDevice] = []
@@ -164,31 +177,41 @@ public final class HueService: DeviceService {
             device.online = !offline.contains(owner)
             out.append(device)
         }
-        // El mismo sensor físico informa temperatura, movimiento y batería en recursos
-        // distintos del bridge, unidos por el dueño (`owner.rid`).
-        let motionOf = Dictionary(motionList.compactMap { m -> (String, Bool)? in
-            guard let owner = (m["owner"] as? [String: Any])?["rid"] as? String,
-                  let moving = ((m["motion"] as? [String: Any])?["motion_report"] as? [String: Any])?["motion"] as? Bool
-            else { return nil }
-            return (owner, moving)
-        }, uniquingKeysWith: { a, _ in a })
-        let batteryOf = Dictionary(powerList.compactMap { p -> (String, Int)? in
-            guard let owner = (p["owner"] as? [String: Any])?["rid"] as? String,
-                  let level = ((p["power_state"] as? [String: Any])?["battery_level"] as? NSNumber)?.intValue
-            else { return nil }
-            return (owner, level)
-        }, uniquingKeysWith: { a, _ in a })
+        // El mismo sensor físico informa temperatura, movimiento, luz ambiental y batería
+        // en recursos distintos del bridge, unidos por el dueño (`owner.rid`). Cada lectura
+        // se enseña solo si el bridge la da por válida, con la fecha de su último informe
+        // cuando la trae (`changed`): sin fecha no se dice «ahora», y la batería, cuyo
+        // recurso no trae fecha en lo que el cliente lee, va sin ella. No hay historial:
+        // el bridge expone el estado actual y el último cambio, no una serie.
+        func byOwner(_ list: [[String: Any]]) -> [String: [String: Any]] {
+            Dictionary(list.compactMap { r -> (String, [String: Any])? in
+                guard let owner = (r["owner"] as? [String: Any])?["rid"] as? String else { return nil }
+                return (owner, r)
+            }, uniquingKeysWith: { a, _ in a })
+        }
+        let motionOf = byOwner(motionList)
+        let lightLevelOf = byOwner(lightLevelList)
+        let powerOf = byOwner(powerList)
+        var siblings: [String: Set<String>] = [:]
         for sensor in sensorList {
             guard let id = sensor["id"] as? String else { continue }
             let owner = (sensor["owner"] as? [String: Any])?["rid"] as? String ?? ""
             var device = ServiceDevice(id: id, name: deviceName[owner] ?? "Sensor Hue", kind: .sensor, room: roomOf[owner])
-            var parts = ["sensor de temperatura"]
-            if let moving = motionOf[owner] { parts.append(moving ? "movimiento ahora" : "sin movimiento") }
-            if let battery = batteryOf[owner] { parts.append("batería \(battery) %") }
-            device.detail = parts.joined(separator: " · ")
+            var parts: [String] = []
+            if let text = Self.temperatureText(sensor) { parts.append(text) }
+            if let motion = motionOf[owner], let text = Self.motionText(motion) { parts.append(text) }
+            if let level = lightLevelOf[owner], let text = Self.lightLevelText(level) { parts.append(text) }
+            if let power = powerOf[owner], let text = Self.batteryText(power) { parts.append(text) }
+            device.detail = parts.isEmpty ? "sensor sin lecturas válidas ahora mismo" : parts.joined(separator: " · ")
             device.online = !offline.contains(owner)
             out.append(device)
+            var ids: Set<String> = []
+            for resource in [motionOf[owner], lightLevelOf[owner], powerOf[owner]] {
+                if let rid = resource?["id"] as? String { ids.insert(rid) }
+            }
+            if !ids.isEmpty { siblings[id] = ids }
         }
+        sensorSiblings = siblings
         return out.sorted { ($0.kind.rawValue, $0.name) < ($1.kind.rawValue, $1.name) }
     }
 
@@ -196,7 +219,15 @@ public final class HueService: DeviceService {
         guard !ids.isEmpty else { return [:] }
         async let lights = get("/clip/v2/resource/light")
         async let sensors = get("/clip/v2/resource/temperature")
+        async let links = try? get("/clip/v2/resource/zigbee_connectivity")
         let (lightList, sensorList) = try await (lights, sensors)
+        let linkList = await links ?? []
+        // Sin conexión Zigbee declarada, la lectura no se da por actual: el concentrador
+        // no aplica la luz ni usa la temperatura como si fuera de ahora.
+        let offline = Set(linkList.compactMap { l -> String? in
+            guard let status = l["status"] as? String, !status.isEmpty, status != "connected" else { return nil }
+            return (l["owner"] as? [String: Any])?["rid"] as? String
+        })
         var out: [String: DeviceReading] = [:]
         for light in lightList {
             guard let id = light["id"] as? String, ids.contains(id) else { continue }
@@ -206,11 +237,13 @@ public final class HueService: DeviceService {
                 let kelvin = Self.kelvinRange(mirek: range)
                 features = ["tempMin": kelvin.min, "tempMax": kelvin.max]
             }
-            out[id] = DeviceReading(light: Self.lightState(light), lightFeatures: features)
+            let owner = (light["owner"] as? [String: Any])?["rid"] as? String ?? ""
+            out[id] = DeviceReading(light: Self.lightState(light), lightFeatures: features, online: !offline.contains(owner))
         }
         for sensor in sensorList {
             guard let id = sensor["id"] as? String, ids.contains(id) else { continue }
-            out[id] = DeviceReading(temperature: Self.temperature(sensor))
+            let owner = (sensor["owner"] as? [String: Any])?["rid"] as? String ?? ""
+            out[id] = DeviceReading(temperature: Self.temperature(sensor), online: !offline.contains(owner))
         }
         return out
     }
@@ -252,9 +285,21 @@ public final class HueService: DeviceService {
         // con arquetipo «plug» es un enchufe del plano (solo encendido/apagado, sin
         // deslizador ni color), se llame como se llame; sin esa declaración no se adivina.
         device.outlet = archetype == "plug"
-        device.detail = device.outlet
-            ? "enchufe · encendido/apagado"
-            : "\(archetype.replacingOccurrences(of: "_", with: " ")) · " + (caps.isEmpty ? "encendido/apagado" : caps.joined(separator: ", "))
+        if device.outlet {
+            // Un enchufe no atenúa ni cambia de color aunque su recurso de luz traiga esos
+            // bloques: sin capacidades, para que ninguna vista le invente un deslizador.
+            // El estado actual es el que el bridge declara en `on.on`; si no lo trae, se
+            // dice que no consta en vez de suponer apagado. El recurso no trae fecha de
+            // cambio en lo que el cliente lee, así que no se enseña ninguna.
+            device.capabilities = []
+            if let on = (light["on"] as? [String: Any])?["on"] as? Bool {
+                device.detail = on ? "enchufe · encendido" : "enchufe · apagado"
+            } else {
+                device.detail = "enchufe · estado no informado por el bridge"
+            }
+            return device
+        }
+        device.detail = "\(archetype.replacingOccurrences(of: "_", with: " ")) · " + (caps.isEmpty ? "encendido/apagado" : caps.joined(separator: ", "))
         // El blanco real de esta lámpara, si lo declara: viaja como funciones para que el
         // editor y la hoja de luz limiten el deslizador a él en vez del 2200–6500 fijo.
         if let range = mirekRange(light) {
@@ -282,9 +327,99 @@ public final class HueService: DeviceService {
         return out
     }
 
+    /// Verdadero solo si el recurso no se declara desactivado ni su lectura inválida
+    /// (`enabled` / `<algo>_valid` en falso). Que el campo no venga no invalida: hay
+    /// bridges que no lo traen, y el informe sigue siendo el que el bridge da.
+    static func readingIsValid(_ resource: [String: Any], block: [String: Any]?, validKey: String) -> Bool {
+        if resource["enabled"] as? Bool == false { return false }
+        if block?[validKey] as? Bool == false { return false }
+        return true
+    }
+
     static func temperature(_ sensor: [String: Any]) -> Double? {
         let t = sensor["temperature"] as? [String: Any]
+        guard readingIsValid(sensor, block: t, validKey: "temperature_valid") else { return nil }
         return (t?["temperature_report"] as? [String: Any])?.double("temperature") ?? t?.double("temperature")
+    }
+
+    /// La fecha del último informe tal como la da el bridge (`changed`, ISO 8601), en
+    /// hora local y en español; nil si no viene o no se entiende, y entonces no se
+    /// enseña fecha ninguna en vez de inventarla.
+    static func changedText(_ report: [String: Any]?) -> String? {
+        guard let raw = report?["changed"] as? String, !raw.isEmpty else { return nil }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = parser.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
+        guard let date else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "es_ES")
+        formatter.dateFormat = "dd/MM/yyyy HH:mm"
+        return formatter.string(from: date)
+    }
+
+    static func withChanged(_ text: String, report: [String: Any]?) -> String {
+        guard let changed = changedText(report) else { return text }
+        return "\(text) (último cambio \(changed))"
+    }
+
+    static func decimalText(_ value: Double, digits: Int = 1) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "es_ES")
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = digits
+        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
+    }
+
+    static func temperatureText(_ sensor: [String: Any]) -> String? {
+        let block = sensor["temperature"] as? [String: Any]
+        guard readingIsValid(sensor, block: block, validKey: "temperature_valid") else {
+            return "temperatura sin lectura válida"
+        }
+        guard let value = temperature(sensor) else { return nil }
+        let report = block?["temperature_report"] as? [String: Any]
+        return withChanged("\(decimalText(value)) °C", report: report)
+    }
+
+    static func motionText(_ resource: [String: Any]) -> String? {
+        let block = resource["motion"] as? [String: Any]
+        guard readingIsValid(resource, block: block, validKey: "motion_valid") else {
+            return "movimiento sin lectura válida"
+        }
+        let report = block?["motion_report"] as? [String: Any]
+        guard let moving = report?["motion"] as? Bool ?? block?["motion"] as? Bool else { return nil }
+        return withChanged(moving ? "movimiento" : "sin movimiento", report: report)
+    }
+
+    /// Lux desde el nivel logarítmico que declara Hue (`10000·log10(lux)+1`); el cero es
+    /// el «sin luz» del bridge y no pasa por la fórmula (daría ~1 lux en la oscuridad).
+    static func lux(level: Double) -> Double? {
+        guard level >= 0, level <= 65535 else { return nil }
+        if level == 0 { return 0 }
+        return pow(10, (level - 1) / 10000)
+    }
+
+    static func lightLevelText(_ resource: [String: Any]) -> String? {
+        let block = resource["light"] as? [String: Any]
+        guard readingIsValid(resource, block: block, validKey: "light_level_valid") else {
+            return "luz ambiental sin lectura válida"
+        }
+        let report = block?["light_level_report"] as? [String: Any]
+        guard let level = report?.double("light_level") ?? block?.double("light_level"),
+              let lux = lux(level: level) else { return nil }
+        let text = lux < 10 ? decimalText(lux) : decimalText(lux.rounded(), digits: 0)
+        return withChanged("luz ambiental \(text) lux", report: report)
+    }
+
+    static func batteryText(_ resource: [String: Any]) -> String? {
+        let state = resource["power_state"] as? [String: Any]
+        guard let level = state?.double("battery_level"), level >= 0, level <= 100 else { return nil }
+        var text = "batería \(Int(level.rounded())) %"
+        switch state?["battery_state"] as? String {
+        case "low": text += " (baja)"
+        case "critical": text += " (crítica)"
+        default: break // «normal» o un estado desconocido: no se añade palabra alguna
+        }
+        return text
     }
 
     /// El rango de mirek que la lámpara declara en `color_temperature.mirek_schema`
@@ -361,7 +496,8 @@ public final class HueService: DeviceService {
                     let (bytes, _) = try await session.bytes(for: request, delegate: trust)
                     for try await line in bytes.lines where line.hasPrefix("data:") {
                         guard let self else { return }
-                        if self.watched.contains(where: { line.contains($0) }) { self.onChange?() }
+                        let ids = self.watched.union(self.watched.flatMap { self.sensorSiblings[$0] ?? [] })
+                        if ids.contains(where: { line.contains($0) }) { self.onChange?() }
                     }
                 } catch {}
                 try? await Task.sleep(nanoseconds: 10_000_000_000) // el bridge se reinició o se cayó el Wi-Fi

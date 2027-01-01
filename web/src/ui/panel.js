@@ -850,7 +850,10 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     const sub = h('div.sheet-sub');
     const powerBtn = h('button.round.power', { 'aria-label': t('Power'), onclick: () => toggleLight(id) }, icon('power', 21, 2.2));
     const big = bigNumber('%');
-    const nodes = [sheetHead(cfg.name, sub, powerBtn), h('div.readout', big.el)];
+    // Un enchufe no tiene porcentaje: enseñar 100 %/0 % sería un dato inventado. Su
+    // estado real (encendido/apagado) ya va en el subtítulo de la hoja.
+    const nodes = cfg.outlet ? [sheetHead(cfg.name, sub, powerBtn)]
+      : [sheetHead(cfg.name, sub, powerBtn), h('div.readout', big.el)];
     const sliders = {};
 
     if (caps.includes('brightness')) {
@@ -899,7 +902,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
         const l = s();
         powerBtn.classList.toggle('on', l.on);
         sub.replaceChildren(roomName.get(cfg.room), ' · ', h('b', l.on ? t('On') : t('Off')));
-        big.set(caps.includes('brightness') ? Math.round(l.brightness * 100) : l.on ? 100 : 0, !l.on);
+        if (!cfg.outlet) big.set(caps.includes('brightness') ? Math.round(l.brightness * 100) : l.on ? 100 : 0, !l.on);
         sliders.brightness?.set(Math.round(l.brightness * 100));
         sliders.temp?.set(l.temp);
         if (kelvinLabel) kelvinLabel.textContent = l.color ? '—' : `${l.temp} K`;

@@ -64,7 +64,7 @@
 | 2 | Xiaomi | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: medición completa del enchufe (potencia, consumo acumulado, tensión, corriente); modos MIoT enumerados ya en código; pendiente compilar y cuenta real |
 | 3 | Aqara | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: sensores de puerta/presencia y seguridad legibles; color Hue/Saturation ya en código; actuales sin datos falsos en local e historial ausente sin vía constatada; pendiente compilar, identidad y cuenta real |
 | 4 | Roborock | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: mapa en solo lectura en la hoja del aspirador; pendiente compilar y cuenta/robot reales |
-| 5 | Philips Hue | Sección completa abajo, reverificada contra `91e2f4b` el 2027-01-01: el índice anterior daba el enchufe por arquetipo como integrado y en `91e2f4b` no lo estaba; cierre local en esta pasada (arquetipo «plug» → enchufe del plano y de la hoja, pendiente de push y de bridge real); blanco con rango `mirek_schema` ya en código; sin cuenta Hue, excepción local |
+| 5 | Philips Hue | Sección completa abajo, reverificada contra `256a9f8` el 2027-01-01: el índice anterior daba el enchufe por arquetipo como integrado y en la cabeza no lo estaba; cierre local (arquetipo «plug» → enchufe del plano, del editor y de la hoja) y estado actual real de enchufe/sensor en esta pasada: movimiento, luz ambiental en lux y batería solo si el bridge los da por válidos, con fecha del último informe cuando la trae, sin historial (el bridge no lo expone); pendiente de push y de bridge real; sin cuenta Hue, excepción local anotada, decisión cuenta/nube de Andres pendiente |
 | 6 | Tapo | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: extras declarados no mapeados siempre visibles en solo lectura con aviso; detección/privacidad/PTZ ya en código; pendiente compilar y cuenta real |
 | 7 | Tuya | Sección completa abajo, reverificada contra `91e2f4b` el 2027-01-01: cuenta atrás y grabación/patrulla ya en la cabeza; «al volver la corriente» (`relay_status`) NO estaba en esa cabeza pese a lo que decía este índice y queda cerrada en local en esta pasada, pendiente de integrar, compilar y cuenta real |
 | 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: directo de cámara `videoStream` en iOS y Mac; persiana `windowShadeLevel` ya en código; cierre local 2027-01-01 (pendiente de integrar): histórico de energía y eventos de cámara desde `history/devices` del SDK oficial, `powerConsumptionReport` actual y directo desde el objeto `stream`/`startStream`; pendiente compilar, identidad/plan y cuenta real |
@@ -714,11 +714,21 @@ extra conocidos).
 ## 5. Philips Hue (app Philips Hue)
 
 Reverificado contra el código en la cabeza
-`91e2f4bbc2b594e810890e3edb0e2bdc2edfb699` (rama
-`espanol-integraciones-directas`), pasada local del 2027-01-01 sin push.
+`256a9f87fc3bbbc36cb33fc40037b82367194040` (rama
+`espanol-integraciones-directas`), pasada local del 2027-01-01 sin push,
+reconciliando el árbol recuperable de la pasada expirada de las 11:33
+(base `91e2f4b`): los archivos de código de esa base son idénticos en la
+cabeza actual (mismos blobs), así que su cierre de enchufe se reaplica tal
+cual y solo la matriz se empalma sobre la actual, sin pisar otras marcas.
+Encima, pasada local de las 14:46 (sin push) sobre ese cierre: estado
+actual real de enchufe/sensor y auditoría de datos falsos; los conflictos
+de fusión que traía la base en esta sección se resolvieron quedándose con
+el lado de la cabeza `256a9f8`. Hue sigue como bridge local, excepción
+anotada frente a la regla de cuenta/nube, cuya decisión de Andres sigue
+pendiente y no se resuelve aquí.
 Descargado en esta pasada con `get_file_contents`, solo lectura y con blob
 SHA comprobado local = remoto: esta matriz (blob
-`949f930ab5a4870beaaaf48d34fda11642ef53c7`),
+`3e2fed171eeb6460dc5be0457fafe67db85224f3` en la cabeza),
 `core/Sources/HouseCore/HueService.swift` (421 líneas, blob
 `e9a114ea9b284a684874a30d9790603ece269d8d`), `DeviceService.swift` (blob
 `80a23401f31c76c038b76834221e71b5f880dfd4`), `DeviceHub.swift` (blob
@@ -737,15 +747,10 @@ SHA comprobado local = remoto: esta matriz (blob
 `c413346a88c597dcd548d92e82682b95200a022c`),
 `ios/Sources/DevicesView.swift` (blob
 `a0cabed3364118d571e959125c73b556093b6ecd`),
-`ios/Sources/VistaFamiliaDispositivo.swift` (blob
-`6cbd0621825a09fa8fdfc4396e1e562f3d7cb1b0`),
-`macos/Sources/HouseControl/VistaFamiliaDispositivoMac.swift` (blob
-`dfc0be169314fddbe079d02c42da0cacdca2041b`), `docs/connections.md` (blob
-`16584070990cdb538a4f75beb0b773affd6808ab`),
-`docs/catalogo-ramas-producto.md` (blob
-`880687a4c1246422eda664f5a8a5d8f508586598`) y
-`docs/matriz-paridad-familias.md` (blob
-`372ab61ac00557470eca670f832e87fb7931fa28`). Sin bridge ni cuenta Hue
+`docs/connections.md` (blob
+`16584070990cdb538a4f75beb0b773affd6808ab`). Las vistas de familia de
+proveedores directos y los catálogos citados en la pasada anterior no se
+redescargaron: Hue no pasa por ellas (ver ORM). Sin bridge ni cuenta Hue
 reales: **nada de lo siguiente está verificado contra un Hue Bridge real**,
 solo contra el código, y sin compilar aquí (no hay `swiftc`, `xtool` ni
 `swift`, comprobado con `which`; sí `node`, con el que se validó la sintaxis
@@ -753,23 +758,23 @@ del JS tocado).
 
 ORM de la API que el cliente lee hoy (sin lista cerrada de la marca: esto es
 lo que el código pide, no el catálogo CLIP v2 entero). Listado en
-`devices()` (`HueService.swift:136`): `GET /clip/v2/resource/light`,
+`devices()` (`HueService.swift:142`): `GET /clip/v2/resource/light`,
 `room`, `temperature`, `device` y `zigbee_connectivity` obligatorios, y
-`motion` y `device_power` con `try?` (si el bridge no los da, el listado
-sigue); al emparejar se leen además `bridge` y `device` (`pair`, `:90`).
+`motion`, `light_level` y `device_power` con `try?` (si el bridge no los
+da, el listado sigue y esa lectura no se enseña); al emparejar se leen además `bridge` y `device` (`pair`, `:96`).
 Ramas: cada `light` es una luz o un enchufe (arquetipo «plug» en
 `metadata.archetype`), cada `temperature` es un sensor al que se unen por
-`owner.rid` su `motion` y su batería de `device_power`, y `room` solo da el
+`owner.rid` su `motion`, su `light_level` y su batería de `device_power`, y `room` solo da el
 nombre de habitación propuesto por `children[].rid`; `device` solo aporta
 nombres. Propiedades leídas de la luz: `id`, `owner.rid`,
 `metadata.name`/`archetype`, presencia de `dimming`, `color_temperature` y
 `color` como capacidades, `on.on`, `dimming.brightness`,
 `color_temperature.mirek`/`mirek_valid`/`mirek_schema`
 (`mirek_minimum`/`mirek_maximum`) y `color.xy`. Acciones: una sola escritura,
-`PUT /clip/v2/resource/light/<id>` (`send`, `:218`; `lightBody`, `:299`) con
+`PUT /clip/v2/resource/light/<id>` (`send`, `:251`; `lightBody`, `:440`) con
 `on.on`, `dimming.brightness`, `color_temperature.mirek` y `color.xy`, más
 el `POST /api` de emparejamiento y el flujo `GET /eventstream/clip/v2`
-(`listen`, `:345`), del que solo se mira si la línea contiene un id vigilado,
+(`listen`, `:486`), del que solo se mira si la línea contiene un id vigilado,
 sin interpretar el evento. Rangos y enumerados conservados: el blanco
 declarado en `mirek_schema` viaja convertido a kelvin (`tempMin`/`tempMax`)
 y limita lectura, deslizador y escritura; el arquetipo es texto libre que
@@ -778,8 +783,8 @@ enchufe. No conservados: el mínimo de atenuación declarado (el deslizador
 impone 5–100 % del panel, `panel.js:858`), la gama `color.gamut` y cualquier
 otra propiedad de la luz (efectos, degradado, comportamiento al encender…)
 se descartan en silencio. Lo desconocido no entra genérico ni avisa: un tipo
-de recurso no pedido (escena, zona, botón, luz ambiental, contacto…) es
-invisible, un sensor sin `temperature` no aparece aunque informe movimiento,
+de recurso no pedido (escena, zona, botón, contacto…) es
+invisible, un sensor sin `temperature` no aparece aunque informe movimiento (el listado se ancla en ese recurso, que es el que hace de termómetro de un aire),
 y una propiedad nueva dentro de una luz conocida se ignora sin aviso de
 capacidades extra. El mapeo a la interfaz es el del panel
 (`on`/`brightness` 0–1/`temp` kelvin/`color` hex y capacidades
@@ -825,49 +830,57 @@ cual y no disfrazado de paridad.
 | Automatizaciones y rutinas | Horarios, amanecer/atardecer y rutinas guardadas en el bridge | En local en la oficial; vía no constatada en el código | **Ausente.** Ningún símbolo de automatización en `HueService.swift` (buscado «automation»/«schedule»/«rule»: nada); los temporizadores propios del panel no son rutinas del bridge | Es función central: vía constatada primero; mientras, decir que se programan en la oficial |
 | Despertar y dormir | Amanecer simulado y atenuación al acostarse | En local en la oficial; vía no constatada | **Ausente.** Nada en el servicio ni en la hoja | Solo con vía constatada |
 | Llegada y salida | Encender al llegar y apagar al salir por ubicación del teléfono | Cuenta/ubicación en la oficial; no consta vía aquí | **Ausente.** Ninguna geolocalización de Hue en el código revisado | No prometerlo sin vía y sin permiso de ubicación claro |
-| Sensor de movimiento | Ver movimiento y configurar sensibilidad, horario y qué enciende | En local para leer; configurar no consta en el código | **Parcial, con cierre local el 2027-01-01 pendiente de push.** El sensor solo entraba como termómetro (`resource/temperature`, `devices()` `:133`) y su movimiento se tiraba; ahora `devices()` pide también `resource/motion` y `resource/device_power` (con `try?`: si un bridge no los da, el listado sigue) y el detalle del sensor enseña «movimiento ahora / sin movimiento» y «batería N %» unidos por `owner.rid`. Sensibilidad, horario y acciones del sensor: ausentes | Subir el cierre, compilar y probarlo con un sensor real; configurar solo con vía constatada |
-| Sensor de luz ambiental | Nivel de luz que mide el sensor de movimiento | En local para leer; no consta en el código | **Ausente.** `resource/light_level` ni se pide; sin conversión constatada a lux no se enseña un número crudo sin sentido | Leerlo y enseñarlo solo con su unidad constatada |
-| Interruptores, botones y dial | Configurar qué hace cada pulsación o giro | En local en la oficial; no consta en el código | **Ausente.** Ni se listan: `devices()` solo devuelve luces y sensores de temperatura (`:133`), así que un interruptor Hue es invisible aquí y su batería tampoco se ve | Listarlos como dato (con batería) antes que configurarlos; configurar solo con vía constatada |
+| Sensor de movimiento | Ver movimiento y configurar sensibilidad, horario y qué enciende | En local para leer; configurar no consta en el código | **Parcial, estado actual real en código en esta pasada** (pendiente de push y de sensor real). `devices()` pide `resource/motion` y `resource/device_power` (con `try?`) y une por `owner.rid`; el detalle enseña temperatura, «movimiento»/«sin movimiento» y batería solo si el bridge no los declara inválidos ni desactivados (`temperature_valid`/`motion_valid`/`enabled` en falso → «sin lectura válida», nunca el valor), con la fecha del último informe (`changed` de `temperature_report`/`motion_report`) en hora local cuando el bridge la trae. Se retiró el «movimiento ahora» anterior, que afirmaba presente sin fecha, y la batería fuera de 0–100 ya no se enseña; `battery_state` baja/crítica se dice, un estado desconocido no se traduce. La temperatura inválida tampoco llega al aire (`temperature()` la descarta) y la de un sensor sin conexión Zigbee ya no se usa como actual en el concentrador. Sensibilidad, horario y acciones del sensor: ausentes | Compilar y probarlo con un sensor real (nombres de campo y fechas incluidos); configurar solo con vía constatada |
+| Sensor de luz ambiental | Nivel de luz que mide el sensor de movimiento | En local para leer | **Hecho en código en esta pasada, pendiente de push y de sensor real.** `devices()` pide `resource/light_level` (con `try?`), lo une por `owner.rid` y enseña lux convertidos del nivel logarítmico que declara Hue (`10000·log10(lux)+1`; el cero es el «sin luz» del bridge y se enseña 0 lux, no el ~1 que daría la fórmula), solo si `light_level_valid`/`enabled` no están en falso y con la fecha del último informe (`light_level_report.changed`) cuando viene. Nivel fuera de 0–65535: no se enseña | Compilar y probarlo con un sensor real; si el bridge diera otro nombre de bloque que `light`/`light_level_report`, la lectura simplemente no aparecería (no se inventa) |
+| Interruptores, botones y dial | Configurar qué hace cada pulsación o giro | En local en la oficial; no consta en el código | **Ausente.** Ni se listan: `devices()` solo devuelve luces y sensores de temperatura (`:136`), así que un interruptor Hue es invisible aquí y su batería tampoco se ve | Listarlos como dato (con batería) antes que configurarlos; configurar solo con vía constatada |
 | Cámaras Secure | Directo, grabaciones y avisos de cámaras y videoportero Hue Secure | Cuenta en la nube en la oficial; no consta vía para terceros | **Ausente.** Ningún símbolo de cámara en `HueService.swift`; la familia cámara del panel no recibe nada de Hue | No prometerlo sin vía constatada; es además lo más sensible en privacidad |
 | Sensor de contacto Secure | Apertura de puertas y ventanas con avisos | Cuenta en la oficial; no consta vía | **Ausente.** `resource/contact` ni se pide ni se lista | Solo con vía constatada |
 | Centro de seguridad | Armar/desarmar, alarmas de luz y sonido y avisos | Cuenta en la oficial; no consta vía | **Ausente.** Ningún símbolo de seguridad/alarma en el servicio | No prometerlo sin vía constatada |
 | Sincronización con TV, música y juegos | Luces al ritmo de pantalla o sonido (HDMI sync box, Spotify) | Exige hardware/servicio de la oficial; no consta vía | **Ausente.** Nada de sincronización ni entretenimiento en el código revisado | No prometerlo: es de la oficial y su hardware |
 | Comportamiento al encender | Qué hace la luz al volver la corriente (último estado, encendida, personalizado) | En local en la oficial; no consta en el código | **Ausente.** Ningún ajuste de encendido en `HueService.swift` ni en la hoja | Solo con vía constatada, enseñando solo lo que la luz declare |
 | Identificar una luz | Hacer parpadear una luz para saber cuál es | En local en la oficial; no consta en el código | **Ausente.** Ninguna acción de identificar en el servicio ni en la hoja | Útil al colocar luces en el plano; solo con vía constatada |
-| Enchufe inteligente Hue | Encender/apagar lo enchufado | En local: entra como recurso de luz y el bridge lo declara con arquetipo «plug» | **Hecho en código, cierre local el 2027-01-01 pendiente de push y de bridge real.** En `91e2f4b` aún se presentaba como lámpara (el arquetipo solo iba en el detalle y `PlanEditor.add` solo marcaba enchufe si el nombre lo decía), pese a que el índice lo daba por integrado. Ahora `device(fromLight:)` marca `outlet` si `metadata.archetype == "plug"` y el detalle dice «enchufe · encendido/apagado»; `ServiceDevice.dictionary` lo transporta como `outlet`; `PlanEditor.add` (propuesta de habitaciones incluida, que pasa por él) lo propone como enchufe del plano se llame como se llame, con capacidades vacías; el editor web/Mac (`connections.js`, `deviceSection`) hace lo mismo al enlazarlo a mano; y la hoja del panel (`lightSheet`) lo enseña con icono de enchufe y solo encendido/apagado, sin nota de atenuar. Sin declaración no se adivina: la heurística por nombre sigue como respaldo. La escritura no cambia: el mismo `PUT …/light/<id>` con `on.on` ya existente, sin payload nuevo | Subir el cierre, compilar y probarlo con un enchufe Hue real (que el bridge declare «plug» y que encienda/apague desde la hoja); un enchufe ya colocado como lámpara no se convierte solo: hay que volver a proponerlo o cambiar su aspecto en el editor |
-| Estado de conexión de cada luz | Saber qué luces están sin conexión Zigbee | En local | **Hecho en código.** `resource/zigbee_connectivity` marca `online = false` por dueño (`devices()`, `:149`) y el listado lo enseña | Probar con una luz desenchufada real |
-| Cambios en vivo desde la oficial | Que un cambio en la app Hue se vea aquí al instante | En local, flujo de eventos del bridge | **Hecho en código.** `listen()` (`:308`) mantiene `/eventstream/clip/v2` y avisa al concentrador cuando cambia algo vigilado, con reintento a los 10 s; solo mira si la línea contiene un id vigilado, sin interpretar el evento | Probar con bridge real y cambios desde la oficial |
+| Enchufe inteligente Hue | Encender/apagar lo enchufado | En local: entra como recurso de luz y el bridge lo declara con arquetipo «plug» | **Hecho en código, cierre local el 2027-01-01 pendiente de push y de bridge real.** En la cabeza `256a9f8` aún se presentaba como lámpara (el arquetipo solo iba en el detalle y `PlanEditor.add` solo marcaba enchufe si el nombre lo decía), pese a que el índice lo daba por integrado. Ahora `device(fromLight:)` marca `outlet` si `metadata.archetype == "plug"` y el detalle dice el estado actual que declara el bridge («enchufe · encendido»/«apagado», o «estado no informado por el bridge» si `on.on` no viene, sin suponer apagado) y sus capacidades quedan vacías aunque el recurso traiga bloques de atenuación/color; `ServiceDevice.dictionary` lo transporta como `outlet`; `PlanEditor.add` (propuesta de habitaciones incluida, que pasa por él) lo propone como enchufe del plano se llame como se llame, con capacidades vacías; el editor web/Mac (`connections.js`, `deviceSection`) hace lo mismo al enlazarlo a mano; y la hoja del panel (`lightSheet`) lo enseña con icono de enchufe y solo encendido/apagado, sin nota de atenuar y ya sin el 100 %/0 % grande que enseñaba como si atenuara (dato inventado retirado en esta pasada). El recurso de luz no trae fecha de cambio en lo que el cliente lee: no se enseña fecha del enchufe. Sin declaración no se adivina: la heurística por nombre sigue como respaldo. La escritura no cambia: el mismo `PUT …/light/<id>` con `on.on` ya existente, sin payload nuevo | Subir el cierre, compilar y probarlo con un enchufe Hue real (que el bridge declare «plug» y que encienda/apague desde la hoja); un enchufe ya colocado como lámpara no se convierte solo: hay que volver a proponerlo o cambiar su aspecto en el editor |
+| Estado de conexión de cada luz | Saber qué luces están sin conexión Zigbee | En local | **Parcial.** `resource/zigbee_connectivity` con estado declarado distinto de «connected» marca `online = false` por dueño en el listado y en la lectura (`read()` también lo pide ahora: una luz/enchufe sin conexión no se aplica como estado actual y la temperatura de un sensor sin conexión no se usa en el aire). Sin recurso de conectividad o sin estado en él no se afirma nada en el cliente, pero el modelo común (`ServiceDevice.online`/`DeviceReading.online`) enseña «en línea» por defecto: ese punto verde puede ser defecto, no dato del bridge | Modelo común con «no consta» para la conexión, o probarlo con una luz desenchufada real y decidir; mientras, consta aquí como límite |
+| Cambios en vivo desde la oficial | Que un cambio en la app Hue se vea aquí al instante | En local, flujo de eventos del bridge | **Hecho en código.** `listen()` (`:351`) mantiene `/eventstream/clip/v2` y avisa al concentrador cuando cambia algo vigilado, con reintento a los 10 s; solo mira si la línea contiene un id vigilado, sin interpretar el evento | Probar con bridge real y cambios desde la oficial |
+| Historial de enchufe y sensor | Ver cómo estuvieron (encendidos, movimiento, luz, batería) en horas/días pasados | No expuesto por el bridge en lo que el cliente lee: CLIP v2 da el estado actual y la fecha del último informe (`changed`), y el flujo de eventos es en vivo, sin serie ni repetición | **Ausente, y dicho como no expuesto.** Ningún recurso de historial en `HueService.swift` y no se guarda serie local propia, que sería un historial incompleto disfrazado de dato del bridge. Lo único temporal que se enseña es la fecha del último informe de temperatura/movimiento/luz cuando el bridge la trae; enchufe y batería van sin fecha porque su recurso no la trae en lo leído | Solo si el bridge (o la cuenta, decisión pendiente) expone historial de verdad; mientras, no prometerlo ni fabricarlo guardando lecturas |
 | Firmware de bridge y luces | Ver versiones y actualizar | En la oficial; no consta vía en el código | **Ausente.** Ni versión leída ni actualización (buscado «firmware»/«update»: nada en `HueService.swift`) | Como mucho enseñar la versión si consta dónde viene; actualizar, en la oficial |
 | Varios bridges y varias casas | Más de un bridge y casas distintas en la misma cuenta | Cuenta en la oficial; en local, un bridge por conexión aquí | **Parcial.** Una sola `Config` (host+clave) por servicio (`:17`): un segundo bridge sustituye al primero, y la conexión sí viaja entre dispositivos emparejados (`shareable`/`adopt`, `:53`/`:57`), pero no hay invitados ni miembros de la cuenta Hue | Varios bridges exigiría servicio por bridge; decir el límite en la pantalla de conexión |
 | Voz y plataformas de terceros | Configurar Alexa, Google y HomeKit desde la oficial | Cuenta/plataformas de terceros; no consta aquí | **Fuera de alcance** (nada de asistentes de voz, Andres 2027-01-01). Ninguna configuración de voz ni de terceros en el servicio; Apple Home es otra conexión propia de House Control, no la de Hue | No prometerlo: se configura en la oficial |
 
-### Conteo Philips Hue (34 funciones)
+### Conteo Philips Hue (35 funciones)
 
-- **Hecho en código (7):** emparejar el bridge, encender/apagar, brillo,
+- **Hecho en código (8):** emparejar el bridge, encender/apagar, brillo,
   temperatura de blanco (con el rango declarado de cada lámpara), enchufe
-  inteligente como enchufe por arquetipo declarado (cierre local de esta
-  pasada, pendiente de push), estado de conexión y cambios en vivo. Todo en
-  local y sin verificar con bridge real.
-- **Parcial (5):** listado, color (sin gama declarada), control de habitación (solo nombre
-  propuesto), sensor de movimiento y varios bridges (uno solo, compartido
-  entre dispositivos propios).
+  inteligente como enchufe por arquetipo declarado con su estado actual,
+  sensor de luz ambiental en lux con fecha del último informe, y cambios en
+  vivo. Todo en local, pendiente de push y sin verificar con bridge real.
+- **Parcial (6):** listado, color (sin gama declarada), control de habitación (solo nombre
+  propuesto), sensor de movimiento (estado actual real; configurar, no),
+  estado de conexión (el «en línea» por defecto del modelo común no es dato
+  del bridge) y varios bridges (uno solo, compartido entre dispositivos
+  propios).
 - **Cliente sin interfaz (0):** ninguna como fila propia; lo que el cliente
   podría leer y hoy descarta (la gama de color declarada; el rango de blanco
   ya viaja hasta la hoja) está dentro de su fila parcial.
-- **Ausente (21):** cuenta y control fuera de casa, Bluetooth sin bridge,
+- **Ausente (20):** cuenta y control fuera de casa, Bluetooth sin bridge,
   añadir dispositivos, escenas aplicar, escenas crear, luz natural, efectos,
-  degradado, zonas, automatizaciones, despertar/dormir, llegada/salida, luz
-  ambiental, interruptores, cámaras Secure, contacto, centro de seguridad,
-  sincronización, comportamiento al encender, identificar, firmware y
+  degradado, zonas, automatizaciones, despertar/dormir, llegada/salida,
+  interruptores, cámaras Secure, contacto, centro de seguridad,
+  sincronización, comportamiento al encender, identificar, historial de
+  enchufe/sensor (no expuesto por el bridge) y firmware,
   y 1 fuera de alcance (voz/terceros).
-  7 + 5 + 0 + 21 + 1 fuera de alcance = 34 filas contadas mecánicamente.
+  8 + 6 + 0 + 20 + 1 fuera de alcance = 35 filas contadas mecánicamente.
 
 ### Siguiente paso de mayor valor en Philips Hue
 
 Subir en commit independiente el cierre local de esta pasada (enchufe Hue
-como enchufe por arquetipo «plug» hasta el plano, el editor y la hoja, con
-esta sección de matriz), compilar en Xcode y probarlo con un bridge, un
-enchufe Hue, un sensor de movimiento y lámparas de blanco distinto reales.
+como enchufe por arquetipo «plug» con su estado actual, sensor con
+movimiento/luz en lux/batería solo válidos y con fecha del bridge, sin
+historial porque el bridge no lo expone, con esta sección de matriz),
+compilar en Xcode y probarlo con un bridge, un enchufe Hue, un sensor de
+movimiento y lámparas de blanco distinto reales. Las altas de dispositivos
+siguen en la app oficial de Philips Hue; lo dado de alta allí aparece aquí
+al refrescar el listado.
 Después, lo central que falta (escenas, zonas, control de
 conjunto y automatizaciones) exige vía y payload constatados del bridge antes
 de tocar la interfaz; y de fondo, la decisión de Andres sobre la cuenta Hue:
