@@ -814,7 +814,8 @@ struct VistaFamiliaDispositivo: View {
                     case .genericBool(let codigo, let valor, let escribible):
                         filaInterruptor(titulo: tituloGenerico(codigo),
                                         encendido: valor) {
-                            ejecutar(.genericBool(code: codigo, value: $0))
+                            pedir(.genericBool(code: codigo, value: $0),
+                                  sensible: esSensible(codigo))
                         }
                         .disabled(!escribible)
                     case .genericNumber(let codigo, let valor, let rango,
@@ -822,7 +823,8 @@ struct VistaFamiliaDispositivo: View {
                         filaDeslizador(titulo: tituloGenerico(codigo),
                                        valor: valor,
                                        rango: rango ?? 0...100) {
-                            ejecutar(.genericNumber(code: codigo, value: $0))
+                            pedir(.genericNumber(code: codigo, value: $0),
+                                  sensible: esSensible(codigo))
                         }
                         .disabled(!escribible)
                     case .genericEnum(let codigo, let valor, let valores,
@@ -830,8 +832,9 @@ struct VistaFamiliaDispositivo: View {
                         Picker(tituloGenerico(codigo), selection: Binding(
                             get: { valor ?? "" },
                             set: {
-                                ejecutar(.genericEnum(code: codigo,
-                                                      value: $0))
+                                pedir(.genericEnum(code: codigo,
+                                                   value: $0),
+                                      sensible: esSensible(codigo))
                             })) {
                             ForEach(valores, id: \.self) {
                                 Text(verbatim: $0).tag($0)
@@ -951,6 +954,16 @@ struct VistaFamiliaDispositivo: View {
         valor.formatted(.number.precision(.fractionLength(0...1)))
     }
 
+    /// Controles que la marca declara sensibles (p. ej. el desbloqueo
+    /// remoto o la captura de una cámara Aqara, en `accionesSensibles`):
+    /// exigen la misma confirmación que cerradura y cámara, porque el
+    /// proveedor rechaza la escritura sin ella.
+    private func esSensible(_ codigo: String) -> Bool {
+        guard case .array(let codigos)? =
+            dispositivo.raw["accionesSensibles"] else { return false }
+        return codigos.contains { $0.stringValue == codigo }
+    }
+
     /// Título legible de un control genérico: fuera el prefijo técnico
     /// «siid:piid:» o «action:siid:aiid:» de Xiaomi y guiones a espacios.
     /// El código original no cambia; solo se enseña mejor.
@@ -961,6 +974,14 @@ struct VistaFamiliaDispositivo: View {
             texto = partes.dropFirst(2).joined(separator: ":")
         } else if partes.count >= 4, partes[0] == "action" {
             texto = partes.dropFirst(3).joined(separator: ":")
+        }
+        // Nombres de trait conocidos con título legible en español;
+        // el código que se envía no cambia.
+        switch texto.split(separator: ":").last.map(String.init) ?? texto {
+        case "RemoteUnlock": return "Desbloquear a distancia"
+        case "CameraActiveStatus": return "Cámara activa"
+        case "P2PCaptureEnabled": return "Captura de la cámara"
+        default: break
         }
         texto = texto.replacingOccurrences(of: "-", with: " ")
             .replacingOccurrences(of: "_", with: " ")

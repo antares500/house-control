@@ -908,6 +908,15 @@ public actor AqaraProvider: DeviceProvider {
         var targetRange: ClosedRange<Double>?
         var thermostatMode: String?
         var thermostatModes: [String] = []
+        // Desbloqueo remoto: si hay estado de cerradura, el interruptor
+        // «Cerrada» ya lo ofrece con confirmación y no se duplica como
+        // genérico; sin estado, el genérico sensible es la única vía.
+        let hayEstadoCerradura = device.traits.contains {
+            $0.traitCode == "LockState"
+        }
+        let desbloqueoRemotoEscribible = device.traits.contains {
+            $0.traitCode == "RemoteUnlock" && $0.writable
+        }
 
         for trait in device.traits {
             let number = trait.value?.numberValue
@@ -969,8 +978,12 @@ public actor AqaraProvider: DeviceProvider {
                     unit: trait.unit ?? "kWh"
                 ))
             case "LockState":
+                // Escribible también si solo se puede desbloquear a
+                // distancia: cerrar puede fallar y se dirá, pero abrir
+                // no debe quedar deshabilitado teniendo la vía.
                 capabilities.append(.lock(
-                    code: trait.code, isLocked: bool, writable: trait.writable
+                    code: trait.code, isLocked: bool,
+                    writable: trait.writable || desbloqueoRemotoEscribible
                 ))
             case "TargetPositionPercentage", "CurrentPositionPercentage":
                 capabilities.append(.cover(
@@ -979,11 +992,14 @@ public actor AqaraProvider: DeviceProvider {
                     writable: trait.writable
                 ))
             case "CameraActiveStatus":
+                // Solo como privacidad de la sección Cámara, con su
+                // confirmación; no duplicar como genérico.
                 hasCamera = true
                 cameraPrivacy = bool.map { !$0 }
-                capabilities.append(.genericBool(
-                    code: trait.code, value: bool, writable: trait.writable
-                ))
+            case "RemoteUnlock" where hayEstadoCerradura:
+                // Ya está en el interruptor «Cerrada» (setLock usa este
+                // trait para abrir); no duplicar como genérico.
+                break
             case "P2PCaptureEnabled":
                 hasCamera = true
                 capabilities.append(.genericBool(

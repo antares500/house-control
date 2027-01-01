@@ -49,7 +49,7 @@
 |---|---|---|
 | 1 | Ring | Sección completa abajo, verificada contra la cabeza `06cef1e`; instantánea/historial/última grabación hechos en local el 2027-01-01, pendientes de push y de cuenta real |
 | 2 | Xiaomi | Sección completa abajo, verificada contra la cabeza `06cef1e`; acciones MIoT con botón hechas en local el 2027-01-01, pendientes de push y de cuenta real |
-| 3 | Aqara | Pendiente |
+| 3 | Aqara | Sección completa abajo, verificada contra la cabeza `06cef1e`; controles sensibles con confirmación hechos en local el 2027-01-01, pendientes de push, de identidad y de cuenta real |
 | 4 | Roborock | Pendiente |
 | 5 | Philips Hue | Pendiente |
 | 6 | Tapo | Pendiente |
@@ -109,13 +109,15 @@ House Control; puede cambiar sin aviso y no hay control local.
 | Compartir usuarios y permisos | Invitar a familiares/amigos/instaladores con niveles limitado/estándar/avanzado por ubicación y dispositivo | Cuenta en la nube | **Ausente.** Ninguna llamada de usuarios/permisos en `Ring.swift`. Lo compartido *con* el usuario sí se lista (`authorized_doorbots`), pero no se puede invitar ni cambiar permisos desde aquí | Invitar y gestionar permisos; mientras tanto, decir en la interfaz que se hace en la app de Ring |
 | Añadir un dispositivo nuevo | Configurar un timbre/cámara/Chime nuevo guiado por la app, con su wifi y ubicación | No consta vía con la cuenta: exige proximidad y aprovisionamiento de la app oficial | **Ausente.** Ningún flujo de alta en el código descargado; House Control solo lee la cuenta ya configurada | No prometerlo: guiar a darlo de alta en la app de Ring y que aparezca aquí al refrescar |
 
-### Conteo Ring (24 funciones)
+### Conteo Ring (23 funciones)
 
 - **Hecho en código (9):** inicio de sesión con 2FA, sesión guardada,
   listado de dispositivos, abrir puerta Intercom, sirena, luz/foco, chime
   interior, instantánea e historial de eventos. Las dos últimas, hechas en
   local el 2027-01-01 sobre `06cef1e` y **pendientes de push**. Todo sin
-  verificar con cuenta real.
+  verificar con cuenta real. El chime interior vive dentro de la fila
+  Chime, contada parcial abajo: por eso 9 + 6 + 9 suma 24 menciones
+  sobre 23 filas (corregido el 2027-01-01 contando filas).
 - **Parcial (6):** ubicaciones, ajustes de movimiento, batería/salud, Chime,
   volumen del timbre, grabaciones (solo la última, en local y pendiente de
   push).
@@ -271,3 +273,137 @@ cámara con vídeo P2P pendiente y mapa de aspirador cifrado pendiente),
 QR solo en Mac, sesiones por región, catálogo MIoT, identidad no oficial) y
 `docs/connections.md` (sin sección Xiaomi propia; solo menciones en Home
 Assistant/Homebridge y la nota de que Mi Home no sirve para Roborock).
+
+---
+
+## 3. Aqara (Aqara Home)
+
+Verificado contra el código en la cabeza `06cef1e6d536e0eacb9e9ba8e96b427b96a992f4`
+(rama `espanol-integraciones-directas`). Descargados en esta pasada, solo
+lectura y con blob SHA comprobado local = remoto:
+`core/Sources/HouseProviders/Aqara.swift` (blob
+`885a5ab94c02c90e060f47a0af1340ee4aae893e`) y
+`core/Sources/HouseProviders/AqaraCuenta.swift` (blob
+`076e6e22da3af83f1f4f3a6c5211ef909fea3e44`), además del subconjunto ya
+descargado para Ring/Xiaomi. Sin cuenta Aqara real: **nada de lo siguiente
+está verificado contra la nube de Aqara**, solo contra el código, y sin
+compilar aquí (no hay `swiftc`, `xtool` ni `swift`, comprobado con `which`).
+
+Hecho de partida que condiciona toda la tabla: hay **dos clientes Aqara y
+ninguno entra solo con la cuenta sin identidad**. La Open API oficial
+(`AqaraProvider`, `Aqara.swift:245`) firma cada petición con identidad de
+aplicación inyectada (`AqaraAppIdentity`, `:23`; sin valores en el
+repositorio) y autoriza por código a la cuenta o por OAuth en la página
+oficial. La nube privada (`AqaraCuentaProvider`, `AqaraCuenta.swift:42`)
+entra con usuario y contraseña como Aqara Home, pero firmando con identidad
+inyectada desde Info.plist (`AqaraIdentidadCuenta.desdeInfoPlist`, `:25`) y
+clave RSA opcional; sin identidad, error claro y nada que conseguir por
+parte del usuario. Además las dos vías no dan lo mismo: la Open API mapea
+traits declarados por cada dispositivo; la privada solo clasifica por
+subcadena del modelo (`capacidades(modelo:)`, `AqaraCuenta.swift:160`) y
+solo sabe encender/apagar (`perform`, `:275`). La interfaz tampoco es
+simétrica: en iOS la vía principal visible es cuenta y contraseña
+(`ProveedoresDirectosView.swift:381`, `conectarAqaraCuenta`), en Mac es la
+autorización oficial (`ProveedoresDirectosMac.swift:448` y `:850`); el
+código de la Open API queda en «Avanzado (opcional)» en ambas.
+
+| Función de la app Aqara Home | Qué hace | ¿Se puede aquí? | Estado verificado contra el código | Qué falta |
+|---|---|---|---|---|
+| Inicio de sesión con la cuenta | Entrar con correo/teléfono y contraseña y controlar desde cualquier sitio con internet | Identidad necesaria: la puerta oficial exige identidad de aplicación registrada y la privada firma con identidad de la app oficial; sin una de las dos no hay login de terceros solo con la cuenta | **Parcial.** Dos vías en código, ninguna con identidad propia: privada usuario/contraseña `AqaraCuentaProvider.connect()` (`AqaraCuenta.swift:124`, `app/v1.0/lumi/user/login`, MD5 + RSA si hay clave inyectada) orquestada en `GestorProveedores.conectarAqaraCuenta` (`GestorProveedores.swift:766`), que sin identidad devuelve «falta la identidad inyectada y no tienes que conseguir nada»; y OAuth oficial `urlAutorizacionCuenta`/`completarAutorizacionCuenta` (`Aqara.swift:375`, `:393`) vía `iniciarAutorizacionAqara` (`GestorProveedores.swift:855`). Se pide lo mismo que en la oficial, pero hoy no entra sin identidad inyectada fuera del repositorio | Identidad de House Control (acuerdo con Aqara) o asumir la inyectada; unificar la vía principal entre iOS y Mac; probar con cuenta real |
+| Código de verificación | Autorizar la cuenta con un código enviado por correo o SMS, sin contraseña | Identidad necesaria: la Open API firma también la petición del código | **Parcial.** `solicitarCodigo()`/`confirmarCodigo()` (`Aqara.swift:332`, `:355`): intents `config.auth.getAuthCode` (token de 30 días) y `config.auth.getToken`, con espera de reenvío; orquestación `conectarAqara`/`confirmarCodigoAqara` (`GestorProveedores.swift:778`, `:818`). En la interfaz está plegado en «Avanzado (opcional)» junto a appId/keyId/appKey, que es justo lo que no se debe pedir por defecto | Que deje de ser vía visible cuando haya identidad propia; probar con cuenta real |
+| Sesión guardada y renovación | No volver a entrar en cada arranque | Cuenta en la nube | **Parcial, y roto en la vía privada.** Open API: sesión persistida por callback (`AqaraSession`, `Aqara.swift:103`), renovación anticipada y reintento único tras token rechazado (`refreshSession`, `:449`; `intent`, `:1120`), restaurada por `FabricaProveedores.construirAqara`. Privada: `conectarAqaraCuenta` crea el proveedor sin `onSesion` ni sesión guardada y la fábrica nunca construye `AqaraCuentaProvider` (buscado en `FabricaProveedores.swift`: solo `AqaraProvider`), así que al reiniciar la app esa conexión no se restaura y hay que volver a meter la contraseña. `disconnect()` de la Open API tampoco limpia la sesión guardada (`Aqara.swift:482`) | Persistir y restaurar la sesión privada sin guardar la contraseña, o retirar esa vía si manda la oficial; limpiar sesión al desconectar; probar caducidad real |
+| Listado de dispositivos | Ver todos los accesorios de la cuenta y su estado | Cuenta en la nube, con la identidad de arriba | **Parcial.** Open API: `discoverDevices()` (`Aqara.swift:526`) pagina `query.device.info`, carga configuración de traits Matter por did y resto por modelo (`loadConfigurations`, `:581`) y valores en lote (`loadValues`, `:704`, `spec.query.trait` de 50 en 50), con cuota mensual contada (`AqaraQuota`, `:126`) y sondeo espaciado según consumo. Privada: `discoverDevices()` (`AqaraCuenta.swift:179`, `app/v1.0/lumi/app/position/device/query`) lista todo, pero clasifica por subcadena del modelo: una cerradura, cortina o termostato que no case con las subcadenas entra como `unknown` «sin clasificar» (`capacidades`, `:160`) | Que la vía que entre sea la de traits; probar con cuenta real qué devuelve cada listado (hijos de hub, Matter de terceros, compartidos) |
+| Casas y habitaciones | Crear hogares y habitaciones y asignar accesorios | Cuenta en la nube para leer la propuesta; escribir en la cuenta no consta vía | **Parcial.** Open API: `homeName` es el `positionId` crudo y `roomName` siempre `nil` (`mapDevice`, `Aqara.swift:899`), así que la casa propuesta puede enseñar un identificador. Privada: sí trae `homeName`/`positionName` si el listado los da (`AqaraCuenta.swift:196`). Ninguna vía escribe casa/habitación en la cuenta (buscado en ambos archivos: ninguna llamada de posiciones); la organización propia multifabricante es de House Control (`Casas.swift`) y no se cuenta como paridad | Resolver nombre de posición en la Open API o decir que no consta; no confundir organización propia con la de la cuenta |
+| Añadir un dispositivo nuevo | Alta guiada de hub, sensor, cerradura o cámara, con su red y habitación | No consta vía con la cuenta: exige proximidad y aprovisionamiento de la app oficial | **Ausente.** Ningún flujo de alta en `Aqara.swift`, `AqaraCuenta.swift` ni en las pantallas de conexión; solo se lee la cuenta ya configurada | No prometerlo: guiar a darlo de alta en Aqara Home y que aparezca aquí al refrescar |
+| Control de lo que declara cada dispositivo | Ajustar los ajustes propios de cada modelo, no solo encendido | Cuenta en la nube vía traits declarados (Open API); la privada no | **Parcial.** Open API: escritura validada contra el trait declarado (`perform`, `Aqara.swift:769`, `spec.write.trait`; rechaza no escribible y fuera de lista en enumerados) y resto genérico por tipo con rango/valores declarados (`genericCapability`, `:1072`). Dos defectos: rangos de reserva inventados cuando el trait no declara mínimo/máximo (brillo 0–100, temperatura de color 2700–6500 K, consigna 5–35, cortina 0–100, `range(trait:fallback:)`, `:1062`) y deslizador genérico 0–100 de la vista sin rango declarado. Privada: solo `setPower` (`AqaraCuenta.swift:275`, `app/v1.0/lumi/res/write` con `4.1.85`); cualquier otra acción lanza «solo encendido/apagado» | Quitar rangos no declarados (sin rango, sin deslizador); que la vía privada no prometa controles que no tiene |
+| Luz: encendido, brillo y temperatura de color | Encender, atenuar y ajustar el blanco de bombillas y tiras | Cuenta en la nube vía traits | **Parcial.** Semántico en Open API: `OnOff` por canal si hay varios endpoints, `CurrentLevel`, `ColorTemperature` (`mapDevice`, `Aqara.swift:927` en adelante) con escritura acotada al rango declarado (`resolve`, `:808`). En la privada una luz solo enciende/apaga y además se le emite capacidad de energía que puede no tener (`capacidades`, `AqaraCuenta.swift:170`). Escenas de luz: no están | Probar con luz real qué traits declara; escenas solo si constara su vía |
+| Luz: color | Elegir color en luces RGB | Cuenta en la nube si el modelo declara los traits; el propio código los nombra Hue/Saturation | **Parcial, sin semántica.** `setColor` lanza «color por Hue/Saturation» (`Aqara.swift:836`) y ningún trait de color se mapea a `.color` en `mapDevice`: si el modelo declara Hue/Saturation entran como números genéricos en «Más controles», con el rango que declaren o el 0–100 inventado de la vista. Contradice `docs/catalogo-ramas-producto.md`, que da la iluminación Aqara por «cubierto» incluido color | Selector de color en la sección Luz escribiendo solo los traits declarados con su rango, sin inventar formato; corregir el catálogo |
+| Interruptores, enchufes y relés | Encender por canal y ver consumo del aparato conectado | Cuenta en la nube | **Parcial.** Open API: canales por endpoint (`OnOff` con canal si hay más de uno) y energía potencia/tensión/corriente/total si se declara (`CurrentPower`/`ActivePower`, `CurrentVoltage`, `CurrentCurrent`, `TotalEnergy` en `mapDevice`). Privada: un solo encendido sin canal y potencia si responde `load_power`/`0.12.85` (`refresh`, `AqaraCuenta.swift:205`); un interruptor doble se enseña como uno | Canales también en la vía que quede; probar con enchufe e interruptor doble reales |
+| Energía e histórico de consumo | Consumo actual y estadística en enchufes compatibles | Cuenta en la nube para el valor actual; histórico no consta vía | **Parcial.** Valor actual sí (fila anterior). Histórico: `history()` no está implementado en ninguno de los dos proveedores (hereda el `nil` de `Proveedor.swift`; buscado en ambos archivos) | Histórico solo si la cuenta lo expone por vía que conste; hoy no consta en el código |
+| Cortina, persiana y garaje | Abrir/cerrar por porcentaje y programar horarios | Cuenta en la nube vía trait de posición | **Parcial.** `TargetPositionPercentage`/`CurrentPositionPercentage` a capacidad de cortina (`Aqara.swift:988`) y `setCoverPosition` acotado (`:852`), con deslizador en la familia. Defectos: si el modelo declara ambos traits se emiten dos capacidades de cortina y la vista se queda con la última (`PerfilDispositivo` en `Familias.swift`); inclinación de persiana no se mapea (cae a genérico si se declara); en la privada una cortina entra `unknown` o como encendido si el modelo contiene «switch». Horarios: fila de horarios | Una sola capacidad de cortina (objetivo manda, actual como dato); probar con motor real |
+| Termostato y válvula de radiador | Consigna por habitación, modos, horarios, geovalla y pausa por ventana abierta en modelos compatibles | Cuenta en la nube para consigna/modo vía traits; horarios y geovalla no constan vía | **Parcial.** `TargetTemperature` + `ThermostatMode` con valores declarados a sección Clima (`mapDevice`, `Aqara.swift:953`; escritura en `resolve`, `:808`), modos enseñados con su texto crudo sin traducir. Horarios inteligentes, geovalla, detección de ventana y sensor externo vinculado: buscados en ambos proveedores, no están. En la privada un termostato no casa con ninguna subcadena y entra `unknown` | Traducir modos conocidos sin cambiar el valor enviado; horarios/geovalla solo con vía constatada |
+| Aire acondicionado por infrarrojos del hub | Controlar AC y TV por IR del hub, con aprendizaje y termostato de AC con sensor | Cuenta en la nube en la oficial; vía para terceros no consta en las fuentes revisadas | **Ausente.** Ningún símbolo IR en `Aqara.swift` ni `AqaraCuenta.swift` (buscado «infrared», «IR», «learn»: nada); si el hub declara traits de clima pueden entrar genéricos, sin semántica de AC ni aprendizaje de mando | No inventar el formato IR: o vía constatada o decir que se hace en Aqara Home |
+| Sensores ambientales | Temperatura, humedad y presión; calidad de aire en modelos compatibles | Cuenta en la nube para el valor actual | **Parcial.** Temperatura/humedad/batería semánticos si se declaran (`CurrentTemperature`, `CurrentHumidity`/`Humidity`, batería en `mapDevice`). Presión, CO2, TVOC, iluminancia y demás medidas no tienen caso semántico: caen a genérico por tipo o a `unknown` si el tipo no es Bool/Entero/Float/Enum/String (`genericCapability`, `:1072`), y en «Más controles» un sensor de solo lectura se pinta como deslizador o interruptor deshabilitado, no como dato. Historial y gráficas: ausentes. En la privada todo sensor (también contacto y movimiento) recibe temperatura/humedad/batería aunque no las mida (`capacidades`, `AqaraCuenta.swift:165`) | Medidas conocidas como dato con su unidad declarada; no emitir capacidades que el modelo no declara |
+| Sensores de seguridad y presencia | Contacto puerta/ventana, movimiento, ocupación, fuga, humo y CO, con avisos | Cuenta en la nube para el estado actual | **Parcial.** `ContactSensorState`, `Occupancy`, `MotionDetected`, `LeakState`, `SmokeDetected`, `CODetected` y `Reachable` quedan `genericBool` de solo lectura (`Aqara.swift:1008`): se ven como interruptor deshabilitado con el código crudo en «Más controles», sin sección de presencia ni nombre en español, y ocupación no alimenta la capacidad `.presence` que la familia ya sabe pintar. Sin eventos ni historial | Presencia semántica y sensores booleanos como dato legible (abierto/cerrado, fuga sí/no); eventos solo con vía constatada |
+| Botones, mandos y cubo | Pulsación corta/larga/doble, giro y gestos como disparadores | Cuenta en la nube en la oficial para automatizar; como estado consultable no consta | **Ausente.** Ningún mapeo de pulsación/gesto en `mapDevice` (buscado en `Aqara.swift`: solo los traitCode citados en esta sección); si un modelo declara algún trait de evento entrará genérico o `unknown` sin significado. Sin automatización propia de Aqara (fila siguiente) un botón aquí no hace nada | No prometerlo sin vía de eventos constatada; como mucho, enseñar lo que declare sin inventar el gesto |
+| Cerradura: estado y desbloqueo a distancia | Ver si está cerrada y abrir/cerrar desde la app | Cuenta en la nube vía traits, con confirmación expresa | **Parcial, mejorado en local y pendiente de push y de cuenta real** (2027-01-01, sobre `06cef1e`). Ya existía: `LockState` a capacidad de cerradura y `setLock(false)` usando `RemoteUnlock` (`Aqara.swift:843`), con confirmación en la familia y rechazo del proveedor sin ella (`isSensitive`, `:224`; `perform`, `:782`). Defectos corregidos en local: los genéricos sensibles (`RemoteUnlock` sin estado, `P2PCaptureEnabled`) se pintaban sin confirmación y el proveedor los rechazaba siempre, porque `raw["accionesSensibles"]` (`:1040`) no lo consumía nadie; ahora «Más controles» en iOS y Mac pide confirmación si el código está en esa lista, con título legible. Además la cerradura ya es escribible si solo declara `RemoteUnlock` escribible, y `CameraActiveStatus`/`RemoteUnlock` no se duplican como genéricos cuando ya están en su sección. En la privada una cerradura entra `unknown` | Subirlo, compilar y probar con cerradura real; cerrar cuando solo hay desbloqueo puede fallar y debe decirse claro |
+| Cerradura: credenciales y usuarios | Huella, PIN, tarjeta NFC, contraseñas temporales y gestión de usuarios con permisos | No consta vía; exige proximidad e identidad, y es lo más sensible de la cuenta | **Ausente.** Ninguna llamada de credenciales en ambos proveedores (buscado «fingerprint», «PIN», «NFC», «password» de cerradura: nada). Coincide con el catálogo: «credenciales fuera» | No tocarlo sin vía constatada y revisión de seguridad; decir que se gestiona en Aqara Home |
+| Cámara: controles | Privacidad, captura, visión nocturna, detección y seguimiento según modelo | Cuenta en la nube vía traits para lo declarado | **Parcial, mejorado en local** (2027-01-01, pendiente de push). Privacidad: `CameraActiveStatus` a sección Cámara con confirmación (`mapDevice`, `Aqara.swift:994`; `setCameraPrivacy`, `:860`), ya sin duplicado genérico. Captura: `P2PCaptureEnabled` genérico sensible, ahora con confirmación en local. Visión nocturna y detección de movimiento: `setCameraNightVision`/`setCameraMotionDetection` lanzan «sin trait de cámara equivalente» (`:861`) y la capacidad de cámara los emite siempre `nil`; PTZ y seguimiento sin mapeo (`panTilt: false` fijo) aunque haya modelos PTZ | Mapear solo traits que un modelo real declare, con su nombre comprobado; no inventar equivalencias |
+| Cámara y videoportero: vídeo en directo | Directo, audio bidireccional y llamada al timbre en la app oficial | No consta vía en la nube para terceros: la Open API no da vídeo y la privada tampoco; RTSP/ONVIF de algunos modelos es vía local, descartada por la regla de nada en local | **Ausente, y dicho en la interfaz.** `videoURL` lanza `AqaraError.videoNoDisponible` en ambos proveedores (`Aqara.swift:893`, `AqaraCuenta.swift:286`); el texto de conexión avisa «La API oficial no ofrece vídeo en directo» (`ProveedoresDirectosView.swift:667`). Sin instantánea (`snapshotImage` no implementado, hereda `nil`) ni audio | Es el hueco mayor de la marca junto a la identidad; solo con vía en la nube constatada, sin fingir imagen |
+| Grabaciones, eventos e historial de cámara | Reproducir microSD o nube, línea de tiempo y descargar clips | Tarjeta en la cámara o nube con plan; vía para terceros no consta | **Ausente.** `lastRecordingURL` y `doorEvents` no implementados (heredan vacío/`nil` de `Proveedor.swift`); ninguna llamada de grabación en ambos proveedores (buscado «record», «playback», «timeline»: nada) | No prometerlo sin vía constatada; decir que se ve en Aqara Home |
+| Sistema de alerta y sirena del hub | Modos 24/7, en casa, fuera y noche, con sensores disparadores y sirena | Cuenta en la nube en la oficial; vía para terceros no consta en las fuentes revisadas | **Ausente.** Sin capacidad de alarma ni sirena emitida por Aqara (buscado «alarm», «siren», «security» en ambos proveedores: nada); si un hub declara algún trait de modo entrará genérico sin semántica, y la familia ya tiene sección Alarma/Sirena que Aqara nunca alimenta | Solo con trait de modo comprobado en cuenta real; armar/desarmar siempre con confirmación |
+| Automatización y escenas | Automatizaciones por sensor, hora o estado y escenas de varios accesorios | Cuenta en la nube en la oficial; vía para terceros no consta en las fuentes revisadas | **Ausente.** `deviceAutomations` no implementado (hereda vacío) y ninguna llamada de escenas/automatización en ambos proveedores (buscado «scene», «automation»: nada). Las automatizaciones propias de House Control entre marcas son otro sistema y no se cuentan aquí | No inventar el formato: o vía constatada o automatización propia diciendo que no es la de Aqara |
+| Horarios y temporizador | Encender/apagar y tareas a horas fijas por dispositivo | Cuenta en la nube en la oficial; no consta vía | **Ausente.** Buscado «timer», «schedule», «horario» en ambos proveedores: nada. Si un modelo declara un trait de temporizador, entra genérico sin semántica de horario | Igual que automatización: sin formato constatado no se escribe |
+| Notificaciones e historial de eventos | Avisos de movimiento, puerta, fuga y batería en el teléfono | Push exige registrar el cliente en Aqara; no consta vía | **Ausente.** Sin registro push ni eventos sondeados visibles (buscado «notification» en ambos proveedores: nada); el sondeo de estado con cuota (`intervaloSondeoRecomendado`, `Aqara.swift:495`) no genera avisos | Primero avisos dentro de la app desde el sondeo, si se decide; push real sin vía constatada no se promete |
+| Compartir hogar y miembros | Invitar a familia con rol administrador/miembro y permisos de dispositivos de seguridad | Cuenta en la nube en la oficial; no consta vía | **Ausente.** Ninguna llamada de compartir en ambos proveedores (buscado «share», «invite», «member»: nada). Lo compartido *con* el usuario puede venir en el listado, sin distinguirlo | Decir que se comparte en Aqara Home; invitar desde aquí solo con vía constatada |
+| Renombrar, mover y eliminar en la cuenta | Cambiar nombre/habitación y dar de baja el accesorio | Cuenta en la nube en la oficial; no consta vía | **Ausente en la cuenta.** Ninguna escritura de nombre/baja en ambos proveedores. En House Control sí se reorganiza en casas propias sin tocar la cuenta (`Casas.swift`) | No confundir organización propia con la de la cuenta en la interfaz |
+| Firmware | Ver versión y actualizar hub y accesorios desde la app | Cuenta en la nube en la oficial; no consta vía segura para terceros | **Ausente.** La versión se lee (`firmwareVersion` en `parseDevice`, `Aqara.swift:561`, y entra en la clave de caché de configuración) pero no se enseña en Datos ni hay actualización (buscado «firmware» en ambos proveedores: solo esa lectura) | Enseñar la versión ya leída es cerrable sin inventar nada; actualizar, guiar a Aqara Home |
+| Hub, hijos y Matter de terceros | El hub enlaza Zigbee/Thread y dispositivos Matter de otras marcas en Aqara Home | Cuenta en la nube para lo que la cuenta liste | **Parcial.** Hijos con `parentDid` (`parseDevice`) y configuración Matter por did (`spec.query.specdevice.config`, `loadConfigurations`) entran como dispositivos con sus traits; no hay vista de hub con sus hijos ni de salud de la malla, y un Matter de terceros solo tendrá los traits que la Open API declare. En la privada todo entra plano por modelo | Agrupar hijos bajo su hub en la interfaz si el listado real lo confirma |
+| Voz y terceros | Alexa, Google Home, Apple Home y demás enlaces desde la cuenta | Acuerdo/identidad de cada tercero | **Ausente y fuera de alcance.** Ningún enlace en el código; House Control no sustituye el enlace de la cuenta Aqara con esos ecosistemas | Decirlo si se pregunta; no es función cerrable aquí |
+
+### Conteo Aqara (31 funciones)
+
+- **Hecho en código (0):** ninguna función está completa en las dos vías ni
+  sin identidad inyectada; lo más cercano, control por traits de la Open
+  API, queda parcial por rangos de reserva y por no ser la vía principal
+  en iOS.
+- **Parcial (17):** inicio de sesión, código de verificación, sesión
+  guardada, listado, casas/habitaciones, control por traits, luz, color,
+  interruptores/enchufes, energía, cortina, termostato, sensores
+  ambientales, sensores de seguridad, cerradura estado/desbloqueo, cámara
+  controles y hub/hijos/Matter. Aparte, **controles sensibles con confirmación hechos
+  en local** el 2027-01-01 y pendientes de push, dentro de las filas de
+  cerradura y cámara. Todo sin verificar con cuenta real.
+- **Cliente sin interfaz (0):** tras el cierre local, lo que el cliente
+  sabe escribir ya se puede pedir desde la familia; falta subirlo.
+- **Ausente (14):** añadir dispositivo, AC por infrarrojos, botones,
+  credenciales de cerradura, vídeo en directo, grabaciones, sistema de
+  alerta, automatización/escenas, horarios, notificaciones, compartir,
+  renombrar/eliminar en la cuenta, firmware y voz/terceros. Dentro de
+  filas parciales quedan además ausentes el histórico de energía, el
+  historial de sensores y la llamada de videoportero, sin fila propia.
+  0 + 17 + 14 = 31 filas contadas mecánicamente.
+
+### Siguiente paso de mayor valor en Aqara
+
+Subir en commit independiente lo de esta pasada (confirmación de genéricos
+sensibles en iOS/Mac, cerradura escribible por desbloqueo remoto y sin
+duplicados genéricos en `Aqara.swift`, con esta sección de matriz), compilar
+en Xcode y probarlo con una cuenta Aqara real con identidad inyectada. El
+siguiente cierre sin inventar payload es enseñar como dato legible lo que
+hoy se pinta como control deshabilitado o código crudo: sensores booleanos
+(contacto, fuga, humo, CO, ocupación como presencia) y la versión de
+firmware ya leída, en el supercomponente de familia. Después, quitar los
+rangos de reserva no declarados. El bloqueo de fondo sigue siendo la
+identidad: sin identidad propia o inyectada, Aqara no entra solo con la
+cuenta, y la vía privada además no restaura sesión al reiniciar; decidir
+una sola vía principal entre iOS y Mac vale más que cualquier control
+suelto. El vídeo en directo no tiene vía en la nube constatada y va
+después, si aparece.
+
+### Fuentes Aqara
+
+Ficha, producto y foro oficiales (URLs literales de la búsqueda, 2027-01-01):
+
+- Ficha oficial Aqara Home en Google Play (controlar, hogares/habitaciones, brillo, consumo, temperatura/humedad/presión, fuga, movimiento, automatizaciones con temporizador, escenas): https://play.google.com/store/apps/details?id=com.lumiunited.aqarahome.play&hl=es
+- Ficha oficial Aqara Home en App Store (lo anterior y Siri/HomeKit): https://apps.apple.com/pa/app/aqara-home/id1248669703?platform=ipad
+- Cámara hub G350 (directo, audio bidireccional, detección, microSD/NAS/nube, hub Zigbee/Matter): https://eu.aqara.com/es-eu/products/camera-hub-g350-paquete-2
+- Cámara hub G2H Pro (directo, audio bidireccional, modos de seguridad, microSD/NAS, zonas): https://eu.aqara.com/es-eu/products/camera-hub-g2h-pro
+- Videoportero G410 (directo, llamada, microSD, hub Matter/Zigbee, RTSP solo con cable): https://eu.aqara.com/es-eu/products/aqara-timbre-videoportero-g410
+- Cerradura U200 (huella, PIN, NFC, contraseñas temporales, usuarios, estado en la app): https://eu.aqara.com/es-eu/products/aqara-smart-lock-u200
+- Termostato de radiador W600 (horarios, geovalla, ventana abierta, sensor externo): https://eu.aqara.com/es-eu/products/radiador-termostato-w600
+- Hub M3 (IR 360° con aprendizaje, termostato de AC con sensor, sirena/altavoz, Matter de terceros): https://eu.aqara.com/es-eu/products/aqara-smart-hub-m3
+- Compartir con familia, roles y permisos de seguridad (foro oficial Aqara): https://forum.aqara.com/t/how-can-i-share-devices-with-other-users-family-members-through-the-aqara-home-app/1007
+- Modos del sistema de alerta 24/7, en casa, fuera y noche (foro oficial Aqara): https://forum.aqara.com/t/home-away-night-mode-without-home-guardian/370496
+
+Del repositorio: `docs/catalogo-ramas-producto.md` (10 ramas Aqara; da por
+«cubierto» iluminación con color y sensores, que el código no sostiene:
+color sin semántica y sensores de seguridad como `genericBool`, como dice
+su propio detalle «16 traitCode semánticos; seguridad como genericBool»),
+`docs/matriz-paridad-familias.md` (Aqara cámara/PTZ, cerradura, persiana,
+sensores y concentrador Matter/Zigbee), `docs/plan-espanol-integraciones-directas.md`
+(por qué Aqara aún pide claves: puerta oficial con identidad registrada y
+puerta privada con identidad secreta de la app) y
+`docs/fuentes-home-assistant.md` (sin integración oficial de nube Aqara en
+Home Assistant; las vías abiertas son locales o de proyecto propio, no
+contrato nativo).
