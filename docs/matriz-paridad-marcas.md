@@ -1047,7 +1047,7 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
   | `temperatureMeasurement` / `relativeHumidityMeasurement` / `battery` | `temperature` / `humidity` / `battery` | unidad del estado o °C/% por defecto |
   | `powerMeter` / `energyMeter` / `voltageMeasurement` / `currentMeasurement` | `energy` (potencia/consumo/tensión/corriente) | unidad del estado o W/kWh/V/A |
   | `lock` (`lock`; `lock`/`unlock`, con confirmación) | `lock` | `locked`/`unlocked` |
-  | `windowShade`/`windowShadeLevel` (`shadeLevel`) | `cover` | 0–100; la escritura va siempre a `windowShade.setShadeLevel` |
+  | `windowShadeLevel` (`shadeLevel`; `setShadeLevel`) y `windowShade` (estado `open`/`closed`…) | `cover` | 0–100 (0 cerrada, 100 abierta); escribible solo si declara `windowShadeLevel`, a la que va la escritura y de la que se relee la confirmación; solo `windowShade` se enseña sin escribir y sin duplicar si el componente declara ambas |
   | `fanSpeed` (`fanSpeed`; `setFanSpeed`) | `fan` | el código impone 0–4 sin que el estado lo declare |
   | `videoCamera`/`videoStream`/`imageCapture` | `camera` (sin ajustes) | directo solo si el estado trae URL HTTPS |
   | `thermostat*` (consigna calefacción/refrigeración, modo, estado) | `thermostat` | consigna impuesta 5–35; modos solo si `supportedThermostatModes` viene en el estado |
@@ -1077,7 +1077,7 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
 | Sensores de seguridad y presencia | Contacto, movimiento, humo, CO, agua y presencia | Cuenta en la nube, solo si el estado los trae | **Parcial.** Presencia tipada («hay alguien/sin nadie»); el resto cae a interruptores genéricos de solo lectura por atributo, con título crudo tipo «Main:motionSensor:motion» en «Más controles» y sin distinguir el atributo principal de los secundarios. Sin avisos (fila de notificaciones) | Nombre legible por capacidad/atributo sin cambiar el código enviado y solo el atributo principal; probar con sensores reales |
 | Cerradura | Bloquear y desbloquear desde cualquier sitio | Cuenta en la nube, solo si declara `lock` | **Hecho en código.** Capacidad `lock` escribible con confirmación sensible en el supercomponente y segunda confirmación en el proveedor (`accionSensibleSinConfirmar` si no viene confirmada); escritura `lock.lock/unlock` y relectura | Probar con cerradura real; el interruptor genérico «Cerrada» es la forma actual de enseñarlo |
 | Códigos y usuarios de cerradura | Códigos de acceso, usuarios y registro de aperturas | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** `lockCodes` y afines no se mapean: entrarían como genérico de solo lectura o `unknown` | Nunca sin vía y confirmación expresa; mientras, en la oficial |
-| Persiana y cortina | Abrir, cerrar, parar, posición y posición marcada | Cuenta en la nube, solo si declara persiana | **Parcial.** Posición 0–100 con deslizador en el supercomponente, pero la escritura va siempre a `windowShade.setShadeLevel`: un dispositivo que solo declare `windowShadeLevel` (donde vive `setShadeLevel`) puede rechazarla, y abrir/cerrar/parar (`windowShade.open/close/pause`) y la posición marcada no se ofrecen | Escribir en la capacidad que el dispositivo declare y ofrecer abrir/cerrar/parar solo si los declara; probar con motor real y sentido del porcentaje |
+| Persiana y cortina | Abrir, cerrar, parar, posición y posición marcada | Cuenta en la nube, solo si declara persiana | **Parcial, con cierre local el 2027-01-01 pendiente de push.** Antes la escritura iba siempre a `windowShade.setShadeLevel`, comando que no vive ahí (`windowShade` solo declara abrir/cerrar/pausar y su estado en texto; `setShadeLevel` y el atributo `shadeLevel` 0–100 son de `windowShadeLevel`, según la referencia oficial), así que el deslizador fallaba también en las que solo declaran el nivel, la confirmación se releía de la capacidad equivocada y declarar ambas duplicaba la persiana. Ahora la posición se escribe y se confirma en `windowShadeLevel` solo si el dispositivo la declara, sin duplicar; solo `windowShade` se enseña sin escribir, con posición únicamente en los extremos que su estado afirma (abierta/cerrada). Abrir/cerrar/parar (`windowShade.open/close/pause`) y la posición marcada (`windowShadePreset`) siguen sin ofrecerse: no hay acción común de abrir/cerrar en el supercomponente | Ofrecer abrir/cerrar/parar y posición marcada solo si los declara, con acción común; probar con motor real y sentido del porcentaje |
 | Termostato y aire acondicionado | Consigna, modo, ventilador y temperatura actual | Cuenta en la nube, solo si declara termostato/aire | **Parcial.** Consigna con rango impuesto 5–35 (el estado no declara el de cada aparato), escritura a calefacción si existe esa capacidad y si no a refrigeración, modos solo si `supportedThermostatModes` viene en el estado y con el valor crudo en el selector; modo de ventilador y modos de aire como genéricos escribibles con título crudo y valores de `supported*` si vienen | Rango y modos desde la definición de la capacidad, nombres legibles y consigna de aire sin preferir calefacción a ciegas; probar con termostato y aire reales |
 | Ventilador | Encender, apagar y velocidad | Cuenta en la nube, solo si declara `fanSpeed` | **Parcial.** Velocidad con rango impuesto 0–4 y encendido por `switch`; si el ventilador declara otro máximo, el deslizador miente | Rango desde la definición de la capacidad; probar con ventilador real |
 | Electrodomésticos (lavadora, secadora, lavavajillas, horno) | Programa, fase, tiempo restante, arrancar, pausar y reanudar | Cuenta en la nube, solo lo declarado | **Parcial.** Programa, fase y compartimentos se leen y se enseñan en el supercomponente, pero `canPause`/`canResume` se ponen a verdadero siempre y los botones Pausar/Reanudar envían acciones que el proveedor no mapea (`pauseAppliance` cae en «acción no mapeada»): botones que fallan. Cambiar programa y arrancar: ausentes. El tiempo de fin se usa como fase de respaldo, no como tiempo restante | No enseñar Pausar/Reanudar sin comando declarado que los respalde; programa/arranque solo con capacidades y confirmación constatadas; probar con electrodoméstico real |
@@ -1111,7 +1111,8 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
 - **Parcial (14):** cuenta/conexión (identidad y plan necesarios),
   ubicaciones/habitaciones (solo lectura), temperatura de blanco (rango
   impuesto), sensores de seguridad/presencia (títulos crudos), persiana
-  (escritura a una sola capacidad), termostato/aire (rango impuesto y modos
+  (posición ya en la capacidad declarada; sin abrir/cerrar/parar ni posición
+  marcada), termostato/aire (rango impuesto y modos
   crudos), ventilador (rango impuesto), electrodomésticos (botones de
   pausa que fallan), frigorífico/compartimentos (consigna sin pantalla),
   TV/altavoz volumen y silencio (silencio crudo), cámara en directo (solo
@@ -1131,15 +1132,15 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
 
 ### Siguiente paso de mayor valor en SmartThings
 
-Subir en commit independiente lo de esta pasada (conversión de color en
-`SmartThings.swift` con esta sección de matriz), compilar en Xcode y
-probarlo con la cuenta y una luz RGB reales de Andres, comprobando de paso
-si su cuenta puede conectar hoy (identidad y plan) o sigue bloqueada como
-dice la pantalla. El siguiente cierre sin inventar payload es la fila de
-cliente sin interfaz: pedir `r:scenes:*` y ofrecer las escenas de la cuenta
-en pantalla propia por ubicación; después, no enseñar Pausar/Reanudar de
-electrodoméstico sin comando que los respalde y escribir la persiana en la
-capacidad que declare. De fondo quedan la identidad/plan con callback
+Subir en commit independiente lo de esta pasada (conversión de color y
+posición de persiana en la capacidad declarada en `SmartThings.swift`, con
+esta sección de matriz), compilar en Xcode y probarlo con la cuenta, una luz
+RGB y una persiana reales de Andres, comprobando de paso si su cuenta puede
+conectar hoy (identidad y plan) o sigue bloqueada como dice la pantalla. El
+siguiente cierre sin inventar payload es la fila de cliente sin interfaz:
+pedir `r:scenes:*` y ofrecer las escenas de la cuenta en pantalla propia por
+ubicación; después, no enseñar Pausar/Reanudar de electrodoméstico sin
+comando que los respalde. De fondo quedan la identidad/plan con callback
 HTTPS, leer la definición de cada capacidad para rangos y comandos reales
 con aviso de capacidades extra, y rutinas/notificaciones, sin vía constatada
 en el código. Siguiente marca de la matriz: **Ariston NET**.
@@ -1176,6 +1177,11 @@ las páginas abiertas, 2027-01-01):
   JavaScript y en esta pasada solo se comprobó su existencia y título, no el
   detalle de cada capacidad):
   https://developer.smartthings.com/docs/devices/capabilities/capabilities-reference
+- Referencia oficial Home API, comprobada el 2027-01-01 para la persiana
+  (`windowShade`: comandos abrir/cerrar/pausar y estado en texto;
+  `windowShadeLevel`: `setShadeLevel` y `shadeLevel` entero 0–100, 0 cerrada
+  y 100 abierta; `windowShadePreset`: posición marcada):
+  https://developer.smartthings.com/docs/home-api/home-api-reference
 
 Del repositorio: `docs/catalogo-ramas-producto.md` (12 ramas, 142 categorías
 y 138 capabilities contadas), `docs/matriz-paridad-familias.md` y

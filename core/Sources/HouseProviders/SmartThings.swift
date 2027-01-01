@@ -775,8 +775,15 @@ public actor SmartThingsProvider: DeviceProvider {
             }
             return try command("lock", isLocked ? "lock" : "unlock")
         case .setCoverPosition(let value):
+            // `setShadeLevel` vive en `windowShadeLevel`, no en
+            // `windowShade` (esa solo declara abrir/cerrar/pausar): enviarlo
+            // a `windowShade` hacía fallar el deslizador siempre, y buscar
+            // ese componente rechazaba las persianas que solo declaran el
+            // nivel. Sin `windowShadeLevel` declarado no hay posición que
+            // escribir y se dice, sin inventar el comando en otra capacidad.
             return try command(
-                "windowShade", "setShadeLevel", [Int(min(100, max(0, value)))]
+                "windowShadeLevel", "setShadeLevel",
+                [Int(min(100, max(0, value)))]
             )
         case .setFanPower(let isOn):
             return try command("switch", isOn ? "on" : "off")
@@ -861,7 +868,10 @@ public actor SmartThingsProvider: DeviceProvider {
             return value("lock", "lock")?.stringValue
                 == (isLocked ? "locked" : "unlocked")
         case .setCoverPosition(let target):
-            guard let current = value("windowShade", "shadeLevel")?.numberValue
+            // La posición vive en `windowShadeLevel.shadeLevel`; leerla de
+            // `windowShade` dejaba el comando sin confirmar nunca.
+            guard let current = value("windowShadeLevel", "shadeLevel")?
+                .numberValue
             else { return false }
             return abs(current - target) < 1
         default:
@@ -976,12 +986,35 @@ public actor SmartThingsProvider: DeviceProvider {
                         isLocked: text("lock").map { $0 == "locked" },
                         writable: true
                     ))
-                case "windowShade", "windowShadeLevel":
+                case "windowShadeLevel":
+                    // Única capacidad con posición escribible: atributo
+                    // `shadeLevel` 0–100 (0 cerrada, 100 abierta) y comando
+                    // `setShadeLevel`, según la definición oficial.
                     capabilities.append(.cover(
                         code: code("shadeLevel"),
                         position: number("shadeLevel"),
                         range: 0...100, writable: true
                     ))
+                case "windowShade":
+                    // Solo abrir/cerrar/pausar y estado en texto
+                    // (`open`/`closed`/`partially open`…), sin nivel: no se
+                    // le inventa un deslizador escribible. Si el mismo
+                    // componente declara el nivel, esa fila ya representa la
+                    // persiana y esta no se duplica; si no, se enseña la
+                    // posición solo en los extremos que el estado afirma
+                    // (abierta 100, cerrada 0) y sin escribir.
+                    if !comp.capabilities.contains("windowShadeLevel") {
+                        let posicion: Double? = switch text("windowShade") {
+                        case "open": 100
+                        case "closed": 0
+                        default: nil
+                        }
+                        capabilities.append(.cover(
+                            code: code("windowShade"),
+                            position: posicion,
+                            range: 0...100, writable: false
+                        ))
+                    }
                 case "fanSpeed":
                     capabilities.append(.fan(
                         isOn: nil, speed: number("fanSpeed"),
