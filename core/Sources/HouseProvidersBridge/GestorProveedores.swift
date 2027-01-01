@@ -692,6 +692,18 @@ public final class GestorProveedoresDirectos: ObservableObject {
             deviceID: dispositivoID, query: consulta)
     }
 
+    /// Eventos activos ahora mismo en una mirilla/timbre/cámara, si
+    /// su marca los expone. Vacío si no hay marca conectada; se
+    /// enseña dentro de la app, no es un aviso push.
+    public func eventosActivosPuerta(
+        marca: ProviderID, dispositivoID: String
+    ) async throws -> [DoorEvent] {
+        guard let proveedor = await coordinador.proveedor(marca: marca) else {
+            return []
+        }
+        return try await proveedor.activeDoorEvents(deviceID: dispositivoID)
+    }
+
     /// URL temporal de la última grabación, si la cuenta la da.
     /// Nil sin marca conectada o sin grabación reproducible.
     public func ultimaGrabacionURL(

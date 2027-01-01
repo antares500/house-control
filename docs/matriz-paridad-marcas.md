@@ -60,25 +60,26 @@
 
 | # | Marca | Estado de su sección |
 |---|---|---|
-| 1 | Ring | Sección completa abajo, verificada contra la cabeza `06cef1e`; instantánea/historial/última grabación hechos en local el 2027-01-01, pendientes de push y de cuenta real |
-| 2 | Xiaomi | Sección completa abajo, verificada contra la cabeza `06cef1e`; acciones MIoT con botón hechas en local el 2027-01-01, pendientes de push y de cuenta real |
-| 3 | Aqara | Sección completa abajo, verificada contra la cabeza `06cef1e`; controles sensibles con confirmación hechos en local el 2027-01-01, pendientes de push, de identidad y de cuenta real |
-| 4 | Roborock | Sección completa abajo, verificada contra la cabeza `06cef1e`; error del robot visible en cualquier estado hecho en local el 2027-01-01, pendiente de push y de cuenta real |
-| 5 | Philips Hue | Sección completa abajo, verificada contra la cabeza `06cef1e`; movimiento y batería del sensor hechos en local el 2027-01-01, pendientes de push y de bridge real; sin cuenta Hue: excepción local frente a «todo en las apps» |
-| 6 | Tapo | Sección completa abajo, verificada contra la cabeza `06cef1e`; selector de color hecho en local el 2027-01-01, pendiente de push, de identidad de aplicación y de cuenta real |
-| 7 | Tuya | Sección completa abajo, verificada contra la cabeza `06cef1e`; grabación y patrulla de cámara hechas en local el 2027-01-01, pendientes de push, de identidad de aplicación y de cuenta real |
-| 8 | SmartThings | Sección completa abajo, verificada contra la cabeza `64025a4`; color de luz hecho en local el 2027-01-01, pendiente de push, de identidad/plan de API y de cuenta real |
-| 9 | Ariston NET | Sección completa abajo (27 funciones), verificada contra la cabeza `5227e35` con el cliente real; modo de circuito y consigna de termo sin rango declarado hechos en local el 2027-01-01, pendientes de cuenta real |
-| 10 | 4HEAT | Sección completa abajo, verificada contra la cabeza `5227e35` en el árbol entregado a esta tanda; familia caldera como tipo completo y aviso de capacidades extra hechos en local el 2027-01-01, pendientes de integración, de push y de cuenta/caldera real |
+| 1 | Ring | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: eventos activos de cámara/timbre dentro de la app; sirena tipada ya en código; pendiente compilar y cuenta real |
+| 2 | Xiaomi | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: medición completa del enchufe (potencia, consumo acumulado, tensión, corriente); modos MIoT enumerados ya en código; pendiente compilar y cuenta real |
+| 3 | Aqara | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: sensores de puerta/presencia y seguridad legibles; color Hue/Saturation ya en código; pendiente compilar, identidad y cuenta real |
+| 4 | Roborock | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: mapa en solo lectura en la hoja del aspirador; pendiente compilar y cuenta/robot reales |
+| 5 | Philips Hue | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: enchufe Hue como enchufe por arquetipo declarado; blanco con rango `mirek_schema` ya en código; sin cuenta Hue, excepción local |
+| 6 | Tapo | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: extras declarados no mapeados siempre visibles en solo lectura con aviso; detección/privacidad/PTZ ya en código; pendiente compilar y cuenta real |
+| 7 | Tuya | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: «al volver la corriente» (`relay_status`) legible y con confirmación; cuenta atrás ya en código; pendiente compilar y cuenta real |
+| 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: directo de cámara `videoStream` en iOS y Mac; persiana `windowShadeLevel` ya en código; pendiente compilar, identidad/plan y cuenta real |
+| 9 | Ariston NET | Sección completa abajo (27 funciones), verificada contra `be08bd9` e integrada el 2027-01-01: impulsión, reducida y exterior enseñadas y títulos legibles; pendiente compilar y cuenta real |
+| 10 | 4HEAT | Sección completa abajo, verificada contra el cliente real en `be08bd9` e integrada el 2027-01-01: potencia y alarma en la sección Caldera sin rangos inventados y aviso sin mapa; pendiente compilar y cuenta/caldera reales |
 
 ---
 
 ## 1. Ring
 
-Verificado contra el código en la cabeza `06cef1e6d536e0eacb9e9ba8e96b427b96a992f4`
-(rama `espanol-integraciones-directas`). Archivos descargados y comprobados
-por blob SHA contra el remoto: `core/Sources/HouseProviders/Ring.swift`
-(883 líneas), `Familias.swift`, `Capacidades.swift`,
+Verificado contra el código en la cabeza `be08bd9b9d89204fabf4734456df3228c40c7927`
+(rama `espanol-integraciones-directas`), más el cierre local de eventos
+activos descrito en la fila de notificaciones (2027-01-01, pendiente de
+integración). Archivos de la base parcial revisados:
+`core/Sources/HouseProviders/Ring.swift` (977 líneas tras ese cierre), `Familias.swift`, `Capacidades.swift`,
 `CapacidadesAmpliadas.swift`, `VariantesCamara.swift`, `Proveedor.swift`,
 `Modelos.swift`, `MapeadorFunciones.swift`,
 `core/Sources/HouseProvidersBridge/{FabricaProveedores,CredencialesProveedores,GestorProveedores,ServicioProveedorDirecto}.swift`,
@@ -96,29 +97,75 @@ línea 227) y un `hardware_id` estable. Es decir: casi todo es «cuenta en la
 nube», pero con identidad de la app oficial, no con una identidad propia de
 House Control; puede cambiar sin aviso y no hay control local.
 
+### Cómo se obtiene el listado y qué declara la API (ORM)
+
+- **Listado real manda:** tras OAuth y `POST /clients_api/session`,
+  `discoverDevices()` (`Ring.swift:366`) pide `GET /clients_api/ring_devices`
+  y recorre **todas** las categorías que devuelva la cuenta, sin lista
+  cerrada: cada clave con un array entra como familia (`doorbots`,
+  `authorized_doorbots`, `stickup_cams`, `chimes`, `other` y cualquier
+  categoría nueva). De cada elemento se leen `id`, `kind`,
+  `description`/`name`, `location_id`, `online` y el payload completo, que
+  se conserva crudo en `ProviderDevice.raw` (`Modelos.swift`) para no
+  perder lo que aún no se mapea.
+- **Ramas/tipos conocidos:** vídeo si la familia es `doorbots`,
+  `authorized_doorbots` o `stickup_cams`, o `kind == intercom_handset_video`;
+  intercom si `kind` empieza por `intercom_handset` o hay
+  `settings.intercom_settings`; Chime si la familia es `chimes`. Un tipo
+  nuevo dentro de una familia de vídeo conocida entra con las capacidades
+  que declare; una categoría nueva entra como dispositivo genérico con
+  capacidad `unknown` (código = `kind` o familia) si nada más se puede
+  mapear, sin control inventado. Prueba de fuego parcial: se lista y se
+  conserva, pero su control exige mapear lo que declare.
+- **Qué declara la API y mapeo al ORM** (`makeRecord`, `Ring.swift:405`):
+  `settings.motion_detection_enabled` → `.camera(motionDetection:)` (o
+  genérico `ring_motion_detection` fuera de vídeo);
+  `features.show_recordings` → `.camera(recording:)`; familias de vídeo e
+  Intercom con vídeo → `.doorViewer(hasEventHistory, hasSnapshot,
+  hasActiveEvents)`; `battery_life`/`battery_life_2` (mínimo) →
+  `.battery` en %; `health.latest_signal_strength` o
+  `wifi_signal_strength` → sensor `wifi_rssi` en dBm; `led_status` →
+  `.power(code: "ring_light")`; `siren_status.seconds_remaining` →
+  capacidad tipada `.siren` en esta cabeza (ver su fila); `settings.doorbell_volume` → genérico `ring_volume` **sin rango
+  declarado** y `settings.volume` de Chime → `ring_volume` con rango
+  0–11 conservado; `settings.chime_settings.enable` → genérico
+  `ring_in_home_chime`; familia `chimes` → enum `ring_chime_sound` con
+  valores declarados `ding`/`motion`; intercom → `.lock` con código
+  `ring_intercom_open`; `subscribed_motions` → genérico de solo lectura
+  `ring_motion_events` (capacidad que la API declara y la interfaz solo
+  cataloga en «Más controles», sin escritura inventada).
+- **Acciones solo si constan:** `perform` (`Ring.swift:729`) rechaza con
+  error claro lo que el payload no declara (luz sin `led_status`, sirena
+  sin `siren_status`, volumen fuera de 0–11 en Chime, cerrar el intercom).
+  Eventos: historial `GET /clients_api/doorbots/<id>/history`, activos
+  `GET /clients_api/dings/active`, instantánea e última grabación como
+  dicen sus filas; la fecha de un evento solo se acepta si consta en
+  formato conocido y un evento activo solo se atribuye si su `doorbot_id`
+  coincide con el dispositivo.
+
 | Función de la app Ring | Qué hace | ¿Se puede aquí? | Estado verificado contra el código | Qué falta |
 |---|---|---|---|---|
 | Inicio de sesión y verificación en dos pasos | Entrar con correo y contraseña; código de seis dígitos por SMS, app de autenticación o WhatsApp al entrar en un dispositivo nuevo | Cuenta en la nube, con identidad de la app oficial; se pide lo mismo que en la app oficial | **Hecho en código.** `RingProvider.login(username:password:code:)` (`Ring.swift:257`): `grant_type=password` contra `https://oauth.ring.com/oauth/token`; HTTP 412 → `RingError.necesitaCodigoVerificacion` y reintento con cabeceras `2fa-support`/`2fa-code`. Interfaz: correo, contraseña y código en `ios/Sources/ProveedoresDirectosView.swift:461` y gemela de Mac `:514`; orquestación en `GestorProveedores.conectarRing` (`GestorProveedores.swift:1083`) | Probar con cuenta real; aprobación por notificación push y clave de acceso de la app oficial: no consta vía y no están |
 | Sesión guardada y renovación | No volver a pedir la contraseña en cada arranque | Cuenta en la nube | **Hecho en código.** `connect()`/`refreshAccessToken()` (`Ring.swift:280`, `:312`) con `grant_type=refresh_token`; cada rotación se persiste vía `onSessionUpdated` (`RingSession` con refresh token + `hardwareID`); la contraseña no se guarda (`CredencialesRing` solo guarda el identificador de hardware, `CredencialesProveedores.swift:151`); sesión creada con `POST /clients_api/session` (`Ring.swift:297`) | Probar con cuenta real que la rotación sobrevive a reinicios sin llenar los dispositivos autorizados |
 | Listado de dispositivos | Ver todos los dispositivos de la cuenta: videotimbres, cámaras, Chime, Intercom y compartidos | Cuenta en la nube | **Hecho en código.** `discoverDevices()` (`Ring.swift:366`): `GET /clients_api/ring_devices`, itera todas las categorías que devuelva la cuenta sin lista cerrada (`doorbots`, `authorized_doorbots`, `stickup_cams`, `chimes`, `other` y cualquier categoría nueva entra como genérica) y mapea capacidades en `makeRecord` (`:405`) | Probar con cuenta real; las categorías sin mapeo (Alarm, Smart Lighting) entran sin control, ver filas de abajo |
-| Ubicaciones | Agrupar dispositivos por ubicación/casa y cambiar entre ubicaciones | Cuenta en la nube | **Parcial.** Solo se guarda el identificador crudo: `homeName` = `location_id` tal cual (`Ring.swift:496`); no hay llamada de ubicaciones en todo `Ring.swift` (buscado «location»: solo esa línea) | Resolver el nombre de la ubicación y agrupar por ella; hoy la casa propuesta puede enseñar un número |
-| Vídeo en directo | Ver el directo del videotimbre o la cámara hasta 10 minutos, sin suscripción | Cuenta en la nube, pero es WebRTC con señalización propia de Ring; identidad de la app oficial | **Ausente, y dicho en la interfaz.** `videoURL(for:)` lanza `RingError.videoEnDirectoPendiente` (`Ring.swift:628`); la pantalla de familia pide la URL y enseña el error (`VistaFamiliaDispositivo.swift:107` y `cargarVideo()`), y el texto de conexión avisa «pero no vídeo en directo» (`ProveedoresDirectosView.swift:687`). `FormatoVideo.esperado(marca: .ring)` declara `.webRTC` (`VariantesCamara.swift:35`) | Implementar la señalización WebRTC de Ring y el reproductor; es el hueco mayor de la marca |
+| Ubicaciones | Agrupar dispositivos por ubicación/casa y cambiar entre ubicaciones | Cuenta en la nube | **Parcial.** Solo se guarda el identificador crudo: `homeName` = `location_id` tal cual (`Ring.swift:506`); no hay llamada de ubicaciones en todo `Ring.swift` (buscado «location»: solo esa línea) | Resolver el nombre de la ubicación y agrupar por ella; hoy la casa propuesta puede enseñar un número |
+| Vídeo en directo | Ver el directo del videotimbre o la cámara hasta 10 minutos, sin suscripción | Cuenta en la nube, pero es WebRTC con señalización propia de Ring; identidad de la app oficial | **Ausente, y dicho en la interfaz.** `videoURL(for:)` lanza `RingError.videoEnDirectoPendiente` (`Ring.swift:722`); la pantalla de familia pide la URL y enseña el error (`VistaFamiliaDispositivo.swift:107` y `cargarVideo()`), y el texto de conexión avisa «pero no vídeo en directo» (`ProveedoresDirectosView.swift:687`). `FormatoVideo.esperado(marca: .ring)` declara `.webRTC` (`VariantesCamara.swift:35`) | Implementar la señalización WebRTC de Ring y el reproductor; es el hueco mayor de la marca |
 | Intercomunicador (hablar y escuchar) | Comunicación bidireccional durante el directo; en Ring Intercom, hablar con la visita | Cuenta en la nube, atado al directo WebRTC | **Ausente.** Sin directo no hay audio; buscado en `Ring.swift` y en las vistas de familia: ningún símbolo de audio/intercomunicación salvo la apertura de puerta (fila siguiente). La variante se declara «por declarar» (`VariantesCamara.swift`, `intercomunicacion`) | Va con el directo WebRTC; en Intercom de audio, su canal propio: no consta vía en las fuentes revisadas |
-| Abrir la puerta con Ring Intercom | Abrir la entrada del edificio desde la app | Cuenta en la nube | **Hecho en código.** Capacidad `.lock(code: "ring_intercom_open")` si el dispositivo es intercom (`Ring.swift:476`) y acción `setLock(false)` → `openIntercom` (`:731`): `PUT /commands/v1/devices/<id>/device_rpc` con `unlock_door`, exigiendo código de resultado 0; cerrar se rechaza con error claro. Se ofrece como interruptor de cerradura en la pantalla de familia (`VistaFamiliaDispositivo.swift`, sección `resto`) | Probar con un Intercom real; el interruptor genérico «Cerrada» no es la mejor forma de enseñar «abrir puerta» una sola vez |
-| Instantánea | Ver una imagen reciente del dispositivo sin abrir el directo | Cuenta en la nube | **Hecho en código en local, pendiente de push y de cuenta real** (2027-01-01, sobre la cabeza `06cef1e`; aún no subido). `snapshot(deviceID:)` sigue pidiendo `GET https://app-snaps.ring.com/snapshots/next/<id>` con respaldo `GET /clients_api/snapshots/image/<id>`, y ahora entra por la vía genérica `DeviceProvider.snapshotImage(deviceID:)` (default `nil` en `Proveedor.swift`), puente `GestorProveedores.instantanea` y sección «Instantánea y eventos» en `VistaFamiliaDispositivo` (iOS) y `VistaFamiliaDispositivoMac` (Mac), solo si la capacidad `.doorViewer` declara `hasSnapshot`. Se enseña la hora de carga y se avisa de que puede ser la última imagen guardada por la cuenta | Subirlo (push pendiente de aprobación), compilar en Xcode y probarlo con cuenta Ring real; sin eso no está verificado contra la nube |
-| Historial de eventos | Lista y cronología de timbres, movimientos y demás eventos, con filtros | Cuenta en la nube; los vídeos grabados exigen suscripción Ring (hasta 180 días) | **Hecho en código en local, pendiente de push y de cuenta real** (2027-01-01, sobre `06cef1e`; aún no subido). Ring emite `.doorViewer(hasEventHistory: true, hasSnapshot: true)` para familias de vídeo (`doorbots`, `authorized_doorbots`, `stickup_cams`) e Intercom con vídeo, e implementa `DeviceProvider.doorEvents(deviceID:query:)` mapeando `history(deviceID:limit:)` (`GET /clients_api/doorbots/<id>/history`) a `DoorEvent` sin inventar campos: la fecha solo se acepta si consta en el payload en formato conocido (ISO 8601 o epoch, claves `created_at` y equivalentes) y un evento sin fecha legible se descarta de la lista. Puente `GestorProveedores.eventosPuerta`; la pantalla de familia (iOS y Mac) lista los últimos 30 días con tipo en español (timbre/movimiento/apertura/otro) y hora, y el vacío avisa de que sin plan de grabación puede no haber historial o de que la fecha no se haya podido leer | Subirlo, compilar y probar con cuenta real qué formato de fecha devuelve hoy Ring (si no es ninguno de los conocidos, la lista saldrá vacía y habrá que ajustar el parseo con evidencia); filtros por tipo como en la app oficial: no están |
-| Grabaciones (ver el vídeo de un evento) | Reproducir, compartir y guardar los vídeos de eventos con plan Ring | Cuenta en la nube con suscripción Ring del usuario | **Parcial, en local y pendiente de push y de cuenta real** (2027-01-01, sobre `06cef1e`). `lastRecordingURL(deviceID:)` (solo la última, vía `GET /clients_api/dings/<id>/share/play`) es ahora requisito genérico de `DeviceProvider` con default `nil`, con puente `GestorProveedores.ultimaGrabacionURL` y botón «Ver última grabación» en la pantalla de familia (iOS y Mac) solo si la cuenta declara grabación (`features.show_recordings`); si la cuenta no devuelve URL se dice que puede faltar el plan o no haber eventos grabados. Sin reproducción de eventos concretos del historial | Subirlo, compilar y probar con cuenta real con plan; reproducir la grabación de cada evento cuando conste su vía; compartir/guardar: no consta vía revisada |
-| Notificaciones de movimiento y timbre | Avisos en el teléfono cuando llaman o hay movimiento; llamadas de timbre a pantalla completa con plan | Cuenta en la nube; el push exige registrar el cliente en el servicio de notificaciones de Ring | **Ausente.** Hay sondeo interno `pollEvents()` (`Ring.swift:522`, `GET /clients_api/dings/active`, intervalo mínimo 60 s) pero su resultado se descarta en `refresh` (`_ = try? await pollEvents()`, `:394`) y no llega a ninguna pantalla ni notificación. El push es solo contrato: `RingPushEventSource` e `ingestPushEvent` (`:164`, `:536`), sin implementación | Primero enseñar los eventos sondeados dentro de la app; el push real, después y con su registro. Sin esto, House Control no avisa de una llamada |
+| Abrir la puerta con Ring Intercom | Abrir la entrada del edificio desde la app | Cuenta en la nube | **Hecho en código.** Capacidad `.lock(code: "ring_intercom_open")` si el dispositivo es intercom (`Ring.swift:486`) y acción `setLock(false)` → `openIntercom` (`:785`, `:825`): `PUT /commands/v1/devices/<id>/device_rpc` con `unlock_door`, exigiendo código de resultado 0; cerrar se rechaza con error claro. Se ofrece como interruptor de cerradura en la pantalla de familia (`VistaFamiliaDispositivo.swift`, sección `resto`) | Probar con un Intercom real; el interruptor genérico «Cerrada» no es la mejor forma de enseñar «abrir puerta» una sola vez |
+| Instantánea | Ver una imagen reciente del dispositivo sin abrir el directo | Cuenta en la nube | **Hecho en código en la cabeza `be08bd9`, pendiente de cuenta real**. `snapshot(deviceID:)` sigue pidiendo `GET https://app-snaps.ring.com/snapshots/next/<id>` con respaldo `GET /clients_api/snapshots/image/<id>`, y ahora entra por la vía genérica `DeviceProvider.snapshotImage(deviceID:)` (default `nil` en `Proveedor.swift`), puente `GestorProveedores.instantanea` y sección «Instantánea y eventos» en `VistaFamiliaDispositivo` (iOS) y `VistaFamiliaDispositivoMac` (Mac), solo si la capacidad `.doorViewer` declara `hasSnapshot`. Se enseña la hora de carga y se avisa de que puede ser la última imagen guardada por la cuenta | Compilar en Xcode y probarlo con cuenta Ring real; sin eso no está verificado contra la nube |
+| Historial de eventos | Lista y cronología de timbres, movimientos y demás eventos, con filtros | Cuenta en la nube; los vídeos grabados exigen suscripción Ring (hasta 180 días) | **Hecho en código en la cabeza `be08bd9`, pendiente de cuenta real**. Ring emite `.doorViewer(hasEventHistory: true, hasSnapshot: true, hasActiveEvents: true)` para familias de vídeo (`doorbots`, `authorized_doorbots`, `stickup_cams`) e Intercom con vídeo, e implementa `DeviceProvider.doorEvents(deviceID:query:)` mapeando `history(deviceID:limit:)` (`GET /clients_api/doorbots/<id>/history`) a `DoorEvent` sin inventar campos: la fecha solo se acepta si consta en el payload en formato conocido (ISO 8601 o epoch, claves `created_at` y equivalentes) y un evento sin fecha legible se descarta de la lista. Puente `GestorProveedores.eventosPuerta`; la pantalla de familia (iOS y Mac) lista los últimos 30 días con tipo en español (timbre/movimiento/apertura/otro) y hora, y el vacío avisa de que sin plan de grabación puede no haber historial o de que la fecha no se haya podido leer | Compilar y probar con cuenta real qué formato de fecha devuelve hoy Ring (si no es ninguno de los conocidos, la lista saldrá vacía y habrá que ajustar el parseo con evidencia); filtros por tipo como en la app oficial: no están |
+| Grabaciones (ver el vídeo de un evento) | Reproducir, compartir y guardar los vídeos de eventos con plan Ring | Cuenta en la nube con suscripción Ring del usuario | **Parcial en la cabeza `be08bd9`, pendiente de cuenta real**. `lastRecordingURL(deviceID:)` (solo la última, vía `GET /clients_api/dings/<id>/share/play`) es ahora requisito genérico de `DeviceProvider` con default `nil`, con puente `GestorProveedores.ultimaGrabacionURL` y botón «Ver última grabación» en la pantalla de familia (iOS y Mac) solo si la cuenta declara grabación (`features.show_recordings`); si la cuenta no devuelve URL se dice que puede faltar el plan o no haber eventos grabados. Sin reproducción de eventos concretos del historial | Compilar y probar con cuenta real con plan; reproducir la grabación de cada evento cuando conste su vía; compartir/guardar: no consta vía revisada |
+| Notificaciones de movimiento y timbre | Avisos en el teléfono cuando llaman o hay movimiento; llamadas de timbre a pantalla completa con plan | Cuenta en la nube; el push exige registrar el cliente en el servicio de notificaciones de Ring | **Parcial en local, pendiente de integración y de cuenta real** (2027-01-01, sobre `be08bd9`). Los eventos activos ya se enseñan dentro de la app: Ring declara `hasActiveEvents` en `.doorViewer` para familias de vídeo e Intercom con vídeo (`Ring.swift:435`) e implementa la vía genérica `DeviceProvider.activeDoorEvents(deviceID:)` (`Ring.swift:559`, default vacío en `Proveedor.swift`) sobre el sondeo ya existente `pollEvents()` (`GET /clients_api/dings/active`, intervalo mínimo 60 s, `Ring.swift:532`), con puente `GestorProveedores.eventosActivosPuerta` y bloque «Ahora mismo» en `VistaFamiliaDispositivo` (iOS) y `VistaFamiliaDispositivoMac` (Mac), que se consulta al abrir y con «Actualizar» y dice que no es un aviso en el teléfono/ordenador. Sin inventar campos: un evento solo se atribuye si su `doorbot_id` coincide con el dispositivo y solo se enseña si su fecha consta en formato conocido; `pollEvents` ahora sustituye la lista activa en vez de acumularla, para que una llamada terminada no siga como activa. Sigue sin push: `RingPushEventSource` e `ingestPushEvent` (`Ring.swift:170`, `:572`) son solo contrato, sin registro ni notificación fuera de la app, y sin llamada a pantalla completa | Integrarlo, compilar en Xcode y probar con cuenta real que `dings/active` trae `doorbot_id` y fecha legible así; el push real después, con su registro. Sin push, House Control solo enseña la llamada si la app está abierta en ese dispositivo |
 | Zonas de movimiento | Hasta tres zonas por dispositivo para detectar solo donde importa | Cuenta en la nube | **Ausente.** Buscado «zone» en `Ring.swift`: nada. Tampoco hay editor de zonas en la pantalla de familia | Leer y editar zonas sobre la instantánea; exige conocer el formato de ajustes de la cuenta, hoy no consta en el código |
-| Ajustes de movimiento | Activar/desactivar detección, sensibilidad, frecuencia, alertas inteligentes (personas/paquetes/vehículos), horarios de silencio | Cuenta en la nube; alertas inteligentes con plan Ring | **Parcial.** Solo encender/apagar detección: capacidad `.camera(motionDetection:)` desde `settings.motion_detection_enabled` (`Ring.swift:421`) y acción `setCameraMotionDetection` con `PATCH /devices/v1/devices/<id>/settings` (`:666`), con interruptor en la pantalla de familia. Sensibilidad, frecuencia, alertas inteligentes y horarios: buscados en `Ring.swift`, no están | Sensibilidad y demás ajustes cuando conste su formato en la cuenta; no inventar rangos |
+| Ajustes de movimiento | Activar/desactivar detección, sensibilidad, frecuencia, alertas inteligentes (personas/paquetes/vehículos), horarios de silencio | Cuenta en la nube; alertas inteligentes con plan Ring | **Parcial.** Solo encender/apagar detección: capacidad `.camera(motionDetection:)` desde `settings.motion_detection_enabled` (`Ring.swift:425`) y acción `setCameraMotionDetection` con `PATCH /devices/v1/devices/<id>/settings` (`:767`), con interruptor en la pantalla de familia. Sensibilidad, frecuencia, alertas inteligentes y horarios: buscados en `Ring.swift`, no están | Sensibilidad y demás ajustes cuando conste su formato en la cuenta; no inventar rangos |
 | Sirena | Activar la sirena de la cámara desde la app (25 s en el directo oficial) | Cuenta en la nube | **Hecho en código con capacidad tipada, en local y pendiente de integración y de cuenta real** (2027-01-01, tanda paralela). Si la cuenta declara `siren_status.seconds_remaining`, se emite `.siren(SirenState(code: "ring_siren", encendida: segundos > 0, codigo: "ring_siren"))` (`Ring.swift:449`), la misma capacidad común que emite el mapeador de funciones; el código no cambia, así que la acción sigue siendo `PUT .../siren_on?duration=30` / `siren_off` (`Ring.swift:723`) sin payload nuevo. Ya no cae en «Más controles» como genérico: sale en la sección «Sirena» del supercomponente de familia con confirmación previa (`VistaFamiliaDispositivo.swift:717` y gemela de Mac `:651`, `pedir(..., sensible: true)`), y `VariantesCamara` lee la sirena también del caso tipado (`VariantesCamara.swift:143`). `seconds_remaining` solo prueba si está sonando, no la duración configurada: `duracionSegundos` queda sin declarar | Integrarlo, compilar en Xcode y probar con cuenta real que `siren_status` llega así y la duración real al activarla |
 | Luz / foco | Encender el foco de las cámaras Floodlight/Spotlight | Cuenta en la nube | **Hecho en código.** Capacidad `.power(code: "ring_light")` si la cuenta declara `led_status` (`Ring.swift:447`) y acción `PUT .../floodlight_light_on|off` (`:721`); se ofrece como interruptor de encendido de la familia. Desde la tanda paralela del 2027-01-01 (en local, pendiente de integración) `VariantesCamara` reconoce además ese encendido como luz integrada de la cámara (`VariantesCamara.swift:152`); antes solo miraba genéricos booleanos y `ring_light` no contaba como variante | Probar con cuenta real; ajustes de luz por movimiento de la app oficial: no están y no consta su formato; el interruptor se sigue llamando «Encendido», no «Foco» |
 | Respuestas rápidas | Contestador del videotimbre/Intercom: mensaje preestablecido y buzón de la visita; también reproducirlas en el directo | Cuenta en la nube; sin suscripción para activarlas, grabación de la visita con plan | **Ausente.** Buscado «quick» en `Ring.swift`: nada; ninguna pantalla las menciona | Activar/desactivar, mensaje y tiempo de respuesta (inmediato o 2–20 s según la ayuda oficial) cuando conste el formato en la cuenta |
 | Modos y Ring Alarm | Modos desarmado/en casa/fuera para alarma, cámaras y timbres; armar/desarmar, sensores, retrasos, programaciones | Cuenta en la nube; modos y armado digital con suscripción Ring | **Ausente.** Buscado «alarm» y «mode» en `Ring.swift`: nada. Si la cuenta lista la base o sensores, entran como categoría sin mapeo y capacidad `unknown` (`makeRecord`, `:486`), sin control. Coincide con `docs/catalogo-ramas-producto.md`: Alarm y Smart Lighting pendientes | Familia/capacidad de alarma con modos y sensores; es trabajo grande y exige cuenta con Alarm para verificar |
 | Smart Lighting | Luces y sensores exteriores con bridge | Cuenta en la nube | **Ausente.** Sin mapeo en `Ring.swift`; entrarían como `unknown` si la cuenta los lista | Mapear cuando conste cómo los lista la cuenta; hoy no consta en el código |
-| Batería y salud del dispositivo | Nivel de batería, fuente de alimentación, intensidad de señal, estado, reinicio, prueba wifi | Cuenta en la nube | **Parcial.** Batería (mínimo de `battery_life`/`battery_life_2`, `Ring.swift:430` y `:507`), señal wifi en dBm desde `health.latest_signal_strength` (`:433`) y en línea/fuera de línea (`:499`), enseñados en «Datos» de la familia. Fuente de alimentación, solar, MAC, reinicio y prueba wifi: no están | Completar la salud con lo que la cuenta ya devuelve en `health`/`raw` sin pedir nada nuevo; aviso de batería baja propio |
-| Chime (vincular, tonos, volumen, posponer) | Que suene en casa al llamar o detectar movimiento; tono por evento, volumen y silencio temporal | Cuenta en la nube | **Parcial.** Volumen del Chime 0–11 con rango declarado (`Ring.swift:456`) y escritura validada (`setVolume`, `:701`); prueba de sonido `play_sound?kind=ding|motion` como enum genérico `ring_chime_sound` (`:471`, `:683`), con etiqueta cruda en «Más controles». Vincular Chime a timbres/cámaras, elegir tono por evento y posponer: no están | Vinculación y tonos cuando conste el formato; nombre legible para la prueba de sonido |
-| Volumen del timbre y chime interior | Volumen del sonido del timbre en el dispositivo; activar el timbre interior de la casa | Cuenta en la nube | **Parcial.** `ring_volume` desde `settings.doorbell_volume` **sin rango declarado** (`Ring.swift:452`, `range: nil`): la interfaz cae al deslizador por defecto 0–100 (`VistaFamiliaDispositivo.swift:596`), un rango inventado que puede mandar valores fuera de lo que Ring espera; la escritura solo valida que no sea negativo (`:713`). Chime interior `ring_in_home_chime` hecho como genérico (`:462`, `:655`), con etiqueta cruda | Declarar el rango real del volumen del timbre o no enseñar deslizador hasta conocerlo; etiquetas legibles |
+| Batería y salud del dispositivo | Nivel de batería, fuente de alimentación, intensidad de señal, estado, reinicio, prueba wifi | Cuenta en la nube | **Parcial.** Batería (mínimo de `battery_life`/`battery_life_2`, `Ring.swift:440` y `:517`), señal wifi en dBm desde `health.latest_signal_strength` (`:442`) y en línea/fuera de línea (`:510`), enseñados en «Datos» de la familia. Fuente de alimentación, solar, MAC, reinicio y prueba wifi: no están | Completar la salud con lo que la cuenta ya devuelve en `health`/`raw` sin pedir nada nuevo; aviso de batería baja propio |
+| Chime (vincular, tonos, volumen, posponer) | Que suene en casa al llamar o detectar movimiento; tono por evento, volumen y silencio temporal | Cuenta en la nube | **Parcial.** Volumen del Chime 0–11 con rango declarado (`Ring.swift:468`) y escritura validada (`setVolume`, `:795`); prueba de sonido `play_sound?kind=ding|motion` como enum genérico `ring_chime_sound` (`:481`, `:777`), con etiqueta cruda en «Más controles». Vincular Chime a timbres/cámaras, elegir tono por evento y posponer: no están | Vinculación y tonos cuando conste el formato; nombre legible para la prueba de sonido |
+| Volumen del timbre y chime interior | Volumen del sonido del timbre en el dispositivo; activar el timbre interior de la casa | Cuenta en la nube | **Parcial.** `ring_volume` desde `settings.doorbell_volume` **sin rango declarado** (`Ring.swift:463`, `range: nil`): la interfaz cae al deslizador por defecto 0–100 (`VistaFamiliaDispositivo.swift:1052`), un rango inventado que puede mandar valores fuera de lo que Ring espera; la escritura solo valida que no sea negativo (`setVolume`, `:795`). Chime interior `ring_in_home_chime` hecho como genérico (`:474`, `:749`), con etiqueta cruda | Declarar el rango real del volumen del timbre o no enseñar deslizador hasta conocerlo; etiquetas legibles |
 | Compartir usuarios y permisos | Invitar a familiares/amigos/instaladores con niveles limitado/estándar/avanzado por ubicación y dispositivo | Cuenta en la nube | **Ausente.** Ninguna llamada de usuarios/permisos en `Ring.swift`. Lo compartido *con* el usuario sí se lista (`authorized_doorbots`), pero no se puede invitar ni cambiar permisos desde aquí | Invitar y gestionar permisos; mientras tanto, decir en la interfaz que se hace en la app de Ring |
 | Añadir un dispositivo nuevo | Configurar un timbre/cámara/Chime nuevo guiado por la app, con su wifi y ubicación | No consta vía con la cuenta: exige proximidad y aprovisionamiento de la app oficial | **Ausente.** Ningún flujo de alta en el código descargado; House Control solo lee la cuenta ya configurada | No prometerlo: guiar a darlo de alta en la app de Ring y que aparezca aquí al refrescar |
 
@@ -126,34 +173,34 @@ House Control; puede cambiar sin aviso y no hay control local.
 
 - **Hecho en código (9):** inicio de sesión con 2FA, sesión guardada,
   listado de dispositivos, abrir puerta Intercom, sirena, luz/foco, chime
-  interior, instantánea e historial de eventos. Las dos últimas, hechas en
-  local el 2027-01-01 sobre `06cef1e` y **pendientes de push**. Todo sin
+  interior, instantánea e historial de eventos. Instantánea e historial
+  ya están en la cabeza `be08bd9`; sirena tipada y luz como variante
+  constan en sus filas como pendientes de integración. Todo sin
   verificar con cuenta real. El chime interior vive dentro de la fila
-  Chime, contada parcial abajo: por eso 9 + 6 + 9 suma 24 menciones
-  sobre 23 filas (corregido el 2027-01-01 contando filas).
-- **Parcial (6):** ubicaciones, ajustes de movimiento, batería/salud, Chime,
-  volumen del timbre, grabaciones (solo la última, en local y pendiente de
-  push).
-- **Cliente sin interfaz (0):** instantánea, historial y última grabación
-  ya tienen pantalla en local; falta subirlo y probarlo.
-- **Ausente (9):** vídeo en directo, intercomunicador de audio,
-  notificaciones, zonas de movimiento, respuestas rápidas, modos/Ring Alarm,
+  Chime, contada parcial abajo: por eso 9 + 7 + 8 suma 24 menciones
+  sobre 23 filas (contando filas).
+- **Parcial (7):** ubicaciones, notificaciones (eventos activos dentro de
+  la app en local, sin push), ajustes de movimiento, batería/salud, Chime,
+  volumen del timbre, grabaciones (solo la última).
+- **Cliente sin interfaz (0):** instantánea, historial, última grabación
+  y eventos activos ya tienen pantalla; falta integrarlo y probarlo.
+- **Ausente (8):** vídeo en directo, intercomunicador de audio,
+  zonas de movimiento, respuestas rápidas, modos/Ring Alarm,
   Smart Lighting, compartir usuarios, añadir dispositivo.
 
 ### Siguiente paso de mayor valor en Ring
 
-Instantánea, historial y última grabación ya están cableados **en local**
-(2027-01-01, sobre `06cef1e`): falta aprobar el push pendiente de esta
-matriz, subir ese cambio en un commit independiente, compilar en Xcode y
-probarlo con una cuenta Ring real (en especial el formato de fecha de los
-eventos). El siguiente cierre de mayor valor en Ring es enseñar dentro de
-la app los eventos sondeados (`pollEvents`, hoy descartados en `refresh`)
-para que una llamada se vea sin abrir la app oficial; el vídeo en directo
-WebRTC vale más a la larga, pero es trabajo grande y frágil, y va después.
-Pendientes menores ya señalados: etiquetas legibles para los genéricos
-`ring_*` que quedan en «Más controles» (la sirena ya salió de ahí con
-capacidad tipada en local, ver su fila) y rango real o sin deslizador
-para `doorbell_volume`.
+Eventos activos dentro de la app cerrados **en local** (2027-01-01, sobre
+`be08bd9`): falta integrarlo, compilar en Xcode y probarlo con una cuenta
+Ring real (en especial que `dings/active` traiga `doorbot_id` y fecha en
+formato conocido; si no, el bloque saldrá vacío y habrá que ajustar el
+parseo con evidencia, sin inventar la hora). El siguiente cierre de mayor
+valor en Ring es el push real de timbre/movimiento con su registro, para
+avisar fuera de la app; el vídeo en directo WebRTC vale más a la larga,
+pero es trabajo grande y frágil, y va después o en paralelo si se asume
+ese coste. Pendientes menores ya señalados: etiquetas legibles para los
+genéricos `ring_*` que quedan en «Más controles» (la sirena tipada ya está en código) y rango real o sin deslizador para
+`doorbell_volume`.
 
 ### Fuentes Ring
 

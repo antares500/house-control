@@ -46,6 +46,12 @@ public protocol DeviceProvider: Sendable {
         deviceID: String, query: HistoryQuery
     ) async throws -> [DoorEvent]
 
+    /// Eventos activos ahora mismo en una mirilla/timbre/cámara
+    /// (llamada o movimiento en curso), si la cuenta los expone
+    /// aparte del historial. Vacío si no hay ninguno o la marca no
+    /// los declara; no sustituye a un aviso push.
+    func activeDoorEvents(deviceID: String) async throws -> [DoorEvent]
+
     /// Instantánea reciente de la cámara/mirilla como imagen (JPEG/PNG),
     /// si la cuenta la ofrece. Puede ser la última guardada por la marca,
     /// no necesariamente de este instante: la interfaz lo dice y enseña
@@ -74,6 +80,7 @@ public extension DeviceProvider {
     func doorEvents(
         deviceID: String, query: HistoryQuery
     ) async throws -> [DoorEvent] { [] }
+    func activeDoorEvents(deviceID: String) async throws -> [DoorEvent] { [] }
     func snapshotImage(deviceID: String) async throws -> Data? { nil }
     func lastRecordingURL(deviceID: String) async throws -> URL? { nil }
     func deviceAutomations(deviceID: String) async throws -> [DeviceAutomation] { [] }

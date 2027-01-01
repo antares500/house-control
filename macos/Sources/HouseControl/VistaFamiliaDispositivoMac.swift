@@ -23,6 +23,9 @@ struct VistaFamiliaDispositivoMac: View {
     @State private var eventos: [DoorEvent]?
     @State private var cargandoEventos = false
     @State private var problemaEventos: String?
+    @State private var eventosActivos: [DoorEvent]?
+    @State private var cargandoEventosActivos = false
+    @State private var problemaEventosActivos: String?
     @State private var reproductorGrabacion: AVPlayer?
     @State private var cargandoGrabacion = false
     @State private var problemaGrabacion: String?
@@ -126,8 +129,50 @@ struct VistaFamiliaDispositivoMac: View {
     /// de carga y se dice, sin fingir que es el directo.
     @ViewBuilder private var instantaneaYEventos: some View {
         if let mirilla = perfil.mirilla,
-           mirilla.hasSnapshot || mirilla.hasEventHistory {
+           mirilla.hasSnapshot || mirilla.hasEventHistory
+            || mirilla.hasActiveEvents {
             seccion("Instantánea y eventos") {
+                if mirilla.hasActiveEvents {
+                    HStack {
+                        Text(verbatim: "Ahora mismo")
+                            .fontWeight(.semibold)
+                        Spacer()
+                        if cargandoEventosActivos {
+                            ProgressView().controlSize(.small)
+                        }
+                        Button("Actualizar") { cargarEventosActivos() }
+                            .buttonStyle(.bordered)
+                            .fontWeight(.semibold)
+                            .disabled(cargandoEventosActivos)
+                    }
+                    if let problemaEventosActivos {
+                        Text(verbatim: problemaEventosActivos)
+                            .foregroundStyle(AspectoMac.rojo)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if let eventosActivos {
+                        if eventosActivos.isEmpty {
+                            Text(verbatim: "Sin llamada ni movimiento "
+                                + "activo ahora en este dispositivo. "
+                                + "Esto se consulta al abrir y al "
+                                + "actualizar; no es un aviso en el "
+                                + "ordenador.")
+                                .foregroundStyle(AspectoMac.textoSecundario)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            ForEach(eventosActivos, id: \.id) { evento in
+                                HStack {
+                                    Text(verbatim: nombreEvento(evento.kind))
+                                        .fontWeight(.semibold)
+                                    Spacer()
+                                    Text(verbatim: evento.date.formatted(
+                                        date: .omitted, time: .shortened))
+                                        .foregroundStyle(
+                                            AspectoMac.textoSecundario)
+                                }
+                            }
+                        }
+                    }
+                }
                 if mirilla.hasSnapshot {
                     if let instantanea,
                        let imagen = NSImage(data: instantanea) {
@@ -254,6 +299,9 @@ struct VistaFamiliaDispositivoMac: View {
                 }
             }
             .task {
+                if mirilla.hasActiveEvents, eventosActivos == nil {
+                    cargarEventosActivos()
+                }
                 if mirilla.hasEventHistory, eventos == nil {
                     cargarEventos()
                 }
@@ -299,6 +347,19 @@ struct VistaFamiliaDispositivoMac: View {
                         to: hasta, resolution: .day))
             } catch {
                 problemaEventos = error.localizedDescription
+            }
+        }
+    }
+
+    private func cargarEventosActivos() {
+        cargandoEventosActivos = true; problemaEventosActivos = nil
+        Task { @MainActor in
+            defer { cargandoEventosActivos = false }
+            do {
+                eventosActivos = try await gestor.eventosActivosPuerta(
+                    marca: marca, dispositivoID: dispositivo.id)
+            } catch {
+                problemaEventosActivos = error.localizedDescription
             }
         }
     }

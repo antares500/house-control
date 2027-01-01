@@ -433,7 +433,8 @@ public actor RingProvider: DeviceProvider {
             // `canChime` queda a false porque el chime interior ya va
             // como genérico escribible, no por esta capacidad.
             capabilities.append(.doorViewer(DoorViewerState(
-                hasEventHistory: true, hasSnapshot: true
+                hasEventHistory: true, hasSnapshot: true,
+                hasActiveEvents: true
             )))
         }
         if let battery = batteryPercentage(raw) {
@@ -545,9 +546,35 @@ public actor RingProvider: DeviceProvider {
         try await ensureConnected()
         let response = try await query(method: "GET", path: "/clients_api/dings/active")
         lastEventPollAt = clock.now()
-        let events = parseEvents(response.body)
-        lastEvents = mergeEvents(lastEvents, events)
+        // `dings/active` es la foto del momento, no un historial: la
+        // lista sustituye a la anterior para que una llamada ya
+        // terminada no siga enseñándose como activa. Un evento que
+        // solo hubiera llegado por push y ya no conste activo sale
+        // también; si sigue activo, la cuenta lo lista aquí.
+        var seen = Set<String>()
+        lastEvents = parseEvents(response.body).filter {
+            seen.insert($0.id).inserted
+        }
         return lastEvents
+    }
+
+    /// Eventos activos ahora mismo en este dispositivo, desde el
+    /// sondeo ya existente de `dings/active` (sin petición nueva ni
+    /// payload inventado). Solo se atribuye un evento si la cuenta
+    /// declara su `doorbot_id` y coincide con este dispositivo, y
+    /// solo se enseña si su fecha consta en un formato conocido,
+    /// igual que en el historial: sin fecha legible no se inventa
+    /// una hora. Sin verificar con cuenta real.
+    public func activeDoorEvents(deviceID: String) async throws -> [DoorEvent] {
+        _ = try await record(for: deviceID)
+        let events = try await pollEvents()
+        return events.compactMap { event in
+            guard event.deviceID == deviceID,
+                  let date = Self.eventDate(in: event.raw)
+            else { return nil }
+            return DoorEvent(id: event.id, date: date, kind: event.kind)
+        }
+        .sorted { $0.date > $1.date }
     }
 
     /// Ingesta de un evento push futuro, deduplicado por identificador.

@@ -196,17 +196,23 @@ public struct DoorViewerState: Codable, Equatable, Sendable {
     /// Si la cuenta permite pedir una instantánea reciente. Solo se
     /// ofrece el botón cuando el proveedor lo declara.
     public var hasSnapshot: Bool
+    /// Si la cuenta permite consultar los eventos activos ahora mismo
+    /// (llamada o movimiento en curso), aparte del historial. Solo se
+    /// enseña el bloque cuando el proveedor lo declara; no es un
+    /// aviso push ni promete avisar fuera de la app.
+    public var hasActiveEvents: Bool
     public init(code: String? = nil, canChime: Bool = false,
                 intercom: IntercomState? = nil, recentEvents: [DoorEvent] = [],
-                hasEventHistory: Bool = false, hasSnapshot: Bool = false) {
+                hasEventHistory: Bool = false, hasSnapshot: Bool = false,
+                hasActiveEvents: Bool = false) {
         self.code = code; self.canChime = canChime; self.intercom = intercom
         self.recentEvents = recentEvents; self.hasEventHistory = hasEventHistory
-        self.hasSnapshot = hasSnapshot
+        self.hasSnapshot = hasSnapshot; self.hasActiveEvents = hasActiveEvents
     }
 
     private enum CodingKeys: String, CodingKey {
         case code, canChime, intercom, recentEvents, hasEventHistory
-        case hasSnapshot
+        case hasSnapshot, hasActiveEvents
     }
 
     // Decodificación tolerante: un estado guardado antes de existir
@@ -224,6 +230,8 @@ public struct DoorViewerState: Codable, Equatable, Sendable {
             Bool.self, forKey: .hasEventHistory) ?? false
         hasSnapshot = try container.decodeIfPresent(
             Bool.self, forKey: .hasSnapshot) ?? false
+        hasActiveEvents = try container.decodeIfPresent(
+            Bool.self, forKey: .hasActiveEvents) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -234,6 +242,7 @@ public struct DoorViewerState: Codable, Equatable, Sendable {
         try container.encode(recentEvents, forKey: .recentEvents)
         try container.encode(hasEventHistory, forKey: .hasEventHistory)
         try container.encode(hasSnapshot, forKey: .hasSnapshot)
+        try container.encode(hasActiveEvents, forKey: .hasActiveEvents)
     }
 }
 
