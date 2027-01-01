@@ -1250,7 +1250,9 @@ struct VistaFamiliaDispositivoMac: View {
         case .power: return "Potencia"
         case .voltage: return "Tensión"
         case .current: return "Corriente"
-        case .totalConsumption: return "Consumo"
+        case .totalConsumption: return "Consumo total"
+        case .todayConsumption: return "Consumo de hoy"
+        case .monthConsumption: return "Consumo del mes"
         }
     }
 
@@ -1379,9 +1381,13 @@ struct VistaFamiliaDispositivoMac: View {
     private func esSensible(_ codigo: String) -> Bool {
         // Grabación y patrulla de cámara confirman como el resto de
         // interruptores de cámara (privacidad, movimiento, seguimiento).
-        if codigo == "record_switch" || codigo == "cruise_switch" {
+        if codigo == "record_switch" || codigo == "cruise_switch"
+            || codigo == "basic_flip" || codigo == "basic_indicator" {
             return true
         }
+        // Qué hace el enchufe al volver la corriente decide si algo
+        // se enciende solo tras un corte: confirma antes de cambiarlo.
+        if codigo == "relay_status" { return true }
         // Programar la cuenta atrás enciende o apaga el enchufe o la
         // luz al cumplirse: confirma como el resto de acciones que
         // cortan la corriente.
@@ -1435,6 +1441,8 @@ struct VistaFamiliaDispositivoMac: View {
         case "P2PCaptureEnabled": return "Captura de la cámara"
         case "record_switch": return "Grabación de la cámara"
         case "cruise_switch": return "Patrulla de la cámara"
+        case "basic_flip": return "Girar la imagen de la cámara"
+        case "basic_indicator": return "LED de estado de la cámara"
         case "relay_status": return "Al volver la corriente"
         case "ptz": return "Giro e inclinación"
         // Genéricos Ring con nombre legible; el código enviado no
