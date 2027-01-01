@@ -525,19 +525,59 @@ struct VistaFamiliaDispositivoMac: View {
                             filaDato(titulo: "Temperatura",
                                      valor: "\(formato(actual)) °C")
                         }
-                        if let consigna = circuito.targetTemperature,
-                           circuito.writable {
-                            Stepper(value: Binding(
-                                get: { consigna },
+                        // Solo lo declarado: tipo, modo y curva se
+                        // enseñan si la cuenta los da; la consigna se
+                        // edita solo si es escribible y trae su rango
+                        // (sin rango no se inventa uno), y el modo solo
+                        // se elige entre los modos declarados.
+                        if let tipo = circuito.kind {
+                            filaDato(titulo: "Tipo", valor: tipo)
+                        }
+                        if let consigna = circuito.targetTemperature {
+                            if circuito.writable,
+                               let rango = circuito.targetRange {
+                                Stepper(value: Binding(
+                                    get: { consigna },
+                                    set: {
+                                        ejecutar(.setCircuitTarget(
+                                            circuit: circuito.id,
+                                            value: $0))
+                                    }),
+                                    in: rango, step: 0.5) {
+                                    Text(verbatim: "Consigna \(formato(consigna)) °C").fontWeight(.semibold)
+                                }
+                                .disabled(ocupado)
+                            } else {
+                                filaDato(
+                                    titulo: "Consigna",
+                                    valor: "\(formato(consigna)) °C")
+                            }
+                        }
+                        if circuito.writable,
+                           !circuito.availableModes.isEmpty {
+                            Picker("Modo", selection: Binding(
+                                get: { circuito.mode ?? "" },
                                 set: {
-                                    ejecutar(.setCircuitTarget(
-                                        circuit: circuito.id, value: $0))
-                                }),
-                                in: circuito.targetRange ?? 5...80,
-                                step: 0.5) {
-                                Text(verbatim: "Consigna \(formato(consigna)) °C").fontWeight(.semibold)
+                                    ejecutar(.setCircuitMode(
+                                        circuit: circuito.id, mode: $0))
+                                })) {
+                                ForEach(circuito.availableModes,
+                                        id: \.self) {
+                                    Text(verbatim: $0).tag($0)
+                                }
                             }
                             .disabled(ocupado)
+                        } else if let modo = circuito.mode {
+                            filaDato(titulo: "Modo", valor: modo)
+                        }
+                        if let pendiente = circuito.curveSlope {
+                            filaDato(titulo: "Curva de calefacción",
+                                     valor: formato(pendiente))
+                        }
+                        if let desplazamiento = circuito.curveOffset {
+                            filaDato(
+                                titulo: "Desplazamiento de curva",
+                                valor: formato(desplazamiento))
                         }
                     }
                 }

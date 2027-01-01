@@ -55,7 +55,7 @@
 | 6 | Tapo | Sección completa abajo, verificada contra la cabeza `06cef1e`; selector de color hecho en local el 2027-01-01, pendiente de push, de identidad de aplicación y de cuenta real |
 | 7 | Tuya | Sección completa abajo, verificada contra la cabeza `06cef1e`; grabación y patrulla de cámara hechas en local el 2027-01-01, pendientes de push, de identidad de aplicación y de cuenta real |
 | 8 | SmartThings | Sección completa abajo, verificada contra la cabeza `64025a4`; color de luz hecho en local el 2027-01-01, pendiente de push, de identidad/plan de API y de cuenta real |
-| 9 | Ariston NET | Pendiente |
+| 9 | Ariston NET | Sección completa abajo, verificada contra la cabeza `5227e35`; modo y curva de circuito hechos en local el 2027-01-01, pendientes de push y de cuenta real; el cliente Ariston no está en el árbol descargado y así se dice en su sección |
 | 10 | 4HEAT | Pendiente |
 
 ---
@@ -1187,3 +1187,241 @@ Del repositorio: `docs/catalogo-ramas-producto.md` (12 ramas, 142 categorías
 y 138 capabilities contadas), `docs/matriz-paridad-familias.md` y
 `docs/plan-espanol-integraciones-directas.md` (SmartThings en la nube con la
 cuenta, sin red local).
+
+---
+
+## 9. Ariston NET
+
+Verificado contra el código en la cabeza `5227e35` (rama
+`espanol-integraciones-directas`), sobre el subconjunto descargado de esta
+pasada. Hecho que condiciona toda la tabla y que hay que decir sin adornar:
+**el archivo del cliente Ariston no está en este árbol**. En
+`core/Sources/HouseProviders/` no hay ningún `Ariston*.swift` (buscado por
+nombre y por símbolo): `AristonNetProvider` y `AristonSession` solo aparecen
+referenciados en el puente (`FabricaProveedores.construirAriston`,
+`GestorProveedores.conectarAriston`), sin definición en el subconjunto, igual
+que ocurre con 4HEAT. Lo que sí está y se ha leído: puente completo
+(`FabricaProveedores`, `GestorProveedores`, `CredencialesProveedores`,
+`ServicioProveedorDirecto`), modelo común (`Capacidades.swift`,
+`CapacidadesAmpliadas.swift`, `Familias.swift`, `Modelos.swift`), pantallas de
+conexión y supercomponente de familia de iOS y Mac, y los documentos
+`docs/plan-espanol-integraciones-directas.md`,
+`docs/catalogo-ramas-producto.md`, `docs/matriz-paridad-familias.md` y
+`docs/fuentes-home-assistant.md`. El plan afirma que el cliente existe en la
+rama («Login, listado de plantas GALEVO/BSB/VELIS, zonas, acciones y límite de
+peticiones», con compilación, cuenta real y campos BSB exactos sin verificar),
+pero en este árbol no se puede citar ni un endpoint, ni un campo, ni un rango
+suyo: donde la fila depende de ese cliente se dice «documentado, no
+constatado en este árbol» y el estado es Parcial, nunca Hecho. Sin cuenta ni
+producto Ariston reales: **nada está verificado contra una cuenta real**, y
+sin compilar aquí (no hay `swift`, `swiftc` ni `xtool`, comprobado con
+`which`; sí `node`).
+
+Ariston NET no es domótica general: es confort térmico (calderas,
+aerotermia e híbridas, termos y calentadores de agua, aire acondicionado).
+Todo lo demás es `n/a` y no se rellena la tabla con funciones de otras
+marcas. La vía es nube con usuario y contraseña, como la oficial y sin pedir
+nada más (`ProveedoresDirectosView.swift` y su gemela de Mac, caso
+`.aristonNet`: solo usuario y contraseña; el plan anota «ninguno conocido»
+como límite). No consta identidad de aplicación necesaria en el código ni en
+los documentos; tampoco consta API oficial para terceros. La nube bloquea la
+cuenta si se le pide demasiado: sondeo cada 300 s
+(`FabricaProveedores.intervaloSondeo`) y peticiones serializadas según el
+texto de la pantalla de conexión. Nada en local ni Home Assistant: el aire
+acondicionado split por protocolo Midea local que documenta
+`docs/fuentes-home-assistant.md` es otro mundo y queda fuera por la regla de
+nada en local.
+
+### Cómo se obtiene el listado y qué declara la API (ORM)
+
+- **Listado de productos del usuario.** Documentado en el plan: login con
+  usuario y contraseña y listado de **plantas** GALEVO/BSB/VELIS, con zonas
+  como hijos y límite de peticiones. En el código presente consta el camino
+  de entrada y adopción: `GestorProveedores.conectarAriston` guarda
+  `CredencialesAriston` (usuario y contraseña; la contraseña se guarda porque
+  el token caduca y la nube responde 405, según
+  `CredencialesProveedores.swift`), construye el proveedor con la sesión
+  guardada si la hay (`FabricaProveedores.construirAriston`, con callback que
+  persiste cada sesión renovada) y lo adopta en el listado unificado y las
+  casas propias. **No consta en este árbol** el endpoint de login ni el de
+  listado, ni los campos exactos de una planta, ni cómo se paginan o se
+  deduplican: eso vive en el cliente ausente y no se inventa.
+- **Ramas/tipos que devuelve.** Reconocimiento por familia de planta
+  `sys`/`wheType`, con zonas y tanques como hijos, según
+  `docs/catalogo-ramas-producto.md` (8 ramas): GALEVO caldera de gas (modo
+  planta, zonas, ACS, presión, consumo; «cubierto» en el catálogo), GALEVO
+  aerotermia e híbrida (zonas frío/calor, ACS, estado de bomba; parcial),
+  BSB Elco/Remocon (zonas, ACS; parcial), VELIS termo eléctrico/híbrido
+  (modo, consigna/duchas, Eco, Boost; cubierto), VELIS Slp termo bomba de
+  calor (ACS, antilegionela, antihielo; parcial), zonas de
+  calefacción/refrigeración como hijos `planta+zona` (consigna, modo;
+  cubierto), tanques ACS/inercia como capacidad de planta y no planta propia
+  (parcial) y aire acondicionado split Midea por protocolo aparte
+  (pendiente). Familias GALEVO/BSB/VELIS y `wheType` 1–8 mapeados; `sys`
+  nuevo o `wheType` nuevo cae a genérico de solo lectura, y solar,
+  tanque/inercia y parte de aerotermia/híbrida quedan genéricos dentro de
+  planta (mismo documento, hueco 8 del mapeador).
+- **Qué declara la API de cada tipo.** En este árbol no consta un esquema
+  declarado por la cuenta (propiedades con rango, enumerados, acciones con
+  argumentos, eventos): lo que consta es el modelo común al que el cliente
+  ausente debería mapear. La unidad unificada es el **circuito de clima de
+  agua** (`ClimateCircuitState` en `CapacidadesAmpliadas.swift`): `id`,
+  nombre, tipo declarado (`kind`: calefacción, refrigeración, ACS, piscina…),
+  temperatura actual, consigna, rango de consigna, modo, modos disponibles,
+  pendiente y desplazamiento de curva de calefacción y si es escribible;
+  todo campo solo existe si el proveedor lo declara. Junto a él, `power`,
+  `thermostat`, `energy`, `temperature`, `sensor` y genéricos
+  (`genericBool`/`genericNumber`/`genericEnum`/`genericText` con rango o
+  valores y escribible, y `unknown` de solo lectura sin comando inventado)
+  en `Capacidades.swift`, y acciones semánticas `setCircuitTarget` /
+  `setCircuitMode` en `DeviceAction`. Como referencia de hechos (no como vía
+  ni como código a copiar), `docs/fuentes-home-assistant.md` documenta que la
+  integración comunitaria RemoteThermo expone clima por zona, ACS/termo con
+  consigna/modo/boost, sensores técnicos (impulsión/retorno, presión, llama,
+  consumo partido calefacción/ACS hoy/ayer/30 días), interruptores eco,
+  antilegionela y vacaciones, modo de planta manual/programa y estados
+  calentando/bomba; y anota como hueco propio que no hay capacidad
+  `waterHeater` separada de `climateCircuit`. Consecuencia ORM: lo
+  desconocido entra genérico de solo lectura si el cliente lo emite así, pero
+  en el perfil unificado `unknown` se descarta en silencio
+  (`Familias.swift`: `sensorHistory`/`energyHistory`/`unknown` no se pintan)
+  y **no hay aviso de capacidades extra**; y un circuito sin rango declarado
+  enseñaba hasta esta pasada un deslizador con rango inventado 5–80 en el
+  supercomponente, corregido en local (abajo). La prueba de fuego —comprar
+  mañana un producto Ariston nuevo y usarlo sin actualización— no se puede
+  dar por cumplida: depende de que el cliente ausente mapee por
+  familia/parámetros y no por modelo, y eso no consta en este árbol.
+- **Correspondencia capacidad nativa → nombre unificado** (modelo común
+  presente en el código; la correspondencia campo a campo del cliente no
+  consta en este árbol y no se inventa):
+
+  | Capacidad Ariston (según catálogo/documentos) | Nombre unificado | Rango/enumerado |
+  |---|---|---|
+  | Planta GALEVO/BSB/VELIS (`sys`/`wheType` 1–8) | dispositivo; familia `clima` por circuito/termostato, `caldera` solo si categoría/nombre lo dicen (`Familias.swift`) | sin lista cerrada de modelos; familia nueva = genérico solo lectura |
+  | Zona de calefacción/refrigeración (hijo `planta+zona`) | `climateCircuit` (actual, consigna, modo) | rango solo si el circuito lo declara; sin rango no hay edición tras el cierre local |
+  | ACS / tanque / termo | `climateCircuit` de tipo ACS (sin `waterHeater` propio) | consigna y modo declarados; duchas/Eco/Boost sin campo propio: genéricos si el cliente los emite |
+  | Modo de planta (verano/invierno/antihielo/vacaciones, manual/programa) | `climateCircuit.mode`/`availableModes` → `setCircuitMode` | enumerado declarado por el circuito; la pantalla no lo ofrecía hasta el cierre local |
+  | Encendido/apagado | `power` | `on`/`off` |
+  | Consumo | `energy` (potencia/consumo con unidad) | unidad declarada; informes por periodo y coste no modelados |
+  | Presión, impulsión/retorno, llama, estado bomba/calentando | `sensor` o genérico de solo lectura | valor y unidad declarados; sin pantalla técnica propia |
+  | Eco, antilegionela, vacaciones (interruptores) | `genericBool` escribible si se declara | sin fecha de regreso ni semántica propia |
+  | Curva de calefacción | `climateCircuit.curveSlope`/`curveOffset` | lectura tras el cierre local si se declara; escritura no modelada |
+  | Aire acondicionado split (Midea) | sin correspondencia (protocolo aparte, pendiente) | — |
+  | Parámetro nuevo o desconocido | `generic*` de solo lectura o `unknown` | `unknown` no se pinta ni se avisa: hueco ORM |
+
+| Función de la app Ariston NET | Qué hace | ¿Se puede aquí? | Estado verificado contra el código | Qué falta |
+|---|---|---|---|---|
+| Cuenta y conexión | Entrar con usuario y contraseña y gestionar los productos desde donde estés | Cuenta en la nube, sin pedir más que la oficial; no consta identidad de aplicación necesaria | **Parcial.** Pantalla iOS/Mac solo con usuario y contraseña, `conectarAriston` con contraseña vacía que conserva la guardada, credenciales y sesión persistidas con renovación (la contraseña se guarda porque el token caduca y la nube responde 405), autoconexión si hay credenciales y sondeo cada 300 s por el bloqueo de la nube. Pero el cliente que hace login (`AristonNetProvider`/`AristonSession`) no está en este árbol: ni endpoint ni forma de sesión constan aquí | Traer el cliente a la vista de la matriz o citar su archivo en la cabeza; probar con cuenta real, caducidad de token y bloqueo por exceso de peticiones |
+| Añadir un producto | Alta guiada del producto, conexión Wi-Fi, número de serie del gateway si ya está conectado y reconfiguración al cambiar el Wi-Fi | Imposible aquí sin aprovisionamiento: exige proximidad, la red de casa y el flujo de la oficial | **Ausente.** Ningún alta ni reconfiguración en puente ni pantallas; lo dado de alta en la oficial debería aparecer al conectar, según el listado documentado | Guiar a dar de alta y reconfigurar en la oficial; no inventar el alta ni pedir el serie como vía normal |
+| Listado de plantas y productos | Ver calderas, aerotermia, termos y aire de la cuenta, también de una segunda vivienda | Cuenta en la nube | **Parcial.** Documentado en el plan (plantas GALEVO/BSB/VELIS) y adoptado por el gestor en el listado unificado y las casas propias, con familia deducida de categoría/nombre/capacidades sin lista cerrada. El cliente que lista no está en este árbol: campos, orden y deduplicación no constan aquí | Constatar el listado contra el cliente y una cuenta real con varias plantas; decir qué pasa con una familia `sys` nueva |
+| Zonas de calefacción/refrigeración | Hasta tres zonas con consigna y programación propias | Cuenta en la nube, solo lo declarado por planta | **Parcial.** Catálogo: zonas como hijos `planta+zona` con consigna y modo, «cubierto»; el supercomponente pinta cada circuito con su nombre, temperatura, consigna y, tras el cierre local, modo. La programación por zona es otra fila y está ausente; el mapeo real zona→circuito vive en el cliente ausente | Probar con planta multizona real: nombres, frío/calor por zona y qué zona manda en cada circuito |
+| Encender y apagar | Encender/apagar caldera, termo o aire en tiempo real y en remoto | Cuenta en la nube, solo si la planta lo declara | **Parcial.** Capacidad `power` y su interruptor en el supercomponente existen, y el plan documenta «acciones» del cliente; qué acción exacta enciende cada familia y si exige confirmación no consta en este árbol | Constatar por familia (planta, termo, AC) y probar con producto real; encender una caldera no debería ser un interruptor genérico sin más |
+| Consigna de calefacción | Ajustar la temperatura ambiente deseada por zona | Cuenta en la nube, solo circuito declarado | **Parcial.** Consigna de circuito en el supercomponente con `setCircuitTarget`; tras el cierre local solo se edita si el circuito es escribible y declara su rango (antes se imponía 5–80 sin declararlo) y si no, se enseña como dato. El rango real por producto lo tiene que declarar el cliente ausente | Rangos reales por familia/zona desde la cuenta y prueba con planta real; paso de 0,5 °C impuesto por la pantalla, no consta que sea el del producto |
+| Modos de funcionamiento de planta | On/off, verano, invierno con antihielo, vacaciones; manual o programa | Cuenta en la nube, solo modos declarados | **Parcial, con cierre local el 2027-01-01 pendiente de push.** La acción `setCircuitMode` y el campo `availableModes` existían y el panel ya los traducía (`ServicioProveedorDirecto.acciones`), pero ninguna pantalla ofrecía elegir el modo de un circuito: era cliente sin interfaz. Ahora iOS y Mac enseñan selector de modo solo si el circuito es escribible y declara modos, y el modo como dato si no; sin inventar payload ni enumerados. Qué modos declara cada familia sigue en el cliente ausente | Subir el cierre, compilar y probarlo con planta real; nombres de modo legibles en español sin cambiar el valor enviado, si la cuenta los da crudos |
+| Agua caliente sanitaria (ACS) | Temperatura y modo del agua caliente de caldera/aerotermia | Cuenta en la nube, solo lo declarado | **Parcial.** ACS como circuito de tipo ACS/tanque según catálogo (tanque como capacidad de planta, no planta propia) y consigna/modo por la misma vía de circuito. No hay capacidad `waterHeater` propia (hueco anotado en `docs/fuentes-home-assistant.md`): duchas, boost y away de ACS no tienen campo unificado | Capacidad ACS/termo propia si el cliente declara esos campos; probar con caldera y aerotermia reales |
+| Termo Velis y calentadores | Modo, consigna y número de duchas, Eco y Boost (calentar rápido; con Boost activo la oficial bloquea cambiar temperatura y modo) | Cuenta en la nube, solo lo declarado | **Parcial.** Catálogo: VELIS «cubierto» (modo, consigna/duchas, Eco, Boost) y VELIS Slp parcial (antilegionela, antihielo). En el modelo común eso solo puede entrar como circuito ACS más genéricos: ni duchas ni Eco/Boost tienen campo propio y el bloqueo de temperatura/modo durante Boost no se modela, así que la pantalla puede ofrecer lo que la oficial bloquea | Campos propios de termo o genéricos con semántica constatada, incluido el bloqueo en Boost; probar con Velis real |
+| Aerotermia e híbrida | Zonas frío/calor, ACS y estado de la bomba de calor | Cuenta en la nube, solo lo declarado | **Parcial.** Catálogo la da parcial y parte de aerotermia/híbrida queda genérica dentro de planta; frío/calor por zona y estado de bomba entrarían como modo de circuito y sensor/genérico de solo lectura, sin pantalla propia de bomba | Constatar qué declara una Nimbus o híbrida real y mapear estado de bomba sin fingir un clima genérico completo |
+| BSB (Elco/Remocon) | Plantas BSB con zonas y ACS según mercado | Cuenta en la nube, solo lo declarado | **Parcial.** Plan y catálogo la listan parcial y el plan anota «campos BSB exactos» sin verificar; en este árbol no hay ni un campo BSB que citar | Campos BSB exactos contra cliente y cuenta real de ese mercado; mientras, decirlo parcial |
+| Aire acondicionado split | Temperatura, modos, programación y ajustes del AC Ariston | No consta vía en la nube en el código; la referencia local Midea queda fuera por nada en local | **Ausente.** Catálogo: split pendiente de protocolo aparte; `docs/fuentes-home-assistant.md` separa el AC Midea local del mundo RemoteThermo. Ningún mapeo AC en el modelo presente más allá del termostato genérico | Solo con vía de nube constatada; no meter el protocolo local como requisito ni prometer el split |
+| Programación horaria/semanal | Horarios de encendido, temperatura por franjas y programa semanal por zona/termo/AC | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ninguna capacidad de programación en el modelo común (hueco transversal anotado en `docs/fuentes-home-assistant.md`: no se modela horarios en ninguna familia) y ninguna pantalla de horarios | Capacidad de programación declarada por la cuenta antes que interfaz; no fingirla con automatizaciones propias de House Control |
+| Programación inteligente | Aprende hábitos y ajustes manuales y optimiza encendidos con IA y sensores exteriores | Servicio de la oficial; no consta vía en el código | **Ausente.** Ni aprendizaje, ni sensores exteriores como entrada, ni activación de la función en código o documentos de la marca aquí | No prometerla: se activa y se gobierna en la oficial; como mucho, no pisarla con escrituras que la desactiven sin decirlo |
+| Geofencing | Círculo alrededor de casa: al salir baja la calefacción y al volver la sube, durante 3 horas y luego vuelve al programa; avisa al entrar/salir | Cuenta en la nube más ubicación del teléfono en la oficial; no consta vía en el código | **Ausente.** Sin geofencing, sin ubicación y sin aviso de entrada/salida en código ni documentos; la presencia propia de House Control no es el geofencing de la cuenta | Solo con vía constatada y consentimiento de ubicación; no presentarlo como hecho con presencia genérica |
+| Consumo e informes de energía | Monitorizar consumo, informes y estadísticas en kWh o euros, consejos de ahorro y reporte mensual por correo | Cuenta en la nube para lo que el cliente declare; informes/consejos son servicio de la oficial sin vía constatada | **Parcial.** Catálogo: consumo en GALEVO «cubierto» y capacidad `energy` con unidad en el supercomponente si el cliente la emite. Informes por periodo, coste en euros, consumo partido calefacción/ACS, consejos y reporte mensual: ausentes y sin modelo (la referencia comunitaria documenta consumo hoy/ayer/30 días, pero eso no consta en nuestro cliente) | Constatar qué magnitudes y periodos declara la cuenta; no presentar un valor instantáneo como informe |
+| Errores y notificaciones en tiempo real | Aviso inmediato de incidencia con descripción y código de error | Cuenta en la nube en la oficial; no consta vía de avisos en el código | **Ausente.** Sin registro de notificaciones ni flujo de eventos; House Control solo se entera al sondear cada 300 s y ningún error de planta tiene campo propio en el modelo común | Solo con vía constatada; mientras, decir que el aviso llega por la oficial y enseñar el error si el listado lo declara |
+| Asistencia y Active Care | Soporte remoto 24/7, técnico informado del estado, localizar servicio técnico y contactar | Servicio de la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de asistencia, Active Care ni servicio técnico en puente, pantallas o documentos de código | No prometerlo: se usa en la oficial; como mucho enlazar a la oficial sin fingir integración |
+| Compartir control y usuario principal | Dar control a la familia sin reiniciar y cambiar el usuario principal reconfigurando el producto | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún compartir ni gestión de usuarios de la cuenta Ariston; compartir la casa propia de House Control es otra cosa y debe decirse | No prometerlo sin vía constatada |
+| Gestionar y eliminar productos | Ver productos vinculados y eliminar uno de la cuenta desde el perfil | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ninguna baja de producto en puente ni pantallas; desconectar la cuenta en House Control no elimina el producto de Ariston y debe decirse | Eliminar, en la oficial; no confundir desconexión local con baja en la cuenta |
+| Voz y plataformas | Alexa, Google Assistant y Apple Home/HomeKit según producto | Cuentas/plataformas de terceros; no consta aquí | **Ausente.** Ninguna configuración de voz en el cliente presente ni en documentos de código | No prometerlo: se configura en la oficial y en cada plataforma |
+| Ajustes avanzados | Ajustes avanzados de calentador, calefacción y AC que la oficial anuncia sin detallar en las fuentes revisadas | No consta qué ajustes son ni su vía | **No consta.** La página oficial los nombra para las tres familias de producto, pero ni las fuentes ni el código dicen cuáles son; ningún ajuste avanzado mapeado más allá de genéricos si el cliente los emitiera | Enumerarlos con producto y cuenta reales antes de mapear nada; no inventar ajustes |
+| Antihielo y antilegionela | Antihielo siempre activo incluso en verano/vacaciones; antilegionela en termos bomba de calor | Cuenta en la nube solo si la cuenta lo declara; antihielo no es un interruptor del usuario según la ayuda oficial | **Parcial.** Catálogo: antilegionela/antihielo en VELIS Slp parcial; en el modelo solo entrarían como genérico o sensor de solo lectura. Ofrecer antihielo como interruptor escribible sería inventar un control que la oficial dice que no hay que activar | Enseñarlos como estado si se declaran, nunca como modo de consigna; probar con termo real |
+| Sensores técnicos de planta | Presión del circuito, impulsión/retorno, llama y estado de calentamiento/bomba | Cuenta en la nube solo si el listado los declara; en la oficial no constan en las fuentes abiertas revisadas | **Parcial.** Catálogo cita presión en GALEVO y la referencia comunitaria documenta presión, llama e impulsión/retorno como sensores; la matriz de familias anota presión «no consta» en la app oficial. En pantalla serían filas `sensor`/genéricas con código crudo, sin pantalla técnica de caldera | Constatar qué declara cada familia y dar nombre legible y unidad sin cambiar el código; no prometer presión si la cuenta no la da |
+| Estado en tiempo real y sin conexión | Ver el estado al momento y detectar producto fuera de línea | Cuenta en la nube al sondear; la nube bloquea si se pide demasiado | **Parcial.** Estado en línea en el modelo común y cabecera del supercomponente («sin conexión»), sondeo fijo cada 300 s y texto honesto de bloqueo en la pantalla de conexión. Un cambio en la oficial tarda en verse y no hay eventos | Decir la antigüedad del dato o sondear según límite constatado; eventos solo con vía constatada |
+| Límite de peticiones de la cuenta | La nube bloquea la cuenta si se le pide demasiado | Cuenta en la nube con límite no publicado en las fuentes revisadas | **Parcial.** Intervalo de 300 s en la fábrica y aviso en pantalla; la serialización de peticiones que promete el texto vive en el cliente ausente y el límite exacto no consta | Constatar límite y serialización contra el cliente y una cuenta real; no bajar el sondeo a ciegas |
+| Capacidades nuevas o desconocidas | Un producto nuevo funciona en la oficial sin actualizarla, por su familia y parámetros | Cuenta en la nube; reconocimiento por `sys`/`wheType` y parámetros según catálogo | **Parcial.** Familia nueva o `wheType` nuevo cae a genérico de solo lectura según catálogo, sin comando inventado; pero `unknown` no se pinta en el perfil ni se avisa como capacidad extra, y el mapeo por parámetros del cliente no consta en este árbol | Aviso de capacidades extra en el supercomponente y mapeo constatado por familia/parámetro, no por modelo |
+| Renombrar producto o zona | Cambiar el nombre del producto o de la zona en la cuenta | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** El nombre solo se lee; renombrar en la casa propia de House Control no renombra en Ariston y debe decirse | Solo con vía constatada; mientras, en la oficial |
+| Varias viviendas y casas propias | Controlar dos viviendas y organizar productos por casa | Cuenta en la nube para el listado; la organización propia es de House Control | **Parcial.** El listado documentado de plantas se adopta en casas y habitaciones propias editables (`Casas.swift`, propuesta inicial), conviviendo con otras marcas. Que la cuenta distinga viviendas y cómo se importa eso no consta en este árbol | Constatar con cuenta de dos viviendas; decir que la casa de House Control no es la vivienda de Ariston |
+| Curva de calefacción | Pendiente y desplazamiento de la curva que regula la impulsión según el exterior | Cuenta en la nube solo si el circuito la declara; escritura no consta | **Parcial, con cierre local el 2027-01-01 pendiente de push.** `curveSlope`/`curveOffset` existían en `ClimateCircuitState` y ninguna pantalla los enseñaba; ahora iOS y Mac los muestran como dato si el circuito los declara, sin ofrecer escritura inventada. Si el cliente los rellena no consta en este árbol | Constatar si la cuenta declara la curva y con qué unidades; escribirla solo con vía y rangos constatados y confirmación |
+| Firmware y actualización del producto | Versión y actualización del producto conectado | En la oficial; no consta en las fuentes revisadas ni en el código | **Ausente.** Ninguna versión leída ni actualización ofrecida (buscado firmware en el subconjunto: nada de Ariston) | Como mucho enseñar la versión si el listado la declara; actualizar, en la oficial |
+
+### Conteo Ariston NET (31 funciones)
+
+- **Hecho en código (0):** ninguna fila se da por hecha, porque el cliente
+  que habla con la nube no está en este árbol y sin él no se puede citar
+  endpoint, campo ni rango alguno; darlas por hechas sería repetir el error
+  de anunciar lo no verificado.
+- **Parcial (18):** cuenta/conexión (puente y pantalla sí, cliente no
+  constatado aquí), listado de plantas, zonas, encender/apagar, consigna de
+  calefacción, modos de planta (con el cierre local de selector de modo
+  dentro), ACS, termo Velis/Eco/Boost, aerotermia/híbrida, BSB, consumo
+  (valor sí, informes no), antihielo/antilegionela, sensores técnicos,
+  estado en tiempo real, límite de peticiones, capacidades
+  nuevas/desconocidas, varias viviendas/casas propias y curva de calefacción
+  (lectura con el cierre local dentro).
+- **Cliente sin interfaz (0):** el modo de circuito y la curva lo eran y el
+  cierre local de esta pasada los ofrece en iOS y Mac, pendiente de push,
+  compilación y cuenta real.
+- **Ausente (12):** añadir producto, aire acondicionado split, programación
+  horaria/semanal, programación inteligente, geofencing, errores/
+  notificaciones, asistencia/Active Care, compartir/usuario principal,
+  gestionar/eliminar productos, voz/plataformas, renombrar y
+  firmware/actualización.
+- **No consta (1):** ajustes avanzados (la oficial los nombra sin detallar
+  cuáles son en las fuentes revisadas).
+  0 + 18 + 0 + 12 + 1 = 31 filas contadas mecánicamente.
+
+### Siguiente paso de mayor valor en Ariston NET
+
+Subir en commit independiente lo de esta pasada (selector de modo de
+circuito, consigna solo con rango declarado, tipo/modo/curva visibles en
+iOS y Mac, con esta sección de matriz), compilar en Xcode y probarlo con la
+cuenta y un producto Ariston reales de Andres. Antes de cerrar más filas hay
+que poner el cliente Ariston a la vista de la matriz: sin su archivo en el
+árbol descargado no se puede verificar ni un endpoint ni un rango, y filas
+como encendido, Boost o BSB seguirán parciales por documentación, no por
+código leído. Después, por valor: aviso de capacidades extra en el
+supercomponente (hueco ORM transversal), capacidad ACS/termo propia si la
+cuenta declara duchas/Eco/Boost, y nombres legibles de modo y sensores
+técnicos sin cambiar lo enviado. Programación, geofencing, notificaciones y
+asistencia quedan sin vía constatada y no se fingen. Siguiente marca de la
+matriz: **4HEAT**.
+
+### Fuentes Ariston NET
+
+Páginas y ayuda oficiales (URLs literales de la búsqueda y de la página
+abierta, 2027-01-01):
+
+- Página oficial Ariston NET en español (programar horarios, cambiar modos,
+  ajustar calefacción y agua, funciones inteligentes; por familia:
+  calentador con temperatura/modos/programación/ajustes avanzados/voz,
+  consumo, consejos, errores y servicio técnico; calefacción con
+  programación inteligente, geofencing, ACS, Active Care; aire con
+  temperatura/modos/programación/ajustes avanzados; Alexa y Google
+  Assistant; informes de consumo):
+  https://www.ariston.com/es-es/smart-home/ariston-net
+- Preguntas frecuentes oficiales «Esto es lo que puedes hacer con Ariston
+  NET» (control remoto de ambiente y ACS por smartphone o voz, sugerencias e
+  informes de consumo, funciones inteligentes según hábitos y notificaciones
+  de fallos):
+  https://www.ariston.com/es-es/faqs/esto-es-lo-que-puedes-hacer-con-ariston-net
+- Ayuda oficial Discover Ariston NET (añadir producto y serie del gateway,
+  reconfiguración Wi-Fi, usuario principal y compartir control, eliminar
+  producto de la cuenta, modo vacaciones con fecha de regreso, Boost que
+  bloquea temperatura y modos, antihielo siempre activo y geofencing con
+  círculo, aviso de entrada/salida y efecto de 3 horas):
+  https://discover.ariston-net.remotethermo.com/ar/es/index.html?lang=ES
+- Artículo oficial sobre geolocalización en la Programación Inteligente
+  (activación por proximidad, aprendizaje de hábitos, cuatro modos
+  on/off/verano/invierno con antihielo/vacaciones, hasta tres zonas y dos
+  viviendas):
+  https://www.ariston.com/es-es/the-comfort-way/hogar-y-bienestar/geolocalizacion-como-parte-de-la-programacion-inteligente
+
+Del repositorio: `docs/plan-espanol-integraciones-directas.md` (nube con
+usuario y contraseña, cliente con login/listado GALEVO/BSB/VELIS/zonas/
+acciones/límite y campos BSB sin verificar),
+`docs/catalogo-ramas-producto.md` (8 ramas, reconocimiento `sys`/`wheType`,
+familia desconocida en solo lectura y split pendiente),
+`docs/matriz-paridad-familias.md` (vertical de calefacción: consigna, ACS,
+programación, geofencing, consumo, errores/asistencia; presión no consta) y
+`docs/fuentes-home-assistant.md` (referencia comunitaria RemoteThermo y AC
+Midea local como mundo aparte; solo hechos, sin reutilizar código ni vía
+local).
