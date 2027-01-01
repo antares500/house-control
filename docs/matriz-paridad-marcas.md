@@ -717,10 +717,10 @@ el hueco mayor de la marca, no un detalle.
 | Tapo Care: grabaciones e IA | Historial en la nube hasta 30 días y detecciones IA con suscripción | Cuenta en la nube con suscripción en la oficial; no consta vía para terceros | **Ausente.** Solo el contrato y el error explícito de arriba; ni listado de grabaciones ni eventos | No prometerlo sin vía constatada y sin suscripción del usuario |
 | Grabación en microSD y reproducción | Grabar en tarjeta y reproducir lo grabado desde la app | En la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de tarjeta ni reproducción en `Tapo.swift` | Solo con vía constatada |
 | Audio bidireccional y disuasión | Hablar por la cámara, sirena y foco disuasorios | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de audio, sirena o foco de cámara en `Tapo.swift` | Solo con vía constatada; la sirena de hub es otra fila |
-| Detección de movimiento y ajustes | Activar la detección y sus tipos (persona, mascota, línea, zona) y sensibilidad | Cuenta en la nube en la oficial; aquí solo consta la lectura de un campo | **Parcial, con defecto verificado.** La capacidad lee `motion_detection` si viene (`capabilities`, `:908`) y el supercomponente enseña el interruptor, pero envía `setCameraMotionDetection`, que `TapoProvider` no trata: cae en el defecto de `performSmart` y devuelve «acción no disponible». Tipos de detección y sensibilidad: ausentes | No enseñar un interruptor que falla: o se constata la escritura del campo presente o se retira el control para Tapo; tipos solo si el estado los declara |
-| Privacidad de cámara | Tapar la lente / dejar de grabar y emitir | Cuenta en la nube, solo dialecto SMART | **Parcial.** Interruptor con confirmación en el supercomponente y escritura `privacy_mode` en `performSmart` (`:1045`); la lectura acepta también `lens_mask`, pero en dialecto IOT `performIOT` no trata la acción y la rechaza | Probar con cámara Tapo real; constatar la escritura IOT o no ofrecerla en ese dialecto |
+| Detección de movimiento y ajustes | Activar la detección y sus tipos (persona, mascota, línea, zona) y sensibilidad | Cuenta en la nube, solo dialecto SMART si declara `motion_detection` | **Parcial, defecto cerrado en local el 2027-01-01 pendiente de push.** Antes el supercomponente enseñaba el interruptor y `TapoProvider` rechazaba `setCameraMotionDetection`. Ahora `performSmart` escribe el mismo campo booleano declarado, `motion_detection`, por la escritura `set_device_info` ya existente (la de `privacy_mode`/`device_on`), sin método ni payload nuevos; la capacidad solo se declara en dialecto SMART, porque en IOT no consta esa escritura y el interruptor ya no aparece para fallar. Tipos de detección y sensibilidad: ausentes | Probar con cámara Tapo real que el campo acepta la escritura; tipos solo si el estado los declara; escritura IOT solo si consta |
+| Privacidad de cámara | Tapar la lente / dejar de grabar y emitir | Cuenta en la nube, solo dialecto SMART si declara `privacy_mode` | **Parcial, acotado en el mismo cierre local.** Interruptor con confirmación en el supercomponente y escritura `privacy_mode` en `performSmart`; la capacidad ya solo se declara en SMART con `privacy_mode` presente: en IOT el interruptor ya no aparece para ser rechazado, y `lens_mask` a secas ya no lo enseña porque no consta que sea el campo que se escribe | Probar con cámara Tapo real; constatar la escritura IOT o la de `lens_mask` antes de volver a ofrecerlas |
 | Visión nocturna | Automática/encendida/apagada según modelo | Cuenta en la nube en la oficial; no consta en el código | **Ausente.** La capacidad de cámara sale siempre con `nightVision: nil` (`capabilities`, `:908`), así que el interruptor del supercomponente nunca aparece para Tapo, y ninguna acción la escribe | Leerla solo si el estado la declara, con sus modos reales, no como interruptor a secas |
-| Giro, inclinación, patrulla y seguimiento | Mover la cámara, posiciones marcadas, patrulla y seguimiento de movimiento | Cuenta en la nube en la oficial; aquí no consta la escritura | **Parcial, con defecto verificado.** La capacidad marca `ptz` solo si el estado trae un campo `ptz` (`capabilities`, `:908`); si aparece, el supercomponente puede enseñar botones que envían `ptzMove`, acción que `TapoProvider` no trata y rechaza. Posiciones, patrulla y seguimiento: ausentes | Igual que detección: botones solo con escritura constatada y ejes declarados; si no, fuera |
+| Giro, inclinación, patrulla y seguimiento | Mover la cámara, posiciones marcadas, patrulla y seguimiento de movimiento | Cuenta en la nube en la oficial; aquí no consta la escritura | **Ausente, defecto cerrado en local el 2027-01-01 pendiente de push.** En el código no consta método ni payload PTZ ni qué ejes declara un campo `ptz` presente, así que ya no se marca `panTilt` ni aparecen botones `ptzMove` que el proveedor rechazaba (antes además se inventaban ejes horizontal y vertical por defecto). Si el estado trae `ptz`, se avisa en solo lectura en «Más controles» como «Giro e inclinación: sin control aquí», sin perder el campo en silencio. Posiciones, patrulla y seguimiento: ausentes | Botones solo con escritura constatada y ejes declarados por cada cámara; mientras, moverla en la oficial |
 | Sensores de hub | Movimiento, contacto, fuga de agua, presencia y botón, con sus avisos | Cuenta en la nube si el hub los expone como hijos; mapeo no constatado | **Parcial.** Los hijos de pasarela se listan (`refreshRecord`, `:820`), pero `capabilities` no mapea movimiento/contacto/fuga/presencia: si el hijo ya mapeó algo (p. ej. batería), el resto de campos se pierde en silencio, porque el volcado genérico solo ocurre si no mapeó nada (`capabilities`, `:908`) | Mapeo por campo presente y volcado de lo no mapeado siempre, no solo si está vacío; avisos, fila de notificaciones |
 | Temperatura, humedad y batería | Clima de sensores y batería de dispositivos a pilas | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `current_temp`/`temperature`, `current_humidity`/`humidity` y `battery_percent`/`battery` se enseñan en el supercomponente (`capabilities`, `:908`; cabecera y datos de `VistaFamiliaDispositivo`) | Probar con sensor real; sin historial de clima |
 | Termostato, válvula TRV y mando IR | Consigna y modo de calefacción; emitir infrarrojos aprendidos del hub | Cuenta en la nube en la oficial; mapeo no constatado | **Parcial.** Ningún mapeo de termostato ni IR en `capabilities`: caen a genérico de solo lectura solo si nada más mapeó, y la escritura genérica de `performSmart` existe pero ninguna pantalla la ofrece para estos campos | Mapeo por campo con rangos declarados antes que controles genéricos |
@@ -738,34 +738,34 @@ el hueco mayor de la marca, no un detalle.
   regleta, brillo, color (con el cierre local de esta pasada dentro),
   energía en tiempo real y temperatura/humedad/batería. Todo por la nube y
   sin verificar con cuenta real; todo exige la identidad de aplicación.
-- **Parcial (12):** cuenta y control fuera de casa (identidad necesaria),
+- **Parcial (11):** cuenta y control fuera de casa (identidad necesaria),
   casas/habitaciones (NBU sin pantalla que lo pida), temperatura de blanco
   (rango fijo si no declara), historial de energía (solo acumulado),
-  detección de movimiento y PTZ (interruptor/botones que el proveedor
-  rechaza: defecto verificado), privacidad (solo SMART), sensores de hub,
-  termostato/TRV/IR, robot, timbre/cerradura y estado en tiempo real
-  (refresco con caché, sin eventos).
+  detección de movimiento (interruptor SMART ya escribible en local, sin
+  tipos ni sensibilidad y sin probar con cuenta real), privacidad (solo
+  SMART con `privacy_mode` declarado), sensores de hub, termostato/TRV/IR,
+  robot, timbre/cerradura y estado en tiempo real (refresco con caché, sin
+  eventos).
 - **Cliente sin interfaz (0):** ninguna como fila propia tras el cierre del
   color; la escritura genérica de `performSmart` sin pantalla que la ofrezca
   está dentro de las filas parciales de sensores, TRV/IR y robot.
-- **Ausente (19):** añadir dispositivo, grupos, efectos/escenas de luz,
+- **Ausente (20):** añadir dispositivo, grupos, efectos/escenas de luz,
   apagado por umbral, horarios, temporizador, modo Ausente, atajos,
   automatizaciones, notificaciones, directo de cámara, Tapo Care, microSD,
-  audio/disuasión, visión nocturna, compartir, renombrar/eliminar, firmware
-  y voz/terceros.
-  7 + 12 + 0 + 19 = 38 filas contadas mecánicamente.
+  audio/disuasión, visión nocturna, giro/inclinación/patrulla/seguimiento
+  (con aviso de solo lectura si la cámara declara `ptz`, sin botones que
+  fallen), compartir, renombrar/eliminar, firmware y voz/terceros.
+  7 + 11 + 0 + 20 = 38 filas contadas mecánicamente.
 
 ### Siguiente paso de mayor valor en Tapo
 
-Subir en commit independiente lo de esta pasada (selector de color en el
-supercomponente iOS/Mac con presencia y valor actual, en `Tapo.swift`,
-`Familias.swift` y ambas vistas de familia, con esta sección de matriz),
-compilar en Xcode y probarlo con una bombilla RGB real de la cuenta de
-Andres. El siguiente cierre sin inventar payload es que ningún control
-enseñado falle al tocarlo: detección de movimiento y PTZ de cámara hoy se
-enseñan si el estado trae el campo y el proveedor los rechaza, así que o se
-constata la escritura de esos campos presentes o esos controles dejan de
-ofrecerse para Tapo. Después, el volcado de campos no mapeados siempre (no
+Subir en commit independiente los cierres locales pendientes (selector de
+color y, del 2027-01-01, detección de movimiento escribible en SMART,
+privacidad acotada a `privacy_mode` declarado y PTZ sin botones que fallen
+con aviso de solo lectura), compilar en Xcode y probarlos con bombilla RGB
+y cámara reales de la cuenta de Andres: sin identidad de aplicación ni
+cuenta real, nada de eso está verificado contra TP-Link. El siguiente
+cierre sin inventar payload es el volcado de campos no mapeados siempre (no
 solo si nada mapeó) para que sensores, TRV, robot y cerradura dejen de perder
 campos en silencio. De fondo quedan la identidad de aplicación (sin ella no
 hay entrada solo con la cuenta, contra la regla de no pedir más que la

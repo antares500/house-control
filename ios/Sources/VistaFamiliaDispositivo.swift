@@ -1011,6 +1011,7 @@ struct VistaFamiliaDispositivo: View {
         case "P2PCaptureEnabled": return "Captura de la cámara"
         case "record_switch": return "Grabación de la cámara"
         case "cruise_switch": return "Patrulla de la cámara"
+        case "ptz": return "Giro e inclinación"
         default: break
         }
         texto = texto.replacingOccurrences(of: "-", with: " ")

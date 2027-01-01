@@ -913,14 +913,36 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             || state["camera_id"] != nil
 
         if isCamera {
+            // Solo se enseña el interruptor que este cliente sabe
+            // escribir: privacidad y detección viajan como campo
+            // booleano en set_device_info (dialecto SMART) con el
+            // mismo nombre que declara el estado. En dialecto IOT
+            // no consta esa escritura y el control no aparece, en
+            // vez de aparecer y fallar al tocarlo. lens_mask no
+            // basta para privacidad: no consta que sea el campo
+            // que se escribe, así que sin privacy_mode declarado
+            // no hay interruptor.
             capabilities.append(.camera(
-                privacy: state["privacy_mode"]?.boolValue
-                    ?? state["lens_mask"]?.boolValue,
+                privacy: record.isSmart
+                    ? state["privacy_mode"]?.boolValue : nil,
                 nightVision: nil,
-                motionDetection: state["motion_detection"]?.boolValue,
+                motionDetection: record.isSmart
+                    ? state["motion_detection"]?.boolValue : nil,
                 recording: nil,
-                panTilt: state["ptz"] != nil
+                // Sin escritura PTZ constatada ni ejes declarados:
+                // un campo ptz presente no dice qué ejes mueve y
+                // no se inventan botones que el proveedor rechaza.
+                panTilt: false
             ))
+            if state["ptz"] != nil {
+                // Capacidad extra declarada sin control aquí: se
+                // avisa en solo lectura, no se pierde en silencio.
+                capabilities.append(.genericText(
+                    code: "ptz",
+                    value: "Sin control aquí",
+                    writable: false
+                ))
+            }
         }
         if let on = state["device_on"]?.boolValue {
             capabilities.append(.power(code: "device_on", channel: nil, isOn: on))
@@ -1064,6 +1086,11 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             params["color_temp"] = .number(0)
         case .setCameraPrivacy(let on):
             params["privacy_mode"] = .bool(on)
+        case .setCameraMotionDetection(let on):
+            // Mismo campo booleano que declara el estado, por la
+            // escritura set_device_info ya existente: no se
+            // inventa método ni forma de payload nuevos.
+            params["motion_detection"] = .bool(on)
         case .genericBool(let code, let value):
             params[code] = .bool(value)
         case .genericNumber(let code, let value):
