@@ -859,7 +859,13 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             // enchufe que sí declaraba current_power). Solo se rellenan
             // las claves ausentes; lo que el aparato no declare sigue
             // sin aparecer, sin inventar valores.
-            let medicionIncompleta = [
+            // Una cámara no es un enchufe con medición: no se le
+            // pide get_energy_usage en cada refresco (llamadas de
+            // más contra el presupuesto anti-bloqueo).
+            let tipo = (record.deviceType ?? "").uppercased()
+            let esCamara = tipo.contains("CAMERA") || tipo.contains("IPC")
+                || record.state["camera_id"] != nil
+            let medicionIncompleta = !esCamara && [
                 "current_power", "voltage_mv", "current_ma",
                 "today_energy", "month_energy",
             ].contains { record.state[$0] == nil }
@@ -992,8 +998,18 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             }
             capabilities.append(.color(code: "hue", value: actual))
         }
-        // Energía normalizada: potencia en W, tensión en V, corriente en A,
-        // consumo acumulado en kWh, venga en miliunidades o no.
+        // Energía normalizada: potencia en W, tensión en V, corriente en A
+        // y consumo en kWh. Unidad constatada en el propio nombre en
+        // power_mw/voltage_mv/current_ma/total_wh; en current_power,
+        // today_energy y month_energy es la convención de
+        // get_energy_usage (mW y Wh), no verificada con cuenta real:
+        // si el aparato no declara la clave, la magnitud no se inventa
+        // y la pantalla Tapo la enseña como «sin dato». Sin payload de
+        // historial por periodo constatado en este cliente, no se
+        // construye ninguna serie ni fecha: hoy/mes/total son los
+        // únicos consumos, y coste/tiempos sin unidad en el nombre
+        // (electricity_charge, *_runtime) quedan en el volcado
+        // genérico de solo lectura, sin unidad supuesta.
         if let mw = state["current_power"]?.numberValue {
             capabilities.append(.energy(
                 code: "current_power", kind: .power, value: mw / 1000, unit: "W"

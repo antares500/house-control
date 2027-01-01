@@ -53,6 +53,7 @@ struct VistaFamiliaDispositivo: View {
                     cabecera
                     directo
                     instantaneaYEventos
+                    historialCamaraTapo
                     datos
                     if let problema {
                         Text(verbatim: problema)
@@ -144,7 +145,12 @@ struct VistaFamiliaDispositivo: View {
     @ViewBuilder private var directo: some View {
         if perfil.familia == .camara || perfil.familia == .mirilla {
             seccion("Vídeo en directo") {
-                if let reproductor {
+                if marca == .tapo {
+                    // Sin vía de directo constatada para Tapo en
+                    // este cliente: «sin dato» y ningún botón que
+                    // siempre falle al tocarlo.
+                    filaDato(titulo: "Directo", valor: "sin dato")
+                } else if let reproductor {
                     VideoPlayer(player: reproductor)
                         .frame(height: 220)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -401,6 +407,53 @@ struct VistaFamiliaDispositivo: View {
                 fechaGrabacion = nil
             }
         }
+    }
+
+    /// Tapo sin vía constatada de eventos, grabaciones ni
+    /// instantánea en este cliente: se dice «sin dato», sin fecha
+    /// inventada y sin botón que prometa lo que la cuenta no da
+    /// aquí. Se consultan en la app oficial, donde también se
+    /// hacen las altas.
+    @ViewBuilder private var historialCamaraTapo: some View {
+        if marca == .tapo, perfil.mirilla == nil,
+           perfil.familia == .camara || perfil.familia == .mirilla
+            || perfil.camara != nil {
+            seccion("Eventos y grabaciones") {
+                filaDato(titulo: "Eventos", valor: "sin dato")
+                filaDato(titulo: "Grabaciones", valor: "sin dato")
+                filaDato(titulo: "Instantánea", valor: "sin dato")
+                Text(verbatim: "La cuenta Tapo no ha dado aquí "
+                    + "eventos, grabaciones ni instantánea con "
+                    + "fecha; se consultan en la app oficial, "
+                    + "donde también se hacen las altas.")
+                    .font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// Enchufe/regleta Tapo o dispositivo Tapo que ya declara
+    /// alguna magnitud de consumo: sus filas fijas salen con
+    /// valor o «sin dato», nunca omitidas en silencio.
+    private var esEnchufeTapo: Bool {
+        marca == .tapo && (perfil.familia == .enchufe
+            || perfil.familia == .regleta
+            || perfil.energia.contains {
+                [.power, .todayConsumption, .monthConsumption,
+                 .totalConsumption].contains($0.magnitud)
+            })
+    }
+
+    private func textoEnergiaTapo(_ magnitud: EnergyKind) -> String {
+        guard let energia = perfil.energia.first(
+                where: { $0.magnitud == magnitud }),
+              let valor = energia.valor
+        else { return "sin dato" }
+        // kWh con tres decimales: con uno, 40 Wh saldría «0 kWh».
+        let decimales = magnitud == .power ? 1 : 3
+        let numero = valor.formatted(
+            .number.precision(.fractionLength(0...decimales)))
+        return "\(numero) \(energia.unidad ?? "")"
     }
 
     private func cargarInstantanea() {
@@ -665,8 +718,13 @@ struct VistaFamiliaDispositivo: View {
                         .disabled(ocupado)
                     }
                 }
+                // Para Tapo no consta formato de vídeo en este
+                // cliente: «sin dato», no el formato genérico.
                 filaDato(titulo: "Vídeo",
-                         valor: dispositivo.variantesCamara.formatoVideo.nombre)
+                         valor: marca == .tapo
+                            ? "sin dato"
+                            : dispositivo.variantesCamara
+                                .formatoVideo.nombre)
                 if dispositivo.variantesCamara.almacenamiento != .desconocido {
                     filaDato(
                         titulo: "Grabación",
@@ -1131,8 +1189,9 @@ struct VistaFamiliaDispositivo: View {
     @ViewBuilder private var resto: some View {
         if perfil.cerradura != nil || perfil.persiana != nil
             || perfil.ventilador != nil || perfil.volumen != nil
-            || !perfil.energia.isEmpty || perfil.temperatura != nil
-            || perfil.humedadDeclarada || perfil.electrodomestico != nil
+            || !perfil.energia.isEmpty || esEnchufeTapo
+            || perfil.temperatura != nil
+            || perfil.humedad != nil || perfil.electrodomestico != nil
             || perfil.presencia != nil || !perfil.sensores.isEmpty {
             seccion(perfil.familia.nombre) {
                 if let cerradura = perfil.cerradura {
@@ -1198,13 +1257,41 @@ struct VistaFamiliaDispositivo: View {
                                                     unidad: nil))
                     }
                 }
-                ForEach(Array(perfil.energia.enumerated()), id: \.offset) {
-                    _, energia in
-                    // Medida declarada sin valor: «sin dato», no se
-                    // oculta; la unidad es solo la declarada.
-                    filaDato(titulo: nombreEnergia(energia.magnitud),
-                             valor: textoNumero(energia.valor,
-                                                unidad: energia.unidad))
+                if esEnchufeTapo {
+                    filaDato(titulo: "Potencia ahora",
+                             valor: textoEnergiaTapo(.power))
+                    filaDato(titulo: "Consumo de hoy",
+                             valor: textoEnergiaTapo(.todayConsumption))
+                    filaDato(titulo: "Consumo del mes",
+                             valor: textoEnergiaTapo(.monthConsumption))
+                    filaDato(titulo: "Consumo total",
+                             valor: textoEnergiaTapo(.totalConsumption))
+                    // Sin serie por periodo constatada en la API
+                    // usada aquí: «sin dato», no una gráfica
+                    // construida con hoy/mes.
+                    filaDato(titulo: "Historial por periodo",
+                             valor: "sin dato")
+                    ForEach(Array(perfil.energia.enumerated()),
+                            id: \.offset) { _, energia in
+                        if energia.magnitud == .voltage
+                            || energia.magnitud == .current,
+                           let valor = energia.valor {
+                            filaDato(
+                                titulo: nombreEnergia(energia.magnitud),
+                                valor: "\(formato(valor)) "
+                                    + "\(energia.unidad ?? "")")
+                        }
+                    }
+                } else {
+                    ForEach(Array(perfil.energia.enumerated()),
+                            id: \.offset) { _, energia in
+                        if let valor = energia.valor {
+                            filaDato(
+                                titulo: nombreEnergia(energia.magnitud),
+                                valor: "\(formato(valor)) "
+                                    + "\(energia.unidad ?? "")")
+                        }
+                    }
                 }
                 if perfil.caldera == nil,
                    let temperatura = perfil.temperatura {
@@ -1560,7 +1647,7 @@ struct VistaFamiliaDispositivo: View {
 
     private func nombreEnergia(_ magnitud: EnergyKind) -> String {
         switch magnitud {
-        case .power: return "Potencia"
+        case .power: return "Potencia ahora"
         case .voltage: return "Tensión"
         case .current: return "Corriente"
         case .totalConsumption: return "Consumo total"
