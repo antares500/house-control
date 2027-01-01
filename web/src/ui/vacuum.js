@@ -131,6 +131,14 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
   // El mapa actual en solo lectura, solo si la plataforma lo ofrece (Roborock): se
   // pide al tocar el botón y llega con la siguiente lectura; nunca se sondea.
   const MAP_COLORS = ['#4fa8ff', '#3ce872', '#ffb21f', '#ff7ab6', '#9b8cff', '#2dd4bf', '#f97316', '#a3e635', '#38bdf8', '#fb7185'];
+  // Las restricciones que el mapa ya trae (solo lectura): tipo de bloque Roborock,
+  // color y nombre. La pared virtual (10) es una línea; el resto, polígonos.
+  const ZONE_STYLES = {
+    9: { color: '#ff3b4a', label: t('No-go zone') },
+    10: { color: '#ff3b4a', label: t('Virtual wall') },
+    12: { color: '#4fa8ff', label: t('No-mop zone') },
+    19: { color: '#ffb21f', label: t('No-carpet zone') },
+  };
   const mapLabel = h('div.field-label.vac-map-label', h('span', t('Map')));
   const mapButton = h('button.pill.vac-map-button', {
     onclick: () => { haptic('light'); store.vacuum(id, { map: true }); },
@@ -147,7 +155,7 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
     mapButton.textContent = map ? t('Update the map') : t('Show the map');
     mapCanvas.hidden = mapLegend.hidden = !map;
     if (!map) return;
-    const key = JSON.stringify(map.rows) + JSON.stringify(feats.rooms);
+    const key = JSON.stringify(map.rows) + JSON.stringify(map.zones || []) + JSON.stringify(feats.rooms);
     if (key === mapKey) return;
     mapKey = key;
     const rows = map.rows;
@@ -167,14 +175,40 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
         x = end;
       }
     });
+    // Encima del suelo, las restricciones en solo lectura: relleno translúcido
+    // con borde, y la pared virtual como línea. Sin zonas, no se pinta nada.
+    const zones = (map.zones || []).filter((z) => ZONE_STYLES[z.type] && z.points?.length >= 2);
+    for (const zone of zones) {
+      const { color } = ZONE_STYLES[zone.type];
+      ctx.beginPath();
+      zone.points.forEach(([x, y], i) => (i ? ctx.lineTo(x * 4, y * 4) : ctx.moveTo(x * 4, y * 4)));
+      if (zone.type === 10) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else {
+        ctx.closePath();
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
     const names = new Map(feats.rooms.map((r) => [String(r.id), r.name]));
     const seen = [...new Set(rows.join(''))].filter((ch) => ch !== '.');
-    mapLegend.replaceChildren(...seen.map((ch) => {
-      const segment = String((map.segments || '').indexOf(ch));
+    const legendItem = (color, label) => {
       const dot = h('span.vac-map-dot');
-      dot.style.background = colorOf(ch);
-      return h('span.vac-map-room', dot, names.get(segment) || segment);
-    }));
+      dot.style.background = color;
+      return h('span.vac-map-room', dot, label);
+    };
+    const zoneTypes = [...new Set(zones.map((z) => z.type))];
+    mapLegend.replaceChildren(
+      ...seen.map((ch) => legendItem(colorOf(ch), names.get(String((map.segments || '').indexOf(ch))) || String((map.segments || '').indexOf(ch)))),
+      ...zoneTypes.map((type) => legendItem(ZONE_STYLES[type].color, ZONE_STYLES[type].label)),
+    );
   };
 
   const nodes = [

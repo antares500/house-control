@@ -31,8 +31,10 @@ public struct RoborockMapa: Equatable {
         }
     }
 
-    /// Una zona dibujada en el mapa (prohibida, pared virtual, sin fregona…):
-    /// `tipo` es el tipo de bloque «rr» (6, 9, 10, 12 o 19) y `puntos` sus esquinas.
+    /// Una zona dibujada en el mapa: `tipo` es el tipo de bloque «rr» y
+    /// `puntos` sus esquinas en milímetros del robot. Tipos constatados en los
+    /// proyectos abiertos de la cabecera: 6 zona que se está limpiando, 9 no
+    /// ingreso, 10 pared virtual (dos puntos), 12 sin fregona, 19 sin alfombra.
     public struct Zona: Equatable {
         public var tipo: Int
         public var puntos: [Punto]
@@ -310,6 +312,14 @@ public struct RoborockMapa: Equatable {
     /// `segmentos` (su id es el índice en esa cadena), para cruzarlo con los
     /// nombres de `get_room_mapping`. En cada bloque manda el segmento con más
     /// celdas; sin suelo segmentado, `.`.
+    ///
+    /// También van las restricciones que el mapa ya trae, en solo lectura y en
+    /// coordenadas de la rejilla reducida (la misma escala que `rows`): zona de
+    /// no ingreso (bloque 9), pared virtual (10, dos puntos), sin fregona (12)
+    /// y sin alfombra (19). La conversión es la documentada por los proyectos
+    /// abiertos citados en la cabecera: milímetros del robot a celdas de 50 mm
+    /// restando la posición de la imagen (`izquierda`/`arriba`). El bloque 6
+    /// (zona que se está limpiando) no es una restricción y no se enseña aquí.
     public func paraPanel(maxLado: Int = 160) -> [String: Any] {
         let alfabeto = Array("0123456789abcdefghijklmnopqrstu")
         let factor = max(1, Int(ceil(Double(max(ancho, alto)) / Double(max(1, maxLado)))))
@@ -334,7 +344,16 @@ public struct RoborockMapa: Equatable {
             filas.append(texto)
             fila += factor
         }
-        return ["rows": filas, "segments": String(alfabeto)]
+        let restricciones: [[String: Any]] = zonas
+            .filter { [9, 10, 12, 19].contains($0.tipo) }
+            .map { zona in
+                ["type": zona.tipo,
+                 "points": zona.puntos.map { punto in
+                     [redondea((Double(punto.x) / 50 - Double(izquierda)) / Double(factor)),
+                      redondea((Double(punto.y) / 50 - Double(arriba)) / Double(factor))]
+                 }]
+            }
+        return ["rows": filas, "segments": String(alfabeto), "zones": restricciones]
     }
 
     /// Geometría simple de una estancia desde el contorno del lidar.
