@@ -52,7 +52,6 @@ struct VistaFamiliaDispositivoMac: View {
                     }
                     instantaneaYEventos
                     encendido
-                    caldera
                     luz
                     camara
                     clima
@@ -60,7 +59,6 @@ struct VistaFamiliaDispositivoMac: View {
                     alarmaYMedia
                     resto
                     genericos
-                    capacidadesExtra
                 }
                 .padding(22)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -347,7 +345,7 @@ struct VistaFamiliaDispositivoMac: View {
                         encendido: canal.encendido
                     ) { valor in
                         pedir(.setPower(channel: canal.canal, isOn: valor),
-                              sensible: perfil.familia == .caldera && valor)
+                              sensible: marca == .fourHeat && valor)
                     }
                 }
             }
@@ -490,7 +488,7 @@ struct VistaFamiliaDispositivoMac: View {
     }
 
     @ViewBuilder private var clima: some View {
-        if perfil.caldera == nil, let termostato = perfil.termostato {
+        if let termostato = perfil.termostato {
             seccion("Clima") {
                 if let actual = termostato.actual {
                     filaDato(titulo: "Temperatura",
@@ -500,7 +498,9 @@ struct VistaFamiliaDispositivoMac: View {
                     Stepper(value: Binding(
                         get: { consigna },
                         set: { ejecutar(.setThermostatTarget($0)) }),
-                        in: termostato.rango ?? 5...35, step: 0.5) {
+                        in: termostato.rango
+                            ?? rangoConsignaSinDeclarar(consigna),
+                        step: 0.5) {
                         Text(verbatim: "Consigna \(formato(consigna)) °C").fontWeight(.semibold)
                     }
                     .disabled(ocupado)
@@ -517,7 +517,7 @@ struct VistaFamiliaDispositivoMac: View {
                 }
             }
         }
-        if perfil.caldera == nil, !perfil.circuitos.isEmpty {
+        if !perfil.circuitos.isEmpty {
             seccion("Circuitos") {
                 ForEach(perfil.circuitos, id: \.id) { circuito in
                     VStack(alignment: .leading, spacing: 6) {
@@ -527,243 +527,21 @@ struct VistaFamiliaDispositivoMac: View {
                             filaDato(titulo: "Temperatura",
                                      valor: "\(formato(actual)) °C")
                         }
-                        // Solo lo declarado: tipo, modo y curva se
-                        // enseñan si la cuenta los da; la consigna se
-                        // edita solo si es escribible y trae su rango
-                        // (sin rango no se inventa uno), y el modo solo
-                        // se elige entre los modos declarados.
-                        if let tipo = circuito.kind {
-                            filaDato(titulo: "Tipo", valor: tipo)
-                        }
-                        if let consigna = circuito.targetTemperature {
-                            if circuito.writable,
-                               let rango = circuito.targetRange {
-                                Stepper(value: Binding(
-                                    get: { consigna },
-                                    set: {
-                                        ejecutar(.setCircuitTarget(
-                                            circuit: circuito.id,
-                                            value: $0))
-                                    }),
-                                    in: rango, step: 0.5) {
-                                    Text(verbatim: "Consigna \(formato(consigna)) °C").fontWeight(.semibold)
-                                }
-                                .disabled(ocupado)
-                            } else {
-                                filaDato(
-                                    titulo: "Consigna",
-                                    valor: "\(formato(consigna)) °C")
-                            }
-                        }
-                        if circuito.writable,
-                           !circuito.availableModes.isEmpty {
-                            Picker("Modo", selection: Binding(
-                                get: { circuito.mode ?? "" },
-                                set: {
-                                    ejecutar(.setCircuitMode(
-                                        circuit: circuito.id, mode: $0))
-                                })) {
-                                ForEach(circuito.availableModes,
-                                        id: \.self) {
-                                    Text(verbatim: $0).tag($0)
-                                }
-                            }
-                            .disabled(ocupado)
-                        } else if let modo = circuito.mode {
-                            filaDato(titulo: "Modo", valor: modo)
-                        }
-                        if let pendiente = circuito.curveSlope {
-                            filaDato(titulo: "Curva de calefacción",
-                                     valor: formato(pendiente))
-                        }
-                        if let desplazamiento = circuito.curveOffset {
-                            filaDato(
-                                titulo: "Desplazamiento de curva",
-                                valor: formato(desplazamiento))
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// Caldera como tipo completo: combustión, consigna, potencia,
-    /// alarma, circuitos de agua y medidas técnicas, solo lo que la
-    /// cuenta declara y con sus rangos declarados. Sin rango no hay
-    /// ajuste: se enseña el valor y se dice por qué, nunca un rango
-    /// inventado. El encendido sigue en su sección, con confirmación.
-    @ViewBuilder private var caldera: some View {
-        if let caldera = perfil.caldera {
-            seccion("Caldera") {
-                if let encendida = caldera.encendida {
-                    filaDato(titulo: "Encendido",
-                             valor: encendida ? "encendida" : "apagada")
-                }
-                if let estado = caldera.estado {
-                    filaDato(titulo: "Estado", valor: estado)
-                }
-                if caldera.alarma == true {
-                    filaDato(titulo: "Alarma",
-                             valor: "bloqueada o en alarma")
-                } else if caldera.alarma == false {
-                    filaDato(titulo: "Alarma", valor: "sin alarma")
-                }
-                if let alarmaTexto = caldera.alarmaTexto {
-                    filaDato(titulo: "Alarma", valor: alarmaTexto)
-                }
-                if let actual = caldera.temperaturaActual {
-                    filaDato(
-                        titulo: "Temperatura",
-                        valor: "\(formato(actual)) "
-                            + "\(caldera.unidadTemperatura ?? "°C")")
-                }
-                if let consigna = caldera.consigna,
-                   let rango = caldera.rangoConsigna {
-                    Stepper(value: Binding(
-                        get: { consigna },
-                        set: { ejecutar(.setThermostatTarget($0)) }),
-                        in: rango, step: 0.5) {
-                        Text(verbatim: "Consigna \(formato(consigna)) °C")
-                    }
-                    .disabled(ocupado)
-                } else if let consigna = caldera.consigna {
-                    filaDato(titulo: "Consigna",
-                             valor: "\(formato(consigna)) °C")
-                    Text(verbatim: "La cuenta no declara el rango de "
-                        + "la consigna: no se ofrece ajuste para no "
-                        + "inventarlo.")
-                        .font(.system(size: 13)).foregroundStyle(AspectoMac.textoSecundario)
-                }
-                if !caldera.modos.isEmpty {
-                    Picker("Modo", selection: Binding(
-                        get: { caldera.modo ?? "" },
-                        set: { ejecutar(.setThermostatMode($0)) })) {
-                        ForEach(caldera.modos, id: \.self) {
-                            Text(verbatim: $0).tag($0)
-                        }
-                    }
-                    .disabled(ocupado)
-                } else if let modo = caldera.modo {
-                    filaDato(titulo: "Modo", valor: modo)
-                }
-                if let codigo = caldera.potenciaCodigo {
-                    if caldera.potenciaEscribible,
-                       !caldera.potenciaValores.isEmpty {
-                        Picker("Potencia", selection: Binding(
-                            get: { caldera.potenciaTexto ?? "" },
-                            set: {
-                                ejecutar(.genericEnum(
-                                    code: codigo, value: $0))
-                            })) {
-                            ForEach(caldera.potenciaValores, id: \.self) {
-                                Text(verbatim: $0).tag($0)
-                            }
-                        }
-                        .disabled(ocupado)
-                    } else if caldera.potenciaEscribible,
-                              let valor = caldera.potenciaValor,
-                              let rango = caldera.potenciaRango {
-                        Stepper(value: Binding(
-                            get: { valor },
-                            set: {
-                                ejecutar(.genericNumber(
-                                    code: codigo, value: $0))
-                            }),
-                            in: rango, step: 1) {
-                            Text(verbatim: "Potencia \(formato(valor))")
-                        }
-                        .disabled(ocupado)
-                    } else {
-                        filaDato(
-                            titulo: "Potencia",
-                            valor: caldera.potenciaTexto
-                                ?? caldera.potenciaValor.map(formato)
-                                ?? "—")
-                        if caldera.potenciaEscribible {
-                            Text(verbatim: "La cuenta no declara el "
-                                + "rango ni los niveles de potencia: "
-                                + "no se ofrece ajuste para no "
-                                + "inventarlo.")
-                                .font(.system(size: 13))
-                                .foregroundStyle(AspectoMac.textoSecundario)
-                        }
-                    }
-                }
-                ForEach(caldera.circuitos, id: \.id) { circuito in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(verbatim: circuito.name ?? circuito.id)
-                            .font(.system(size: 15, weight: .semibold))
-                        if let tipo = circuito.kind {
-                            filaDato(titulo: "Tipo", valor: tipo)
-                        }
-                        if let actual = circuito.currentTemperature {
-                            filaDato(titulo: "Temperatura",
-                                     valor: "\(formato(actual)) °C")
-                        }
                         if let consigna = circuito.targetTemperature,
-                           circuito.writable,
-                           let rango = circuito.targetRange {
+                           circuito.writable {
                             Stepper(value: Binding(
                                 get: { consigna },
                                 set: {
                                     ejecutar(.setCircuitTarget(
                                         circuit: circuito.id, value: $0))
                                 }),
-                                in: rango, step: 0.5) {
-                                Text(verbatim: "Consigna "
-                                    + "\(formato(consigna)) °C")
+                                in: circuito.targetRange ?? 5...80,
+                                step: 0.5) {
+                                Text(verbatim: "Consigna \(formato(consigna)) °C").fontWeight(.semibold)
                             }
                             .disabled(ocupado)
-                        } else if let consigna =
-                            circuito.targetTemperature {
-                            filaDato(titulo: "Consigna",
-                                     valor: "\(formato(consigna)) °C")
-                        }
-                        if circuito.writable,
-                           !circuito.availableModes.isEmpty {
-                            Picker("Modo", selection: Binding(
-                                get: { circuito.mode ?? "" },
-                                set: {
-                                    ejecutar(.setCircuitMode(
-                                        circuit: circuito.id, mode: $0))
-                                })) {
-                                ForEach(circuito.availableModes,
-                                        id: \.self) {
-                                    Text(verbatim: $0).tag($0)
-                                }
-                            }
-                            .disabled(ocupado)
-                        } else if let modo = circuito.mode {
-                            filaDato(titulo: "Modo", valor: modo)
                         }
                     }
-                }
-                ForEach(Array(caldera.medidasTecnicas.enumerated()),
-                        id: \.offset) { _, medida in
-                    if let valor = medida.valor {
-                        filaDato(titulo: tituloGenerico(medida.codigo),
-                                 valor: "\(formato(valor)) "
-                                     + "\(medida.unidad ?? "")")
-                    }
-                }
-            }
-        }
-    }
-
-    /// Aviso de capacidades extra: lo que la cuenta declara y aún no
-    /// se sabe manejar se enseña con su código, en solo lectura, en
-    /// vez de desaparecer.
-    @ViewBuilder private var capacidadesExtra: some View {
-        if !perfil.capacidadesExtra.isEmpty {
-            seccion("Capacidades extra") {
-                Text(verbatim: "La cuenta declara estas capacidades "
-                    + "y House Control aún no sabe manejarlas. Se "
-                    + "conservan en solo lectura; el resto del "
-                    + "dispositivo funciona con lo declarado arriba.")
-                    .font(.system(size: 13)).foregroundStyle(AspectoMac.textoSecundario)
-                ForEach(Array(perfil.capacidadesExtra.enumerated()),
-                        id: \.offset) { _, extra in
-                    filaDato(titulo: extra.codigo, valor: extra.tipo)
                 }
             }
         }
@@ -935,8 +713,7 @@ struct VistaFamiliaDispositivoMac: View {
                                  valor: "\(formato(valor)) \(energia.unidad ?? "")")
                     }
                 }
-                if perfil.caldera == nil,
-                   let temperatura = perfil.temperatura,
+                if let temperatura = perfil.temperatura,
                    let valor = temperatura.valor {
                     filaDato(titulo: "Temperatura",
                              valor: "\(formato(valor)) \(temperatura.unidad ?? "°C")")
@@ -980,9 +757,8 @@ struct VistaFamiliaDispositivoMac: View {
                             .disabled(ocupado)
                     }
                 }
-                ForEach(Array((perfil.caldera == nil
-                    ? perfil.sensores : []).enumerated()),
-                        id: \.offset) { _, sensor in
+                ForEach(Array(perfil.sensores.enumerated()), id: \.offset) {
+                    _, sensor in
                     if let valor = sensor.valor {
                         filaDato(titulo: sensor.codigo,
                                  valor: "\(formato(valor)) \(sensor.unidad ?? "")")
@@ -1006,30 +782,14 @@ struct VistaFamiliaDispositivoMac: View {
                         }
                         .disabled(!escribible)
                     case .genericNumber(let codigo, let valor, let rango,
-                                        let unidad, let escribible):
-                        if esCuentaAtras(codigo) {
-                            filaCuentaAtras(
-                                codigo: codigo, valor: valor,
-                                rango: rango, unidad: unidad,
-                                escribible: escribible)
-                        } else if let rango {
-                            filaDeslizador(titulo: tituloGenerico(codigo),
-                                           valor: valor,
-                                           rango: rango,
-                                           unidad: unidad) {
-                                pedir(.genericNumber(code: codigo,
-                                                     value: $0),
-                                      sensible: esSensible(codigo))
-                            }
-                            .disabled(!escribible)
-                        } else {
-                            // Sin rango declarado no se inventa un
-                            // deslizador: valor y unidad, en solo
-                            // lectura.
-                            filaDato(
-                                titulo: tituloGenerico(codigo),
-                                valor: textoNumero(valor, unidad: unidad))
+                                        _, let escribible):
+                        filaDeslizador(titulo: tituloGenerico(codigo),
+                                       valor: valor,
+                                       rango: rango ?? 0...100) {
+                            pedir(.genericNumber(code: codigo, value: $0),
+                                  sensible: esSensible(codigo))
                         }
+                        .disabled(!escribible)
                     case .genericEnum(let codigo, let valor, let valores,
                                       let escribible):
                         Picker(tituloGenerico(codigo), selection: Binding(
@@ -1101,14 +861,13 @@ struct VistaFamiliaDispositivoMac: View {
 
     private func filaDeslizador(
         titulo: String, valor: Double?, rango: ClosedRange<Double>,
-        unidad: String? = nil,
         alCambiar: @escaping (Double) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(verbatim: titulo).fontWeight(.semibold)
                 Spacer()
-                Text(verbatim: textoNumero(valor, unidad: unidad))
+                Text(verbatim: valor.map(formato) ?? "—")
                     .fontWeight(.semibold)
                     .monospacedDigit()
                     .foregroundStyle(AspectoMac.textoSecundario)
@@ -1160,109 +919,21 @@ struct VistaFamiliaDispositivoMac: View {
         }
     }
 
+    /// Límites del stepper cuando la marca no declara rango de consigna.
+    /// No es el rango del aparato y no se enseña como tal: solo evita
+    /// imponer el de ambiente (5...35), que dejaba fuera la consigna de
+    /// un termo o del agua caliente (p. ej. Ariston NET VELIS, cuya nube
+    /// no declara mínimo ni máximo) y el stepper no podía subirla. Se
+    /// abre alrededor de la consigna actual y la nube de la marca
+    /// rechaza lo que el aparato no admita.
+    private func rangoConsignaSinDeclarar(
+        _ consigna: Double
+    ) -> ClosedRange<Double> {
+        min(5, consigna - 30)...max(35, consigna + 30)
+    }
+
     private func formato(_ valor: Double) -> String {
         valor.formatted(.number.precision(.fractionLength(0...1)))
-    }
-
-    /// Número con su unidad declarada; sin unidad, solo el número.
-    private func textoNumero(_ valor: Double?,
-                             unidad: String?) -> String {
-        guard let valor else { return "—" }
-        guard let unidad, !unidad.isEmpty else { return formato(valor) }
-        return "\(formato(valor)) \(unidad)"
-    }
-
-    /// Cuenta atrás declarada por canal (`countdown_1`, `countdown_2`…),
-    /// típica de enchufes, regletas y luces Tuya. `countdown` a secas
-    /// es tiempo restante de electrodoméstico y no entra aquí.
-    private func esCuentaAtras(_ codigo: String) -> Bool {
-        guard codigo.hasPrefix("countdown_") else { return false }
-        let sufijo = codigo.dropFirst("countdown_".count)
-        return !sufijo.isEmpty && sufijo.allSatisfy(\.isNumber)
-    }
-
-    private func tituloCuentaAtras(_ codigo: String) -> String {
-        let canal = codigo.dropFirst("countdown_".count)
-        // El canal se nombra solo cuando hay varios o no es el primero:
-        // en el enchufe simple sobra, en la regleta distingue.
-        if perfil.canales.count > 1 || canal != "1" {
-            return "Cuenta atrás · canal \(canal)"
-        }
-        return "Cuenta atrás"
-    }
-
-    /// Segundos tal como los declara el descriptor (`s` en la
-    /// especificación Tuya). Sin unidad declarada no se supone: la
-    /// cuenta atrás queda en solo lectura, sin atajos inventados.
-    private func unidadEsSegundos(_ unidad: String?) -> Bool {
-        guard let unidad else { return false }
-        return ["s", "seg", "segs", "segundo", "segundos", "second",
-                "seconds", "sec", "secs"]
-            .contains(unidad.lowercased())
-    }
-
-    private func textoDuracion(_ segundos: Double) -> String {
-        let total = Int(segundos.rounded())
-        if total <= 0 { return "sin cuenta atrás" }
-        let horas = total / 3600
-        let minutos = (total % 3600) / 60
-        let resto = total % 60
-        if horas > 0 {
-            return minutos > 0 ? "\(horas) h \(minutos) min"
-                : "\(horas) h"
-        }
-        if minutos > 0 {
-            return resto > 0 ? "\(minutos) min \(resto) s"
-                : "\(minutos) min"
-        }
-        return "\(resto) s"
-    }
-
-    /// Temporizador sobre el punto declarado: estado legible y atajos
-    /// que solo se ofrecen dentro del rango que el dispositivo
-    /// declara, en segundos declarados y si es escribible. Cada atajo
-    /// confirma antes de enviarse, porque al cumplirse enciende o
-    /// apaga el enchufe o la luz.
-    private func filaCuentaAtras(
-        codigo: String, valor: Double?,
-        rango: ClosedRange<Double>?, unidad: String?,
-        escribible: Bool
-    ) -> some View {
-        let atajos: [(segundos: Double, titulo: String)] = [
-            (0, "Cancelar"), (60, "1 min"), (300, "5 min"),
-            (900, "15 min"), (1800, "30 min"), (3600, "1 h"),
-            (7200, "2 h"),
-        ].filter { rango?.contains($0.segundos) == true }
-        let programable = escribible && rango != nil
-            && unidadEsSegundos(unidad) && !atajos.isEmpty
-        return VStack(alignment: .leading, spacing: 8) {
-            filaDato(
-                titulo: tituloCuentaAtras(codigo),
-                valor: unidadEsSegundos(unidad)
-                    ? (valor.map(textoDuracion) ?? "—")
-                    : textoNumero(valor, unidad: unidad))
-            if programable {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(atajos, id: \.segundos) { atajo in
-                            Button(atajo.titulo) {
-                                pedir(.genericNumber(
-                                        code: codigo,
-                                        value: atajo.segundos),
-                                      sensible: true)
-                            }
-                            .buttonStyle(.bordered)
-                            .disabled(ocupado)
-                        }
-                    }
-                }
-            } else if escribible {
-                Text(verbatim: "Sin rango o unidad declarados: "
-                    + "aquí solo se enseña, no se programa.")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(AspectoMac.textoSecundario)
-            }
-        }
     }
 
     /// Controles que la marca declara sensibles (p. ej. el desbloqueo
@@ -1275,10 +946,6 @@ struct VistaFamiliaDispositivoMac: View {
         if codigo == "record_switch" || codigo == "cruise_switch" {
             return true
         }
-        // Programar la cuenta atrás enciende o apaga el enchufe o la
-        // luz al cumplirse: confirma como el resto de acciones que
-        // cortan la corriente.
-        if esCuentaAtras(codigo) { return true }
         guard case .array(let codigos)? =
             dispositivo.raw["accionesSensibles"] else { return false }
         return codigos.contains { $0.stringValue == codigo }
@@ -1303,11 +970,7 @@ struct VistaFamiliaDispositivoMac: View {
         case "P2PCaptureEnabled": return "Captura de la cámara"
         case "record_switch": return "Grabación de la cámara"
         case "cruise_switch": return "Patrulla de la cámara"
-        case "ptz": return "Giro e inclinación"
         default: break
-        }
-        if esCuentaAtras(texto) {
-            return tituloCuentaAtras(texto)
         }
         texto = texto.replacingOccurrences(of: "-", with: " ")
             .replacingOccurrences(of: "_", with: " ")
