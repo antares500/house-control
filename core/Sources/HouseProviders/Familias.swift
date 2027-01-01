@@ -262,6 +262,10 @@ public struct PerfilDispositivo: Equatable, Sendable {
     public let bateria: Double?
     /// Hay capacidad de batería declarada aunque aún no haya valor.
     public let bateriaDeclarada: Bool
+    /// Historiales consultables que la marca declara (energía o
+    /// sensor), con su código y unidad. Ofrecerlos no promete
+    /// datos: si la cuenta no guarda serie, se dice «sin dato».
+    public let historiales: [(codigo: String, unidad: String?)]
     public let camara: (privacidad: Bool?, visionNocturna: Bool?,
                         movimiento: Bool?, grabacion: Bool?, ptz: Bool)?
     public let controlCamara: CameraControlState?
@@ -331,6 +335,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
         var presencia: PresenceState?
         var volumen: (String, Double?, ClosedRange<Double>?, Bool)?
         var genericos: [Capability] = []
+        var historiales: [(String, String?)] = []
         var sensores: [(String, Double?, String?)] = []
         var capacidadesExtra: [CapacidadExtra] = []
         // Papeles de caldera que llegan como genéricos con su código
@@ -486,12 +491,16 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 capacidadesExtra.append(
                     CapacidadExtra(codigo: codigo, tipo: tipo))
             case .energyHistory(let estado):
-                if let codigo = estado.code,
-                   !codigosHistorialEnergia.contains(codigo) {
-                    codigosHistorialEnergia.append(codigo)
+                if let codigo = estado.code {
+                    if !codigosHistorialEnergia.contains(codigo) {
+                        codigosHistorialEnergia.append(codigo)
+                    }
+                    historiales.append((codigo, nil))
                 }
-            case .sensorHistory:
-                break
+            case .sensorHistory(let estado):
+                if let codigo = estado.code {
+                    historiales.append((codigo, estado.unit))
+                }
             }
         }
         self.brillo = brillo
@@ -528,6 +537,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
         self.presencia = presencia
         self.volumen = volumen
         self.genericos = genericos
+        self.historiales = historiales
         self.sensores = sensores
         self.capacidadesExtra = capacidadesExtra
         if familiaDispositivo == .caldera {
