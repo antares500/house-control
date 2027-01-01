@@ -650,6 +650,9 @@ public actor AristonNetProvider: DeviceProvider {
             ))
         }
         if hasDhw(features: plant.features), let dhw = item("DhwTemp") {
+            // Sin genérico duplicado: la consigna ya va en el
+            // termostato de ACS y su escritura es la misma
+            // (`setThermostatTarget` escribe `DhwTemp`).
             capabilities.append(.thermostat(
                 currentTemperature: item("DhwStorageTemperature")?["value"]?.numero,
                 targetTemperature: dhw["value"]?.numero,
@@ -657,13 +660,18 @@ public actor AristonNetProvider: DeviceProvider {
                 mode: nil,
                 availableModes: []
             ))
-            capabilities.append(.genericNumber(
-                code: "DhwTemp", value: dhw["value"]?.numero,
-                range: Self.range(dhw), unit: "°C", writable: true
-            ))
         }
         if let outside = item("OutsideTemp")?["value"]?.numero {
             capabilities.append(.temperature(code: "OutsideTemp", value: outside, unit: "°C"))
+        }
+        // Impulsión: ya se pedía en cada lectura y se descartaba.
+        // Solo lectura y sin rango: no consta escritura de este item
+        // y sin rango la vista lo enseña como dato, no como deslizador.
+        if let flow = item("ChFlowTemp")?["value"]?.numero {
+            capabilities.append(.genericNumber(
+                code: "ChFlowTemp", value: flow, range: nil,
+                unit: "°C", writable: false
+            ))
         }
         for code in ["IsFlameOn", "IsHeatingPumpOn"] {
             if let value = item(code)?["value"]?.numero {
@@ -703,6 +711,14 @@ public actor AristonNetProvider: DeviceProvider {
                     .genericBool(code: "ZoneHeatRequest", value: heat != 0, writable: false)
                 )
             }
+            // Reducida: ya se pedía en cada lectura y se descartaba.
+            // Solo lectura: no consta escritura de este item aquí.
+            if let economy = item("ZoneEconomyTemp", zone)?["value"]?.numero {
+                zoneCapabilities.append(.genericNumber(
+                    code: "ZoneEconomyTemp", value: economy, range: nil,
+                    unit: "°C", writable: false
+                ))
+            }
             devices.append(ProviderDevice(
                 provider: .aristonNet,
                 id: "\(plant.gw)#zona-\(zone)",
@@ -729,6 +745,14 @@ public actor AristonNetProvider: DeviceProvider {
                 mode: modeValue.map { $0 == 0 ? "apagado" : "encendido" },
                 availableModes: ["apagado", "encendido"]
             ))
+            // Reducida de ACS: ya venía en el estado (se conserva al
+            // escribir la consigna) y se descartaba. Solo lectura.
+            if let reduced = data["dhwReduTemp"]?.objeto?["value"]?.numero {
+                capabilities.append(.genericNumber(
+                    code: "dhwReduTemp", value: reduced, range: nil,
+                    unit: "°C", writable: false
+                ))
+            }
         }
         if let outside = data["outTemp"]?.numero {
             capabilities.append(.temperature(code: "outTemp", value: outside, unit: "°C"))
@@ -758,6 +782,14 @@ public actor AristonNetProvider: DeviceProvider {
                     availableModes: Self.bsbZoneModes.map(\.nombre)
                 ))
             }
+            // Reducida de la zona: ya venía en el estado y se
+            // descartaba. Solo lectura, sin rango inventado.
+            if let reduced = zoneData["chRedTemp"]?.objeto?["value"]?.numero {
+                zoneCapabilities.append(.genericNumber(
+                    code: "chRedTemp", value: reduced, range: nil,
+                    unit: "°C", writable: false
+                ))
+            }
             devices.append(ProviderDevice(
                 provider: .aristonNet,
                 id: "\(plant.gw)#zona-\(zone)",
@@ -782,6 +814,9 @@ public actor AristonNetProvider: DeviceProvider {
             capabilities.append(.power(code: "on", channel: nil, isOn: on))
         }
         let modeCode = data[kind.campoModo]?.numero.map { Int($0) }
+        // Sin genérico duplicado: el modo ya va en el termostato
+        // del termo y su escritura es la misma
+        // (`setThermostatMode` escribe el modo de la familia).
         capabilities.append(.thermostat(
             currentTemperature: data[kind.campoActual]?.numero,
             targetTemperature: kind.campoConsigna.flatMap { data[$0]?.numero },
@@ -791,14 +826,14 @@ public actor AristonNetProvider: DeviceProvider {
             },
             availableModes: kind.modos.map(\.nombre)
         ))
-        capabilities.append(.genericEnum(
-            code: kind.campoModo,
-            value: modeCode.flatMap { code in
-                kind.modos.first { $0.codigo == code }?.nombre
-            },
-            values: kind.modos.map(\.nombre),
-            writable: true
-        ))
+        // Reducida (Nuos Split): ya venía en el estado (se conserva
+        // al escribir la consigna) y se descartaba. Solo lectura.
+        if let reduced = data["reducedTemp"]?.numero {
+            capabilities.append(.genericNumber(
+                code: "reducedTemp", value: reduced, range: nil,
+                unit: "°C", writable: false
+            ))
+        }
         for code in ["eco", "boostOn", "antiLeg"] {
             if let value = data[code]?.booleano {
                 capabilities.append(.genericBool(

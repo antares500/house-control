@@ -1123,7 +1123,7 @@ struct VistaFamiliaDispositivo: View {
                     ? perfil.sensores : []).enumerated()),
                         id: \.offset) { _, sensor in
                     if let valor = sensor.valor {
-                        filaDato(titulo: sensor.codigo,
+                        filaDato(titulo: tituloGenerico(sensor.codigo),
                                  valor: "\(formato(valor)) \(sensor.unidad ?? "")")
                     }
                 }
@@ -1431,9 +1431,17 @@ struct VistaFamiliaDispositivo: View {
     private func esSensible(_ codigo: String) -> Bool {
         // Grabación y patrulla de cámara confirman como el resto de
         // interruptores de cámara (privacidad, movimiento, seguimiento).
-        if codigo == "record_switch" || codigo == "cruise_switch" {
+        if codigo == "record_switch" || codigo == "cruise_switch"
+            || codigo == "basic_flip" || codigo == "basic_indicator" {
             return true
         }
+        // Qué hace el enchufe al volver la corriente decide si algo
+        // se enciende solo tras un corte: confirma antes de cambiarlo.
+        if codigo == "relay_status" { return true }
+        // Boost del termo Ariston lleva el agua a la temperatura
+        // máxima: confirma antes de enviarlo.
+        if codigo == "boostOn" { return true }
+
         // Programar la cuenta atrás enciende o apaga el enchufe o la
         // luz al cumplirse: confirma como el resto de acciones que
         // cortan la corriente.
@@ -1487,6 +1495,8 @@ struct VistaFamiliaDispositivo: View {
         case "P2PCaptureEnabled": return "Captura de la cámara"
         case "record_switch": return "Grabación de la cámara"
         case "cruise_switch": return "Patrulla de la cámara"
+        case "basic_flip": return "Girar la imagen de la cámara"
+        case "basic_indicator": return "LED de estado de la cámara"
         case "relay_status": return "Al volver la corriente"
         case "ptz": return "Giro e inclinación"
         // Genéricos Ring con nombre legible; el código enviado no
@@ -1495,6 +1505,21 @@ struct VistaFamiliaDispositivo: View {
         case "ring_chime_sound": return "Probar sonido del Chime"
         case "ring_motion_detection": return "Detección de movimiento"
         case "ring_motion_events": return "Avisos de movimiento"
+        // Ariston NET: títulos legibles; el código enviado no cambia.
+        case "PlantMode": return "Modo de la instalación"
+        case "ChFlowTemp": return "Temperatura de impulsión"
+        case "ZoneEconomyTemp", "chRedTemp", "reducedTemp":
+            return "Temperatura reducida"
+        case "dhwReduTemp": return "Temperatura reducida de agua caliente"
+        case "ZoneHeatRequest": return "Pidiendo calor"
+        case "IsFlameOn", "flame": return "Llama"
+        case "IsHeatingPumpOn", "hpOn": return "Bomba de calefacción"
+        case "HeatingCircuitPressure": return "Presión del circuito"
+        case "eco": return "Eco"
+        case "boostOn": return "Boost"
+        case "antiLeg": return "Antilegionela"
+        case "avShw": return "Duchas disponibles"
+
         default: break
         }
         if esCuentaAtras(texto) {
