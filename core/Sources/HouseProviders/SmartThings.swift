@@ -719,8 +719,28 @@ public actor SmartThingsProvider: DeviceProvider {
             ]
         }
         switch action {
-        case .setPower(_, let isOn):
-            return try command("switch", isOn ? "on" : "off")
+        case .setPower(let canal, let isOn):
+            // Cada salida de una regleta o enchufe múltiple declara su
+            // propio componente con `switch`: el canal elige ese
+            // componente, no el primero que declare la capacidad.
+            // Sin canal (o canal 1) va a la primera salida declarada,
+            // como hasta ahora en el enchufe simple. Un canal que la
+            // cuenta no declara se rechaza, sin tocar otra salida.
+            let salidas = device.components.filter {
+                $0.capabilities.contains("switch")
+            }
+            let indice = (canal ?? 1) - 1
+            guard salidas.indices.contains(indice) else {
+                throw SmartThingsError.accionNoDisponible(
+                    "salida no declarada por la cuenta"
+                )
+            }
+            return [
+                "component": salidas[indice].id,
+                "capability": "switch",
+                "command": isOn ? "on" : "off",
+                "arguments": [Any]()
+            ]
         case .setBrightness(let value):
             return try command(
                 "switchLevel", "setLevel", [Int(min(100, max(0, value)))]
@@ -858,7 +878,17 @@ public actor SmartThingsProvider: DeviceProvider {
             return nil
         }
         switch action {
-        case .setPower(_, let isOn), .setFanPower(let isOn):
+        case .setPower(let canal, let isOn):
+            // La confirmación se relee de la salida a la que se
+            // escribió: otra salida ya en ese estado no confirma nada.
+            let salidas = device.components.filter {
+                $0.capabilities.contains("switch")
+            }
+            let indice = (canal ?? 1) - 1
+            guard salidas.indices.contains(indice) else { return false }
+            let estado = device.status[salidas[indice].id]?["switch"]?["switch"]
+            return estado?.stringValue == (isOn ? "on" : "off")
+        case .setFanPower(let isOn):
             return value("switch", "switch")?.stringValue == (isOn ? "on" : "off")
         case .setBrightness(let target):
             guard let current = value("switchLevel", "level")?.numberValue
@@ -914,8 +944,21 @@ public actor SmartThingsProvider: DeviceProvider {
                 }
                 switch capability {
                 case "switch":
+                    // Varias salidas (regleta, enchufe múltiple): cada
+                    // componente `switch` es un canal numerado en el
+                    // orden declarado, para que el supercomponente las
+                    // distinga («Canal 1», «Canal 2»…) y la escritura
+                    // vaya a esa salida. Con una sola, sin canal, como
+                    // el enchufe simple de siempre.
+                    let salidas = device.components.filter {
+                        $0.capabilities.contains("switch")
+                    }
+                    let canal: Int? = salidas.count > 1
+                        ? salidas.firstIndex { $0.id == comp.id }
+                            .map { $0 + 1 }
+                        : nil
                     capabilities.append(.power(
-                        code: code("switch"), channel: nil,
+                        code: code("switch"), channel: canal,
                         isOn: text("switch").map { $0 == "on" }
                     ))
                 case "switchLevel":
