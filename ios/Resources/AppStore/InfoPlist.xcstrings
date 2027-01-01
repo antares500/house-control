@@ -234,6 +234,12 @@
             "state" : "new",
             "value" : "House Control centers the map on your home when you tap the location button in Casa completa, to find your property in public mapping."
           }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "House Control centra el mapa en tu casa cuando tocas el botón de ubicación en Casa completa, para encontrar tu inmueble en la cartografía pública."
+          }
         }
       }
     },
