@@ -240,6 +240,10 @@ public struct PerfilDispositivo: Equatable, Sendable {
     public let brillo: (rango: ClosedRange<Double>, valor: Double?)?
     public let temperaturaColor: (rango: ClosedRange<Double>, valor: Double?)?
     public let color: String?
+    /// Hay capacidad de color aunque la marca no dé el valor actual
+    /// (Tapo declara tono/saturación y a veces solo uno): elegir
+    /// color se ofrece por presencia, no por tener valor que enseñar.
+    public let admiteColor: Bool
     public let energia: [(magnitud: EnergyKind, valor: Double?, unidad: String?)]
     public let temperatura: (valor: Double?, unidad: String?)?
     public let humedad: Double?
@@ -278,6 +282,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
         var brillo: (ClosedRange<Double>, Double?)?
         var temperaturaColor: (ClosedRange<Double>, Double?)?
         var color: String?
+        var admiteColor = false
         var energia: [(EnergyKind, Double?, String?)] = []
         var temperatura: (Double?, String?)?
         var humedad: Double?
@@ -310,6 +315,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 temperaturaColor = (rango, valor)
             case .color(_, let valor):
                 color = valor
+                admiteColor = true
             case .energy(_, let magnitud, let valor, let unidad):
                 energia.append((magnitud, valor, unidad))
             case .temperature(_, let valor, let unidad):
@@ -364,6 +370,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
         self.brillo = brillo
         self.temperaturaColor = temperaturaColor
         self.color = color
+        self.admiteColor = admiteColor
         self.energia = energia
         self.temperatura = temperatura
         self.humedad = humedad

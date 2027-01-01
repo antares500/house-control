@@ -26,6 +26,8 @@ struct VistaFamiliaDispositivoMac: View {
     @State private var reproductorGrabacion: AVPlayer?
     @State private var cargandoGrabacion = false
     @State private var problemaGrabacion: String?
+    @State private var colorElegido = Color.white
+    @State private var colorInicializado = false
 
     private var perfil: PerfilDispositivo { dispositivo.perfil }
     private var marca: ProviderID { dispositivo.provider }
@@ -352,7 +354,7 @@ struct VistaFamiliaDispositivoMac: View {
 
     @ViewBuilder private var luz: some View {
         if perfil.brillo != nil || perfil.temperaturaColor != nil
-            || perfil.color != nil {
+            || perfil.admiteColor {
             seccion("Luz") {
                 if let brillo = perfil.brillo {
                     filaDeslizador(titulo: "Brillo", valor: brillo.valor,
@@ -367,8 +369,29 @@ struct VistaFamiliaDispositivoMac: View {
                         ejecutar(.setColorTemperature($0))
                     }
                 }
-                if let color = perfil.color {
-                    filaDato(titulo: "Color", valor: color)
+                if perfil.admiteColor {
+                    // Selector solo si el dispositivo declara color.
+                    // Se aplica con botón, no al arrastrar: cada
+                    // envío es una llamada a la nube de la marca y
+                    // TP-Link bloquea por exceso de llamadas.
+                    HStack(spacing: 12) {
+                        ColorPicker("Color", selection: $colorElegido,
+                                    supportsOpacity: false)
+                        Button("Aplicar color") {
+                            ejecutar(.setColor(hexDeColorElegido))
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(ocupado)
+                    }
+                    .onAppear {
+                        if !colorInicializado {
+                            colorInicializado = true
+                            if let actual = perfil.color,
+                               let color = colorDesdeHex(actual) {
+                                colorElegido = color
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -931,6 +954,32 @@ struct VistaFamiliaDispositivoMac: View {
             .replacingOccurrences(of: "_", with: " ")
         guard let primera = texto.first else { return codigo }
         return primera.uppercased() + texto.dropFirst()
+    }
+
+    /// Color elegido como #RRGGBB, que es lo que entiende la acción
+    /// común de color de cada proveedor.
+    private var hexDeColorElegido: String {
+        let r: CGFloat, g: CGFloat, b: CGFloat
+        let ns = NSColor(colorElegido).usingColorSpace(.sRGB)
+            ?? NSColor.white
+        r = ns.redComponent; g = ns.greenComponent; b = ns.blueComponent
+        func byte(_ v: CGFloat) -> Int {
+            min(max(Int((v * 255).rounded()), 0), 255)
+        }
+        return String(format: "#%02X%02X%02X", byte(r), byte(g), byte(b))
+    }
+
+    /// #RRGGBB a color del selector; nil si la marca da otra cosa
+    /// (p. ej. el JSON de colour_data de Tuya), sin fingir un color.
+    private func colorDesdeHex(_ hex: String) -> Color? {
+        var texto = hex.trimmingCharacters(in: .whitespaces)
+        if texto.hasPrefix("#") { texto.removeFirst() }
+        guard texto.count == 6, let valor = UInt32(texto, radix: 16)
+        else { return nil }
+        return Color(
+            red: Double((valor >> 16) & 0xFF) / 255,
+            green: Double((valor >> 8) & 0xFF) / 255,
+            blue: Double(valor & 0xFF) / 255)
     }
 
     private func pedir(_ accion: DeviceAction, sensible: Bool) {

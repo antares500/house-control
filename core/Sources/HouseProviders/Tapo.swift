@@ -947,7 +947,17 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             ))
         }
         if state["hue"] != nil || state["saturation"] != nil {
-            capabilities.append(.color(code: "hue", value: nil))
+            // Valor actual solo si constan tono y saturación: sin los
+            // dos no se inventa un color, pero la capacidad existe y
+            // la interfaz ofrece elegirlo igual.
+            let actual: String?
+            if let hue = state["hue"]?.numberValue,
+               let saturation = state["saturation"]?.numberValue {
+                actual = Self.hex(hue: hue, saturation: saturation)
+            } else {
+                actual = nil
+            }
+            capabilities.append(.color(code: "hue", value: actual))
         }
         // Energía normalizada: potencia en W, tensión en V, corriente en A,
         // consumo acumulado en kWh, venga en miliunidades o no.
@@ -1131,6 +1141,33 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             throw TapoError.accionNoDisponible("acción no soportada en dispositivos IOT")
         }
         _ = try await passthrough(record: parent, inner: inner)
+    }
+
+    /// Color #RRGGBB desde el tono (0-360) y la saturación (0-100)
+    /// que declara el dispositivo, a brillo pleno: el brillo va en su
+    /// propio control y no debe oscurecer el color enseñado. Es la
+    /// inversa de `hsv(fromHex:)` para enseñar el color actual.
+    static func hex(hue: Double, saturation: Double) -> String {
+        let h = hue.truncatingRemainder(dividingBy: 360)
+        let tono = h < 0 ? h + 360 : h
+        let s = min(max(saturation, 0), 100) / 100
+        let c = s
+        let x = c * (1 - abs((tono / 60).truncatingRemainder(dividingBy: 2) - 1))
+        let m = 1 - c
+        let rgb: (Double, Double, Double)
+        switch tono {
+        case ..<60: rgb = (c, x, 0)
+        case ..<120: rgb = (x, c, 0)
+        case ..<180: rgb = (0, c, x)
+        case ..<240: rgb = (0, x, c)
+        case ..<300: rgb = (x, 0, c)
+        default: rgb = (c, 0, x)
+        }
+        func byte(_ v: Double) -> Int {
+            min(max(Int(((v + m) * 255).rounded()), 0), 255)
+        }
+        return String(format: "#%02X%02X%02X",
+                      byte(rgb.0), byte(rgb.1), byte(rgb.2))
     }
 
     /// Convierte un color #RRGGBB a tono/saturación que entiende TP-Link.
