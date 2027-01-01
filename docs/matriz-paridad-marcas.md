@@ -66,8 +66,8 @@
 | 4 | Roborock | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: mapa en solo lectura en la hoja del aspirador; pendiente compilar y cuenta/robot reales |
 | 5 | Philips Hue | Sección completa abajo, reverificada contra `91e2f4b` el 2027-01-01: el índice anterior daba el enchufe por arquetipo como integrado y en `91e2f4b` no lo estaba; cierre local en esta pasada (arquetipo «plug» → enchufe del plano y de la hoja, pendiente de push y de bridge real); blanco con rango `mirek_schema` ya en código; sin cuenta Hue, excepción local |
 | 6 | Tapo | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: extras declarados no mapeados siempre visibles en solo lectura con aviso; detección/privacidad/PTZ ya en código; pendiente compilar y cuenta real |
-| 7 | Tuya | Sección completa abajo, reverificada contra `c7718b6` el 2027-01-01: cuenta atrás por canal y grabación/patrulla ya en la cabeza; «al volver la corriente» (`relay_status`), giro de imagen y LED de cámara quedan en local sin subir, y en esta pasada energía/histórico solo con unidad declarada e histórico local por periodo en pantalla, sin eventos ni grabaciones inventados; pendiente integrar, compilar y cuenta real |
-| 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: directo de cámara `videoStream` en iOS y Mac; persiana `windowShadeLevel` ya en código; pendiente compilar, identidad/plan y cuenta real |
+| 7 | Tuya | Sección completa abajo, reverificada contra `91e2f4b` el 2027-01-01: cuenta atrás y grabación/patrulla ya en la cabeza; «al volver la corriente» (`relay_status`) NO estaba en esa cabeza pese a lo que decía este índice y queda cerrada en local en esta pasada, pendiente de integrar, compilar y cuenta real |
+| 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: directo de cámara `videoStream` en iOS y Mac; persiana `windowShadeLevel` ya en código; cierre local 2027-01-01 (pendiente de integrar): histórico de energía y eventos de cámara desde `history/devices` del SDK oficial, `powerConsumptionReport` actual y directo desde el objeto `stream`/`startStream`; pendiente compilar, identidad/plan y cuenta real |
 | 9 | Ariston NET | Sección completa abajo (27 funciones), verificada contra `be08bd9` e integrada el 2027-01-01: impulsión, reducida y exterior enseñadas y títulos legibles; pendiente compilar y cuenta real |
 | 10 | 4HEAT | Sección completa abajo; en la cabeza `256a9f8` el cliente aún emitía potencia/alarma con el id del registro y rango 0…5 impuesto pese a lo que decía esta fila: cierre local 2027-01-01 (código unificado por papel, sin rango inventado, extras no declarados y aviso sin filemap en Caldera iOS/Mac) pendiente de integrar, compilar y cuenta/caldera reales |
 
@@ -1271,7 +1271,11 @@ coordinador lo integre.
 Sin cuenta ni dispositivo SmartThings reales: **nada de lo siguiente está
 verificado contra una cuenta Samsung real**, solo contra el código, y sin
 compilar aquí (no hay `swiftc`, `xtool` ni `swift`, comprobado con `which`;
-sí `node`).
+sí `node`). Cierre local del 2027-01-01 sobre el subconjunto de la cabeza
+`c7718b6` (definición de capacidad ya en ese árbol, sin subir): enchufes y
+cámaras, actuales e históricos, con auditoría de falsos en sus filas;
+pendiente de integrar por el coordinador, sin push. Los demás archivos
+citados se leyeron de esa cabeza por `get_file_contents`.
 
 Hecho de partida que condiciona toda la tabla: SmartThings sí tiene API
 oficial para terceros, pero no es «entrar con la cuenta y ya». La
@@ -1363,11 +1367,13 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
   | `colorTemperature` (`colorTemperature`; `setColorTemperature`) | `colorTemperature` | Kelvin; rango de la definición oficial si se pudo pedir, 2200–6500 impuesto solo como respaldo |
   | `colorControl` (`hue`/`saturation`/`color`; `setColor`) | `color` (#RRGGBB) | tono y saturación 0–100 % |
   | `temperatureMeasurement` / `relativeHumidityMeasurement` / `battery` | `temperature` / `humidity` / `battery` | unidad del estado o °C/% por defecto |
-  | `powerMeter` / `energyMeter` / `voltageMeasurement` / `currentMeasurement` | `energy` (potencia/consumo/tensión/corriente) | unidad del estado o W/kWh/V/A |
+  | `powerMeter` / `energyMeter` / `voltageMeasurement` / `currentMeasurement` | `energy` (potencia/consumo/tensión/corriente) + `energyHistory` si hay ubicación | unidad del estado o W/kWh/V/A por defecto de la capacidad |
+  | `powerConsumptionReport` (`powerConsumption` objeto) | `energy` potencia W y consumo acumulado kWh (Wh/1000) si no hay `powerMeter`/`energyMeter` en el componente; `deltaEnergy` genérico Wh de solo lectura, nunca como total | periodo `start`/`end` del informe; sin duplicar magnitud |
+  | histórico `history/devices` (SDK oficial) | `history()` energía y `doorEvents()` cámara | muestras/eventos tal cual, sin agregar; exige `locationId` |
   | `lock` (`lock`; `lock`/`unlock`, con confirmación) | `lock` | `locked`/`unlocked` |
   | `windowShadeLevel` (`shadeLevel`; `setShadeLevel`) y `windowShade` (estado `open`/`closed`…) | `cover` | 0–100 (0 cerrada, 100 abierta); escribible solo si declara `windowShadeLevel`, a la que va la escritura y de la que se relee la confirmación; solo `windowShade` se enseña sin escribir y sin duplicar si el componente declara ambas |
   | `fanSpeed` (`fanSpeed`; `setFanSpeed`) | `fan` | rango de la definición oficial si se pudo pedir, 0–4 impuesto solo como respaldo |
-  | `videoCamera`/`videoStream`/`imageCapture` | `camera` (sin ajustes) | directo solo si el estado trae URL HTTPS |
+  | `videoCamera`/`videoStream`/`imageCapture` (+ `motionSensor`/`button`) | `camera` (sin ajustes) + `doorViewer(hasEventHistory)` si declara movimiento/botón y ubicación | directo HTTPS del objeto `stream` (`OutHomeURL`/`InHomeURL`) o tras `startStream`; RTSP no se devuelve como reproducible |
   | `thermostat*` (consigna calefacción/refrigeración, modo, estado) | `thermostat` | consigna impuesta 5–35; modos solo si `supportedThermostatModes` viene en el estado |
   | `presenceSensor` (`presence`) | `presence` | `present`/`not present` |
   | `washer/dryer/dishwasher/ovenOperatingState`, `*Mode`, `custom.*Cycle`, `refrigerator` | `appliance` (programa, fase, compartimentos) | texto del estado; sin arranque/pausa mapeados |
@@ -1389,8 +1395,8 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
 | Brillo | Regular intensidad de luces y dimmers | Cuenta en la nube, solo si declara `switchLevel` | **Hecho en código.** `brightness` 0–100 y deslizador en la hoja de luz; escritura `switchLevel.setLevel` acotada a 0–100 | Probar con luz real; transición gradual de la oficial: no está |
 | Temperatura de blanco | Blanco cálido a frío según la lámpara | Cuenta en la nube, solo si declara `colorTemperature` | **Parcial.** Deslizador y escritura `setColorTemperature` en Kelvin, y el rango sale de la definición oficial de la capacidad si se pudo pedir (cierre ORM local pendiente de push), con 2200–6500 impuesto solo como respaldo; la definición es genérica de la capacidad, no el rango exacto de cada luz | Probar con luz real si el rango genérico ofrece valores que la luz rechaza; rango por dispositivo solo con vía constatada |
 | Color | Elegir color en luces RGB | Cuenta en la nube, solo si declara `colorControl` | **Hecho en código, con cierre local el 2027-01-01 pendiente de push.** Antes el selector del supercomponente enviaba #RRGGBB y el proveedor solo aceptaba «tono,saturación», así que aplicar color fallaba siempre, y el color actual llegaba como «tono,saturación» y el selector no arrancaba en él. Ahora el proveedor convierte #RRGGBB a tono/saturación 0–100 para `colorControl.setColor` (sin inventar payload: es el comando ya existente) y enseña el color actual en #RRGGBB, del atributo `color` si viene en hex o convertido desde tono/saturación | Subir el cierre, compilar y probarlo con una luz RGB real; un color oscuro o gris elegido manda solo tono/saturación: el brillo sigue siendo `switchLevel`, como en Samsung |
-| Energía en tiempo real | Potencia, consumo acumulado, tensión y corriente de enchufes y electrodomésticos con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `powerMeter`/`energyMeter`/`voltageMeasurement`/`currentMeasurement` a filas de energía del supercomponente con la unidad del estado; lo no declarado no se enseña | Probar con enchufe/electrodoméstico real y comprobar unidades por modelo |
-| SmartThings Energy | Historial y coste por periodos, modo ahorro con IA y programación en horas valle | Servicio de la oficial; no consta vía en el código | **Ausente.** Ni historial de la cuenta ni tarifa ni ahorro: solo la energía instantánea de la fila anterior | No presentar lo instantáneo como Energy; solo con vía constatada |
+| Energía en tiempo real | Potencia, consumo acumulado, tensión y corriente de enchufes y electrodomésticos con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código, con cierre local el 2027-01-01 pendiente de integrar.** `powerMeter`/`energyMeter`/`voltageMeasurement`/`currentMeasurement` a filas de energía del supercomponente con la unidad del estado (W/kWh/V/A solo como defecto de la capacidad si el estado no trae unidad); lo no declarado no se enseña. Auditoría de falsos de esta pasada: `powerConsumptionReport` caía a `unknown` por ser objeto y la medición de electrodomésticos/TV sin `powerMeter` no se enseñaba; ahora su `power` (W) y su `energy` acumulada (Wh, pasada a kWh) salen como energía actual si el componente no declara ya esas magnitudes, y `deltaEnergy` va genérico en Wh de solo lectura sin presentarlo como consumo total. Histórico: `history()` lee `GET history/devices` (consta en el SDK oficial `SmartThingsCommunity/smartthings-core-sdk`, `src/endpoint/history.ts`: `locationId` obligatorio, `deviceId`, `limit`, `oldestFirst`, paginación `pagingAfterEpoch`/`pagingAfterHash`; no consta en la referencia pública) solo para la magnitud declarada pedida por código, filtrando dispositivo/componente/capacidad/atributo y rango, con tope de 5 páginas de 200 por cuota y sin agregar a la resolución pedida; se emite `energyHistory` sin resoluciones ni rango máximo inventados. **Cliente sin interfaz para el histórico:** ninguna pantalla iOS/Mac consume aún `historico`/`energyHistory` (comprobado en las vistas de familia de `c7718b6`), así que el valor actual sí se ve y la serie todavía no | Integrar, compilar y probar con enchufe/electrodoméstico reales: unidades por modelo, que el ámbito OAuth concedido permita `history/devices` con el plan contratado y que `oldestFirst`/paginación respondan así; pantalla de histórico en el supercomponente antes de darlo por visible |
+| SmartThings Energy | Historial y coste por periodos, modo ahorro con IA y programación en horas valle | Servicio de la oficial; el histórico de eventos del SDK no es Energy | **Ausente como servicio.** Sin tarifa, coste, ahorro ni programación en horas valle. El histórico de la fila anterior son eventos de potencia/consumo del dispositivo, no los periodos/costes de SmartThings Energy, y no se presenta como tal | No presentar el histórico de eventos como Energy; solo con vía constatada del servicio |
 | Sensores de clima y batería | Temperatura, humedad y nivel de batería | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `temperatureMeasurement`/`relativeHumidityMeasurement`/`battery` en el supercomponente, con unidad del estado | Probar con sensor real; historial/gráficas de la oficial: no están |
 | Sensores de seguridad y presencia | Contacto, movimiento, humo, CO, agua y presencia | Cuenta en la nube, solo si el estado los trae | **Parcial.** Presencia tipada («hay alguien/sin nadie»); el resto cae a interruptores genéricos de solo lectura por atributo, con título crudo tipo «Main:motionSensor:motion» en «Más controles» y sin distinguir el atributo principal de los secundarios. Sin avisos (fila de notificaciones) | Nombre legible por capacidad/atributo sin cambiar el código enviado y solo el atributo principal; probar con sensores reales |
 | Cerradura | Bloquear y desbloquear desde cualquier sitio | Cuenta en la nube, solo si declara `lock` | **Hecho en código.** Capacidad `lock` escribible con confirmación sensible en el supercomponente y segunda confirmación en el proveedor (`accionSensibleSinConfirmar` si no viene confirmada); escritura `lock.lock/unlock` y relectura | Probar con cerradura real; el interruptor genérico «Cerrada» es la forma actual de enseñarlo |
@@ -1402,14 +1408,14 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
 | Frigorífico y compartimentos | Temperatura actual y consigna de frigorífico/congelador | Cuenta en la nube, solo si declara compartimentos | **Parcial.** La temperatura actual por componente se enseña; la consigna se lee y se marca escribible si viene, pero ninguna pantalla la ofrece y `setCompartmentTemperature` no está mapeado en el proveedor | Consigna en el supercomponente solo si el compartimento la declara, con su rango real; probar con frigorífico real |
 | TV y altavoz: volumen y silencio | Volumen y silencio de TV, barra de sonido y altavoces | Cuenta en la nube, solo si declara `audioVolume`/`audioMute` | **Parcial.** Volumen 0–100 como deslizador «Volumen» y escritura `audioVolume.setVolume`; silencio como genérico escribible con título crudo y valores `muted`/`unmuted` sin traducir, escritura `audioMute.mute/unmute` | Título y valores legibles sin cambiar lo enviado; probar con TV/altavoz real |
 | TV: fuente, reproducción y entradas | Cambiar fuente/entrada, reproducir/pausar y mando | Cuenta en la nube en la oficial; no consta mapeo en el código | **Ausente.** `mediaPlayback`, `mediaInputSource`, `keypadInput` y afines no se mapean: genérico de solo lectura o `unknown` | Solo con capacidades declaradas y comandos constatados por tipo; no enseñar un mando que falla |
-| Cámara en directo | Ver la cámara o el timbre en vivo | Cuenta en la nube solo si el estado entrega una URL reproducible | **Parcial.** `videoURL` devuelve la URL HTTPS que traiga el estado de `videoStream`/`videoCamera` (prefiere `.m3u8`) y el supercomponente la reproduce como HLS; si el estado no trae URL, error claro sin fingir vídeo. No hay petición de sesión de directo | Constatar con cámara real si el estado trae URL o hace falta pedirla; sin eso, decir que el directo puede no estar |
-| Cámara: grabaciones, eventos y ajustes | Historial grabado, eventos, privacidad, visión nocturna y detección | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** La capacidad de cámara se emite sin ajustes y privacidad/nocturna/movimiento se rechazan con «ajustes de cámara no expuestos por la cuenta»; sin grabaciones ni eventos | Solo con vía constatada por modelo |
+| Cámara en directo | Ver la cámara o el timbre en vivo | Cuenta en la nube solo si entrega una URL HTTPS reproducible | **Parcial, con cierre local el 2027-01-01 pendiente de integrar.** Auditoría de falsos: la definición de `videoStream` declara `stream` como objeto y el código solo miraba un valor de texto HTTPS, así que el directo de una cámara real no salía; ahora se leen `OutHomeURL`/`InHomeURL` de ese objeto (prefiere `.m3u8`) y, si el estado no trae URL, se manda una vez el comando declarado `startStream` y se relee el estado una vez. Un RTSP no se devuelve como si AVPlayer lo reprodujera; si solo hay RTSP o nada, error claro sin fingir vídeo. Sin `stopStream` al cerrar: ninguna pantalla avisa del cierre | Integrar, compilar y probar con cámara/timbre reales qué entrega el estado tras `startStream` (HLS HTTPS o solo RTSP) y si el plan/ámbito permite el comando |
+| Cámara: grabaciones, eventos y ajustes | Historial grabado, eventos, privacidad, visión nocturna y detección | Eventos de movimiento/botón por el histórico del SDK oficial; grabaciones y ajustes no constan | **Parcial, con cierre local el 2027-01-01 pendiente de integrar.** Si la cámara declara `motionSensor` o `button` y se conoce la ubicación, se emite `doorViewer(hasEventHistory: true)` tras `.camera` (una cámara normal sigue siendo cámara, no mirilla) y la sección «Instantánea y eventos» ya existente en iOS/Mac lista los últimos 30 días desde `doorEvents()`: movimiento activo como «Movimiento detectado» y botón pulsado como otro evento, sin presentarlo como llamada de timbre si la cuenta no lo declara así. Fecha solo del `epoch` del evento; evento de otro dispositivo o sin fecha legible se descarta. Sin instantánea ni grabación por evento (`hasSnapshot`/`hasActiveEvents` a falso, `hasRecording` a falso) y la capacidad de cámara sigue sin ajustes: privacidad/nocturna/detección se rechazan con «ajustes de cámara no expuestos por la cuenta»; el estado actual de movimiento se enseña como genérico de solo lectura, no como «detección activada» | Integrar, compilar y probar con cámara/timbre reales que el histórico trae esos eventos con el ámbito/plan contratados; grabaciones, instantánea (`imageCapture.take` declarado pero sin lectura constatada) y ajustes solo con vía constatada por modelo |
 | Escenas: ejecutar | Ejecutar una escena de la ubicación con un toque | Cuenta en la nube (`x:scenes:*` pedido; leerlas pide `r:scenes:*`, no pedido) | **Cliente sin interfaz.** `listarEscenas()` y `ejecutarEscena(id:)` existen (`GET scenes` paginado, `POST scenes/<id>/execute`), pero ninguna pantalla las ofrece y el ámbito de lectura de escenas no se solicita, así que listar puede fallar por autorización | Añadir `r:scenes:*` y ofrecerlas en pantalla propia por ubicación; probar con cuenta real |
 | Escenas: crear, editar y borrar | Crear una escena con dispositivos y estados, editarla y borrarla | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ninguna escritura de escenas en `SmartThings.swift` | Solo con vía constatada; ejecutar lo creado en la oficial es la fila anterior |
 | Rutinas y reglas | Automatizaciones por hora, clima, ubicación o estado, con acciones y avisos | Cuenta en la nube en la oficial; la API de reglas existe pero exige ámbitos `r:rules:*`/`w:rules:*` no pedidos | **Ausente.** Ninguna regla leída, creada ni activada; las automatizaciones propias de House Control no son las de la cuenta | Es de lo central de la oficial: ámbitos y vía constatados antes de tocar la interfaz |
 | Servicios Life y SmartApps | Energy, Cooking, Find, Monitor, cuidado de ropa/familia/mascotas y SmartApps preconfiguradas | Servicios de la oficial; no consta vía en el código | **Ausente.** Ningún servicio ni SmartApp leído ni ofrecido | No prometerlos: se usan en la oficial |
 | Miembros y compartir | Invitar a otras cuentas a la ubicación y gestionar miembros | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de miembros en proveedor ni puente | No prometerlo sin vía constatada; compartir la casa propia de House Control es otra cosa y debe decirse |
-| Historial de actividad | Actividad y eventos recientes de dispositivos y rutinas | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún historial leído | Solo con vía constatada |
+| Historial de actividad | Actividad y eventos recientes de dispositivos y rutinas | Histórico de dispositivos por el SDK oficial; rutinas no constan | **Parcial, con cierre local el 2027-01-01 pendiente de integrar.** Se lee `GET history/devices` solo para energía de enchufe (`history()`, cliente sin pantalla aún) y eventos de cámara (`doorEvents()`, con pantalla); no hay historial general de actividad ni de rutinas en la interfaz, y el endpoint no consta en la referencia pública de la API, solo en el SDK oficial | Historial general solo si se decide enseñarlo desde ese endpoint con su cuota; probar ámbito/plan con cuenta real |
 | Notificaciones | Avisos de dispositivos y rutinas en el teléfono y su ajuste | Cuenta en la nube en la oficial; para terceros exige webhook/eventos con servidor, según la documentación oficial | **Ausente.** Ningún registro de avisos ni flujo de eventos; House Control solo se entera al sondear | No prometer avisos SmartThings sin vía constatada y sin servidor propio |
 | Estado en tiempo real | Ver cambios al instante y estado de conexión | Cuenta en la nube al sondear; eventos en tiempo real con plan y webhook/SSE según la documentación oficial | **Parcial.** Estado en línea de `health.state`, estado completo al refrescar y sondeo fijo de la marca cada 300 s (`FabricaProveedores.intervaloSondeo`); el cliente sabe degradar el sondeo según cuota y tiene bandera SSE, pero nadie la activa ni se usa el intervalo recomendado. Un cambio en la oficial tarda en verse | Usar el intervalo según cuota o decir la antigüedad; eventos solo con vía constatada |
 | Renombrar, editar y eliminar dispositivo | Cambiar nombre/habitación y desvincular el dispositivo | Cuenta en la nube; la documentación oficial sitúa renombrar/borrar en `w:devices:*`, no pedido | **Ausente.** El nombre solo se lee; ninguna escritura de nombre ni baja | Renombrar solo con ámbito y vía constatados; eliminar, en la oficial |
@@ -1426,43 +1432,45 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
   color, energía en tiempo real,
   sensores de clima/batería y cerradura con confirmación. Todo por la nube,
   con identidad necesaria y sin verificar con cuenta real.
-- **Parcial (14):** cuenta/conexión (identidad y plan necesarios),
+- **Parcial (16):** cuenta/conexión (identidad y plan necesarios),
   ubicaciones/habitaciones (solo lectura), temperatura de blanco (rango
   impuesto), sensores de seguridad/presencia (títulos crudos), persiana
   (posición ya en la capacidad declarada; sin abrir/cerrar/parar ni posición
   marcada), termostato/aire (rango impuesto y modos
   crudos), ventilador (rango impuesto), electrodomésticos (botones de
   pausa que fallan), frigorífico/compartimentos (consigna sin pantalla),
-  TV/altavoz volumen y silencio (silencio crudo), cámara en directo (solo
-  si el estado trae URL), estado en tiempo real (sondeo fijo sin eventos),
+  TV/altavoz volumen y silencio (silencio crudo), cámara en directo
+  (objeto `stream`/`startStream`, solo HTTPS reproducible), eventos de
+  cámara e historial de actividad (histórico del SDK oficial, sin
+  grabaciones ni rutinas), estado en tiempo real (sondeo fijo sin eventos),
   robot aspirador (sin mapeo de aspirador) y capacidades nuevas o
   desconocidas (definición oficial pedida y aviso de extra en el cierre
   local pendiente de push; sin verificar con cuenta real).
 - **Cliente sin interfaz (2):** escenas ejecutables (listadas y ejecutables
   en el cliente, sin pantalla y sin ámbito de lectura pedido) y cuota del
-  plan (contada en el cliente, sin pantalla ni sondeo según cuota).
-- **Ausente (16):** añadir dispositivo, favoritos, grupos de iluminación,
+  plan (contada en el cliente, sin pantalla ni sondeo según cuota). El
+  histórico de energía también es cliente sin pantalla, dentro de su fila.
+- **Ausente (14):** añadir dispositivo, favoritos, grupos de iluminación,
   SmartThings Energy, códigos de cerradura, TV fuente/reproducción,
-  grabaciones y ajustes de cámara, crear/editar/borrar escenas, rutinas,
-  servicios Life/SmartApps, miembros, historial, notificaciones,
+  crear/editar/borrar escenas, rutinas,
+  servicios Life/SmartApps, miembros,
+  notificaciones,
   renombrar/eliminar, hub/firmware, modos/seguridad de ubicación y 1 fuera de alcance (voz/terceros).
-  7 + 14 + 2 + 16 + 1 fuera de alcance = 40 filas contadas mecánicamente.
+  7 + 16 + 2 + 14 + 1 fuera de alcance = 40 filas contadas mecánicamente.
 
 ### Siguiente paso de mayor valor en SmartThings
 
-Color, persiana y salidas numeradas ya están en la cabeza; subir en commit
-independiente el cierre ORM de esta pasada (definición oficial de cada
-capacidad no mapeada, aviso de capacidades extra sin internas y rangos
-declarados, en `SmartThings.swift` con esta sección de matriz), compilar en
-Xcode y probarlo con la cuenta de Andres y un dispositivo de capacidad no
-mapeada, comprobando de paso si su cuenta puede conectar hoy (identidad y
-plan) o sigue bloqueada como dice la pantalla. El siguiente cierre sin
-inventar payload es la fila de cliente sin interfaz: pedir `r:scenes:*` y
-ofrecer las escenas de la cuenta en pantalla propia por ubicación; después,
-no enseñar Pausar/Reanudar de electrodoméstico sin comando que los
-respalde. De fondo quedan la identidad/plan con callback HTTPS y
-rutinas/notificaciones, sin vía constatada en el código. Siguiente marca
-de la matriz: **Ariston NET**.
+Integrar este cierre local (histórico de energía y eventos de cámara desde
+`history/devices`, `powerConsumptionReport` actual y directo desde el objeto
+`stream`/`startStream`), compilar en Xcode y probarlo con la cuenta de
+Andres, un enchufe con medición y una cámara/timbre reales, comprobando de
+paso si su cuenta puede conectar hoy (identidad y plan) o sigue bloqueada
+como dice la pantalla y si el ámbito concedido permite el histórico. Sin
+cuenta/plan no está verificado. Después, pantalla de histórico de energía
+en el supercomponente (hoy cliente sin interfaz) y pedir `r:scenes:*` para
+ofrecer las escenas en pantalla propia por ubicación. De fondo quedan la
+identidad/plan con callback HTTPS y rutinas/notificaciones, sin vía
+constatada en el código. Siguiente marca de la matriz: **Ariston NET**.
 
 ### Fuentes SmartThings
 
@@ -1509,6 +1517,17 @@ las páginas abiertas, 2027-01-01):
   `windowShadeLevel`: `setShadeLevel` y `shadeLevel` entero 0–100, 0 cerrada
   y 100 abierta; `windowShadePreset`: posición marcada):
   https://developer.smartthings.com/docs/home-api/home-api-reference
+
+- SDK oficial de SmartThings (histórico de dispositivos
+  `history/devices`: `locationId` obligatorio, `deviceId`, `limit`,
+  `oldestFirst`, paginación por epoch/hash y forma del evento; no consta
+  en la referencia pública de la API):
+  https://github.com/SmartThingsCommunity/smartthings-core-sdk
+- Apoyo, no contrato oficial: objeto `stream` de `videoStream`
+  (`InHomeURL`/`OutHomeURL`, `startStream`/`stopStream`) y unidades del
+  informe `powerConsumptionReport` (`power` en W, energías en Wh):
+  https://community.smartthings.com/t/capabilities-reference-videostream-no-video-codec-and-audio-codec-information/232325
+  y https://community.smartthings.com/t/how-to-properly-read-power-consumption/210602
 
 Del repositorio: `docs/catalogo-ramas-producto.md` (12 ramas, 142 categorías
 y 138 capabilities contadas), `docs/matriz-paridad-familias.md` y

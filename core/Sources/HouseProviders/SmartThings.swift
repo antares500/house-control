@@ -21,7 +21,14 @@ import Foundation
 // 2.0 authorization code, token de acceso de unas 24 horas con refresh
 // token, installed_app_id, listado paginado con _links, estado por
 // componente y capacidad, comandos que responden ACCEPTED sin confirmar la
-// ejecución y escenas ejecutables.
+// ejecución y escenas ejecutables. El histórico de eventos por dispositivo
+// (`GET history/devices`, con locationId obligatorio y paginación por
+// epoch/hash) consta en el SDK oficial de SmartThings
+// (SmartThingsCommunity/smartthings-core-sdk, `src/endpoint/history.ts`),
+// aunque no en la referencia pública de la API: se usa solo para lo que el
+// dispositivo declara (energía de enchufe y movimiento/botón de cámara),
+// sin agregaciones ni fechas inventadas, y sin verificar con cuenta ni
+// plan reales que el ámbito concedido lo permita.
 
 /// Identidad de aplicación inyectada desde fuera del repositorio, como en
 /// Tapo y Xiaomi: puede ser la aplicación de acceso propia de la persona
@@ -583,13 +590,36 @@ public actor SmartThingsProvider: DeviceProvider {
                     if let unit = detail["unit"]?.stringValue {
                         device.units["\(compID):\(capID):\(attr)"] = unit
                     }
-                    // Vídeo solo si el estado trae una URL reproducible.
-                    if capID == "videoStream" || capID == "videoCamera",
-                       let text = detail["value"]?.stringValue,
-                       text.hasPrefix("https://"),
-                       let url = URL(string: text) {
-                        if device.videoURL == nil || text.contains(".m3u8") {
-                            device.videoURL = url
+                    // Vídeo solo si el estado trae una URL reproducible
+                    // aquí (HTTPS/HLS; un RTSP no lo reproduce AVPlayer y
+                    // no se devuelve como si lo hiciera). La definición
+                    // de `videoStream` declara el atributo `stream` como
+                    // objeto, no como texto: las URL viven en
+                    // `OutHomeURL`/`InHomeURL` de ese objeto. Antes solo
+                    // se miraba un valor de texto, así que una cámara
+                    // real con el objeto declarado nunca daba directo.
+                    if capID == "videoStream" || capID == "videoCamera" {
+                        var candidatas: [String] = []
+                        if let text = detail["value"]?.stringValue {
+                            candidatas.append(text)
+                        }
+                        if case .object(let flujo) =
+                            detail["value"] ?? .null {
+                            for clave in ["OutHomeURL", "InHomeURL"] {
+                                if let text = flujo[clave]?.stringValue {
+                                    candidatas.append(text)
+                                }
+                            }
+                        }
+                        for text in candidatas
+                        where text.hasPrefix("https://") {
+                            guard let url = URL(string: text) else {
+                                continue
+                            }
+                            if device.videoURL == nil
+                                || text.contains(".m3u8") {
+                                device.videoURL = url
+                            }
                         }
                     }
                 }
@@ -604,7 +634,8 @@ public actor SmartThingsProvider: DeviceProvider {
     private static let capacidadesMapeadas: Set<String> = [
         "switch", "switchLevel", "colorControl",
         "temperatureMeasurement", "relativeHumidityMeasurement",
-        "battery", "powerMeter", "energyMeter", "voltageMeasurement",
+        "battery", "powerMeter", "energyMeter", "powerConsumptionReport",
+        "voltageMeasurement",
         "currentMeasurement", "lock", "windowShadeLevel",
         "windowShade", "videoCamera", "videoStream", "imageCapture",
         "thermostat", "thermostatMode", "thermostatOperatingState",
@@ -1100,13 +1131,253 @@ public actor SmartThingsProvider: DeviceProvider {
     }
 
     public func videoURL(for deviceID: String) async throws -> URL? {
+        try await ensureSession()
         if devices[deviceID] == nil {
             _ = try await discoverDevices()
         }
-        guard let url = devices[deviceID]?.videoURL else {
+        if let url = devices[deviceID]?.videoURL {
+            return url
+        }
+        // Sin URL en el estado, la definición de `videoStream` declara
+        // el comando `startStream`: se pide una vez (la persona acaba de
+        // tocar «Ver en directo») y se relee el estado una vez. Si la
+        // cámara solo entrega RTSP o no entrega nada, error claro, sin
+        // fingir un directo reproducible. No se manda `stopStream`:
+        // ninguna pantalla avisa del cierre y pararlo al salir de esta
+        // llamada cortaría el vídeo que se va a reproducir.
+        guard var device = devices[deviceID],
+              let comp = device.components.first(where: {
+                  $0.capabilities.contains("videoStream")
+              })
+        else {
+            throw SmartThingsError.videoNoDisponible
+        }
+        let body: [String: Any] = ["commands": [[
+            "component": comp.id, "capability": "videoStream",
+            "command": "startStream", "arguments": [Any]()
+        ]]]
+        var request = apiRequest(
+            path: "devices/\(deviceID)/commands", method: "POST"
+        )
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let json = try await sendJSON(request, countQuota: true)
+        for result in Self.array(json["results"]) ?? [] {
+            if case .object(let fields) = result,
+               fields["status"]?.stringValue?.uppercased() == "FAILED" {
+                throw SmartThingsError.videoNoDisponible
+            }
+        }
+        try await loadStatus(into: &device)
+        devices[deviceID] = device
+        guard let url = device.videoURL else {
             throw SmartThingsError.videoNoDisponible
         }
         return url
+    }
+
+    // MARK: - Histórico y eventos
+
+    /// Un evento del histórico tal como lo declara el SDK oficial:
+    /// componente, capacidad, atributo, valor, unidad, epoch y hash.
+    private struct EventoHistorico {
+        var component: String
+        var capability: String
+        var attribute: String
+        var value: JSONValue
+        var unit: String?
+        var date: Date
+        var epoch: Double
+        var hash: Double?
+    }
+
+    /// Lee `GET history/devices` para un dispositivo y rango, paginando
+    /// por epoch/hash como declara el SDK oficial. Tope de páginas para
+    /// no quemar la cuota del plan: si se alcanza, se devuelve lo leído
+    /// hasta ahí, sin afirmar que el rango esté completo. Un evento de
+    /// otro dispositivo o sin fecha legible se descarta, no se le
+    /// inventa la hora.
+    private func eventosHistoricos(
+        device: SmartThingsRawDevice, query: HistoryQuery
+    ) async throws -> [EventoHistorico] {
+        guard let locationID = device.locationID else { return [] }
+        var eventos: [EventoHistorico] = []
+        var despuesDe = Int64(
+            query.from.timeIntervalSince1970 * 1000) - 1
+        var despuesDeHash: Int64?
+        for _ in 0..<5 {
+            var path = "history/devices?locationId=\(locationID)"
+                + "&deviceId=\(device.deviceID)"
+                + "&limit=200&oldestFirst=true"
+                + "&pagingAfterEpoch=\(despuesDe)"
+            if let despuesDeHash {
+                path += "&pagingAfterHash=\(despuesDeHash)"
+            }
+            let json = try await getJSON(path: path)
+            let items = Self.array(json["items"]) ?? []
+            if items.isEmpty { break }
+            var ultimoEpoch: Double?
+            var ultimoHash: Double?
+            for item in items {
+                guard case .object(let fields) = item,
+                      fields["deviceId"]?.stringValue == device.deviceID,
+                      let epoch = fields["epoch"]?.numberValue
+                else { continue }
+                ultimoEpoch = epoch
+                ultimoHash = fields["hash"]?.numberValue
+                let fecha = Date(timeIntervalSince1970: epoch / 1000)
+                guard fecha >= query.from, fecha <= query.to,
+                      let component = fields["component"]?.stringValue,
+                      let capability = fields["capability"]?.stringValue,
+                      let attribute = fields["attribute"]?.stringValue
+                else { continue }
+                eventos.append(EventoHistorico(
+                    component: component, capability: capability,
+                    attribute: attribute,
+                    value: fields["value"] ?? .null,
+                    unit: fields["unit"]?.stringValue,
+                    date: fecha, epoch: epoch,
+                    hash: fields["hash"]?.numberValue
+                ))
+            }
+            guard let ultimoEpoch else { break }
+            if Date(timeIntervalSince1970: ultimoEpoch / 1000) > query.to {
+                break
+            }
+            despuesDe = Int64(ultimoEpoch)
+            despuesDeHash = ultimoHash.map(Int64.init)
+            if items.count < 200 { break }
+        }
+        return eventos.sorted { $0.date < $1.date }
+    }
+
+    /// Serie histórica de la magnitud de energía declarada que pide
+    /// `code` («componente:capacidad:atributo»), o de la primera
+    /// declarada si no se pide ninguna. Solo potencia/consumo de
+    /// `powerMeter`/`energyMeter`/`powerConsumptionReport`: un código
+    /// no declarado devuelve `nil`, sin serie inventada. Las muestras
+    /// son los eventos del histórico tal cual, sin agregar a la
+    /// resolución pedida (Samsung no declara esa agregación aquí).
+    public func history(
+        deviceID: String, code: String?, query: HistoryQuery
+    ) async throws -> HistorySeries? {
+        try await ensureSession()
+        if devices[deviceID] == nil {
+            _ = try await discoverDevices()
+        }
+        guard let device = devices[deviceID],
+              device.locationID != nil
+        else { return nil }
+        // Magnitudes declaradas, en orden de componente.
+        var declaradas: [(comp: String, cap: String, attr: String)] = []
+        for comp in device.components {
+            if comp.capabilities.contains("powerMeter") {
+                declaradas.append((comp.id, "powerMeter", "power"))
+            }
+            if comp.capabilities.contains("energyMeter") {
+                declaradas.append((comp.id, "energyMeter", "energy"))
+            }
+            if comp.capabilities.contains("powerConsumptionReport") {
+                declaradas.append((
+                    comp.id, "powerConsumptionReport", "powerConsumption"))
+            }
+        }
+        let objetivo: (comp: String, cap: String, attr: String)?
+        if let code {
+            let partes = code.split(separator: ":").map(String.init)
+            objetivo = partes.count == 3
+                ? declaradas.first {
+                    $0.comp == partes[0] && $0.cap == partes[1]
+                        && $0.attr == partes[2]
+                }
+                : nil
+        } else {
+            objetivo = declaradas.first
+        }
+        guard let objetivo else { return nil }
+        let eventos = try await eventosHistoricos(
+            device: device, query: query)
+        var muestras: [HistorySample] = []
+        var unidad: String?
+        for evento in eventos
+        where evento.component == objetivo.comp
+            && evento.capability == objetivo.cap
+            && evento.attribute == objetivo.attr {
+            let valor: Double?
+            switch objetivo.cap {
+            case "powerConsumptionReport":
+                // El informe trae potencia (W) y energía acumulada
+                // (Wh) en el mismo objeto: la serie es de la potencia
+                // si el componente no declara powerMeter, y si lo
+                // declara el código pedido ya sería el de powerMeter.
+                if case .object(let informe) = evento.value {
+                    valor = informe["power"]?.numberValue
+                    unidad = unidad ?? "W"
+                } else {
+                    valor = nil
+                }
+            default:
+                valor = evento.value.numberValue
+                    ?? evento.value.stringValue.flatMap(Double.init)
+                unidad = unidad ?? evento.unit
+                    ?? (objetivo.cap == "powerMeter" ? "W" : "kWh")
+            }
+            if let valor {
+                muestras.append(HistorySample(
+                    date: evento.date, value: valor))
+            }
+        }
+        return HistorySeries(
+            code: "\(objetivo.comp):\(objetivo.cap):\(objetivo.attr)",
+            unit: unidad, resolution: query.resolution,
+            samples: muestras
+        )
+    }
+
+    /// Eventos de cámara/timbre desde el mismo histórico: movimiento
+    /// activo (`motionSensor.motion = active`) y botón pulsado
+    /// (`button.button = pushed`) solo si el dispositivo declara
+    /// cámara. Sin grabación ni instantánea por evento: no constan.
+    /// El botón no se presenta como llamada de timbre si la cuenta no
+    /// lo declara como tal: va como «button» y la interfaz lo enseña
+    /// como otro evento.
+    public func doorEvents(
+        deviceID: String, query: HistoryQuery
+    ) async throws -> [DoorEvent] {
+        try await ensureSession()
+        if devices[deviceID] == nil {
+            _ = try await discoverDevices()
+        }
+        guard let device = devices[deviceID],
+              device.locationID != nil,
+              device.components.contains(where: {
+                  $0.capabilities.contains("videoStream")
+                      || $0.capabilities.contains("videoCamera")
+                      || $0.capabilities.contains("imageCapture")
+              })
+        else { return [] }
+        let eventos = try await eventosHistoricos(
+            device: device, query: query)
+        var resultado: [DoorEvent] = []
+        for evento in eventos {
+            let tipo: String?
+            switch (evento.capability, evento.attribute,
+                    evento.value.stringValue) {
+            case ("motionSensor", "motion", "active"):
+                tipo = "motion"
+            case ("button", "button", "pushed"):
+                tipo = "button"
+            default:
+                tipo = nil
+            }
+            guard let tipo else { continue }
+            resultado.append(DoorEvent(
+                id: "\(deviceID):\(Int64(evento.epoch))"
+                    + ":\(Int64(evento.hash ?? 0)):\(tipo)",
+                date: evento.date, kind: tipo,
+                hasSnapshot: false, hasRecording: false
+            ))
+        }
+        return resultado.sorted { $0.date > $1.date }
     }
 
     // MARK: - Correspondencia a capacidades
@@ -1219,6 +1490,44 @@ public actor SmartThingsProvider: DeviceProvider {
                         code: code("current"), kind: .current,
                         value: number("current"), unit: unit("current") ?? "A"
                     ))
+                case "powerConsumptionReport":
+                    // Informe de consumo de un periodo (electrodomésticos
+                    // y TV Samsung que no declaran powerMeter/energyMeter):
+                    // el atributo `powerConsumption` es un objeto
+                    // {start, end, energy, power, deltaEnergy, ...} según
+                    // su definición, con `power` en W y las energías en
+                    // Wh. Antes caía a genérico y, al ser objeto, a
+                    // `unknown`: la medición actual no se enseñaba.
+                    // `energy` es el acumulado y se pasa a kWh como
+                    // `energyMeter`; `deltaEnergy` es solo lo del periodo
+                    // del informe, así que va genérico de solo lectura en
+                    // Wh y nunca como consumo total. Si el mismo
+                    // componente ya declara powerMeter/energyMeter, esos
+                    // mandan y no se duplica la magnitud.
+                    if case .object(let informe) =
+                        attr("powerConsumption") ?? .null {
+                        if !comp.capabilities.contains("powerMeter"),
+                           let potencia = informe["power"]?.numberValue {
+                            capabilities.append(.energy(
+                                code: code("powerConsumption"),
+                                kind: .power, value: potencia, unit: "W"
+                            ))
+                        }
+                        if !comp.capabilities.contains("energyMeter"),
+                           let energia = informe["energy"]?.numberValue {
+                            capabilities.append(.energy(
+                                code: code("powerConsumption"),
+                                kind: .totalConsumption,
+                                value: energia / 1000, unit: "kWh"
+                            ))
+                        }
+                        if let delta = informe["deltaEnergy"]?.numberValue {
+                            capabilities.append(.genericNumber(
+                                code: code("deltaEnergy"), value: delta,
+                                range: nil, unit: "Wh", writable: false
+                            ))
+                        }
+                    }
                 case "lock":
                     capabilities.append(.lock(
                         code: code("lock"),
@@ -1480,6 +1789,59 @@ public actor SmartThingsProvider: DeviceProvider {
         }
         if let presence {
             capabilities.append(.presence(presence))
+        }
+        // Histórico de energía solo si el dispositivo declara medición
+        // y se conoce su ubicación, que el endpoint de histórico exige.
+        // Sin resoluciones declaradas: las muestras son los eventos tal
+        // cual, sin agregar por hora/día ni inventar un rango máximo.
+        let magnitudesEnergia: [(String, EnergyKind)] =
+            device.components.flatMap { comp in
+                comp.capabilities.compactMap { capacidad in
+                    switch capacidad {
+                    case "powerMeter":
+                        return ("\(comp.id):powerMeter:power", .power)
+                    case "energyMeter":
+                        return ("\(comp.id):energyMeter:energy",
+                                .totalConsumption)
+                    case "powerConsumptionReport":
+                        return ("\(comp.id):powerConsumptionReport"
+                            + ":powerConsumption", .power)
+                    default:
+                        return nil
+                    }
+                }
+            }
+        if device.locationID != nil, !magnitudesEnergia.isEmpty {
+            var kinds: [EnergyKind] = []
+            for (_, kind) in magnitudesEnergia where !kinds.contains(kind) {
+                kinds.append(kind)
+            }
+            capabilities.append(.energyHistory(EnergyHistoryState(
+                code: magnitudesEnergia.first?.0, kinds: kinds,
+                resolutions: [], maxRangeDays: nil
+            )))
+        }
+        // Eventos de cámara solo si declara cámara y una señal de evento
+        // (movimiento o botón) y se conoce la ubicación. Va después de
+        // `.camera` para que una cámara normal siga siendo cámara y no
+        // mirilla; el timbre se reconoce por su nombre/categoría como
+        // hasta ahora. Sin instantánea ni grabación por evento: no
+        // constan, y `hasSnapshot`/`hasActiveEvents` quedan a falso.
+        let declaraCamara = device.components.contains {
+            $0.capabilities.contains("videoStream")
+                || $0.capabilities.contains("videoCamera")
+                || $0.capabilities.contains("imageCapture")
+        }
+        let declaraEventoCamara = device.components.contains {
+            $0.capabilities.contains("motionSensor")
+                || $0.capabilities.contains("button")
+        }
+        if device.locationID != nil, declaraCamara, declaraEventoCamara {
+            capabilities.append(.doorViewer(DoorViewerState(
+                code: nil, canChime: false, intercom: nil,
+                recentEvents: [], hasEventHistory: true,
+                hasSnapshot: false, hasActiveEvents: false
+            )))
         }
         if capabilities.isEmpty {
             capabilities.append(.unknown(
