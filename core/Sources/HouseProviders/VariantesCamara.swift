@@ -140,11 +140,23 @@ public struct VariantesCamara: Equatable, Sendable {
             case .genericBool(_, let valor, _)
                 where codigo.contains("siren") || codigo.contains("sirena"):
                 sirena = valor
+            case .siren(let estado):
+                // Sirena tipada (p. ej. la de Ring): la variante se lee
+                // de la capacidad común, no solo del genérico.
+                sirena = estado.encendida
             case .genericBool(_, let valor, _)
                 where codigo.contains("floodlight")
                     || codigo.contains("spotlight")
                     || codigo.contains("light"):
                 luz = valor
+            case .power(_, _, let encendido)
+                where codigo.contains("floodlight")
+                    || codigo.contains("spotlight")
+                    || codigo.contains("light"):
+                // Foco integrado declarado como encendido (p. ej.
+                // `ring_light` de Floodlight/Spotlight): también es
+                // luz de la cámara, no solo el genérico booleano.
+                luz = encendido
             default:
                 break
             }

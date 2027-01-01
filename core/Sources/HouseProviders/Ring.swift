@@ -447,9 +447,18 @@ public actor RingProvider: DeviceProvider {
             capabilities.append(.power(code: "ring_light", channel: nil, isOn: led == "on"))
         }
         if let siren = objectValue(raw["siren_status"])["seconds_remaining"]?.numberValue {
-            capabilities.append(.genericBool(
-                code: "ring_siren", value: siren > 0, writable: true
-            ))
+            // Capacidad de sirena tipada, la misma que emite el mapeador
+            // común: la pantalla de familia la enseña en su sección
+            // «Sirena» con confirmación previa, en vez de como genérico
+            // «Ring siren» en «Más controles» y sin confirmar. El código
+            // no cambia (`ring_siren`), así que la acción sigue siendo la
+            // de siempre en `perform`. `seconds_remaining` solo prueba si
+            // está sonando; no es la duración configurada, así que
+            // `duracionSegundos` queda sin declarar y no se inventa.
+            capabilities.append(.siren(SirenState(
+                code: "ring_siren", encendida: siren > 0,
+                codigo: "ring_siren"
+            )))
         }
         if settings["motion_detection_enabled"] != nil, !isVideoFamily {
             capabilities.append(.genericBool(
