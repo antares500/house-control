@@ -136,7 +136,12 @@ public final class HueService: DeviceService {
         async let sensors = get("/clip/v2/resource/temperature")
         async let hardware = get("/clip/v2/resource/device")
         async let links = get("/clip/v2/resource/zigbee_connectivity")
+        // Movimiento y batería de los sensores: si un bridge viejo no los da, el listado sigue.
+        async let motions = try? get("/clip/v2/resource/motion")
+        async let powers = try? get("/clip/v2/resource/device_power")
         let (lightList, roomList, sensorList, deviceList, linkList) = try await (lights, rooms, sensors, hardware, links)
+        let motionList = await motions ?? []
+        let powerList = await powers ?? []
 
         let roomOf = Self.roomIndex(roomList)
         let deviceName = Dictionary(deviceList.compactMap { d -> (String, String)? in
@@ -155,11 +160,28 @@ public final class HueService: DeviceService {
             device.online = !offline.contains(owner)
             out.append(device)
         }
+        // El mismo sensor físico informa temperatura, movimiento y batería en recursos
+        // distintos del bridge, unidos por el dueño (`owner.rid`).
+        let motionOf = Dictionary(motionList.compactMap { m -> (String, Bool)? in
+            guard let owner = (m["owner"] as? [String: Any])?["rid"] as? String,
+                  let moving = ((m["motion"] as? [String: Any])?["motion_report"] as? [String: Any])?["motion"] as? Bool
+            else { return nil }
+            return (owner, moving)
+        }, uniquingKeysWith: { a, _ in a })
+        let batteryOf = Dictionary(powerList.compactMap { p -> (String, Int)? in
+            guard let owner = (p["owner"] as? [String: Any])?["rid"] as? String,
+                  let level = ((p["power_state"] as? [String: Any])?["battery_level"] as? NSNumber)?.intValue
+            else { return nil }
+            return (owner, level)
+        }, uniquingKeysWith: { a, _ in a })
         for sensor in sensorList {
             guard let id = sensor["id"] as? String else { continue }
             let owner = (sensor["owner"] as? [String: Any])?["rid"] as? String ?? ""
             var device = ServiceDevice(id: id, name: deviceName[owner] ?? "Sensor Hue", kind: .sensor, room: roomOf[owner])
-            device.detail = "sensor de temperatura"
+            var parts = ["sensor de temperatura"]
+            if let moving = motionOf[owner] { parts.append(moving ? "movimiento ahora" : "sin movimiento") }
+            if let battery = batteryOf[owner] { parts.append("batería \(battery) %") }
+            device.detail = parts.joined(separator: " · ")
             device.online = !offline.contains(owner)
             out.append(device)
         }

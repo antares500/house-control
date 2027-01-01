@@ -51,7 +51,7 @@
 | 2 | Xiaomi | Sección completa abajo, verificada contra la cabeza `06cef1e`; acciones MIoT con botón hechas en local el 2027-01-01, pendientes de push y de cuenta real |
 | 3 | Aqara | Sección completa abajo, verificada contra la cabeza `06cef1e`; controles sensibles con confirmación hechos en local el 2027-01-01, pendientes de push, de identidad y de cuenta real |
 | 4 | Roborock | Sección completa abajo, verificada contra la cabeza `06cef1e`; error del robot visible en cualquier estado hecho en local el 2027-01-01, pendiente de push y de cuenta real |
-| 5 | Philips Hue | Pendiente |
+| 5 | Philips Hue | Sección completa abajo, verificada contra la cabeza `06cef1e`; movimiento y batería del sensor hechos en local el 2027-01-01, pendientes de push y de bridge real; sin cuenta Hue: excepción local frente a «todo en las apps» |
 | 6 | Tapo | Pendiente |
 | 7 | Tuya | Pendiente |
 | 8 | SmartThings | Pendiente |
@@ -526,3 +526,126 @@ consumibles), `docs/connections.md` (cuenta con código por correo, Mi Home
 no soportado, protocolos S/Q/Qrevo sí y nuevos no) y
 `docs/plan-espanol-integraciones-directas.md` (correo y código, sin datos
 extra conocidos).
+
+---
+
+## 5. Philips Hue (app Philips Hue)
+
+Verificado contra el código en la cabeza `06cef1e6d536e0eacb9e9ba8e96b427b96a992f4`
+(rama `espanol-integraciones-directas`). Descargado en esta pasada, solo
+lectura y con blob SHA comprobado local = remoto:
+`core/Sources/HouseCore/HueService.swift` (361 líneas, blob
+`f3771b665ebeb0d843c0cac709903621f05bc5cf`), además del subconjunto ya
+descargado para las marcas anteriores. Sin bridge ni cuenta Hue reales:
+**nada de lo siguiente está verificado contra un Hue Bridge real**, solo
+contra el código, y sin compilar aquí (no hay `swiftc`, `xtool` ni `swift`,
+comprobado con `which`; sí `node`).
+
+Hecho de partida que condiciona toda la tabla y choca con la regla de Andres
+de «nada en local, todo en las apps»: Philips Hue **no es un proveedor de
+`HouseProviders`** ni entra con la cuenta Hue; es un servicio del panel
+(`HueService: DeviceService`, `HueService.swift:11`) que habla CLIP v2 con el
+bridge **en la red local** (cabecera, `:4`: «Sin nube y sin cuenta»), y su
+supercomponente de familia es la hoja de luz del panel (`web/src/ui/panel.js`,
+`lightSheet`), no `VistaFamiliaDispositivo`. La oficial controla desde
+cualquier sitio con internet mediante la cuenta Hue; aquí, fuera de la Wi-Fi
+de casa solo se llega si un dispositivo emparejado hace de puente
+(`shareable`/`adopt`, `:53`/`:57`, y `docs/connections.md`: la conexión viaja
+entre Mac e iPhone emparejados). No hay cliente de la nube de Hue ni identidad
+de aplicación de terceros constatada en el código: la vía remota oficial exige
+la cuenta y su identidad, y eso queda como hueco mayor de la marca, dicho tal
+cual y no disfrazado de paridad.
+
+| Función de la app Philips Hue | Qué hace | ¿Se puede aquí? | Estado verificado contra el código | Qué falta |
+|---|---|---|---|---|
+| Cuenta Hue y control fuera de casa | Controlar las luces desde cualquier sitio con internet con la cuenta Hue | Cuenta en la nube en la oficial; aquí no consta vía de terceros con esa cuenta y exigiría identidad de aplicación | **Ausente.** Ningún login ni cliente de nube en `HueService.swift` (buscado «account»/«login»/«oauth»: nada); todo va a `https://\(config.host)` local (`call`, `:281`) y `docs/connections.md` lo dice: «No interviene ninguna cuenta Hue ni conexión a internet». Fuera de casa solo vía dispositivo emparejado | Decidir con Andres si se busca la vía de cuenta oficial (identidad) o se declara Hue como excepción local; mientras, decirlo en la pantalla de conexión, no prometer control remoto propio |
+| Emparejar el bridge | Enlazar la app con el bridge pulsando su botón redondo | En local, sin cuenta: es la vía que la oficial también usa en casa | **Hecho en código.** Descubrimiento en la Wi-Fi o dirección manual y emparejamiento con botón en `HueView` (`ConnectionViews.swift:224`), `pair` (`HueService.swift:87`) pide clave con `devicetype` y `generateclientkey`, certificado autofirmado fijado por huella (`BridgeTrust`, `:337`) y clave guardada en el llavero | Probar con bridge real; un solo bridge por conexión (fila de varios bridges) |
+| Luces por Bluetooth sin bridge | Controlar bombillas Bluetooth sin bridge desde la oficial | Exige proximidad Bluetooth y aprovisionamiento de la oficial; no consta vía | **Ausente.** Ningún símbolo Bluetooth en `HueService.swift` ni en `HueView`; sin bridge no hay Hue aquí | No prometerlo: guiar a bridge o a la oficial |
+| Añadir luces y accesorios | Alta guiada de bombillas, tiras, interruptores y sensores, con búsqueda y número de serie | No consta vía: aprovisionamiento Zigbee del bridge desde la oficial | **Ausente.** Ningún alta en `HueService.swift` (solo `GET` de recursos y `PUT` de luz); lo añadido en la oficial aparece aquí al refrescar el listado | Guiar a dar de alta en la oficial; no inventar el alta |
+| Listado de luces y habitaciones | Ver todas las luces agrupadas por habitación y zona | En local con la clave del bridge | **Parcial.** `devices()` (`:133`) lista luces (`resource/light`) con su habitación como nombre propuesta (`roomIndex`, `:221`, solo `resource/room`) y sensores de temperatura; las zonas no se leen y la habitación no se puede crear ni editar aquí | Zonas en el listado; probar con bridge real |
+| Encender y apagar | Encendido/apagado por luz, habitación o zona | En local | **Hecho en código** por luz. `send` (`:209`) escribe `on` en `PUT /clip/v2/resource/light/<id>` y la hoja de luz lo ofrece siempre (`panel.js`, `lightSheet`); por habitación/zona no hay control de conjunto (fila propia) | Probar con bridge real |
+| Brillo | Regular la intensidad de cada luz o grupo | En local, solo si la luz declara `dimming` | **Hecho en código.** Capacidad `brightness` solo si el recurso trae `dimming` (`device(fromLight:)`, `:232`), deslizador 5–100 % en la hoja (`panel.js:857`) y escritura `dimming.brightness` (`lightBody`, `:266`). El mínimo que declare la luz (`min_dim_level`) no se lee: el suelo del 5 % es del panel, no de la lámpara | Usar el mínimo declarado cuando se transporte al panel; probar con bridge real |
+| Temperatura de blanco | Blanco cálido a frío según la lámpara | En local, solo si declara `color_temperature` | **Parcial.** Capacidad `temp` si declara `color_temperature` (`:235`), lectura `mirek` → kelvin y escritura inversa (`lightState`, `:246`; `lightBody`, `:270`), pero el rango es fijo del panel (2200–6500 K en `lightState`, `store.js:275` y el deslizador `panel.js:870`): el `mirek_schema` que cada lámpara declara (su blanco real mínimo/máximo) se descarta, contra la regla de mostrar solo rangos presentes | Transportar el rango declarado de cada luz hasta la hoja y limitar lectura, deslizador y escritura a él |
+| Color | Elegir color en luces RGB | En local, solo si declara `color` | **Parcial.** Capacidad `color` si declara `color` (`:236`), lectura `xy` → hex y escritura hex → `xy` con conversión «wide gamut» de Philips (`ColorMath`, `DeviceService.swift:211`); la gama real de cada lámpara (`color.gamut`) no se lee, así que un color fuera de gama se manda igual y el bridge lo recorta sin decirlo | Enseñar/limitar a la gama declarada; probar con bridge real |
+| Escenas: aplicar | Aplicar escenas de la galería o propias a una habitación/zona con un toque | En local el bridge las guarda; no consta en el código cómo se piden | **Ausente.** Ningún recurso `scene` ni `grouped_light` en `HueService.swift` (buscado «scene»: nada) y la hoja de luz no ofrece escenas de Hue; las escenas propias de House Control no son las del bridge | Es de lo central de la oficial: vía constatada (listar y aplicar) antes de ofrecerlo; no inventar el payload de activación |
+| Escenas: crear y editar, desde foto | Crear escenas propias, también desde una foto o paleta | En local en la oficial; vía no constatada en el código | **Ausente.** Ninguna escritura de escenas en el servicio ni editor en la hoja | Solo con vía constatada; crear en la oficial mientras |
+| Luz natural y fórmulas | Escena que cambia con el sol y recetas de luz por actividad | En local en la oficial; vía no constatada | **Ausente.** Nada de luz natural ni fórmulas en `HueService.swift` ni en la hoja | Solo con vía constatada |
+| Efectos dinámicos | Vela, chimenea, prisma y otros efectos en luces compatibles | En local si la luz los declara; no consta en el código | **Ausente.** El recurso de luz puede declarar efectos y el cliente ni los lee (`device(fromLight:)` solo mira `dimming`/`color_temperature`/`color`, `:234`) | Leer solo los efectos declarados por cada luz y ofrecerlos en la hoja cuando conste la escritura |
+| Degradado de color | Varios colores a la vez en tiras y barras compatibles | En local si la luz lo declara; no consta | **Ausente.** Ningún símbolo de degradado en el servicio ni en la hoja | Igual que efectos: solo si lo declara y consta la vía |
+| Control de habitación en conjunto | Encender, atenuar y colorear toda la habitación de una vez | En local en la oficial; aquí no consta el recurso de grupo | **Parcial.** La habitación llega solo como nombre para proponer (`roomIndex`, `:221`); no se lee `grouped_light` ni hay control de conjunto Hue: en el plano se controla luz a luz o con los grupos propios de House Control, que no son los del bridge | Control de conjunto solo con vía constatada; no fingirlo con envíos luz a luz sin decirlo |
+| Zonas | Agrupar luces de varias habitaciones (planta, salón) y controlarlas juntas | En local en la oficial; no consta en el código | **Ausente.** `resource/zone` ni se pide en `devices()` (`:133` pide light/room/temperature/device/zigbee_connectivity) | Listar zonas como propuesta igual que habitaciones cuando se lea el recurso |
+| Automatizaciones y rutinas | Horarios, amanecer/atardecer y rutinas guardadas en el bridge | En local en la oficial; vía no constatada en el código | **Ausente.** Ningún símbolo de automatización en `HueService.swift` (buscado «automation»/«schedule»/«rule»: nada); los temporizadores propios del panel no son rutinas del bridge | Es función central: vía constatada primero; mientras, decir que se programan en la oficial |
+| Despertar y dormir | Amanecer simulado y atenuación al acostarse | En local en la oficial; vía no constatada | **Ausente.** Nada en el servicio ni en la hoja | Solo con vía constatada |
+| Llegada y salida | Encender al llegar y apagar al salir por ubicación del teléfono | Cuenta/ubicación en la oficial; no consta vía aquí | **Ausente.** Ninguna geolocalización de Hue en el código revisado | No prometerlo sin vía y sin permiso de ubicación claro |
+| Sensor de movimiento | Ver movimiento y configurar sensibilidad, horario y qué enciende | En local para leer; configurar no consta en el código | **Parcial, con cierre local el 2027-01-01 pendiente de push.** El sensor solo entraba como termómetro (`resource/temperature`, `devices()` `:133`) y su movimiento se tiraba; ahora `devices()` pide también `resource/motion` y `resource/device_power` (con `try?`: si un bridge no los da, el listado sigue) y el detalle del sensor enseña «movimiento ahora / sin movimiento» y «batería N %» unidos por `owner.rid`. Sensibilidad, horario y acciones del sensor: ausentes | Subir el cierre, compilar y probarlo con un sensor real; configurar solo con vía constatada |
+| Sensor de luz ambiental | Nivel de luz que mide el sensor de movimiento | En local para leer; no consta en el código | **Ausente.** `resource/light_level` ni se pide; sin conversión constatada a lux no se enseña un número crudo sin sentido | Leerlo y enseñarlo solo con su unidad constatada |
+| Interruptores, botones y dial | Configurar qué hace cada pulsación o giro | En local en la oficial; no consta en el código | **Ausente.** Ni se listan: `devices()` solo devuelve luces y sensores de temperatura (`:133`), así que un interruptor Hue es invisible aquí y su batería tampoco se ve | Listarlos como dato (con batería) antes que configurarlos; configurar solo con vía constatada |
+| Cámaras Secure | Directo, grabaciones y avisos de cámaras y videoportero Hue Secure | Cuenta en la nube en la oficial; no consta vía para terceros | **Ausente.** Ningún símbolo de cámara en `HueService.swift`; la familia cámara del panel no recibe nada de Hue | No prometerlo sin vía constatada; es además lo más sensible en privacidad |
+| Sensor de contacto Secure | Apertura de puertas y ventanas con avisos | Cuenta en la oficial; no consta vía | **Ausente.** `resource/contact` ni se pide ni se lista | Solo con vía constatada |
+| Centro de seguridad | Armar/desarmar, alarmas de luz y sonido y avisos | Cuenta en la oficial; no consta vía | **Ausente.** Ningún símbolo de seguridad/alarma en el servicio | No prometerlo sin vía constatada |
+| Sincronización con TV, música y juegos | Luces al ritmo de pantalla o sonido (HDMI sync box, Spotify) | Exige hardware/servicio de la oficial; no consta vía | **Ausente.** Nada de sincronización ni entretenimiento en el código revisado | No prometerlo: es de la oficial y su hardware |
+| Comportamiento al encender | Qué hace la luz al volver la corriente (último estado, encendida, personalizado) | En local en la oficial; no consta en el código | **Ausente.** Ningún ajuste de encendido en `HueService.swift` ni en la hoja | Solo con vía constatada, enseñando solo lo que la luz declare |
+| Identificar una luz | Hacer parpadear una luz para saber cuál es | En local en la oficial; no consta en el código | **Ausente.** Ninguna acción de identificar en el servicio ni en la hoja | Útil al colocar luces en el plano; solo con vía constatada |
+| Enchufe inteligente Hue | Encender/apagar lo enchufado | En local: entra como recurso de luz | **Parcial.** Un enchufe llega como `light` sin capacidades y se enciende/apaga igual (`device(fromLight:)`, `:232`), pero se presenta como lámpara: el `archetype` «plug» solo va en el detalle técnico y nadie lo convierte en enchufe del plano (`cfg.outlet` en `panel.js` no lo alimenta Hue) | Tratar el arquetipo enchufe como enchufe al proponerlo en el plano |
+| Estado de conexión de cada luz | Saber qué luces están sin conexión Zigbee | En local | **Hecho en código.** `resource/zigbee_connectivity` marca `online = false` por dueño (`devices()`, `:149`) y el listado lo enseña | Probar con una luz desenchufada real |
+| Cambios en vivo desde la oficial | Que un cambio en la app Hue se vea aquí al instante | En local, flujo de eventos del bridge | **Hecho en código.** `listen()` (`:308`) mantiene `/eventstream/clip/v2` y avisa al concentrador cuando cambia algo vigilado, con reintento a los 10 s; solo mira si la línea contiene un id vigilado, sin interpretar el evento | Probar con bridge real y cambios desde la oficial |
+| Firmware de bridge y luces | Ver versiones y actualizar | En la oficial; no consta vía en el código | **Ausente.** Ni versión leída ni actualización (buscado «firmware»/«update»: nada en `HueService.swift`) | Como mucho enseñar la versión si consta dónde viene; actualizar, en la oficial |
+| Varios bridges y varias casas | Más de un bridge y casas distintas en la misma cuenta | Cuenta en la oficial; en local, un bridge por conexión aquí | **Parcial.** Una sola `Config` (host+clave) por servicio (`:17`): un segundo bridge sustituye al primero, y la conexión sí viaja entre dispositivos emparejados (`shareable`/`adopt`, `:53`/`:57`), pero no hay invitados ni miembros de la cuenta Hue | Varios bridges exigiría servicio por bridge; decir el límite en la pantalla de conexión |
+| Voz y plataformas de terceros | Configurar Alexa, Google y HomeKit desde la oficial | Cuenta/plataformas de terceros; no consta aquí | **Ausente.** Ninguna configuración de voz ni de terceros en el servicio; Apple Home es otra conexión propia de House Control, no la de Hue | No prometerlo: se configura en la oficial |
+
+### Conteo Philips Hue (34 funciones)
+
+- **Hecho en código (5):** emparejar el bridge, encender/apagar, brillo,
+  estado de conexión y cambios en vivo. Todo en local y sin verificar con
+  bridge real.
+- **Parcial (7):** listado, temperatura de blanco (rango fijo, no el
+  declarado), color (sin gama declarada), control de habitación (solo nombre
+  propuesto), sensor de movimiento (con el cierre local de esta pasada
+  dentro), enchufe presentado como lámpara y varios bridges (uno solo,
+  compartido entre dispositivos propios).
+- **Cliente sin interfaz (0):** ninguna como fila propia; lo que el cliente
+  podría leer y hoy descarta (rango de blanco y gama de color declarados)
+  está dentro de sus filas parciales.
+- **Ausente (22):** cuenta y control fuera de casa, Bluetooth sin bridge,
+  añadir dispositivos, escenas aplicar, escenas crear, luz natural, efectos,
+  degradado, zonas, automatizaciones, despertar/dormir, llegada/salida, luz
+  ambiental, interruptores, cámaras Secure, contacto, centro de seguridad,
+  sincronización, comportamiento al encender, identificar, firmware y
+  voz/terceros.
+  5 + 7 + 0 + 22 = 34 filas contadas mecánicamente.
+
+### Siguiente paso de mayor valor en Philips Hue
+
+Subir en commit independiente lo de esta pasada (movimiento y batería del
+sensor en el detalle, en `HueService.swift`, con esta sección de matriz),
+compilar en Xcode y probarlo con un bridge y un sensor de movimiento reales.
+El siguiente cierre sin inventar payload es el rango de blanco declarado por
+cada lámpara (`mirek_schema`) hasta la hoja de luz, en vez del 2200–6500 K
+fijo para todas. Después, lo central que falta (escenas, zonas, control de
+conjunto y automatizaciones) exige vía y payload constatados del bridge antes
+de tocar la interfaz; y de fondo, la decisión de Andres sobre la cuenta Hue:
+sin ella, Hue es la excepción local frente a su regla de «todo en las apps» y
+hay que decirlo en la pantalla de conexión.
+
+### Fuentes Philips Hue
+
+Fichas y página oficiales (URLs literales de la búsqueda, 2027-01-01):
+
+- Página oficial de la app Hue en español (escenas, habitaciones y zonas,
+  automatizaciones, despertar/dormir, llegada, sincronización con HDMI sync
+  box y Spotify, interruptores y sensores, control fuera del hogar con
+  bridge): https://www.philips-hue.com/es-mx/explore-hue/apps/bridge
+- Ficha oficial Philips Hue en App Store en español (habitaciones/zonas,
+  control desde cualquier sitio, galería de escenas y escenas desde foto,
+  centro de seguridad con cámaras/contacto/movimiento, luz natural,
+  automatizaciones, sincronización, voz y atajos): https://apps.apple.com/es/app/philips-hue/id1055281310
+- Ficha oficial Philips Hue en Google Play en español (lo mismo, con brillo,
+  temperatura y color por habitación/zona): https://play.google.com/store/apps/details?id=com.philips.lighting.hue2&hl=es_UY
+- Página oficial de la app Hue en inglés (centro de seguridad con armar/
+  desarmar y alarma de luz/sonido, automatizaciones y sensores): https://acc.philips-hue.com/en-hk/explore-hue/apps/bridge
+
+Del repositorio: `docs/connections.md` (bridge en red local, botón, sin cuenta
+ni internet, certificado fijado, sensores de movimiento como termómetro),
+`docs/catalogo-ramas-producto.md` y `docs/matriz-paridad-familias.md` (Hue como
+iluminación y accesorios), y `docs/plan-espanol-integraciones-directas.md`
+(mantener Hue como opción sin que sea necesario para las demás integraciones).
