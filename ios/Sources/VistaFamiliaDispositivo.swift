@@ -1048,12 +1048,22 @@ struct VistaFamiliaDispositivo: View {
                     }
                 }
                 if let volumen = perfil.volumen {
-                    filaDeslizador(titulo: "Volumen", valor: volumen.valor,
-                                   rango: volumen.rango ?? 0...100) {
-                        ejecutar(.genericNumber(code: volumen.codigo,
-                                                value: $0))
+                    if let rango = volumen.rango {
+                        filaDeslizador(titulo: "Volumen", valor: volumen.valor,
+                                       rango: rango) {
+                            ejecutar(.genericNumber(code: volumen.codigo,
+                                                    value: $0))
+                        }
+                        .disabled(!volumen.escribible)
+                    } else {
+                        // Sin rango declarado no se inventa un
+                        // deslizador 0–100 (p. ej. el volumen del
+                        // timbre Ring, cuyo rango no consta): valor
+                        // en solo lectura, como en «Más controles».
+                        filaDato(titulo: "Volumen",
+                                 valor: textoNumero(volumen.valor,
+                                                    unidad: nil))
                     }
-                    .disabled(!volumen.escribible)
                 }
                 ForEach(Array(perfil.energia.enumerated()), id: \.offset) {
                     _, energia in
@@ -1456,6 +1466,12 @@ struct VistaFamiliaDispositivo: View {
         case "cruise_switch": return "Patrulla de la cámara"
         case "relay_status": return "Al volver la corriente"
         case "ptz": return "Giro e inclinación"
+        // Genéricos Ring con nombre legible; el código enviado no
+        // cambia (`ring_volume` ya sale como «Volumen» tipado).
+        case "ring_in_home_chime": return "Timbre interior de la casa"
+        case "ring_chime_sound": return "Probar sonido del Chime"
+        case "ring_motion_detection": return "Detección de movimiento"
+        case "ring_motion_events": return "Avisos de movimiento"
         default: break
         }
         if esCuentaAtras(texto) {
@@ -1478,6 +1494,13 @@ struct VistaFamiliaDispositivo: View {
     private func etiquetaValorGenerico(
         codigo: String, valor: String
     ) -> String {
+        if codigo == "ring_chime_sound" {
+            switch valor {
+            case "ding": return "Sonido de timbre"
+            case "motion": return "Sonido de movimiento"
+            default: return valor
+            }
+        }
         guard codigo == "relay_status" else { return valor }
         switch valor.lowercased() {
         case "power_on", "on": return "Encendido"

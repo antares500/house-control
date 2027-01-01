@@ -469,8 +469,15 @@ public actor RingProvider: DeviceProvider {
             ))
         }
         if let volume = settings["doorbell_volume"]?.numberValue {
+            // La cuenta declara el valor pero no su rango: se enseña
+            // en solo lectura y no se ofrece escritura con un
+            // deslizador inventado (antes la interfaz caía a 0–100 y
+            // podía mandar valores fuera de lo que Ring espera).
+            // Cuando conste el rango real con cuenta real, se
+            // declara aquí y vuelve a ser escribible. El volumen
+            // del Chime sí declara rango (0–11, abajo).
             capabilities.append(.genericNumber(
-                code: "ring_volume", value: volume, range: nil, unit: nil, writable: true
+                code: "ring_volume", value: volume, range: nil, unit: nil, writable: false
             ))
         } else if let volume = settings["volume"]?.numberValue {
             capabilities.append(.genericNumber(
