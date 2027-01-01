@@ -309,4 +309,84 @@ final class XiaomiTests: XCTestCase {
         XCTAssertEqual(XiaomiProvider.operacionPTZ(pan: 0, tilt: -1), 4)
         XCTAssertNil(XiaomiProvider.operacionPTZ(pan: 0, tilt: 0))
     }
+
+    /// Sensor de puerta y termómetro según lo que declara MIoT:
+    /// `contact-state` booleano de `magnet-sensor` en solo lectura
+    /// (cerrado/abierto en pantalla), batería enumerada sin fingir
+    /// porcentaje y temperatura con símbolo en vez de «celsius».
+    func testSensorPuertaYTermometroSegunEspecificacion() async throws {
+        let puertaSpec = """
+        {"type":"urn:miot-spec-v2:device:magnet-sensor:0000A016:ejemplo-1:1","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:magnet-sensor:00007810","properties":[
+            {"iid":1012,"type":"urn:miot-spec-v2:property:contact-state:00000001","format":"bool","access":["read","write","notify"]}
+          ],"actions":[]},
+          {"iid":3,"type":"urn:miot-spec-v2:service:battery:00007811","properties":[
+            {"iid":1107,"type":"urn:miot-spec-v2:property:battery-level:00000002","format":"uint8","access":["read","notify"],"value-list":[{"value":0,"description":"Fully"},{"value":1,"description":"Low"}]}
+          ],"actions":[]}
+        ]}
+        """
+        let termoSpec = """
+        {"type":"urn:miot-spec-v2:device:temperature-humidity-sensor:0000A00A:ejemplo-1:1","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:temperature-humidity-sensor:00007812","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:temperature:00000003","format":"float","access":["read","notify"],"unit":"celsius","value-range":{"min":-30,"max":100,"step":0.1}},
+            {"iid":2,"type":"urn:miot-spec-v2:property:relative-humidity:00000004","format":"float","access":["read","notify"],"unit":"percentage","value-range":{"min":0,"max":100,"step":0.1}},
+            {"iid":3,"type":"urn:miot-spec-v2:property:battery-level:00000002","format":"uint8","access":["read","notify"],"unit":"percentage","value-range":{"min":0,"max":100,"step":1}}
+          ],"actions":[]}
+        ]}
+        """
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, #"{"result":{"list":[{"did":"puerta-1","name":"Puerta entrada","model":"ejemplo.magnet.1","spec_urn":"urn:puerta"},{"did":"termo-1","name":"Termómetro salón","model":"ejemplo.sensor_ht.1","spec_urn":"urn:termo"}]}}"#)
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                return (200, query.contains("urn%3Apuerta") || query.contains("urn:puerta")
+                    ? puertaSpec : termoSpec)
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[{"did":"puerta-1","siid":2,"piid":1012,"value":false},{"did":"puerta-1","siid":3,"piid":1107,"value":1},{"did":"termo-1","siid":2,"piid":1,"value":21.5},{"did":"termo-1","siid":2,"piid":2,"value":45},{"did":"termo-1","siid":2,"piid":3,"value":80}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "1", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"
+            ),
+            transport: transport,
+            clock: XiaomiFakeClock(date: Date(timeIntervalSince1970: 1_700_000_000))
+        )
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 2)
+        let puerta = devices[0]
+        XCTAssertEqual(puerta.familia, .sensor)
+        // Abierto (sin contacto) y solo lectura aunque la
+        // especificación lo declare escribible.
+        XCTAssertTrue(puerta.capabilities.contains {
+            $0 == .genericBool(
+                code: "2:1012:contact-state", value: false, writable: false)
+        })
+        // Batería enumerada: descripción declarada, no «1 %».
+        XCTAssertTrue(puerta.capabilities.contains {
+            if case .genericEnum(let code, let value, _, let writable) = $0 {
+                return code == "3:1107:battery-level" && value == "Low"
+                    && !writable
+            }
+            return false
+        })
+        XCTAssertFalse(puerta.capabilities.contains {
+            if case .battery = $0 { return true }
+            return false
+        })
+        let termo = devices[1]
+        XCTAssertTrue(termo.capabilities.contains {
+            $0 == .temperature(code: "2:1:temperature", value: 21.5, unit: "°C")
+        })
+        XCTAssertTrue(termo.capabilities.contains {
+            $0 == .humidity(code: "2:2:relative-humidity", value: 45)
+        })
+        XCTAssertTrue(termo.capabilities.contains {
+            $0 == .battery(code: "2:3:battery-level", percentage: 80)
+        })
+    }
 }

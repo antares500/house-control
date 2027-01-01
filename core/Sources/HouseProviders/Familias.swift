@@ -164,7 +164,7 @@ extension ProviderDevice {
                      "aire acondicionado", "heatpump", "aerotermia"]) {
             return .clima
         }
-        if contiene(["sensor", "detector", "contact", "motion", "presence",
+        if contiene(["sensor", "detector", "contact", "magnet", "motion", "presence",
                      "humidity", "temperature"]) {
             return .sensor
         }
@@ -207,6 +207,10 @@ extension ProviderDevice {
             case .temperature, .humidity, .presence, .sensor,
                  .sensorHistory, .battery:
                 return true
+            case .genericBool(let codigo, _, _):
+                // Sensor de puerta Xiaomi: código `siid:piid:contact-state`
+                // sin batería porcentual que lo delate como sensor.
+                return codigo.hasSuffix(":contact-state")
             default:
                 return false
             }

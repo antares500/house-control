@@ -231,6 +231,12 @@ struct OpcionEnumeradaMIoT: Equatable, Sendable {
 struct XiaomiProperty: Equatable, Sendable {
     var siid: Int
     var piid: Int
+    /// Nombre corto del servicio MIoT que declara la propiedad
+    /// (p. ej. `magnet-sensor`): el mismo nombre de propiedad puede
+    /// significar otra cosa en otro servicio (`contact-state` de una
+    /// aspiradora no es una puerta), así que la semántica se decide
+    /// por servicio y propiedad, nunca solo por propiedad.
+    var servicio: String = ""
     var name: String
     var format: String
     var readable: Bool
@@ -779,6 +785,8 @@ public actor XiaomiProvider: DeviceProvider {
                 spec.properties.append(XiaomiProperty(
                     siid: siid,
                     piid: piid,
+                    servicio: service["type"]?.stringValue
+                        .map(Self.shortName) ?? "",
                     name: property["type"]?.stringValue.map(Self.shortName)
                         ?? property["name"]?.stringValue ?? "propiedad",
                     format: property["format"]?.stringValue ?? "string",
@@ -1415,11 +1423,44 @@ public actor XiaomiProvider: DeviceProvider {
                 value: number
             )
         case "temperature":
-            return .temperature(code: property.code, value: number, unit: property.unit ?? "°C")
+            // La especificación declara la unidad como `celsius` o
+            // `fahrenheit`; en pantalla va el símbolo, no la palabra.
+            let unidad: String = switch property.unit {
+            case "celsius": "°C"
+            case "fahrenheit": "°F"
+            case let declarada?: declarada
+            case nil: "°C"
+            }
+            return .temperature(code: property.code, value: number, unit: unidad)
         case "relative-humidity", "humidity":
             return .humidity(code: property.code, value: number)
         case "battery-level", "battery":
+            // No toda batería MIoT es un porcentaje: hay modelos que
+            // la declaran enumerada (p. ej. 0 = llena, 1 = baja en el
+            // sensor de puerta `xiaomi.magnet.03`). Pintar eso como
+            // «batería 0 %» sería mentir; enumerada entra genérica
+            // con su descripción declarada, en solo lectura si así
+            // lo declara el acceso.
+            if !property.valueList.isEmpty {
+                return capacidadGenerica(for: property)
+            }
             return .battery(code: property.code, percentage: number)
+        case "contact-state" where property.servicio == "magnet-sensor"
+            && property.format == "bool":
+            // Sensor de puerta/ventana: `contact-state` booleano del
+            // servicio `magnet-sensor` (p. ej. `xiaomi.magnet.03`,
+            // `lumi.sensor_magnet.aq2`). Verdadero = hay contacto =
+            // cerrado; falso = abierto. Solo lectura siempre,
+            // aunque la especificación lo declare escribible: un
+            // sensor no se acciona. La polaridad sale del nombre
+            // declarado; pendiente confirmarla con un sensor real.
+            // Fuera de ese servicio el mismo nombre es otra cosa y
+            // sigue genérico sin semántica de puerta.
+            return .genericBool(
+                code: property.code,
+                value: property.value?.boolValue,
+                writable: false
+            )
         case "remaining-time", "left-time":
             return .appliance(ApplianceState(
                 code: property.code,
@@ -1459,67 +1500,76 @@ public actor XiaomiProvider: DeviceProvider {
                 value: number, unit: property.unit
             )
         default:
-            if !property.valueList.isEmpty {
-                // El valor actual casa por el valor declarado, no por
-                // la descripción: el selector enseña la etiqueta de
-                // esa opción y al elegir se escribe su valor.
-                var valores = property.valueList.map(\.etiqueta)
-                var valorActual: String?
-                if let valor = property.value {
-                    if let opcion = property.valueList.first(where: {
-                        Self.coincideValorEnumerado($0.valor, valor)
-                    }) {
-                        valorActual = opcion.etiqueta
-                    } else {
-                        // El dispositivo devuelve un valor que la
-                        // especificación no lista (modelo más nuevo
-                        // que su especificación): se enseña como
-                        // desconocido en vez de dejar el selector en
-                        // blanco o fingir una opción. Elegirlo no
-                        // escribe nada: `perform` lo rechaza por no
-                        // estar declarado.
-                        var desconocido = "Valor actual no declarado"
-                            + " (\(Self.textoValorEnumerado(valor)))"
-                        while valores.contains(desconocido) {
-                            desconocido += " · actual"
-                        }
-                        valores.append(desconocido)
-                        valorActual = desconocido
+            return capacidadGenerica(for: property)
+        }
+    }
+
+    /// Capacidad genérica por tipo declarado (enumerado con su
+    /// valor y descripción, booleano, texto o número con rango y
+    /// unidad), sin semántica de familia: lo declarado que no se
+    /// sabe interpretar se conserva y se enseña, no se descarta.
+    private func capacidadGenerica(for property: XiaomiProperty) -> Capability {
+        let number = property.value?.numberValue
+        if !property.valueList.isEmpty {
+            // El valor actual casa por el valor declarado, no por
+            // la descripción: el selector enseña la etiqueta de
+            // esa opción y al elegir se escribe su valor.
+            var valores = property.valueList.map(\.etiqueta)
+            var valorActual: String?
+            if let valor = property.value {
+                if let opcion = property.valueList.first(where: {
+                    Self.coincideValorEnumerado($0.valor, valor)
+                }) {
+                    valorActual = opcion.etiqueta
+                } else {
+                    // El dispositivo devuelve un valor que la
+                    // especificación no lista (modelo más nuevo
+                    // que su especificación): se enseña como
+                    // desconocido en vez de dejar el selector en
+                    // blanco o fingir una opción. Elegirlo no
+                    // escribe nada: `perform` lo rechaza por no
+                    // estar declarado.
+                    var desconocido = "Valor actual no declarado"
+                        + " (\(Self.textoValorEnumerado(valor)))"
+                    while valores.contains(desconocido) {
+                        desconocido += " · actual"
                     }
+                    valores.append(desconocido)
+                    valorActual = desconocido
                 }
-                return .genericEnum(
-                    code: property.code,
-                    value: valorActual,
-                    values: valores,
-                    writable: property.writable
-                )
             }
-            switch property.format {
-            case "bool":
-                return .genericBool(
-                    code: property.code,
-                    value: property.value?.boolValue,
-                    writable: property.writable
-                )
-            case "string":
-                return .genericText(
-                    code: property.code,
-                    value: property.value?.stringValue,
-                    writable: property.writable
-                )
-            default:
-                let range: ClosedRange<Double>? = if let min = property.minValue,
-                                                     let max = property.maxValue {
-                    min...max
-                } else { nil }
-                return .genericNumber(
-                    code: property.code,
-                    value: number,
-                    range: range,
-                    unit: property.unit,
-                    writable: property.writable
-                )
-            }
+            return .genericEnum(
+                code: property.code,
+                value: valorActual,
+                values: valores,
+                writable: property.writable
+            )
+        }
+        switch property.format {
+        case "bool":
+            return .genericBool(
+                code: property.code,
+                value: property.value?.boolValue,
+                writable: property.writable
+            )
+        case "string":
+            return .genericText(
+                code: property.code,
+                value: property.value?.stringValue,
+                writable: property.writable
+            )
+        default:
+            let range: ClosedRange<Double>? = if let min = property.minValue,
+                                                 let max = property.maxValue {
+                min...max
+            } else { nil }
+            return .genericNumber(
+                code: property.code,
+                value: number,
+                range: range,
+                unit: property.unit,
+                writable: property.writable
+            )
         }
     }
 

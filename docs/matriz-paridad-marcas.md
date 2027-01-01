@@ -249,7 +249,11 @@ la base de esta pasada. Sin cuenta Xiaomi real: **nada está verificado contra
 la nube de Xiaomi**, solo contra el código, y sin compilar (no hay toolchain
 Swift en esta máquina). Nota de integración del coordinador: el árbol local de esta pasada traía un `Xiaomi.swift` anterior a `be08bd9`; en la cabeza sí están los modos enumerados MIoT (`valueList` con valor y etiqueta), los botones de acción MIoT y el genérico numérico sin rango en solo lectura, y el cierre de esta pasada se fusionó a tres vías sobre esa cabeza sin perderlos. En esta pasada se cierra además la medición del enchufe (potencia,
 consumo acumulado, tensión y corriente semánticos), sin compilar y sin
-verificar con cuenta real.
+verificar con cuenta real. Tanda posterior sobre la cabeza
+`256a9f87fc3bbbc36cb33fc40037b82367194040` (acciones MIoT, modos
+enumerados y medición de enchufe ya cerrados, sin duplicarlos): sensor
+de puerta legible abierto/cerrado y batería enumerada sin fingir
+porcentaje, también sin compilar y sin cuenta real.
 
 Hecho de partida: Xiaomi no ofrece a terceros una API de cuenta de usuario
 equivalente a Mi Home en las fuentes revisadas. El cliente habla con la nube
@@ -280,12 +284,22 @@ depende de lo que declare esa especificación, no de una lista de modelos.
   «Control de propiedades»). Sin especificación, el dispositivo entra como
   desconocido de solo lectura (`providerDevice`, `:1162`), nunca con comandos
   inventados: es la prueba de fuego para un modelo nuevo mañana.
-- **Mapeo ORM.** `capability` (`:1239`) traduce por nombre MIoT a la capacidad
+- **Mapeo ORM.** `capability` (`Xiaomi.swift:1405`) traduce por nombre MIoT a la capacidad
   unificada conservando la correspondencia nativa en el código
   `siid:piid:nombre` (y `action:siid:aiid:nombre` en acciones): encendido,
-  brillo y temperatura de color con su rango declarado, temperatura, humedad,
-  batería, presencia, energía (potencia/consumo/tensión/corriente desde esta
-  pasada) y algún electrodoméstico; la cámara se agrupa en
+  brillo y temperatura de color con su rango declarado, temperatura (unidad
+  declarada `celsius`/`fahrenheit` enseñada como °C/°F), humedad,
+  batería solo si es porcentaje (enumerada, p. ej. 0 = llena y 1 = baja,
+  entra genérica con su descripción, nunca como «0 %»), presencia, energía
+  (potencia/consumo/tensión/corriente) y algún electrodoméstico. El sensor
+  de puerta se decide por servicio y propiedad: `contact-state` booleano
+  del servicio `magnet-sensor` (servicio conservado en `XiaomiProperty`,
+  `:231`, desde `parseSpec`) entra en solo lectura siempre y se pinta
+  «Puerta / ventana: cerrado/abierto» en iOS y Mac; el mismo nombre en
+  otro servicio (p. ej. una aspiradora) sigue genérico sin semántica de
+  puerta. La familia sensor también se deduce de `magnet` en el modelo o
+  del código `:contact-state` (`Familias.swift:167`, `:211`), para que un
+  sensor sin batería porcentual no caiga en genérico; la cámara se agrupa en
   `camera`/`cameraControl` si declara privacidad, visión nocturna, detección,
   seguimiento o PTZ (`providerDevice`, `:1162`). Todo lo demás declarado entra
   genérico por tipo (bool/número con rango y unidad/enumerado/texto) en «Más
@@ -319,7 +333,7 @@ depende de lo que declare esa especificación, no de una lista de modelos.
 | Grabaciones y reproducción | Reproducir historial de microSD o nube (Xiaomi Home Secure), eventos y descarga | Nube con suscripción o tarjeta en la cámara; vía para terceros no consta | **Ausente.** `lastRecordingURL` no implementado (hereda `nil`), sin eventos de cámara (`doorEvents` hereda vacío) y ninguna llamada de grabación en `Xiaomi.swift` (buscado «record», «playback», «cloud» de vídeo: solo el transporte genérico) | No prometerlo sin vía constatada; decir en la interfaz que se ve en Xiaomi Home |
 | Aspirador | Iniciar/pausar/base, succión, fregado, mapa con habitaciones/zonas, historial y horarios | Cuenta en la nube para control básico; mapa cifrado sin vía constatada | **Parcial.** Sin capacidad de aspirador emitida (buscado `VacuumState` en `Xiaomi.swift`: no está): estado y ajustes como genéricos MIoT —succión y modos enumerados con el defecto de enumerados— y acciones (iniciar/base si se declaran) con botón. Mapa, habitaciones, zonas e historial: ausentes, coincide con `docs/catalogo-ramas-producto.md` («mapa cifrado pendiente») | Sección Aspirador de la familia desde lo declarado; mapa solo con vía constatada y cuenta real |
 | Cerradura y acceso | Estado, eventos y gestión de huella/PIN/tarjeta según modelo | Cuenta en la nube para estado; credenciales exigen proximidad/identidad, no consta vía | **Parcial.** Sin capacidad de cerradura emitida (buscado `.lock` en `Xiaomi.swift`: no está): lo que declare la especificación entra genérico —enumerados con el defecto citado—, incluidas acciones con botón y confirmación. Credenciales: ausentes | Mapear estado sin tocar credenciales; nunca desbloquear sin confirmación (ya la hay en acciones) |
-| Sensores e historial | Temperatura, humedad, movimiento, contacto, fugas y sus gráficas/eventos | Cuenta en la nube para el valor actual | **Parcial.** Temperatura/humedad/presencia/batería semánticos si se declaran (`capability`, `:1259`); resto genérico. Historial y eventos: `history()`/`presenceEvents()` no implementados (heredan vacío), buscado en `Xiaomi.swift` | Historial solo si la cuenta lo expone por vía constatada |
+| Sensores e historial | Temperatura, humedad, movimiento, contacto, fugas y sus gráficas/eventos | Cuenta en la nube para el valor actual | **Parcial, con puerta y termómetro legibles en esta tanda** (sin compilar, no verificado con cuenta real). Termómetro: temperatura/humedad/batería semánticos si se declaran (`capability`, `Xiaomi.swift:1425`), con la unidad declarada `celsius` enseñada como °C en vez de la palabra, y batería enumerada (0 = llena, 1 = baja, como declara `xiaomi.magnet.03`) como dato genérico con su descripción y título «Batería», nunca como porcentaje fingido. Puerta/ventana: `contact-state` booleano del servicio `magnet-sensor` (`:1448`) en solo lectura siempre —aunque la especificación lo declare escribible— y pintado «Puerta / ventana: cerrado» si hay contacto y «abierto» si no, en «Más controles» de iOS (`VistaFamiliaDispositivo.swift:1439`, `:1473`) y Mac gemela; `not-closed-duration` se titula «Tiempo sin cerrar» con su unidad declarada. Presencia semántica; resto genérico. La polaridad sale del nombre declarado, igual que en Aqara: pendiente confirmarla con un sensor real. Historial y eventos: `history()`/`presenceEvents()` no implementados (heredan vacío) | Confirmar polaridad y valores con termómetro y sensor de puerta reales; historial solo si la cuenta lo expone por vía constatada |
 | Automatización y escenas | Tareas inteligentes y escenas entre dispositivos, por hora, ubicación, sensor o estado | Cuenta en la nube en la oficial; vía para terceros no consta en las fuentes revisadas | **Ausente.** `deviceAutomations` no implementado (hereda vacío) y ninguna llamada de escenas/automatización en `Xiaomi.swift` (buscado «scene», «automation»: nada). Las automatizaciones propias de House Control entre marcas son otro sistema y no se cuentan aquí | No inventar el formato: o vía constatada o automatización propia de House Control, diciendo que no es la de Xiaomi |
 | Horarios y temporizador | Encender/apagar y tareas a horas fijas por dispositivo | Cuenta en la nube en la oficial; no consta vía | **Ausente.** Buscado «timer», «schedule», «horario» en `Xiaomi.swift`: nada. Si un modelo declara una propiedad de temporizador, entra genérica sin semántica de horario | Igual que automatización: sin formato constatado no se escribe |
 | Notificaciones | Avisos de movimiento, puerta, batería y eventos en el teléfono | Push exige registrar el cliente en Xiaomi; no consta vía | **Ausente.** Sin registro push ni eventos sondeados visibles para Xiaomi (buscado «notification» en `Xiaomi.swift`: solo la URL de código de login). El sondeo de estado no genera avisos | Primero avisos dentro de la app desde el sondeo, si se decide; push real sin vía constatada no se promete |
@@ -338,7 +352,10 @@ depende de lo que declare esa especificación, no de una lista de modelos.
   aspirador, cerradura y sensores. Dentro de enchufe y energía, la medición
   (potencia, consumo acumulado, tensión, corriente) quedó cerrada en esta
   pasada sin cambiar el conteo: la fila sigue parcial por el histórico y por
-  falta de prueba con cuenta real.
+  falta de prueba con cuenta real. Dentro de sensores, puerta
+  abierto/cerrado y batería enumerada quedaron cerrados en la tanda sobre
+  `256a9f8` sin cambiar el conteo: la fila sigue parcial por historial,
+  eventos y falta de prueba con cuenta real.
 - **Cliente sin interfaz (0).**
 - **Ausente (9):** añadir dispositivo, grabaciones, automatización/escenas,
   horarios, notificaciones, compartir, renombrar/eliminar en la cuenta,
@@ -346,14 +363,13 @@ depende de lo que declare esa especificación, no de una lista de modelos.
 
 ### Siguiente paso de mayor valor en Xiaomi
 
-Reconciliar e integrar el cierre de modos enumerados MIoT (valor y
-descripción conservados, escritura por el valor declarado): no está en el
-`Xiaomi.swift` de `be08bd9`, y afecta a cámara, enchufe, luz y aspirador a la
-vez. Después, compilar y probar con cuenta real —idealmente dispositivos en
-dos regiones, un enchufe que declare las cuatro magnitudes de energía y un
-modo enumerado que cambiar y releer— y mapear a semántica de familia solo lo
-que la especificación declare (clima/ventilador, aspirador, cerradura,
-color). El directo P2P MISS vale más a la larga, pero es trabajo grande y va
+Compilar y probar con cuenta real —idealmente un sensor de puerta y un
+termómetro (polaridad de `contact-state`, batería enumerada o
+porcentual según modelo), dispositivos en dos regiones, un enchufe que
+declare las cuatro magnitudes de energía y un modo enumerado que
+cambiar y releer— y mapear a semántica de familia solo lo que la
+especificación declare (clima/ventilador, aspirador, cerradura, color).
+El directo P2P MISS vale más a la larga, pero es trabajo grande y va
 después.
 
 ### Fuentes Xiaomi
@@ -367,6 +383,8 @@ Ayuda, producto y ficha oficiales (URLs literales de la búsqueda, 2027-01-01):
 - Cámara C201: directo, seguimiento, línea de tiempo y almacenamiento: https://www.mi.com/uk/product/xiaomi-smart-camera-c201/
 - Aspirador H50 Pro: mapa editable, modos y firmware desde la app: https://www.mi.com/my/support/faq/details/KA-673648/
 - Aspirador X20 Pro: mapa, zonas, firmware y horarios: https://www.mi.com/pk/support/faq/details/KA-445208/
+- Especificación MIoT del sensor de puerta `xiaomi.magnet.03` (servicio `magnet-sensor`, `contact-state` booleano y batería enumerada 0 = llena, 1 = baja): https://home.miot-spec.com/en/spec/xiaomi.magnet.03
+- Especificación MIoT del termómetro `miaomiaoce.sensor_ht.t2` (`temperature` en celsius, `relative-humidity` y `battery-level` en porcentaje): https://home.miot-spec.com/en/spec/miaomiaoce.sensor_ht.t2
 
 Del repositorio: `docs/matriz-paridad-familias.md` (Xiaomi: cámara PTZ,
 cerradura, ventilador, TV, clima, aspirador, sensores y altavoz; vídeo y

@@ -1453,7 +1453,10 @@ struct VistaFamiliaDispositivo: View {
         // el código que se envía no cambia.
         switch texto.split(separator: ":").last.map(String.init) ?? texto {
         case "RemoteUnlock": return "Desbloquear a distancia"
-        case "ContactSensorState": return "Puerta / ventana"
+        case "ContactSensorState", "contact-state":
+            return "Puerta / ventana"
+        case "battery-level": return "Batería"
+        case "not-closed-duration": return "Tiempo sin cerrar"
         case "Occupancy": return "Presencia"
         case "MotionDetected": return "Movimiento"
         case "LeakState": return "Fuga de agua"
@@ -1518,6 +1521,9 @@ struct VistaFamiliaDispositivo: View {
         switch codigo.split(separator: ":").last.map(String.init) ?? codigo {
         case "ContactSensorState":
             return valor ? "con contacto" : "sin contacto"
+        case "contact-state":
+            // MIoT `magnet-sensor`: hay contacto = puerta cerrada.
+            return valor ? "cerrado" : "abierto"
         case "Occupancy":
             return valor ? "hay alguien" : "sin nadie"
         case "MotionDetected":
