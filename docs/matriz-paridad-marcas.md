@@ -53,7 +53,7 @@
 | 4 | Roborock | Sección completa abajo, verificada contra la cabeza `06cef1e`; error del robot visible en cualquier estado hecho en local el 2027-01-01, pendiente de push y de cuenta real |
 | 5 | Philips Hue | Sección completa abajo, verificada contra la cabeza `06cef1e`; movimiento y batería del sensor hechos en local el 2027-01-01, pendientes de push y de bridge real; sin cuenta Hue: excepción local frente a «todo en las apps» |
 | 6 | Tapo | Sección completa abajo, verificada contra la cabeza `06cef1e`; selector de color hecho en local el 2027-01-01, pendiente de push, de identidad de aplicación y de cuenta real |
-| 7 | Tuya | Pendiente |
+| 7 | Tuya | Sección completa abajo, verificada contra la cabeza `06cef1e`; grabación y patrulla de cámara hechas en local el 2027-01-01, pendientes de push, de identidad de aplicación y de cuenta real |
 | 8 | SmartThings | Pendiente |
 | 9 | Ariston NET | Pendiente |
 | 10 | 4HEAT | Pendiente |
@@ -788,3 +788,147 @@ Del repositorio: `docs/catalogo-ramas-producto.md` (11 ramas Tapo y el hueco
 de campos perdidos si algo ya mapeó), `docs/matriz-paridad-familias.md` y
 `docs/plan-espanol-integraciones-directas.md` (nube TP-Link con la cuenta,
 identidad inyectada sin constantes reales, vídeo de cámaras pendiente).
+
+---
+
+## 7. Tuya (apps Tuya Smart y Smart Life)
+
+Verificado contra el código en la cabeza `06cef1e6d536e0eacb9e9ba8e96b427b96a992f4`
+(rama `espanol-integraciones-directas`). Descargado en esta pasada, solo
+lectura y con blob SHA comprobado local = remoto, todo
+`core/Sources/HouseSmartLife/`: `TuyaProveedor.swift` (992 líneas),
+`TuyaMovil.swift` (1151), `SmartLifeService.swift` (535),
+`SmartLifePlatform.swift` (362), `TuyaService.swift` (604),
+`InfraredRemote.swift`, `InfraredTV.swift`, `SceneSwitch.swift` y
+`SelfTest.swift`, además del subconjunto ya descargado para las marcas
+anteriores. Sin cuenta ni dispositivo Tuya reales: **nada de lo siguiente
+está verificado contra una cuenta Tuya real**, solo contra el código, y sin
+compilar aquí (no hay `swiftc`, `xtool` ni `swift`, comprobado con `which`;
+sí `node`).
+
+Hecho de partida que condiciona toda la tabla: Tuya vive en su propio módulo
+`HouseSmartLife` con tres vías sobre la misma sesión, en este orden
+(`SmartLifePlatform.active`): login móvil con usuario y contraseña como la
+oficial (`TuyaMovilService`, API privada «atop»), cuenta enlazada por QR
+device-sharing (`SmartLifeService`, puerto del SDK abierto que usa Home
+Assistant, identificado como tal) y proyecto Tuya Cloud avanzado
+(`TuyaService`, access id/secret y región, que la oficial no pide a su
+usuario). La vía principal exige una **identidad de aplicación** de Smart
+Life o Tuya Smart que no va en el repositorio ni se pide en pantalla: entra
+inyectada desde la compilación (`TuyaPerfilApp.desdeInfoPlist`); sin perfil,
+el error es honesto («falta identidad de aplicación»). El propio código
+advierte que la forma exacta de `dp.publish`, el relleno RSA y la derivación
+de `chKey` quedan pendientes de comprobar con cuenta real. El proveedor
+común es `ProveedorTuya` (`TuyaProveedor.swift`), que generaliza los tres
+backends al modelo de capacidades sin segundo login. Todo es nube: ninguna
+vía toca la red local.
+
+| Función de la app Tuya/Smart Life | Qué hace | ¿Se puede aquí? | Estado verificado contra el código | Qué falta |
+|---|---|---|---|---|
+| Cuenta y control fuera de casa | Entrar con correo o móvil y contraseña en Smart Life o Tuya Smart (cuentas separadas), código si exige verificación, controlar desde cualquier sitio | Cuenta en la nube, pero identidad de aplicación necesaria en la vía principal; la oficial no la pide a su usuario | **Parcial.** Login móvil correo/móvil con MFA como paso guiado (`TuyaMovilService.login`, `ErrorTuyaMovil.necesitaCodigoMFA`), país derivado sin pedirlo (`PaisTuya` en `CredencialesProveedores.swift`), selector de app sin reintentar con la otra tras un fallo, QR device-sharing secundario (`SmartLifeService.beginLogin/finishLogin`) y proyecto cloud avanzado plegado. Sin identidad inyectada no hay login principal; la pantalla lo dice (`ProveedoresDirectosView.swift`, caso `.tuya`) | Identidad propia o acuerdo para entrar solo con la cuenta; verificar `dp.publish`/RSA/`chKey` con cuenta real; captcha o login social no se resuelven aquí y se dicen |
+| Añadir un dispositivo | Alta guiada Wi-Fi/Bluetooth/Zigbee con proximidad, red de casa y pasarela si aplica | Imposible aquí sin aprovisionamiento: exige proximidad física y el flujo de la oficial | **Ausente.** Ningún alta en `HouseSmartLife` (buscado emparejar/aprovisionar: nada); lo añadido en la oficial aparece al refrescar el listado | Guiar a dar de alta en la oficial; no inventar el alta |
+| Listado de dispositivos | Ver todos los dispositivos de todas las casas, con estado en línea, categoría y producto | Cuenta en la nube, con la identidad o vía activa | **Hecho en código.** Los tres backends listan por casas (`m.location.list` + `m.my.group.device.list` en móvil; `/v1.0/m/life/users/homes` + `ha/home/devices` en QR; `associated-users/devices` paginado en proyecto cloud) y `ProveedorTuya.discoverDevices` une listado y estado, con hijos de pasarela por `parentId` y tipo propio por categoría (`tipoPropio`) | Probar con cuenta real con varias casas y pasarela Zigbee; el detalle por dispositivo en la vía móvil puede hacer el listado lento en cuentas grandes |
+| Casas y habitaciones | Crear casas y habitaciones, asignar dispositivos y miembros | Cuenta en la nube para leer; crear/editar no consta vía en el código | **Parcial.** Nombre de casa y habitación se leen en las tres vías (móvil resuelve `roomId` contra las habitaciones de la casa; QR y cloud toman el nombre si viene) y alimentan la propuesta editable de House Control; ninguna escritura de casa/habitación en la cuenta Tuya | Crear/editar solo con vía constatada; la casa propia de House Control no es la de Tuya y debe decirse |
+| Grupos de dispositivos | Agrupar dispositivos del mismo tipo y controlarlos juntos | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún grupo Tuya leído ni escrito en `HouseSmartLife`; los grupos propios de House Control no son los de la cuenta | Solo con vía constatada; no fingirlo con envíos uno a uno sin decirlo |
+| Encender y apagar | Enchufe, interruptor, luz o electrodoméstico desde cualquier sitio | Cuenta en la nube, solo si declara interruptor | **Hecho en código.** `switch`/`switch_led`/`switch_power`/`switch_1` a capacidad `power` (`MapeadorFunciones`), interruptor en el supercomponente de familia (iOS y Mac) y escritura en `ProveedorTuya.comandos` (`.setPower`) por el backend activo | Probar con enchufe e interruptor reales en las tres vías, sobre todo `dp.publish` móvil |
+| Canales de regleta e interruptor múltiple | Cada canal con su interruptor | Cuenta en la nube, solo si declara `switch_1…switch_n` | **Hecho en código.** Cada canal es capacidad `power` con canal y, si hay más de uno, hijo propio «padre#switch_n» (`dispositivos` en `TuyaProveedor.swift`); un solo canal no se duplica. La escritura del hijo va a su código de canal (`padreDeCanal`) | Probar con regleta real; el nombre del canal es genérico («canal n»), no el de la oficial si lo hubiera |
+| Brillo | Regular intensidad de bombillas, tiras y dimmers | Cuenta en la nube, solo si declara `bright_value(_v2)` | **Hecho en código.** Capacidad con rango declarado en la especificación o suelo inferido (10–1000 en v2, 10–255 en v1, `descriptorInferido`), deslizador en la hoja de luz y escritura con escala del descriptor (`comandos`, `.setBrightness`) | El rango inferido no es el declarado por cada luz; probar con bombilla v1 y v2 reales |
+| Temperatura de blanco | Blanco cálido a frío según la lámpara | Cuenta en la nube, solo si declara `temp_value(_v2)` | **Parcial.** Rango de la especificación si llega; si no, suelo inferido 0–1000/0–255 del cliente (`descriptorInferido`), contra la regla de rangos presentes. La escritura pone `work_mode=white` si el dispositivo lo declara (`comandos`, `.setColorTemperature`) | Sin rango declarado, enseñar solo el valor o acotar con lo constatado; probar con lámpara real |
+| Color | Elegir color en bombillas y tiras RGB | Cuenta en la nube, solo si declara `colour_data(_v2)` | **Hecho en código.** Verificado lo anotado en Tapo: el color Tuya llega como JSON `{"h","s","v"}` y `valorJSON`/`hexDesdeColorTuya` lo convierte a `#rrggbb` (escala 255 o 1000 según magnitud), así que el selector del supercomponente arranca en el color actual; la escritura invierte la conversión y pone `work_mode=colour` si consta (`comandos`, `.setColor`). Queda un comentario viejo en ambas vistas que aún habla del JSON sin convertir: el código ya lo convierte | Probar con bombilla RGB v1 y v2 reales; corregir el comentario viejo de las vistas |
+| Efectos y escenas de luz | Modos y efectos dinámicos de tiras y bombillas | Cuenta en la nube, solo lo que cada luz declare | **Parcial.** `work_mode` se ofrece como enum genérico con sus valores declarados; `scene_data` y efectos propios caen a genérico de texto/solo lectura en «Más controles», sin editor de efectos ni escritura constatada de la escena | Ofrecer solo modos declarados con nombre legible; efectos solo con escritura constatada por modelo |
+| Energía en tiempo real | Potencia, tensión, corriente y consumo acumulado de enchufes con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `cur_power`/`cur_voltage`/`cur_current`/`add_ele` con escala y unidad (`descriptorInferido`, `MapeadorFunciones`) a filas de energía del supercomponente; lo no declarado no se enseña | Probar con enchufe con medición real y comprobar escalas (la de tensión/corriente es inferida si no hay especificación) |
+| Historial de energía y coste | Consumo por días/semanas/meses y estimación | Cuenta en la nube en la oficial; aquí solo consta lo local | **Parcial.** Histórico local en memoria desde que se abrió la app (`registrarMuestras`, `history` en `ProveedorTuya`), declarado como local en el propio dispositivo (`raw["historico"]`); sin endpoint histórico de Tuya, sin periodos de la cuenta y sin tarifa | Historial de la cuenta solo con vía constatada; no presentar el local como el de Tuya |
+| Horarios | Encender/apagar a horas y días, guardados en el dispositivo o la nube | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún horario leído ni escrito en `HouseSmartLife` (buscado horario/schedule/timer: nada); los temporizadores propios de House Control no son los del dispositivo. La ayuda oficial da límites de horarios locales y en la nube, así que es función central | Vía constatada primero; mientras, decir que se programa en la oficial |
+| Temporizador y cuenta atrás | Apagar/encender tras un tiempo | Cuenta en la nube, solo si el dispositivo declara el punto | **Parcial.** Un `countdown_1` declarado cae a control numérico genérico con su rango en «Más controles», sin interfaz de temporizador ni nombre legible; `countdown` a secas lo interpreta el mapeador como tiempo restante de electrodoméstico. Sin punto declarado, ausente | Temporizador con nombre y unidades solo sobre el punto declarado y su rango; no inventar el punto |
+| Escenas Tap-to-Run | Ejecutar un conjunto de acciones con un toque | Cuenta en la nube; aquí solo por la vía QR | **Cliente sin interfaz.** `SmartLifeService.scenes` lista las escenas de cada casa y `triggerScene` las ejecuta, pero solo se usan para teclas IR aprendidas (`InfraredTV`, `SceneSwitch`) y para responder al panel web (`smartLifeScenes`); ninguna pantalla propia las ofrece, y la vía móvil principal no las lee. `deviceAutomations` devuelve vacío a propósito: no se presentan como automatizaciones del dispositivo | Ofrecerlas en una pantalla propia solo si la vía activa las lee; con login móvil, antes constatar la lectura o decir que exigen la vía QR |
+| Automatizaciones | Si-entonces por hora, clima, ubicación o estado de dispositivo | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ninguna automatización Tuya leída, creada ni activada en `HouseSmartLife`; las propias de House Control no son las de la cuenta | Es de lo central de la oficial: vía constatada antes de tocar la interfaz |
+| Notificaciones instantáneas | Avisos de sensores, cámaras y estado en el teléfono | Cuenta en la nube en la oficial; no consta vía para terceros | **Ausente.** Ningún registro de avisos ni flujo de eventos en `HouseSmartLife`; House Control solo se entera al sondear | No prometer avisos Tuya sin vía constatada |
+| Sensores de clima y aire | Temperatura, humedad, batería, PM2.5/CO2/VOC y similares | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `temp_current`/`va_temperature`, `humidity_value`/`va_humidity`, batería y sensores de aire del mapeador común, con escala inferida solo si el valor la exige (`descriptorInferido`), enseñados en el supercomponente | Probar con sensor real; la escala inferida por magnitud puede fallar en climas extremos |
+| Historial de clima | Gráficas de temperatura/humedad por periodos | Cuenta en la nube en la oficial; aquí solo consta lo local | **Parcial.** Igual que energía: muestras locales en memoria (`capacidadesHistoricoLocal`, `history`), sin histórico de la cuenta | Solo con vía constatada; decir que es local desde que se abrió la app |
+| Sensores de seguridad | Contacto de puerta, humo, gas, agua y movimiento/presencia | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** Códigos propios de Tuya mapeados en `capacidadesExtra` (contacto, humo, gas, agua) y presencia en el mapeador común, en solo lectura; los cambios de presencia observados se guardan localmente (`presenceEvents`) | Probar con sensores reales y pasarela; sin avisos (fila de notificaciones) el valor es solo al abrir |
+| Alarma y sirena | Armar/desarmar modos de alarma y sirena | Cuenta en la nube, solo si lo declara escribible | **Parcial.** `alarm_mode`/`arm_mode` y sirena se mapean en el mapeador común y se ofrecen solo si el descriptor los declara escribibles; sin pantalla de alarma propia ni códigos de armado | Confirmación sensible y modos con nombre legible solo sobre lo declarado; probar con concentrador real |
+| Termostato y aire acondicionado | Consigna, modo, ventilador y temperatura actual | Cuenta en la nube, solo si declara consigna/modo | **Hecho en código.** `temp_set` con rango declarado o suelo 16–30, `mode` con traducción de valores solo entre los declarados y ventilador por enum o velocidad (`comandos`, `.setThermostatTarget/Mode`, `.setFanSpeed`); `fan_speed_enum` se ofrece además como enum genérico. El aire por infrarrojos va en su fila | Probar con termostato y aire reales; el suelo de consigna inferido no sustituye al declarado |
+| Persiana y cortina | Abrir, cerrar, parar y posición en porcentaje | Cuenta en la nube, solo si declara posición | **Hecho en código.** `percent_control`/`position` a capacidad de persiana con rango declarado y deslizador en el supercomponente (`comandos`, `.setCoverPosition`); abrir/cerrar/parar como enum solo si el dispositivo lo declara como genérico | Probar con motor real y comprobar el sentido del porcentaje por modelo |
+| Cerradura | Bloquear/desbloquear y credenciales (huella, código, tarjeta) | Cuenta en la nube solo para el interruptor declarado; credenciales, no consta vía | **Parcial.** `switch_lock` solo escribible si el descriptor lo declara o es código conocido, con confirmación sensible en el supercomponente (`comandos`, `.setLock`); huella/códigos/tarjetas y registro de aperturas: ausentes | Probar con cerradura real; credenciales nunca sin vía y confirmación expresa |
+| Robot aspirador | Limpiar, pausar, volver a la base, succión, mapa y habitaciones | Cuenta en la nube, solo códigos declarados escribibles | **Parcial.** Empezar/pausar/base/succión como botones del supercomponente solo si el descriptor declara cada código escribible (mapeador común, `codigoEmpezar` y afines); el panel del hub usa `TuyaMapper.vacuumCommands`. Sin mapa ni limpieza por habitaciones constatados en Tuya | Probar con robot real; mapa solo con vía constatada |
+| Cámara en directo | Ver la cámara en vivo desde cualquier sitio | Cuenta en la nube por QR o proyecto cloud; por login móvil no consta | **Parcial.** HLS por `stream/actions/allocate` en QR (`SmartLifeService.streamURL`) y proyecto cloud (`TuyaService.streamURL`), reproducido en el supercomponente; la vía móvil devuelve `nil` sin fingir vídeo (`TuyaMovilService.streamURL`). Es decir: con la vía principal recomendada no hay directo | Constatar el directo por la vía móvil o decir en pantalla que exige QR/proyecto; probar con cámara real |
+| Grabaciones en la nube y tarjeta | Historial grabado, eventos con vídeo y reproducción | Cuenta en la nube con suscripción o tarjeta en la oficial; no consta vía en el código | **Ausente.** Ni listado de grabaciones ni eventos ni reproducción en `HouseSmartLife`; `doorEvents` devuelve vacío | No prometerlo sin vía constatada y sin suscripción del usuario |
+| Privacidad, visión nocturna, movimiento y seguimiento | Tapar lente, infrarrojos, detección y seguimiento de la cámara | Cuenta en la nube, solo si declara cada punto | **Hecho en código.** `basic_private`, `basic_nightvision` (enum 0/1/2 traducido a interruptor en `valorJSON`), `motion_switch` y `motion_tracking` con interruptores con confirmación en el supercomponente y escritura en `comandos`; a diferencia de Tapo, aquí el proveedor sí trata las acciones que la interfaz envía | Probar con cámara real; la visión nocturna automática (0) se enseña como encendida, sin distinguirla |
+| Grabación y patrulla de cámara | Activar la grabación y la patrulla PTZ | Cuenta en la nube, solo si declara `record_switch`/`cruise_switch` | **Hecho en código, con cierre local el 2027-01-01 pendiente de push.** Antes era capacidad presente sin interruptor: el mapeador común resumía `record_switch` en la capacidad de cámara y `cruise_switch` en la presencia de PTZ, y ninguna pantalla los ofrecía. Ahora `capacidadesExtra` los ofrece como controles genéricos escribibles solo si el descriptor los declara escribibles, con título legible y confirmación como el resto de interruptores de cámara en iOS y Mac; la escritura ya constaba (`genericBool` sobre códigos conocidos, sin inventar payload) | Subir el cierre, compilar y probarlo con cámara Tuya real con grabación y patrulla; si el descriptor los declara de solo lectura, el interruptor sale deshabilitado y debe verse así |
+| Giro, posiciones y calibración PTZ | Mover la cámara, ir a posiciones marcadas y calibrar | Cuenta en la nube, solo si declara PTZ | **Hecho en código.** `ptz_control` en 8 direcciones, `zoom_control`, parada, posiciones declaradas en `ptz_preset` y calibración como posición «Calibrar» (`comandos`, `.ptzMove/.ptzStop/.ptzGoToPreset`), botones solo por ejes declarados en el supercomponente. Crear posiciones nuevas: ausente | Probar con cámara PTZ real y comprobar el sentido de giro por modelo |
+| Audio bidireccional | Hablar y escuchar por la cámara o el timbre | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** `intercom` solo se lee como estado en el mapeador común y se enseña como dato; `startIntercom` cae en el defecto de `comandos` y se rechaza con error claro | Solo con sesión de audio constatada; no enseñar un botón que falla |
+| Tipos de detección, zonas y sensibilidad | Persona/mascota, zonas de actividad y sensibilidad | Cuenta en la nube en la oficial; no consta en el código | **Ausente.** Ningún tipo, zona ni sensibilidad leídos en `HouseSmartLife`; solo el interruptor general de movimiento | Leer solo lo que cada cámara declare, con sus valores reales |
+| Mando infrarrojo (aire y TV) | Emitir infrarrojos aprendidos o de base de datos para aire, TV y otros | Cuenta en la nube por el emisor; teclas aprendidas, solo por QR | **Parcial.** Aire IR y TV IR funcionan desde el panel del hub (`InfraredRemote`, `InfraredTV`, `SmartLifePlatform.command`), con teclas aprendidas envueltas en escenas Tap-to-Run que exigen la sesión QR; no están en el supercomponente de familia ni se pueden aprender teclas nuevas aquí | Llevarlo al supercomponente solo con capacidades presentes; aprender teclas, en la oficial |
+| Electrodomésticos | Programa, fase, tiempo restante y arranque de lavadora/horno/etc. | Cuenta en la nube, solo lo declarado | **Parcial.** Programa/fase/tiempo se mapean en el mapeador común y los genéricos declarados se ofrecen en «Más controles»; arranque y pausa solo si el código consta escribible, sin pantalla propia por tipo | Confirmación sensible al arrancar y nombres legibles solo sobre lo declarado |
+| Controles genéricos declarados | Todo punto de datos que el dispositivo declare y no tenga familia propia | Cuenta en la nube, según la especificación de cada dispositivo | **Hecho en código.** Descriptores de especificación (QR) o schema (móvil) con tipo, rango, escala, unidad, valores y escribible; lo desconocido inferido solo es escribible en códigos semánticos conocidos y RAW/fault quedan en solo lectura (`descriptoresConValor`, `descriptorInferido`, `comandos`). Sin especificación (proyecto cloud) manda la inferencia | Probar con un dispositivo raro real; un genérico con título crudo debe ganar nombre legible sin cambiar el código enviado |
+| Compartir y miembros del hogar | Invitar a otra cuenta, roles de administrador/miembro y compartir un dispositivo | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de compartir en `HouseSmartLife`; la ayuda oficial exige misma región y ser propietario/administrador, y excluye Zigbee/IR/Bluetooth de compartir por dispositivo | No prometerlo sin vía constatada; compartir la casa propia de House Control es otra cosa y debe decirse |
+| Renombrar, ubicación y eliminar | Cambiar nombre/habitación y desvincular el dispositivo | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** El nombre solo se lee; ninguna escritura de nombre ni baja en `HouseSmartLife` | Renombrar solo con vía constatada; eliminar/desvincular, en la oficial |
+| Firmware | Ver versión y actualizar dispositivos | En la oficial; no consta vía en el código | **Ausente.** Ni versión leída ni actualización (buscado firmware/OTA: nada en `HouseSmartLife`) | Como mucho enseñar la versión si consta dónde viene; actualizar, en la oficial |
+| Voz y plataformas de terceros | Alexa, Google, SmartThings, IFTTT y Atajos desde la oficial | Cuentas/plataformas de terceros; no consta aquí | **Ausente.** Ninguna configuración de voz ni de terceros en el cliente; la ayuda oficial la sitúa en la app y en la plataforma de voz | No prometerlo: se configura en la oficial |
+| Estado en tiempo real | Ver cambios al instante y estado de conexión | Cuenta en la nube al sondear; sin flujo de eventos constatado | **Parcial.** Estado en línea del listado y estado completo al refrescar, con sondeo de la marca cada 120 s (`FabricaProveedores.intervaloSondeo`); sin MQTT ni eventos de la sesión, un cambio en la oficial tarda en verse y el histórico/presencia son solo lo observado localmente | Refresco al abrir el dispositivo y decir la antigüedad; eventos solo con vía constatada |
+
+### Conteo Tuya (41 funciones)
+
+- **Hecho en código (14):** listado, encender/apagar, canales, brillo,
+  color (JSON `colour_data` convertido a hex, verificado), energía en tiempo
+  real, sensores de clima/aire, sensores de seguridad, termostato/aire,
+  persiana, privacidad/nocturna/movimiento/seguimiento, grabación y patrulla
+  (con el cierre local de esta pasada dentro), PTZ/posiciones/calibración y
+  controles genéricos declarados. Todo por la nube y sin verificar con
+  cuenta real; la vía principal exige la identidad de aplicación.
+- **Parcial (14):** cuenta (identidad necesaria), casas/habitaciones (solo
+  lectura), temperatura de blanco (rango inferido si no declara), efectos de
+  luz, historial de energía y de clima (solo local), temporizador (genérico
+  sin interfaz propia), alarma/sirena, cerradura, robot, directo de cámara
+  (sin vía móvil), mando IR, electrodomésticos y estado en tiempo real
+  (sondeo sin eventos).
+- **Cliente sin interfaz (1):** escenas Tap-to-Run (listadas y ejecutables
+  por QR, solo usadas para teclas IR y el panel web; ninguna pantalla propia
+  las ofrece y la vía móvil no las lee).
+- **Ausente (12):** añadir dispositivo, grupos, horarios, automatizaciones,
+  notificaciones, grabaciones, audio bidireccional, tipos/zonas de
+  detección, compartir/miembros, renombrar/eliminar, firmware y
+  voz/terceros.
+  14 + 14 + 1 + 12 = 41 filas contadas mecánicamente.
+
+### Siguiente paso de mayor valor en Tuya
+
+Subir en commit independiente lo de esta pasada (interruptores de grabación
+y patrulla en `TuyaProveedor.swift` y títulos con confirmación en ambas
+vistas de familia, con esta sección de matriz), compilar en Xcode y probarlo
+con la cuenta y una cámara Tuya reales de Andres, comprobando de paso el
+login móvil completo (`dp.publish`, RSA y `chKey` siguen sin verificar). El
+siguiente cierre sin inventar payload es la fila de cliente sin interfaz:
+ofrecer las escenas Tap-to-Run en una pantalla propia cuando la vía activa
+las lee (hoy solo QR), diciendo claro cuando la vía móvil no puede; después,
+el temporizador con nombre sobre el punto declarado. De fondo quedan la
+identidad de aplicación, el directo por la vía móvil y
+horarios/automatizaciones, sin vía constatada en el código.
+
+### Fuentes Tuya
+
+Fichas y ayuda oficiales (URLs literales de la búsqueda, 2027-01-01):
+
+- Ficha oficial Tuya en App Store (control de dispositivos, rutinas por
+  hora/clima/estado, seguridad con alertas, energía, planes de
+  almacenamiento): https://apps.apple.com/gr/app/tuya-smart-life-smart-living/id1034649547
+- Ayuda oficial Tuya «What are the limits on the features and usage of the
+  app?» (límites de horarios locales/en la nube, automatizaciones,
+  Tap-to-Run, grupos, compartir dispositivos y hogares unidos):
+  https://support.tuya.com/en/help/_detail/K9q79msw3accz
+- Ayuda oficial Tuya sobre compartir dispositivos y añadir miembros
+  (propietario/administrador, misma región, código de invitación, Zigbee/IR/
+  Bluetooth no compartibles por dispositivo):
+  https://support.tuya.com/en/help/_detail/K9d1qgoqewd27
+- Ayuda oficial Tuya «How to connect to Alexa?» y «How to connect to Google
+  Assistant?» (voz de terceros desde la app):
+  https://support.tuya.com/en/help/_detail/K9psi68xxmmg0 y
+  https://support.tuya.com/en/help/_detail/K9psi67it7fog
+- Ayuda oficial Tuya sobre descubrimiento y emparejamiento Wi-Fi (alta de
+  dispositivos en la oficial):
+  https://support.tuya.com/en/help/_detail/Ka9r544lacnk3
+
+Del repositorio: `docs/catalogo-ramas-producto.md`,
+`docs/matriz-paridad-familias.md` y
+`docs/plan-espanol-integraciones-directas.md` (Tuya en la nube con la cuenta,
+sin red local).

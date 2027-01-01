@@ -297,7 +297,8 @@ public final class ProveedorTuya: DeviceProvider {
             var capacidades = ProviderCapabilityMapper.capabilities(
                 from: descriptoresDispositivo)
             capacidades += capacidadesExtra(
-                estado: estado, yaMapeadas: capacidades)
+                estado: estado, yaMapeadas: capacidades,
+                descriptores: descriptoresDispositivo)
             capacidades += capacidadesHistoricoLocal(capacidades)
             let categoria = entrada["category"] as? String
             let nombre = entrada["name"] as? String ?? id
@@ -386,16 +387,37 @@ public final class ProveedorTuya: DeviceProvider {
 
     /// Sensores que el mapeador común no nombra: contacto, humo, gas,
     /// agua y movimiento con códigos propios de Tuya. Solo lectura.
+    /// Además, grabación y patrulla de cámara: el mapeador común los
+    /// resume en la capacidad de cámara/PTZ sin interruptor propio, así
+    /// que aquí se ofrecen como controles genéricos escribibles solo si
+    /// el descriptor los declara escribibles (o no hay descriptor y el
+    /// código es semántico conocido, como ya acepta `comandos`).
     private static func capacidadesExtra(
-        estado: [[String: Any]], yaMapeadas: [Capability]
+        estado: [[String: Any]], yaMapeadas: [Capability],
+        descriptores: [ProviderFunctionDescriptor] = []
     ) -> [Capability] {
         let yaCodigos = Set(yaMapeadas.compactMap(\.code))
         var salida: [Capability] = []
         for punto in estado {
-            guard let codigo = punto["code"] as? String,
-                  !yaCodigos.contains(codigo) else { continue }
+            guard let codigo = punto["code"] as? String else { continue }
+            // Grabación y patrulla pueden constar como código de la
+            // capacidad agregada de cámara sin tener interruptor: no se
+            // descartan por «ya mapeados».
+            if yaCodigos.contains(codigo),
+               codigo != "record_switch", codigo != "cruise_switch" {
+                continue
+            }
             let valor = punto["value"]
             switch codigo {
+            case "record_switch", "cruise_switch":
+                let descriptor = descriptores.first {
+                    $0.code == codigo
+                }
+                salida.append(.genericBool(
+                    code: codigo,
+                    value: booleanoReal(valor),
+                    writable: descriptor?.writable
+                        ?? codigosEscribiblesConocidos.contains(codigo)))
             case "doorcontact_state", "door_state", "contact_state":
                 salida.append(.sensor(
                     code: codigo,

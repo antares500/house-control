@@ -982,6 +982,11 @@ struct VistaFamiliaDispositivo: View {
     /// exigen la misma confirmación que cerradura y cámara, porque el
     /// proveedor rechaza la escritura sin ella.
     private func esSensible(_ codigo: String) -> Bool {
+        // Grabación y patrulla de cámara confirman como el resto de
+        // interruptores de cámara (privacidad, movimiento, seguimiento).
+        if codigo == "record_switch" || codigo == "cruise_switch" {
+            return true
+        }
         guard case .array(let codigos)? =
             dispositivo.raw["accionesSensibles"] else { return false }
         return codigos.contains { $0.stringValue == codigo }
@@ -1004,6 +1009,8 @@ struct VistaFamiliaDispositivo: View {
         case "RemoteUnlock": return "Desbloquear a distancia"
         case "CameraActiveStatus": return "Cámara activa"
         case "P2PCaptureEnabled": return "Captura de la cámara"
+        case "record_switch": return "Grabación de la cámara"
+        case "cruise_switch": return "Patrulla de la cámara"
         default: break
         }
         texto = texto.replacingOccurrences(of: "-", with: " ")
