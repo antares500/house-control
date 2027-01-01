@@ -77,8 +77,8 @@ struct VistaFamiliaDispositivoMac: View {
             }
             Button("Cancelar", role: .cancel) { confirmarSensible = nil }
         } message: {
-            Text(verbatim: "Esta acción es sensible (caldera, "
-                + "cerradura o cámara). Se ejecuta una sola vez.")
+            Text(verbatim: "Esta acción se ejecuta una sola vez "
+                + "en el dispositivo.")
         }
     }
 
@@ -750,20 +750,22 @@ struct VistaFamiliaDispositivoMac: View {
                     _, capacidad in
                     switch capacidad {
                     case .genericBool(let codigo, let valor, let escribible):
-                        filaInterruptor(titulo: codigo, encendido: valor) {
+                        filaInterruptor(titulo: tituloGenerico(codigo),
+                                        encendido: valor) {
                             ejecutar(.genericBool(code: codigo, value: $0))
                         }
                         .disabled(!escribible)
                     case .genericNumber(let codigo, let valor, let rango,
                                         _, let escribible):
-                        filaDeslizador(titulo: codigo, valor: valor,
+                        filaDeslizador(titulo: tituloGenerico(codigo),
+                                       valor: valor,
                                        rango: rango ?? 0...100) {
                             ejecutar(.genericNumber(code: codigo, value: $0))
                         }
                         .disabled(!escribible)
                     case .genericEnum(let codigo, let valor, let valores,
                                       let escribible):
-                        Picker(codigo, selection: Binding(
+                        Picker(tituloGenerico(codigo), selection: Binding(
                             get: { valor ?? "" },
                             set: {
                                 ejecutar(.genericEnum(code: codigo,
@@ -774,8 +776,27 @@ struct VistaFamiliaDispositivoMac: View {
                             }
                         }
                         .disabled(!escribible || ocupado)
-                    case .genericText(let codigo, let valor, _):
-                        filaDato(titulo: codigo, valor: valor ?? "—")
+                    case .genericText(let codigo, let valor, let escribible):
+                        if escribible, codigo.hasPrefix("action:") {
+                            // Acción declarada por el dispositivo (p. ej.
+                            // MIoT de Xiaomi: iniciar limpieza, alimentar):
+                            // botón con confirmación, porque una acción se
+                            // ejecuta una vez y puede ser sensible.
+                            Button {
+                                pedir(.genericText(code: codigo,
+                                                   value: valor ?? ""),
+                                      sensible: true)
+                            } label: {
+                                Text(verbatim: tituloGenerico(
+                                    valor ?? codigo))
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(ocupado)
+                        } else {
+                            filaDato(titulo: tituloGenerico(codigo),
+                                     valor: valor ?? "—")
+                        }
                     default:
                         EmptyView()
                     }
@@ -872,6 +893,23 @@ struct VistaFamiliaDispositivoMac: View {
 
     private func formato(_ valor: Double) -> String {
         valor.formatted(.number.precision(.fractionLength(0...1)))
+    }
+
+    /// Título legible de un control genérico: fuera el prefijo técnico
+    /// «siid:piid:» o «action:siid:aiid:» de Xiaomi y guiones a espacios.
+    /// El código original no cambia; solo se enseña mejor.
+    private func tituloGenerico(_ codigo: String) -> String {
+        var texto = codigo
+        let partes = codigo.split(separator: ":").map(String.init)
+        if partes.count >= 3, Int(partes[0]) != nil, Int(partes[1]) != nil {
+            texto = partes.dropFirst(2).joined(separator: ":")
+        } else if partes.count >= 4, partes[0] == "action" {
+            texto = partes.dropFirst(3).joined(separator: ":")
+        }
+        texto = texto.replacingOccurrences(of: "-", with: " ")
+            .replacingOccurrences(of: "_", with: " ")
+        guard let primera = texto.first else { return codigo }
+        return primera.uppercased() + texto.dropFirst()
     }
 
     private func pedir(_ accion: DeviceAction, sensible: Bool) {
