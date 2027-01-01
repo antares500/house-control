@@ -623,9 +623,12 @@ struct VistaFamiliaDispositivo: View {
             if let habitacion = dispositivo.roomName, !habitacion.isEmpty {
                 filaDato(titulo: "Habitación", valor: habitacion)
             }
-            filaDato(titulo: "Estado", valor: dispositivo.isOnline == false
-                ? "sin conexión"
-                : dispositivo.isOnline == true ? "en línea" : "sin dato")
+            // Sin dato de conexión no se finge «en línea»: en
+            // 4HEAT la cuenta no lo declara y valía nil siempre.
+            filaDato(titulo: "Estado", valor: dispositivo.isOnline == true
+                ? "en línea"
+                : dispositivo.isOnline == false
+                    ? "sin conexión" : "no consta")
             if let bateria = perfil.bateria {
                 filaDato(titulo: "Batería", valor: "\(formato(bateria)) %")
             } else if perfil.bateriaDeclarada {
@@ -926,20 +929,25 @@ struct VistaFamiliaDispositivo: View {
                 if let estado = caldera.estado {
                     filaDato(titulo: "Estado", valor: estado)
                 }
+                // Una sola fila de alarma: el sí/no declarado y,
+                // si la cuenta da además código o texto, ese dato
+                // tal cual, sin duplicar la fila ni traducirlo a
+                // un significado que no consta.
                 if caldera.alarma == true {
                     filaDato(titulo: "Alarma",
-                             valor: "bloqueada o en alarma")
+                             valor: caldera.alarmaTexto.map {
+                                 "bloqueada o en alarma · \($0)"
+                             } ?? "bloqueada o en alarma")
                 } else if caldera.alarma == false {
                     filaDato(titulo: "Alarma", valor: "sin alarma")
-                }
-                if let alarmaTexto = caldera.alarmaTexto {
+                } else if let alarmaTexto = caldera.alarmaTexto {
                     filaDato(titulo: "Alarma", valor: alarmaTexto)
                 }
                 if let actual = caldera.temperaturaActual {
                     filaDato(
-                        titulo: tituloTemperaturaActual,
-                        valor: "\(formato(actual)) "
-                            + "\(caldera.unidadTemperatura ?? "°C")")
+                        titulo: "Temperatura",
+                        valor: textoNumero(
+                            actual, unidad: caldera.unidadTemperatura))
                 }
                 if let consigna = caldera.consigna,
                    let rango = caldera.rangoConsigna {
@@ -947,12 +955,15 @@ struct VistaFamiliaDispositivo: View {
                         get: { consigna },
                         set: { ejecutar(.setThermostatTarget($0)) }),
                         in: rango, step: 0.5) {
-                        Text(verbatim: "Consigna \(formato(consigna)) °C")
+                        Text(verbatim: "Consigna "
+                            + textoNumero(
+                                consigna, unidad: caldera.unidadConsigna))
                     }
                     .disabled(ocupado)
                 } else if let consigna = caldera.consigna {
                     filaDato(titulo: "Consigna",
-                             valor: "\(formato(consigna)) °C")
+                             valor: textoNumero(
+                                 consigna, unidad: caldera.unidadConsigna))
                     Text(verbatim: "La cuenta no declara el rango de "
                         + "la consigna: no se ofrece ajuste para no "
                         + "inventarlo.")
@@ -1002,7 +1013,7 @@ struct VistaFamiliaDispositivo: View {
                             titulo: "Potencia",
                             valor: caldera.potenciaTexto
                                 ?? caldera.potenciaValor.map(formato)
-                                ?? "—")
+                                ?? "sin dato")
                         if caldera.potenciaRango == nil,
                            caldera.potenciaValores.isEmpty {
                             Text(verbatim: "La cuenta no declara el "
@@ -1029,7 +1040,7 @@ struct VistaFamiliaDispositivo: View {
                         }
                         if let actual = circuito.currentTemperature {
                             filaDato(titulo: "Temperatura",
-                                     valor: "\(formato(actual)) °C")
+                                     valor: formato(actual))
                         }
                         if let consigna = circuito.targetTemperature,
                            circuito.writable,
@@ -1042,13 +1053,13 @@ struct VistaFamiliaDispositivo: View {
                                 }),
                                 in: rango, step: 0.5) {
                                 Text(verbatim: "Consigna "
-                                    + "\(formato(consigna)) °C")
+                                    + formato(consigna))
                             }
                             .disabled(ocupado)
                         } else if let consigna =
                             circuito.targetTemperature {
                             filaDato(titulo: "Consigna",
-                                     valor: "\(formato(consigna)) °C")
+                                     valor: formato(consigna))
                         }
                         if circuito.writable,
                            !circuito.availableModes.isEmpty {
@@ -1073,9 +1084,33 @@ struct VistaFamiliaDispositivo: View {
                         id: \.offset) { _, medida in
                     if let valor = medida.valor {
                         filaDato(titulo: tituloGenerico(medida.codigo),
-                                 valor: "\(formato(valor)) "
-                                     + "\(medida.unidad ?? "")")
+                                 valor: textoNumero(
+                                     valor, unidad: medida.unidad))
                     }
+                }
+                // Fecha de la última lectura con éxito de la
+                // cuenta, solo si el proveedor la declara: es
+                // cuándo se leyó este estado, no una fecha de la
+                // placa ni prueba de que siga en línea.
+                if let fecha = caldera.fechaLectura {
+                    filaDato(
+                        titulo: "Estado leído",
+                        valor: fecha.formatted(
+                            date: .abbreviated, time: .shortened))
+                }
+                // Historial 4HEAT: la oficial enseña gráficos,
+                // pero no consta una vía de la cuenta para leer
+                // las series de la placa. Se dice y no se dibuja
+                // ningún gráfico con datos inventados ni con el
+                // estado actual repetido.
+                if marca == .fourHeat {
+                    Text(verbatim: "Sin historial aquí: aún no "
+                        + "consta una vía de la cuenta 4HEAT para "
+                        + "leer las series de la placa, así que no "
+                        + "se dibuja ningún gráfico. Los gráficos "
+                        + "de la app oficial siguen en la oficial.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.muted)
                 }
             }
         }

@@ -374,9 +374,16 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 admiteColor = true
             case .energy(let codigo, let magnitud, let valor, let unidad):
                 energia.append((magnitud, valor, unidad))
-                energiaPorCodigo[codigo] = (magnitud, unidad)
-            case .temperature(_, let valor, let unidad):
-                temperatura = (valor, unidad)
+            case .temperature(let codigo, let valor, let unidad):
+                // La primera temperatura declarada es la principal;
+                // las demás (humo, retorno, ACS…) no la pisan en
+                // silencio: quedan como medida técnica con su
+                // código, que es lo único que consta de ellas.
+                if temperatura == nil {
+                    temperatura = (valor, unidad)
+                } else {
+                    sensores.append((codigo, valor, unidad))
+                }
             case .humidity(_, let valor):
                 humedad = valor
                 humedadDeclarada = true
@@ -392,7 +399,11 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 mirilla = estado
             case .thermostat(let actual, let consigna, let rango,
                              let modo, let modos):
-                termostato = (actual, consigna, rango, modo, modos)
+                // La primera consigna declarada manda; otra
+                // posterior no la sustituye sin decirlo.
+                if termostato == nil {
+                    termostato = (actual, consigna, rango, modo, modos)
+                }
             case .climateCircuit(let estado):
                 circuitos.append(estado)
             case .lock(_, let cerrada, let escribible):
@@ -423,7 +434,8 @@ public struct PerfilDispositivo: Equatable, Sendable {
             case .genericNumber(let codigo, let valor, let rango,
                                 _, let escribible)
                 where familiaDispositivo == .caldera
-                    && esCodigoPotencia(codigo):
+                    && esCodigoPotencia(codigo)
+                    && potenciaCodigo == nil:
                 potenciaCodigo = codigo
                 potenciaValor = valor
                 potenciaRango = rango
@@ -431,14 +443,15 @@ public struct PerfilDispositivo: Equatable, Sendable {
             case .genericEnum(let codigo, let valor, let valores,
                               let escribible)
                 where familiaDispositivo == .caldera
-                    && esCodigoPotencia(codigo):
+                    && esCodigoPotencia(codigo)
+                    && potenciaCodigo == nil:
                 potenciaCodigo = codigo
                 potenciaTexto = valor
                 potenciaValores = valores
                 potenciaEscribible = escribible
             case .genericBool(let codigo, let valor, let escribible)
                 where familiaDispositivo == .caldera && !escribible
-                    && esCodigoAlarma(codigo):
+                    && esCodigoAlarma(codigo) && alarmaCaldera == nil:
                 // Solo lectura: una alarma escribible podría ser el
                 // desbloqueo de la marca y se queda en genéricos con
                 // su confirmación, no se convierte en dato.
@@ -446,19 +459,27 @@ public struct PerfilDispositivo: Equatable, Sendable {
             case .genericEnum(let codigo, let valor, _, let escribible)
                 where familiaDispositivo == .caldera && !escribible
                     && esCodigoAlarma(codigo):
-                alarmaTextoCaldera = valor
+                if alarmaTextoCaldera == nil {
+                    alarmaTextoCaldera = valor
+                }
             case .genericText(let codigo, let valor, let escribible)
                 where familiaDispositivo == .caldera && !escribible
                     && esCodigoAlarma(codigo):
-                alarmaTextoCaldera = valor
+                if alarmaTextoCaldera == nil {
+                    alarmaTextoCaldera = valor
+                }
             case .genericEnum(let codigo, let valor, _, let escribible)
                 where familiaDispositivo == .caldera && !escribible
                     && esCodigoEstado(codigo):
-                estadoCalderaTexto = valor
+                if estadoCalderaTexto == nil {
+                    estadoCalderaTexto = valor
+                }
             case .genericText(let codigo, let valor, let escribible)
                 where familiaDispositivo == .caldera && !escribible
                     && esCodigoEstado(codigo):
-                estadoCalderaTexto = valor
+                if estadoCalderaTexto == nil {
+                    estadoCalderaTexto = valor
+                }
             case .genericBool, .genericNumber, .genericEnum, .genericText:
                 genericos.append(capacidad)
             case .unknown(let codigo, let tipo, _):
@@ -520,11 +541,23 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 estado.rangoConsigna = termostato.2
                 estado.modo = termostato.3
                 estado.modos = termostato.4
-                // Sin unidad declarada en el circuito no se supone.
             }
-            if estado.temperaturaActual == nil, let temperatura {
-                estado.temperaturaActual = temperatura.0
+            // La unidad sale solo de lo declarado: la capacidad de
+            // temperatura trae la suya y la consigna puede traerla
+            // en `raw`; sin declaración no se impone «°C».
+            if let temperatura {
+                if estado.temperaturaActual == nil {
+                    estado.temperaturaActual = temperatura.0
+                }
                 estado.unidadTemperatura = temperatura.1
+            }
+            estado.unidadConsigna =
+                dispositivo.raw["unidadConsigna"]?.stringValue
+            // Fecha de la última lectura con éxito si el proveedor
+            // la declara en ISO 8601; otra cosa no se interpreta.
+            if let texto = dispositivo.raw["ultimaLectura"]?.stringValue {
+                estado.fechaLectura =
+                    ISO8601DateFormatter().date(from: texto)
             }
             estado.potenciaCodigo = potenciaCodigo
             estado.potenciaValor = potenciaValor

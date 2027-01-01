@@ -186,6 +186,17 @@ struct FourHeatRawDevice: Sendable {
     var fileMap: FourHeatFileMap?
     var values: [String: JSONValue] = [:]
     var raw: [String: JSONValue] = [:]
+    /// Cuándo se leyó por última vez el estado de la cuenta
+    /// (`realTime`) con éxito. Es la fecha de nuestra lectura, no
+    /// una fecha declarada por la placa: si la respuesta trae su
+    /// propia marca, queda en `metadatosRealTime` sin interpretar
+    /// hasta constatar su formato con una cuenta real.
+    var ultimaLectura: Date?
+    /// Campos de `realTime` ajenos a `Values`, saneados y sin
+    /// interpretar: se conservan para constatar con una cuenta
+    /// real si la nube declara fecha, conexión o series, en vez
+    /// de descartarlos y luego inventar esos datos en pantalla.
+    var metadatosRealTime: [String: JSONValue] = [:]
 }
 
 public actor FourHeatProvider: DeviceProvider {
@@ -525,6 +536,12 @@ public actor FourHeatProvider: DeviceProvider {
                 response["Values"] ?? response["values"],
                 family: device.fileMap?.family ?? device.familyHint
             )
+            // Solo tras una lectura con éxito: un fallo conserva la
+            // fecha anterior y la pantalla no finge estado fresco.
+            device.ultimaLectura = clock.now()
+            device.metadatosRealTime = Self.sanitized(response).filter {
+                !["values"].contains($0.key.lowercased())
+            }
             if let pending = pendingExpectations[id],
                let current = device.values[pending.registerID]?.numberValue,
                abs(current - pending.value) < 0.001 {
@@ -735,8 +752,11 @@ public actor FourHeatProvider: DeviceProvider {
                         writable: register.writable && range != nil
                     ))
                 case "temperature":
+                    // Unidad solo si el filemap la declara: sin
+                    // declaración no se impone «°C» a un valor que
+                    // podría venir en otra escala.
                     capabilities.append(.temperature(
-                        code: register.id, value: value, unit: register.unit ?? "°C"
+                        code: register.id, value: value, unit: register.unit
                     ))
                 case "alarm":
                     // Código unificado por papel para que la alarma
@@ -746,6 +766,20 @@ public actor FourHeatProvider: DeviceProvider {
                         value: value.map { $0 != 0 },
                         writable: false
                     ))
+                    // El valor crudo distinto de cero se conserva
+                    // tal cual como texto de alarma: booleanizarlo
+                    // sin enseñar el código que declara la placa
+                    // perdería el dato real (p. ej. el número de
+                    // error) y fingiría un sí/no que la cuenta no
+                    // ha dicho con esas palabras.
+                    if let value, value != 0 {
+                        capabilities.append(.genericText(
+                            code: "alarm",
+                            value: value == value.rounded()
+                                ? String(Int(value)) : String(value),
+                            writable: false
+                        ))
+                    }
                 default:
                     capabilities.append(.sensor(
                         code: register.id, value: value, unit: register.unit
@@ -773,6 +807,22 @@ public actor FourHeatProvider: DeviceProvider {
         var raw = device.raw
         raw["familia"] = .string((device.fileMap?.family ?? device.familyHint).rawValue)
         raw["conFilemap"] = .bool(device.fileMap != nil)
+        // Fecha de la última lectura con éxito de la cuenta, para
+        // enseñarla como tal junto al estado actual. Sin lectura
+        // todavía no hay fecha que enseñar.
+        if let ultimaLectura = device.ultimaLectura {
+            raw["ultimaLectura"] = .string(
+                ISO8601DateFormatter().string(from: ultimaLectura))
+        }
+        if !device.metadatosRealTime.isEmpty {
+            raw["realTime"] = .object(device.metadatosRealTime)
+        }
+        // Unidad de la consigna solo si el filemap la declara; la
+        // capacidad de termostato común no lleva unidad y sin esto
+        // la pantalla tendría que inventarla.
+        if let unidad = device.fileMap?.register(role: "setpoint")?.unit {
+            raw["unidadConsigna"] = .string(unidad)
+        }
         return ProviderDevice(
             provider: .fourHeat,
             id: device.id,

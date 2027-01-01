@@ -488,9 +488,13 @@ public struct EstadoCaldera: Codable, Equatable, Sendable {
     /// (encendiendo, en marcha, bloqueo, enfriando…), si lo declara.
     public var estado: String?
     public var temperaturaActual: Double?
+    /// Unidad solo si la cuenta la declara; sin declaración la
+    /// pantalla enseña el número sin unidad, nunca «°C» impuesto.
     public var unidadTemperatura: String?
     /// Consigna principal (ambiente en estufa de aire, agua en hydro).
     public var consigna: Double?
+    /// Unidad de la consigna solo si la cuenta la declara.
+    public var unidadConsigna: String?
     /// Rango de la consigna solo si la cuenta lo declara.
     public var rangoConsigna: ClosedRange<Double>?
     public var modo: String?
@@ -516,10 +520,16 @@ public struct EstadoCaldera: Codable, Equatable, Sendable {
     /// (filemap en 4HEAT): todo queda en solo lectura y no se ofrece
     /// encendido ni ajuste alguno, aunque lleguen valores crudos.
     public var sinMapaConfirmado: Bool
+    /// Cuándo se leyó este estado de la cuenta con éxito, si el
+    /// proveedor lo declara. Es fecha de lectura, no fecha de la
+    /// placa ni garantía de que el módulo siga en línea: sin ella
+    /// no se enseña fecha alguna junto al estado actual.
+    public var fechaLectura: Date?
     public init(encendida: Bool? = nil, estado: String? = nil,
                 temperaturaActual: Double? = nil,
                 unidadTemperatura: String? = nil,
                 consigna: Double? = nil,
+                unidadConsigna: String? = nil,
                 rangoConsigna: ClosedRange<Double>? = nil,
                 modo: String? = nil, modos: [String] = [],
                 potenciaCodigo: String? = nil,
@@ -531,12 +541,14 @@ public struct EstadoCaldera: Codable, Equatable, Sendable {
                 alarma: Bool? = nil, alarmaTexto: String? = nil,
                 circuitos: [ClimateCircuitState] = [],
                 medidasTecnicas: [MedidaTecnicaCaldera] = [],
-                sinMapaConfirmado: Bool = false) {
+                sinMapaConfirmado: Bool = false,
+                fechaLectura: Date? = nil) {
         self.encendida = encendida
         self.estado = estado
         self.temperaturaActual = temperaturaActual
         self.unidadTemperatura = unidadTemperatura
         self.consigna = consigna
+        self.unidadConsigna = unidadConsigna
         self.rangoConsigna = rangoConsigna
         self.modo = modo
         self.modos = modos
@@ -551,6 +563,7 @@ public struct EstadoCaldera: Codable, Equatable, Sendable {
         self.circuitos = circuitos
         self.medidasTecnicas = medidasTecnicas
         self.sinMapaConfirmado = sinMapaConfirmado
+        self.fechaLectura = fechaLectura
     }
 
     /// Si hay algo que enseñar: una caldera sin ninguna capacidad

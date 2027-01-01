@@ -68,8 +68,8 @@
 | 6 | Tapo | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: extras declarados no mapeados siempre visibles en solo lectura con aviso; detección/privacidad/PTZ ya en código; pendiente compilar y cuenta real |
 | 7 | Tuya | Sección completa abajo, reverificada contra `91e2f4b` el 2027-01-01: cuenta atrás y grabación/patrulla ya en la cabeza; «al volver la corriente» (`relay_status`) NO estaba en esa cabeza pese a lo que decía este índice y queda cerrada en local en esta pasada, pendiente de integrar, compilar y cuenta real |
 | 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: directo de cámara `videoStream` en iOS y Mac; persiana `windowShadeLevel` ya en código; pendiente compilar, identidad/plan y cuenta real |
-| 9 | Ariston NET | Sección completa abajo (27 funciones), verificada contra `256a9f8` el 2027-01-01; impulsión y reducidas enseñadas, títulos legibles, duplicados de «Más controles» quitados, confirmación de Boost, temperaturas actuales con qué son (acumulador/exterior/termo/zona) y hora de lectura de la nube, y consumo constatado en la nube pero no implementado sin payload verificado, todo en local y pendiente de integración (en la cabeza aún se descartaban y el índice anterior los daba por integrados sin estarlo); pendiente compilar y cuenta real |
-| 10 | 4HEAT | Sección completa abajo, verificada contra el cliente real en `be08bd9` e integrada el 2027-01-01: potencia y alarma en la sección Caldera sin rangos inventados y aviso sin mapa; pendiente compilar y cuenta/caldera reales |
+| 9 | Ariston NET | Sección completa abajo (27 funciones), verificada contra `be08bd9` e integrada el 2027-01-01: impulsión, reducida y exterior enseñadas y títulos legibles; pendiente compilar y cuenta real |
+| 10 | 4HEAT | Sección completa abajo; cierre local 2027-01-01 sobre la base sin subir de potencia/alarma (cabeza `c7718b6` según la tanda): actuales reales con fecha de lectura, unidades solo declaradas, código de alarma conservado, «en línea» ya no fingido sin dato e historial declarado ausente sin gráfico inventado; pendiente de integrar, compilar y cuenta/caldera reales |
 
 ---
 
@@ -1842,6 +1842,30 @@ verificado contra la nube de TiEmme ni contra una placa real**, solo
 contra el código de la cabeza y el cierre local, y sin compilar aquí (no hay `swift` ni
 `swiftc` en este entorno, comprobado con `which`; sí `node`).
 
+Tanda local de actuales e historial (2027-01-01, sobre la copia que
+trae potencia/alarma sin subir, cabeza `c7718b6` según la tanda;
+sin push): auditoría de datos falsos del estado actual. Corregido:
+la fecha de la última lectura con éxito de `realTime` se conserva
+por dispositivo y se enseña en la sección Caldera como «Estado
+leído» (fecha de nuestra lectura, no de la placa; un fallo de
+refresco conserva la anterior); los campos de `realTime` ajenos a
+`Values` ya no se descartan, quedan saneados en `raw["realTime"]`
+sin interpretar hasta constatar con cuenta real si declaran fecha,
+conexión o series; la unidad de temperatura y de consigna solo se
+enseña si el filemap la declara (antes «°C» impuesto en el cliente,
+en el perfil y en la pantalla, también en circuitos de caldera);
+el valor crudo de alarma distinto de cero se conserva y se enseña
+junto al sí/no en una sola fila, sin perder el código de error; la
+primera temperatura/consigna/potencia/alarma declarada manda y las
+temperaturas extra quedan como medida técnica con su código en vez
+de pisar la principal en silencio; potencia sin valor dice «sin
+dato»; y Datos ya no dice «en línea» cuando la conexión no consta
+(en 4HEAT `isOnline` es siempre `nil`). Historial/gráficos: ningún
+endpoint ni formato de series consta en el cliente ni en el
+filemap leído, así que no se emite capacidad de histórico ni se
+dibuja gráfico alguno; la sección Caldera de 4HEAT (iOS y Mac) lo
+dice expresamente y remite a los gráficos de la oficial.
+
 Hecho de partida que condiciona toda la tabla: 4HEAT no es una marca de
 calderas ni un termostato. Es el módulo Wi-Fi y la app de TiEmme
 elettronica para placas de control de estufas y calderas de biomasa de
@@ -1926,7 +1950,7 @@ Assistant para nada de esto.
   | papel `power` (ignición/extinción) | `caldera.encendida` + acción `setPower`, con confirmación explícita al encender cualquier caldera | encendida/apagada; no equivale a «en marcha» |
   | estado de funcionamiento (apagada, encendiendo, en marcha, bloqueo, sin conexión, actualización) | `caldera.estado` si llega como genérico de solo lectura con código `state`/`estado`/`status`; en línea/fuera de línea en Datos | texto tal como lo declara la cuenta; «actualización requerida» no consta mapeado |
   | papel `alarm` (bloqueo/error) | `caldera.alarma` / `caldera.alarmaTexto`, solo lectura | sí/no o texto de la cuenta; desbloquear no se deduce de este dato |
-  | papel `temperature` (temperatura principal real) | `caldera.temperaturaActual` + `unidadTemperatura` | °C salvo que la cuenta declare otra unidad |
+  | papel `temperature` (temperatura principal real) | `caldera.temperaturaActual` + `unidadTemperatura` + `fechaLectura` (última lectura con éxito) | unidad solo si el filemap la declara; sin declaración, número sin unidad |
   | papel `setpoint` (consigna ambiente o agua) | `caldera.consigna` + `caldera.rangoConsigna` + `modo`/`modos`; acción `setThermostatTarget`/`setThermostatMode` | ajuste solo si el rango viene declarado; sin rango, solo lectura con aviso |
   | papel `powerLevel` (potencia de combustión/calefacción) | `caldera.potenciaCodigo/Valor/Texto/Rango/Valores/Escribible`; acción genérica con el código declarado | 1–5/Auto consta en la rama de aire; se usa el rango o los valores que declare la cuenta, no uno impuesto |
   | circuitos hydro, ACS/buffer, zona | `caldera.circuitos` (`ClimateCircuitState`); acciones `setCircuitTarget`/`setCircuitMode` | consigna y modo solo si el circuito se declara escribible y con rango/valores |
@@ -1943,8 +1967,8 @@ Assistant para nada de esto.
 | Listado de dispositivos | Página principal con cada módulo, su nombre, temperatura principal y estado | Cuenta en la nube | **Parcial.** Listado unificado agrupado por casa con fila por dispositivo, interruptor si declara encendido y detalle de familia al tocar; la temperatura principal no va en la fila y el listado automático no está verificado (fila anterior) | Temperatura y estado de combustión en la fila sin abrir el detalle; verificar el listado con una cuenta con varias estufas |
 | Encender y apagar (ignición/extinción) | Encender y apagar la estufa/caldera desde cualquier sitio | Cuenta en la nube, solo con filemap confirmado; sin mapa, solo lectura | **Hecho en código.** Interruptor en la fila y en el supercomponente; encender exige confirmación explícita («¿Encender la caldera?», aparato de combustión) en lista y detalle, iOS y Mac, y el gestor pasa `confirmandoEncendido: true` al proveedor (`GestorProveedores.accion`); desde esta tanda la confirmación es por familia caldera, no solo por marca 4HEAT. Sin verificar con caldera real | Probar ignición y extinción reales y que sin filemap confirmado no se ofrece encendido en ninguna pantalla |
 | Desbloquear tras bloqueo o error | Encender, apagar o desbloquear el sistema desde la pantalla de gestión | Cuenta en la nube en la oficial; no consta vía en el código entregado | **Ausente.** La alarma/bloqueo se enseña en la sección Caldera si la cuenta lo declara, pero no hay acción de desbloqueo ni se deduce de la alarma; una alarma escribible se queda en genéricos con confirmación, sin convertirla en dato | Solo con vía constatada y confirmación expresa: desbloquear una combustión a ciegas es justo lo que no hay que inventar |
-| Estado de funcionamiento y errores | Ver si está apagada, encendida, bloqueada por error, sin conexión o pendiente de actualización, y el error concreto | Cuenta en la nube | **Parcial.** En línea/fuera de línea en Datos, encendida/apagada, estado y alarma en la sección Caldera si la cuenta los declara con los códigos conocidos; el código de error concreto y «actualización requerida» no constan mapeados, y el cliente no viene en el árbol para comprobar qué emite | Mapear estado y error desde el filemap real sin inventar textos; enseñar el error concreto cuando la cuenta lo dé |
-| Temperatura principal real | Ver la temperatura que mide la estufa (ambiente o agua según el tipo) | Cuenta en la nube | **Hecho en código.** Papel `temperature` del filemap y capacidad de temperatura/termostato entran en `caldera.temperaturaActual` con su unidad y se enseñan en la sección Caldera del supercomponente (iOS y Mac), sin duplicar la sección Clima. Sin verificar con caldera real | Comprobar con una aire y una hydro qué temperatura es la principal en cada una y nombrarla como tal |
+| Estado de funcionamiento y errores | Ver si está apagada, encendida, bloqueada por error, sin conexión o pendiente de actualización, y el error concreto | Cuenta en la nube | **Parcial.** Encendida/apagada, estado y alarma en la sección Caldera si la cuenta los declara con los códigos conocidos, con el valor crudo de alarma conservado y enseñado junto al sí/no en una sola fila y la fecha de la última lectura con éxito («Estado leído»); en Datos la conexión dice «no consta» si la cuenta no la declara (antes fingía «en línea» con `isOnline` nulo, que en 4HEAT es siempre); «actualización requerida» no consta mapeado y el significado del código de error no se traduce sin filemap real | Mapear estado y error desde el filemap real sin inventar textos; constatar en `raw["realTime"]` si la nube declara conexión o fecha propia |
+| Temperatura principal real | Ver la temperatura que mide la estufa (ambiente o agua según el tipo) | Cuenta en la nube | **Hecho en código.** Papel `temperature` del filemap y capacidad de temperatura/termostato entran en `caldera.temperaturaActual` y se enseñan en la sección Caldera del supercomponente (iOS y Mac), sin duplicar la sección Clima, con unidad solo si el filemap la declara (antes «°C» impuesto en cliente, perfil y pantalla) y fecha de lectura junto al estado; la primera temperatura declarada es la principal y las demás quedan como medida técnica con su código. Sin verificar con caldera real | Comprobar con una aire y una hydro qué temperatura es la principal en cada una, su unidad y escala reales, y nombrarla como tal |
 | Consigna principal | Modificar y ver el termostato principal: temperatura de aire en estufas de aire y de agua en hydro | Cuenta en la nube, solo con rango declarado | **Parcial.** Consigna en la sección Caldera con ajuste solo si la cuenta declara el rango; sin rango se enseña el valor y se dice que no se ofrece ajuste para no inventarlo (antes la sección Clima imponía 5…35, un rango de termostato que en agua puede quedarse corto). El candado de la oficial para tocar la temperatura no tiene equivalente constatado aquí | Rango real por tipo de generador desde el filemap; comprobar si la consigna de agua y la de ambiente conviven como circuitos en las hydro |
 | Potencia de combustión/calefacción | Ajustar la potencia de trabajo (en algún manual de fabricante, solo desde la misma Wi-Fi que el módulo) | Cuenta en la nube solo si el filemap la declara escribible con rango o niveles; la restricción de misma red de la oficial no consta en la nube | **Parcial.** Papel `powerLevel` agrupado en la sección Caldera: selector si declara valores (1–5/Auto) o ajuste por niveles si declara rango, siempre con el código declarado; sin rango ni valores, solo lectura con aviso y sin deslizador inventado. Antes caía como genérico crudo en «Más controles» con deslizador 0…100 impuesto si no traía rango | Verificar con placa real si la potencia se puede escribir en remoto o solo en la misma red, y decirlo en pantalla si es lo segundo |
 | ACS, buffer y circuitos hydro | Temperatura de agua, ACS/buffer y zonas en termoestufas y calderas hydro | Cuenta en la nube, según generador | **Parcial.** Los circuitos declarados van dentro de la sección Caldera con tipo, temperatura, consigna solo si es escribible y con rango, y modo solo si declara valores escribibles (acción `setCircuitMode` ya existente, antes sin pantalla); qué emite el cliente para ACS/buffer no consta en el árbol y el catálogo marca la rama hydro como parcial | Verificar con una hydro real qué circuitos declara y si ACS es circuito propio o medida |
@@ -1952,7 +1976,7 @@ Assistant para nada de esto.
 | Menú completo de la placa | Acceso completo al menú del teclado de la placa desde la app, según la ficha de TiEmme | Cuenta en la nube en la oficial; aquí solo acciones ordinarias dentro de los límites declarados | **Ausente, a propósito.** La nota de conexión lo dice: solo acciones ordinarias dentro de los límites del mapa de parámetros; ningún menú técnico ni parámetros de instalador en el supercomponente | No exponer parámetros técnicos sin vía, límites y confirmación constatados; es trabajo de instalador, no de la casa |
 | Chrono (programación) | Programar encendido y apagado: diario, semanal o fin de semana, hasta 3 franjas, guardando en el aparato | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** No hay capacidad de programación en el ORM ni pantalla de horarios en ninguna familia; reverificado en `256a9f8`: el cliente no lee ningún papel/registro Chrono (solo `power`, `setpoint`, `powerLevel`, `temperature`, `alarm` y el resto como medida técnica), así que ni siquiera consta una vía de solo lectura que enseñar sin inventar el formato | Capacidad de programación escribible común (sirve también a otras marcas) solo con el formato del filemap constatado |
 | 24Heating | Programas semanales guiados por rutina, con franjas de consigna o potencia, copiar franjas y sincronizar | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Nada de programas 24Heating leídos ni escritos; no se finge con automatizaciones propias de House Control | Igual que Chrono y después de él: sin formato constatado no se promete |
-| Gráficos e historial | Gráfica diaria de valores y estados registrados en el servidor y horas de funcionamiento por semana/mes | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** El contrato común tiene histórico (`history`) con respuesta vacía por defecto y ninguna pantalla de caldera lo pide; sin series no se dibuja nada | Histórico de sensor/estado de caldera cuando conste qué series guarda la nube y con qué resolución |
+| Gráficos e historial | Gráfica diaria de valores y estados registrados en el servidor y horas de funcionamiento por semana/mes | Cuenta en la nube en la oficial; no consta vía ni formato en el código ni en el filemap leído | **Ausente, dicho en pantalla.** El cliente no emite capacidad de histórico ni pide series a ningún endpoint constatado, y ninguna pantalla de caldera dibuja gráfico alguno; la sección Caldera de 4HEAT (iOS y Mac) dice que no consta vía para leer las series y remite a los gráficos de la oficial, sin repetir el estado actual como si fuera historial. Los metadatos de `realTime` quedan en `raw` sin interpretar por si la nube declara algo ahí | Histórico de sensor/estado de caldera solo cuando conste qué series guarda la nube, su endpoint y su formato/resolución con una cuenta real |
 | Pantalla de información | Todos los valores medidos que registra la placa, con los que se quieren ver personalizables | Cuenta en la nube | **Parcial.** Datos (qué es, marca, modelo, categoría, casa, estado, nº de capacidades), sección Caldera y medidas técnicas enseñan lo declarado; no son «todos los valores de la placa» ni se personaliza qué se ve | Completar con lo que el filemap real declare; personalizar la vista es de House Control, no de la cuenta, y debe decirse |
 | Notificaciones | Avisos de estado del sistema, por push y correo, también en remoto | Cuenta en la nube en la oficial; para terceros no consta vía | **Ausente.** Ningún registro de avisos ni aviso propio al sondear; una alarma solo se ve al abrir la caldera | Como mínimo aviso dentro de la app al detectar alarma en el sondeo; push de TiEmme sin vía constatada no se promete |
 | Compartir la gestión (my4HEAT) | Ver las credenciales de cada dispositivo y enviarlas por correo/mensaje a otro usuario para compartir la gestión | Cuenta en la nube en la oficial | **Ausente, y no se copia tal cual.** House Control no enseña ni envía credenciales del dispositivo; compartir la casa propia es otra cosa y no es compartir la cuenta 4HEAT | Compartir sin enseñar credenciales solo si consta una vía de invitación; mientras, decir que se hace en la oficial |
@@ -1997,21 +2021,21 @@ Assistant para nada de esto.
 
 ### Siguiente paso de mayor valor en 4HEAT
 
-Integrar el cierre local de esta tanda contra `256a9f8` (potencia y
-alarma con código unificado por papel en `FourHeat.swift`, rango de
-potencia y consigna solo si el filemap declara ambos extremos
-coherentes, valores no declarados como capacidad extra con aviso,
-`EstadoCaldera.sinMapaConfirmado` con aviso de solo lectura en la
-sección Caldera de iOS y Mac, y aviso de potencia sin rango visible
-también cuando queda no escribible), compilar en Xcode y probarlo con
+Integrar los cierres locales (potencia/alarma con código unificado
+por papel y sin rango inventado, aviso sin filemap, y la tanda de
+actuales/historial: fecha de lectura, unidades solo declaradas,
+código de alarma conservado, conexión no fingida e historial
+declarado ausente sin gráfico), compilar en Xcode y probarlo con
 una cuenta y una caldera reales, comprobando el listado automático sin
-ID/PIN desde `api/User/Info`, qué papeles y rangos emite un filemap real
-de aire y otro hydro, y la gráfica `boiler.js` del plano. El siguiente
-cierre sin inventar payload es enseñar la alarma detectada en el sondeo
-sin abrir la caldera; después, Chrono/24Heating y gráficos, solo con el
-formato del filemap y de las series constatados. De fondo quedan el
-desbloqueo, la asistencia remota y el menú de placa, sin vía constatada
-y con confirmación expresa si algún día la hay.
+ID/PIN desde `api/User/Info`, qué papeles, unidades, escalas y rangos
+emite un filemap real de aire y otro hydro, qué trae `realTime`
+además de `Values` (fecha o conexión propias, si las hay) y la
+gráfica `boiler.js` del plano. El siguiente cierre sin inventar
+payload es enseñar la alarma detectada en el sondeo sin abrir la
+caldera; después, Chrono/24Heating y gráficos, solo con el formato
+del filemap y de las series constatados con cuenta real. De fondo
+quedan el desbloqueo, la asistencia remota y el menú de placa, sin
+vía constatada y con confirmación expresa si algún día la hay.
 
 ### Fuentes 4HEAT
 
