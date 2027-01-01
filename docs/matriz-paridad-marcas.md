@@ -64,9 +64,9 @@
 | 2 | Xiaomi | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: medición completa del enchufe (potencia, consumo acumulado, tensión, corriente); modos MIoT enumerados ya en código; pendiente compilar y cuenta real |
 | 3 | Aqara | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: sensores de puerta/presencia y seguridad legibles; color Hue/Saturation ya en código; pendiente compilar, identidad y cuenta real |
 | 4 | Roborock | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: mapa en solo lectura en la hoja del aspirador; pendiente compilar y cuenta/robot reales |
-| 5 | Philips Hue | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: enchufe Hue como enchufe por arquetipo declarado; blanco con rango `mirek_schema` ya en código; sin cuenta Hue, excepción local |
-| 6 | Tapo | Sección completa abajo, verificada contra `256a9f8`: medición de enchufe completa integrada (hoy/mes/total con nombre propio); extras, detección/privacidad/PTZ ya en código; pendiente compilar, identidad y cuenta real |
-| 7 | Tuya | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: «al volver la corriente» (`relay_status`) legible y con confirmación; cuenta atrás ya en código; pendiente compilar y cuenta real |
+| 5 | Philips Hue | Sección completa abajo, reverificada contra `91e2f4b` el 2027-01-01: el índice anterior daba el enchufe por arquetipo como integrado y en `91e2f4b` no lo estaba; cierre local en esta pasada (arquetipo «plug» → enchufe del plano y de la hoja, pendiente de push y de bridge real); blanco con rango `mirek_schema` ya en código; sin cuenta Hue, excepción local |
+| 6 | Tapo | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: extras declarados no mapeados siempre visibles en solo lectura con aviso; detección/privacidad/PTZ ya en código; pendiente compilar y cuenta real |
+| 7 | Tuya | Sección completa abajo, reverificada contra `91e2f4b` el 2027-01-01: cuenta atrás y grabación/patrulla ya en la cabeza; «al volver la corriente» (`relay_status`) NO estaba en esa cabeza pese a lo que decía este índice y queda cerrada en local en esta pasada, pendiente de integrar, compilar y cuenta real |
 | 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: directo de cámara `videoStream` en iOS y Mac; persiana `windowShadeLevel` ya en código; pendiente compilar, identidad/plan y cuenta real |
 | 9 | Ariston NET | Sección completa abajo (27 funciones), verificada contra `be08bd9` e integrada el 2027-01-01: impulsión, reducida y exterior enseñadas y títulos legibles; pendiente compilar y cuenta real |
 | 10 | 4HEAT | Sección completa abajo, verificada contra el cliente real en `be08bd9` e integrada el 2027-01-01: potencia y alarma en la sección Caldera sin rangos inventados y aviso sin mapa; pendiente compilar y cuenta/caldera reales |
@@ -847,20 +847,23 @@ iluminación y accesorios), y `docs/plan-espanol-integraciones-directas.md`
 ## 6. Tapo (app Tapo de TP-Link, con Kasa heredada)
 
 Verificado contra el código en la cabeza
-`256a9f87fc3bbbc36cb33fc40037b82367194040` (rama
-`espanol-integraciones-directas`; líneas citadas de esa cabeza salvo
-las del cierre local de esta pasada, citadas tras aplicarlo).
-Descargado en esta pasada con blob SHA comprobado local = remoto:
-`core/Sources/HouseProviders/Tapo.swift` (1624 líneas, blob
-`520b7b947cc2209bf92195f5443d7561a8660bf6`), esta matriz (blob
-`3e2fed171eeb6460dc5be0457fafe67db85224f3`), `Capacidades.swift`,
-`CapacidadesAmpliadas.swift`, `MapeadorFunciones.swift`,
-`Familias.swift`, `Modelos.swift`, `Casas.swift` y ambas vistas de
-familia (iOS y Mac). Ya en la cabeza: color, detección de movimiento
-ejecutable, privacidad, PTZ sin botones falsos y extras declarados no
-mapeados siempre visibles en solo lectura. Cierre de esta pasada, en
-local y pendiente de integrar: medición de enchufe completa (filas de
-energía e historial). Sin cuenta ni
+`91e2f4bbc2b594e810890e3edb0e2bdc2edfb699` (rama
+`espanol-integraciones-directas`; líneas citadas de esa cabeza).
+Descargado en esta pasada, solo lectura y con blob SHA comprobado
+local = remoto: `core/Sources/HouseProviders/Tapo.swift` (1588 líneas,
+blob `5035cc58569ffee3aeb289b28f29d58eb996832b`), esta matriz (blob
+`949f930ab5a4870beaaaf48d34fda11642ef53c7`), `MapeadorFunciones.swift`,
+`Familias.swift`, `Modelos.swift`, `VariantesCamara.swift`, ambas vistas
+de familia (iOS y Mac), `FabricaProveedores.swift`,
+`CredencialesProveedores.swift`, ambas vistas de conexión y
+`docs/catalogo-ramas-producto.md`. Corrección de esta pasada: los
+cierres de color, detección de movimiento, privacidad y PTZ que la
+versión anterior de esta sección daba como «locales pendientes de push»
+**ya están en el código de la cabeza actual** (`capabilities`,
+`Tapo.swift:908`; escritura en `performSmart`, `:1067`), y el índice ya
+anunciaba los extras no mapeados siempre visibles cuando el código aún
+solo los volcaba si nada mapeaba: ese cierre se hace en esta pasada, en
+local y pendiente de integrar (fila de sensores y conteo). Sin cuenta ni
 dispositivo Tapo reales: **nada de lo siguiente está verificado contra
 una cuenta TP-Link real**, solo contra el código, y sin compilar aquí
 (no hay `swiftc`, `xtool` ni `swift`, comprobado con `which`).
@@ -893,8 +896,8 @@ el hueco mayor de la marca, no un detalle.
 | Temperatura de blanco | Blanco cálido a frío según la lámpara | Cuenta en la nube, solo si declara `color_temp` | **Parcial.** Si el estado trae `color_temp_range` se usa ese rango declarado; si no, suelo fijo 2500–6500 K del cliente (`capabilities`, `:908`), contra la regla de mostrar solo rangos presentes. Escritura en ambos dialectos | Sin rango declarado, enseñar solo el valor o acotar con lo constatado; probar con lámpara real |
 | Color | Elegir color en bombillas y tiras RGB | Cuenta en la nube, solo si declara tono/saturación | **Hecho en código.** El cliente escribe color en ambos dialectos (`setColor` → tono/saturación, `hsv(fromHex:)`, `:1201`), la capacidad lleva el color actual si constan tono y saturación (`hex(hue:saturation:)`, `:1177`), el perfil guarda la presencia aparte del valor (`admiteColor` en `Familias.swift:246`) y el supercomponente (iOS y Mac) ofrece selector solo si la capacidad está presente, aplicado con botón para no inundar la nube de llamadas | Compilar y probarlo con bombilla RGB real; si solo consta tono o saturación, el selector arranca en blanco y se dice así en la matriz, no en la pantalla |
 | Efectos y escenas de luz | Efectos dinámicos y escenas de tiras y bombillas | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de efecto o escena en `Tapo.swift` (buscado «effect»/«scene»: nada), aunque el catálogo de ramas los da por cubiertos en iluminación | Leer solo los efectos que cada luz declare y ofrecerlos cuando conste la escritura; corregir el catálogo si no consta |
-| Energía en tiempo real | Potencia, tensión y corriente de enchufes con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código, completado en local en esta pasada.** `current_power`/`power_mw`, `voltage_mv` y `current_ma` normalizados a W/V/A (`capabilities`, `Tapo.swift:919`) y filas en el supercomponente (`nombreEnergia`, iOS y Mac). Antes `get_energy_usage` solo se pedía si faltaba la potencia, así que un enchufe que declaraba `current_power` nunca completaba tensión/corriente/consumo; ahora se pide si falta cualquiera de potencia, tensión, corriente o consumo de hoy/del mes (`medicionIncompleta`, `:862`), rellenando solo claves ausentes y sin inventar valores | Probar con enchufe con medición real (qué claves devuelve `get_energy_usage` en cada modelo); sin refresco continuo, el valor es el de la última lectura; un aparato que nunca declare tensión seguirá pidiendo `get_energy_usage` en cada refresco, como ya hacía sin potencia |
-| Historial de energía y estimación de factura | Consumo por días/semanas, tarifa eléctrica y coste estimado | Cuenta en la nube en la oficial; aquí constan hoy, mes y acumulado si el estado los declara | **Parcial, mejorado en local en esta pasada.** `today_energy`, `month_energy` y `total_wh` se enseñan en kWh cada uno con magnitud y nombre propios («Consumo de hoy» / «Consumo del mes» / «Consumo total», `EnergyKind.todayConsumption`/`monthConsumption` en `Capacidades.swift:12` y `nombreEnergia` en ambas vistas): antes el de hoy se rotulaba como el total y, si venían hoy y acumulado, el acumulado se perdía por el `else-if`. `month_energy` sigue la convención Wh ya usada para `today_energy`, sin verificar con cuenta real. Tiempos de funcionamiento o coste declarados sin unidad constatada quedan en el volcado genérico de solo lectura. No hay historial por periodos, ni tarifa, ni estimación, ni capacidad de historial alimentada por Tapo | Historial solo con vía constatada; la tarifa es dato del usuario y no debe pedirse hasta que haya historial que estimar; confirmar con enchufe real que `month_energy` viene en Wh |
+| Energía en tiempo real | Potencia, tensión y corriente de enchufes con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `current_power`/`power_mw`, `voltage_mv` y `current_ma` normalizados a W/V/A (`capabilities`, `:908`), con `get_energy_usage` de apoyo si falta la potencia (`refreshRecord`, `:820`) y filas en el supercomponente (`resto`, `nombreEnergia`) | Probar con enchufe con medición real; sin refresco continuo, el valor es el de la última lectura |
+| Historial de energía y estimación de factura | Consumo por días/semanas, tarifa eléctrica y coste estimado | Cuenta en la nube en la oficial; aquí solo consta el acumulado | **Parcial.** Se enseña `today_energy`/`total_wh` en kWh si viene (`capabilities`, `:908`); no hay historial por periodos, ni tarifa, ni estimación, ni capacidad de historial alimentada por Tapo | Historial solo con vía constatada; la tarifa es dato del usuario y no debe pedirse hasta que haya historial que estimar |
 | Apagado por umbral y protección | Apagar si el consumo supera un umbral o baja tras cargar | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún umbral leído ni escrito en `Tapo.swift` | Solo con vía constatada, enseñando el umbral que el enchufe declare |
 | Horarios | Encender/apagar a horas y días programados, guardados en el dispositivo | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de horario en `Tapo.swift` (buscado «schedule»: nada); los temporizadores propios de House Control no son los del dispositivo | Es función central del enchufe: vía constatada primero; mientras, decir que se programa en la oficial |
 | Temporizador y apagado automático | Cuenta atrás para encender/apagar y auto-apagado tras un tiempo encendido | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de temporizador en `Tapo.swift` (buscado «timer»/«countdown»: nada) | Igual que horarios: solo con vía constatada |
@@ -910,14 +913,14 @@ el hueco mayor de la marca, no un detalle.
 | Privacidad de cámara | Tapar la lente / dejar de grabar y emitir | Cuenta en la nube, solo dialecto SMART si declara `privacy_mode` | **Parcial.** Interruptor con confirmación en el supercomponente y escritura `privacy_mode` en `performSmart`; la capacidad ya solo se declara en SMART con `privacy_mode` presente: en IOT el interruptor ya no aparece para ser rechazado, y `lens_mask` a secas ya no lo enseña porque no consta que sea el campo que se escribe | Probar con cámara Tapo real; constatar la escritura IOT o la de `lens_mask` antes de volver a ofrecerlas |
 | Visión nocturna | Automática/encendida/apagada según modelo | Cuenta en la nube en la oficial; no consta en el código | **Ausente.** La capacidad de cámara sale siempre con `nightVision: nil` (`capabilities`, `:908`), así que el interruptor del supercomponente nunca aparece para Tapo, y ninguna acción la escribe | Leerla solo si el estado la declara, con sus modos reales, no como interruptor a secas |
 | Giro, inclinación, patrulla y seguimiento | Mover la cámara, posiciones marcadas, patrulla y seguimiento de movimiento | Cuenta en la nube en la oficial; aquí no consta la escritura | **Ausente, sin botones que fallen.** En el código no consta método ni payload PTZ ni qué ejes declara un campo `ptz` presente, así que no se marca `panTilt` ni aparecen botones `ptzMove` que el proveedor rechazaría. Si el estado trae `ptz`, se avisa en solo lectura en «Más controles» como «Sin control aquí», sin perder el campo en silencio. Posiciones, patrulla y seguimiento: ausentes | Botones solo con escritura constatada y ejes declarados por cada cámara; mientras, moverla en la oficial |
-| Sensores de hub | Movimiento, contacto, fuga de agua, presencia y botón, con sus avisos | Cuenta en la nube si el hub los expone como hijos; mapeo no constatado | **Parcial.** Los hijos de pasarela se listan (`refreshRecord`, `:820`) y `capabilities` (`:908`) no mapea movimiento/contacto/fuga/presencia como capacidad tipada; hasta la cabeza actual, si el hijo ya mapeaba algo (p. ej. batería) el resto de campos se perdía en silencio, porque el volcado genérico solo ocurría si no mapeaba nada. Ahora todo campo declarado y no mapeado se conserva siempre en solo lectura: escalar como dato en «Más controles» y compuesto como aviso en «Capacidades extra» del supercomponente (iOS y Mac), sin ofrecer escritura sin payload constatado y sin duplicar nombre/modelo/casa/hijos ya enseñados | Mapeo tipado por campo presente (movimiento/contacto/fuga/presencia con título y unidad propios); avisos, fila de notificaciones |
+| Sensores de hub | Movimiento, contacto, fuga de agua, presencia y botón, con sus avisos | Cuenta en la nube si el hub los expone como hijos; mapeo no constatado | **Parcial, con cierre local en esta pasada pendiente de integrar.** Los hijos de pasarela se listan (`refreshRecord`, `:820`) y `capabilities` (`:908`) no mapea movimiento/contacto/fuga/presencia como capacidad tipada; hasta la cabeza actual, si el hijo ya mapeaba algo (p. ej. batería) el resto de campos se perdía en silencio, porque el volcado genérico solo ocurría si no mapeaba nada. Ahora todo campo declarado y no mapeado se conserva siempre en solo lectura: escalar como dato en «Más controles» y compuesto como aviso en «Capacidades extra» del supercomponente (iOS y Mac), sin ofrecer escritura sin payload constatado y sin duplicar nombre/modelo/casa/hijos ya enseñados | Mapeo tipado por campo presente (movimiento/contacto/fuga/presencia con título y unidad propios); avisos, fila de notificaciones |
 | Temperatura, humedad y batería | Clima de sensores y batería de dispositivos a pilas | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `current_temp`/`temperature`, `current_humidity`/`humidity` y `battery_percent`/`battery` se enseñan en el supercomponente (`capabilities`, `:908`; cabecera y datos de `VistaFamiliaDispositivo`) | Probar con sensor real; sin historial de clima |
-| Termostato, válvula TRV y mando IR | Consigna y modo de calefacción; emitir infrarrojos aprendidos del hub | Cuenta en la nube en la oficial; mapeo no constatado | **Parcial.** Ningún mapeo de termostato ni IR en `capabilities`: sus campos declarados caen a genérico de solo lectura siempre, y la escritura genérica de `performSmart` existe pero ninguna pantalla la ofrece para estos campos | Mapeo por campo con rangos declarados antes que controles genéricos |
-| Robot aspirador Tapo | Limpiar, pausar, volver a la base, succión, mapa y zonas | Cuenta en la nube en la oficial; mapeo no constatado | **Parcial.** El robot entra en el listado como dispositivo más, pero `capabilities` no construye capacidad de aspirador para Tapo: encendido si lo declara y el resto de campos en genérico de solo lectura, sin limpieza/base/mapa en el supercomponente | Capacidad de aspirador desde campos presentes, como Roborock, solo con estado constatado |
-| Timbre y cerradura | Eventos y vídeo del timbre; abrir/cerrar y credenciales de la cerradura | Cuenta en la nube en la oficial; no consta vía en el código | **Parcial.** Pueden aparecer en el listado y sus campos declarados se enseñan en solo lectura, pero no hay mapeo de cerradura, ni eventos de timbre, ni vídeo (`capabilities` no crea `lock` ni mirilla para Tapo). Las credenciales de cerradura no deben pasar por aquí sin vía y confirmación | Estado de cerradura solo si el campo consta y con confirmación sensible; timbre, con la vía de vídeo |
+| Termostato, válvula TRV y mando IR | Consigna y modo de calefacción; emitir infrarrojos aprendidos del hub | Cuenta en la nube en la oficial; mapeo no constatado | **Parcial.** Ningún mapeo de termostato ni IR en `capabilities`: sus campos declarados caen a genérico de solo lectura siempre (cierre local de esta pasada), y la escritura genérica de `performSmart` existe pero ninguna pantalla la ofrece para estos campos | Mapeo por campo con rangos declarados antes que controles genéricos |
+| Robot aspirador Tapo | Limpiar, pausar, volver a la base, succión, mapa y zonas | Cuenta en la nube en la oficial; mapeo no constatado | **Parcial.** El robot entra en el listado como dispositivo más, pero `capabilities` no construye capacidad de aspirador para Tapo: encendido si lo declara y el resto de campos en genérico de solo lectura (cierre local de esta pasada), sin limpieza/base/mapa en el supercomponente | Capacidad de aspirador desde campos presentes, como Roborock, solo con estado constatado |
+| Timbre y cerradura | Eventos y vídeo del timbre; abrir/cerrar y credenciales de la cerradura | Cuenta en la nube en la oficial; no consta vía en el código | **Parcial.** Pueden aparecer en el listado y sus campos declarados se enseñan en solo lectura (cierre local de esta pasada), pero no hay mapeo de cerradura, ni eventos de timbre, ni vídeo (`capabilities` no crea `lock` ni mirilla para Tapo). Las credenciales de cerradura no deben pasar por aquí sin vía y confirmación | Estado de cerradura solo si el campo consta y con confirmación sensible; timbre, con la vía de vídeo |
 | Compartir con familia | Invitar a otra cuenta TP-Link con permisos (solo ver, básico, avanzado) | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de compartir en `Tapo.swift` (buscado «share»: nada) | No prometerlo sin vía constatada; compartir la casa propia de House Control es otra cosa y debe decirse |
 | Renombrar, icono, ubicación y eliminar | Cambiar nombre/icono/habitación/zona horaria y desvincular el dispositivo | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** El alias solo se lee y decodifica (`displayName`, `:756`); ninguna escritura de nombre ni baja en `Tapo.swift` | Renombrar solo con vía constatada; eliminar/desvincular, en la oficial |
-| Firmware | Ver versión y actualizar dispositivos | En la oficial; no consta vía en el código | **Parcial.** Sin campo de versión mapeado ni actualización (buscado «firmware»: nada en `Tapo.swift`), pero si el estado declara la versión como campo de texto, el volcado de no mapeados la enseña en solo lectura en «Más controles» con su código; actualizar sigue sin vía | Título legible si consta qué campo trae la versión; actualizar, en la oficial |
+| Firmware | Ver versión y actualizar dispositivos | En la oficial; no consta vía en el código | **Parcial, por el cierre local de esta pasada.** Sin campo de versión mapeado ni actualización (buscado «firmware»: nada en `Tapo.swift`), pero si el estado declara la versión como campo de texto, el volcado de no mapeados la enseña en solo lectura en «Más controles» con su código; actualizar sigue sin vía | Título legible si consta qué campo trae la versión; actualizar, en la oficial |
 | Voz y plataformas de terceros | Alexa, Google, Siri, Matter/HomeKit y SmartThings desde la oficial | Cuenta/plataformas de terceros; no consta aquí | **Fuera de alcance** (nada de asistentes de voz, Andres 2027-01-01). Ninguna configuración de voz ni de terceros en el cliente; Apple Home o SmartThings son conexiones propias de House Control, no la de Tapo | No prometerlo: se configura en la oficial |
 | Estado en tiempo real | Ver cambios al instante y estado de conexión de cada dispositivo | Cuenta en la nube al refrescar; sin flujo de eventos constatado | **Parcial.** Estado en línea desde el listado (`onlineValue`, `:785`) y estado completo al refrescar por passthrough (`refresh`, `:797`), con presupuesto anti-bloqueo (pausa mínima y espera tras `-20004`); pero el listado se reutiliza 30 min y no hay eventos en vivo, así que un cambio en la oficial puede tardar en verse | Refresco al abrir el dispositivo y decir la antigüedad del listado; eventos solo con vía constatada |
 
@@ -930,16 +933,15 @@ el hueco mayor de la marca, no un detalle.
 - **Parcial (12):** cuenta y control fuera de casa (identidad
   necesaria), casas/habitaciones (NBU sin pantalla que lo pida),
   temperatura de blanco (rango fijo si no declara), historial de
-  energía (hoy/mes/total si se declaran, sin periodos ni tarifa; cierre
-  local de esta pasada), detección de movimiento (interruptor SMART
+  energía (solo acumulado), detección de movimiento (interruptor SMART
   escribible en la cabeza actual, sin tipos ni sensibilidad y sin
   probar con cuenta real), privacidad (solo SMART con `privacy_mode`
   declarado), sensores de hub, termostato/TRV/IR, robot,
   timbre/cerradura y firmware (versión solo si el estado la declara
-  como campo de texto, por el volcado de no mapeados) y estado
+  como campo de texto, por el volcado local de esta pasada) y estado
   en tiempo real (refresco con caché, sin eventos). En sensores, TRV,
-  robot, cerradura y firmware ningún campo declarado se pierde en
-  silencio (extras siempre visibles, ya en la cabeza).
+  robot, cerradura y firmware el avance de esta pasada es el mismo
+  cierre: ningún campo declarado se pierde ya en silencio.
 - **Cliente sin interfaz (0):** ninguna como fila propia; la escritura
   genérica de `performSmart` sin pantalla que la ofrezca está dentro
   de las filas parciales de sensores, TRV/IR y robot.
@@ -956,20 +958,19 @@ el hueco mayor de la marca, no un detalle.
 
 ### Siguiente paso de mayor valor en Tapo
 
-Integrar el cierre local de esta pasada (medición de enchufe completa:
-`get_energy_usage` si falta cualquier magnitud y consumo de
-hoy/mes/total con nombre propio), compilar en Xcode y probarlo con
-enchufe con medición y cámara reales de la cuenta de Andres: sin
-identidad de aplicación ni cuenta real, nada de eso está verificado
-contra TP-Link, y con cuenta real se verá qué claves devuelve
-`get_energy_usage` en cada modelo y si `month_energy` viene en Wh. El
-siguiente hueco de cámara/enchufe sin inventar payload es casas y
-habitaciones: la vía NBU existe en el cliente (`applyHomesAndRooms`)
-pero ninguna pantalla pide la base NBU de la identidad avanzada, así
-que por la interfaz nunca llega. De fondo quedan la identidad de
-aplicación (sin ella no hay entrada solo con la cuenta, contra la
-regla de no pedir más que la oficial) y el vídeo de cámaras, ambos sin
-vía constatada en el código.
+Integrar el cierre local de esta pasada (volcado de campos declarados
+no mapeados siempre en solo lectura, en `capabilities` de
+`Tapo.swift`), compilar en Xcode y probarlo con cámara, enchufe con
+medición, bombilla RGB y sensor de hub reales de la cuenta de Andres:
+sin identidad de aplicación ni cuenta real, nada de eso está
+verificado contra TP-Link, y con cuenta real se verá qué campos
+declara cada aparato para mapearlos con título, unidad y rango
+propios en vez de genéricos. El siguiente cierre sin inventar payload
+es la temperatura de blanco sin rango declarado (enseñar solo el
+valor o acotar con lo constatado, sin el suelo fijo 2500–6500 K del
+cliente). De fondo quedan la identidad de aplicación (sin ella no hay
+entrada solo con la cuenta, contra la regla de no pedir más que la
+oficial) y el vídeo de cámaras, ambos sin vía constatada en el código.
 
 ### Fuentes Tapo
 
