@@ -1052,6 +1052,12 @@ public actor AqaraProvider: DeviceProvider {
         let codigosDeColor = Set(parDeColor.map {
             [$0.tono.code, $0.saturacion.code]
         } ?? [])
+        // Ocupación declarada: alimenta la capacidad de presencia que
+        // la familia ya pinta como dato («hay alguien» / «sin nadie»),
+        // conservando el código nativo completo del trait. Si un
+        // modelo declara varios endpoints de ocupación, el primero va
+        // a presencia y el resto queda genérico legible, sin perderlo.
+        var hayPresencia = false
 
         for trait in device.traits {
             if codigosDeColor.contains(trait.code) { continue }
@@ -1141,8 +1147,17 @@ public actor AqaraProvider: DeviceProvider {
                 capabilities.append(.genericBool(
                     code: trait.code, value: bool, writable: trait.writable
                 ))
+            case "Occupancy" where !hayPresencia:
+                hayPresencia = true
+                capabilities.append(.presence(PresenceState(
+                    code: trait.code, occupied: bool
+                )))
             case "ContactSensorState", "Occupancy", "MotionDetected",
                  "LeakState", "SmokeDetected", "CODetected", "Reachable":
+                // Solo lectura siempre: un sensor no se escribe aunque
+                // la configuración lo declare escribible por error.
+                // La vista lo pinta como dato legible, no como
+                // interruptor deshabilitado.
                 capabilities.append(.genericBool(
                     code: trait.code, value: bool, writable: false
                 ))

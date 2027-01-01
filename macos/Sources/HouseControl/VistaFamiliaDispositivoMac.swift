@@ -1062,12 +1062,19 @@ struct VistaFamiliaDispositivoMac: View {
                     _, capacidad in
                     switch capacidad {
                     case .genericBool(let codigo, let valor, let escribible):
-                        filaInterruptor(titulo: tituloGenerico(codigo),
-                                        encendido: valor) {
-                            pedir(.genericBool(code: codigo, value: $0),
-                                  sensible: esSensible(codigo))
+                        if escribible {
+                            filaInterruptor(titulo: tituloGenerico(codigo),
+                                            encendido: valor) {
+                                pedir(.genericBool(code: codigo, value: $0),
+                                      sensible: esSensible(codigo))
+                            }
+                        } else {
+                            // Solo lectura (sensor de puerta, fuga,
+                            // humo…): dato legible, no un interruptor
+                            // deshabilitado que parezca accionable.
+                            filaDato(titulo: tituloGenerico(codigo),
+                                     valor: textoBooleano(codigo, valor))
                         }
-                        .disabled(!escribible)
                     case .genericNumber(let codigo, let valor, let rango,
                                         let unidad, let escribible):
                         if esCuentaAtras(codigo) {
@@ -1375,6 +1382,13 @@ struct VistaFamiliaDispositivoMac: View {
         // el código que se envía no cambia.
         switch texto.split(separator: ":").last.map(String.init) ?? texto {
         case "RemoteUnlock": return "Desbloquear a distancia"
+        case "ContactSensorState": return "Puerta / ventana"
+        case "Occupancy": return "Presencia"
+        case "MotionDetected": return "Movimiento"
+        case "LeakState": return "Fuga de agua"
+        case "SmokeDetected": return "Humo"
+        case "CODetected": return "Monóxido de carbono"
+        case "Reachable": return "Alcanzable"
         case "CameraActiveStatus": return "Cámara activa"
         case "P2PCaptureEnabled": return "Captura de la cámara"
         case "record_switch": return "Grabación de la cámara"
@@ -1389,6 +1403,29 @@ struct VistaFamiliaDispositivoMac: View {
             .replacingOccurrences(of: "_", with: " ")
         guard let primera = texto.first else { return codigo }
         return primera.uppercased() + texto.dropFirst()
+    }
+
+    /// Valor legible de un booleano de solo lectura. La polaridad
+    /// sale del nombre declarado (detectado, fuga, contacto); sin
+    /// valor no se finge un estado. El código no cambia.
+    private func textoBooleano(_ codigo: String, _ valor: Bool?) -> String {
+        guard let valor else { return "sin dato" }
+        switch codigo.split(separator: ":").last.map(String.init) ?? codigo {
+        case "ContactSensorState":
+            return valor ? "con contacto" : "sin contacto"
+        case "Occupancy":
+            return valor ? "hay alguien" : "sin nadie"
+        case "MotionDetected":
+            return valor ? "detectado" : "sin movimiento"
+        case "LeakState":
+            return valor ? "fuga detectada" : "sin fuga"
+        case "SmokeDetected":
+            return valor ? "humo detectado" : "sin humo"
+        case "CODetected":
+            return valor ? "detectado" : "sin detección"
+        default:
+            return valor ? "sí" : "no"
+        }
     }
 
     /// Color elegido como #RRGGBB, que es lo que entiende la acción
