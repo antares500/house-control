@@ -92,6 +92,10 @@ public struct ServiceDevice {
 /// Lo que informa un dispositivo, en los términos del panel.
 public struct DeviceReading {
     public var light: [String: Any]?
+    /// Lo que puede hacer una luz y no cabe en su estado: hoy `tempMin`/`tempMax`, el blanco
+    /// en kelvin que la propia lámpara declara (Hue lo da en `mirek_schema`). Sin él, el
+    /// panel usa su rango de siempre, 2200–6500 K.
+    public var lightFeatures: [String: Any]?
     public var ac: [String: Any]?
     /// Lo que puede hacer un aire: `modes`, `fans`, `swing`, `sleep`, `eco` (ver acFeatures de la tienda).
     public var features: [String: Any]?
@@ -115,11 +119,12 @@ public struct DeviceReading {
     public var tvFeatures: [String: Any]?
     public var online = true
 
-    public init(light: [String: Any]? = nil, ac: [String: Any]? = nil, features: [String: Any]? = nil,
+    public init(light: [String: Any]? = nil, lightFeatures: [String: Any]? = nil, ac: [String: Any]? = nil, features: [String: Any]? = nil,
                 temperature: Double? = nil, camera: [String: Any]? = nil, cameraFeatures: [String: Any]? = nil,
                 vacuum: [String: Any]? = nil, vacuumFeatures: [String: Any]? = nil,
                 tv: [String: Any]? = nil, tvFeatures: [String: Any]? = nil, online: Bool = true) {
         self.light = light
+        self.lightFeatures = lightFeatures
         self.ac = ac
         self.features = features
         self.temperature = temperature

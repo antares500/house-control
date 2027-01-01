@@ -577,7 +577,7 @@ cual y no disfrazado de paridad.
 | Listado de luces y habitaciones | Ver todas las luces agrupadas por habitación y zona | En local con la clave del bridge | **Parcial.** `devices()` (`:133`) lista luces (`resource/light`) con su habitación como nombre propuesta (`roomIndex`, `:221`, solo `resource/room`) y sensores de temperatura; las zonas no se leen y la habitación no se puede crear ni editar aquí | Zonas en el listado; probar con bridge real |
 | Encender y apagar | Encendido/apagado por luz, habitación o zona | En local | **Hecho en código** por luz. `send` (`:209`) escribe `on` en `PUT /clip/v2/resource/light/<id>` y la hoja de luz lo ofrece siempre (`panel.js`, `lightSheet`); por habitación/zona no hay control de conjunto (fila propia) | Probar con bridge real |
 | Brillo | Regular la intensidad de cada luz o grupo | En local, solo si la luz declara `dimming` | **Hecho en código.** Capacidad `brightness` solo si el recurso trae `dimming` (`device(fromLight:)`, `:232`), deslizador 5–100 % en la hoja (`panel.js:857`) y escritura `dimming.brightness` (`lightBody`, `:266`). El mínimo que declare la luz (`min_dim_level`) no se lee: el suelo del 5 % es del panel, no de la lámpara | Usar el mínimo declarado cuando se transporte al panel; probar con bridge real |
-| Temperatura de blanco | Blanco cálido a frío según la lámpara | En local, solo si declara `color_temperature` | **Parcial.** Capacidad `temp` si declara `color_temperature` (`:235`), lectura `mirek` → kelvin y escritura inversa (`lightState`, `:246`; `lightBody`, `:270`), pero el rango es fijo del panel (2200–6500 K en `lightState`, `store.js:275` y el deslizador `panel.js:870`): el `mirek_schema` que cada lámpara declara (su blanco real mínimo/máximo) se descarta, contra la regla de mostrar solo rangos presentes | Transportar el rango declarado de cada luz hasta la hoja y limitar lectura, deslizador y escritura a él |
+| Temperatura de blanco | Blanco cálido a frío según la lámpara | En local, solo si declara `color_temperature` | **Hecho en código, cierre local el 2027-01-01 pendiente de push y de bridge real.** Capacidad `temp` si declara `color_temperature`; el `mirek_schema` declarado (`mirek_minimum`/`mirek_maximum`, nombres de campo sin verificar contra un bridge real) ya no se descarta: `HueService.mirekRange`/`kelvinRange` lo convierte a kelvin y viaja como `tempMin`/`tempMax` en las funciones del dispositivo al listar y en el canal nuevo `lightFeatures` de la lectura (`DeviceReading.lightFeatures`, concentrador y `store.js`, mismo patrón que las funciones de aire/cámara/aspiradora/tele, persistido en el panel). La lectura limita el kelvin a ese rango, el deslizador de la hoja de luz va de `tempMin` a `tempMax`, `sanitizeLight` limita a él y la escritura limita el mirek al rango recordado al listar/leer. Sin declaración (o imposible) se mantiene el 2200–6500 K de siempre y no se inventa rango | Compilar y probarlo con bridge real (nombres de campo incluidos); si las funciones llegan con la hoja ya abierta, el deslizador recoge el rango al reabrirla (no consta vía de cambiarlo en caliente en `dom.js`, fuera de este árbol) |
 | Color | Elegir color en luces RGB | En local, solo si declara `color` | **Parcial.** Capacidad `color` si declara `color` (`:236`), lectura `xy` → hex y escritura hex → `xy` con conversión «wide gamut» de Philips (`ColorMath`, `DeviceService.swift:211`); la gama real de cada lámpara (`color.gamut`) no se lee, así que un color fuera de gama se manda igual y el bridge lo recorta sin decirlo | Enseñar/limitar a la gama declarada; probar con bridge real |
 | Escenas: aplicar | Aplicar escenas de la galería o propias a una habitación/zona con un toque | En local el bridge las guarda; no consta en el código cómo se piden | **Ausente.** Ningún recurso `scene` ni `grouped_light` en `HueService.swift` (buscado «scene»: nada) y la hoja de luz no ofrece escenas de Hue; las escenas propias de House Control no son las del bridge | Es de lo central de la oficial: vía constatada (listar y aplicar) antes de ofrecerlo; no inventar el payload de activación |
 | Escenas: crear y editar, desde foto | Crear escenas propias, también desde una foto o paleta | En local en la oficial; vía no constatada en el código | **Ausente.** Ninguna escritura de escenas en el servicio ni editor en la hoja | Solo con vía constatada; crear en la oficial mientras |
@@ -607,33 +607,33 @@ cual y no disfrazado de paridad.
 
 ### Conteo Philips Hue (34 funciones)
 
-- **Hecho en código (5):** emparejar el bridge, encender/apagar, brillo,
-  estado de conexión y cambios en vivo. Todo en local y sin verificar con
-  bridge real.
-- **Parcial (7):** listado, temperatura de blanco (rango fijo, no el
-  declarado), color (sin gama declarada), control de habitación (solo nombre
+- **Hecho en código (6):** emparejar el bridge, encender/apagar, brillo,
+  temperatura de blanco (con el rango declarado de cada lámpara, cierre local
+  de esta pasada), estado de conexión y cambios en vivo. Todo en local y sin
+  verificar con bridge real.
+- **Parcial (6):** listado, color (sin gama declarada), control de habitación (solo nombre
   propuesto), sensor de movimiento (con el cierre local de esta pasada
   dentro), enchufe presentado como lámpara y varios bridges (uno solo,
   compartido entre dispositivos propios).
 - **Cliente sin interfaz (0):** ninguna como fila propia; lo que el cliente
-  podría leer y hoy descarta (rango de blanco y gama de color declarados)
-  está dentro de sus filas parciales.
+  podría leer y hoy descarta (la gama de color declarada; el rango de blanco
+  ya viaja hasta la hoja) está dentro de su fila parcial.
 - **Ausente (22):** cuenta y control fuera de casa, Bluetooth sin bridge,
   añadir dispositivos, escenas aplicar, escenas crear, luz natural, efectos,
   degradado, zonas, automatizaciones, despertar/dormir, llegada/salida, luz
   ambiental, interruptores, cámaras Secure, contacto, centro de seguridad,
   sincronización, comportamiento al encender, identificar, firmware y
   voz/terceros.
-  5 + 7 + 0 + 22 = 34 filas contadas mecánicamente.
+  6 + 6 + 0 + 22 = 34 filas contadas mecánicamente.
 
 ### Siguiente paso de mayor valor en Philips Hue
 
-Subir en commit independiente lo de esta pasada (movimiento y batería del
-sensor en el detalle, en `HueService.swift`, con esta sección de matriz),
-compilar en Xcode y probarlo con un bridge y un sensor de movimiento reales.
-El siguiente cierre sin inventar payload es el rango de blanco declarado por
-cada lámpara (`mirek_schema`) hasta la hoja de luz, en vez del 2200–6500 K
-fijo para todas. Después, lo central que falta (escenas, zonas, control de
+Subir en commit independiente lo pendiente (movimiento y batería del sensor
+en el detalle y el rango de blanco declarado `mirek_schema` hasta la hoja de
+luz, con esta sección de matriz), compilar en Xcode y probarlo con un bridge,
+un sensor de movimiento y lámparas de blanco distinto reales. El siguiente
+cierre sin inventar payload es el enchufe Hue presentado como enchufe (arquetipo
+«plug») en vez de como lámpara. Después, lo central que falta (escenas, zonas, control de
 conjunto y automatizaciones) exige vía y payload constatados del bridge antes
 de tocar la interfaz; y de fondo, la decisión de Andres sobre la cuenta Hue:
 sin ella, Hue es la excepción local frente a su regla de «todo en las apps» y

@@ -866,8 +866,11 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     let kelvinLabel = null;
     if (caps.includes('temp')) {
       kelvinLabel = h('span');
+      // El deslizador va del blanco más cálido al más frío que esta lámpara declara
+      // (tempMin/tempMax); sin declaración, el rango de siempre.
+      const blanco = store.lightFeatures(id);
       sliders.temp = createSlider({
-        min: 2200, max: 6500, step: 100, value: s().temp, gradient: KELVIN_GRADIENT, compact: true, detent: 500,
+        min: blanco.tempMin, max: blanco.tempMax, step: 100, value: s().temp, gradient: KELVIN_GRADIENT, compact: true, detent: 500,
         onInput: (v) => set({ on: true, temp: v }),
       });
       nodes.push(h('div.field-label', h('span', t('Colour temperature')), kelvinLabel), h('div.slider-row', sliders.temp.el));

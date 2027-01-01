@@ -208,7 +208,7 @@ public final class DeviceHub {
         let (fromTuya, fromServices) = await (tuyaPart, servicePart)
         guard fromTuya != nil || fromServices != nil else { return nil }
         var merged: [String: Any] = [:]
-        for key in ["lights", "acs", "features", "cameras", "cameraFeatures", "vacuums", "vacuumFeatures", "tvs", "tvFeatures"] {
+        for key in ["lights", "lightFeatures", "acs", "features", "cameras", "cameraFeatures", "vacuums", "vacuumFeatures", "tvs", "tvFeatures"] {
             var section = fromTuya?[key] as? [String: Any] ?? [:]
             for (id, value) in fromServices?[key] as? [String: Any] ?? [:] {
                 if var existing = section[id] as? [String: Any], let more = value as? [String: Any] {
@@ -240,7 +240,7 @@ public final class DeviceHub {
             answered = true
         }
         guard answered else { return nil }
-        var lights: [String: Any] = [:], acs: [String: Any] = [:], features: [String: Any] = [:]
+        var lights: [String: Any] = [:], lightFeatures: [String: Any] = [:], acs: [String: Any] = [:], features: [String: Any] = [:]
         var cameras: [String: Any] = [:], cameraFeatures: [String: Any] = [:]
         var vacuums: [String: Any] = [:], vacuumFeatures: [String: Any] = [:]
         var tvs: [String: Any] = [:], tvFeatures: [String: Any] = [:]
@@ -262,6 +262,7 @@ public final class DeviceHub {
             }
             let reading = readings[link.service]?[link.id]
             if link.kind == .light, let light = reading?.light, reading?.online != false { lights[id] = light }
+            if link.kind == .light, let known = reading?.lightFeatures { lightFeatures[id] = known }
             if link.kind == .ac {
                 var ac = reading?.online == false ? [:] : reading?.ac ?? [:]
                 if let sensor = link.sensor, let t = readings[sensor.service]?[sensor.id]?.temperature { ac["roomTemp"] = t }
@@ -272,7 +273,7 @@ public final class DeviceHub {
         for (id, sensor) in tuyaSensors {
             if let t = readings[sensor.service]?[sensor.id]?.temperature { acs[id] = ["roomTemp": t] }
         }
-        return ["lights": lights, "acs": acs, "features": features, "cameras": cameras, "cameraFeatures": cameraFeatures,
+        return ["lights": lights, "lightFeatures": lightFeatures, "acs": acs, "features": features, "cameras": cameras, "cameraFeatures": cameraFeatures,
                 "vacuums": vacuums, "vacuumFeatures": vacuumFeatures, "tvs": tvs, "tvFeatures": tvFeatures]
     }
 

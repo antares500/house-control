@@ -29,6 +29,9 @@ public final class HueService: DeviceService {
     private let streamSession: URLSession
     private var stream: Task<Void, Never>?
     private var watched: Set<String> = []
+    /// El rango de blanco que cada lámpara declara (`mirek_schema`), recordado al listar o leer:
+    /// al escribir hay que limitar el mirek a ese rango, y el envío solo trae el id y el cambio.
+    private var mirekRanges: [String: (min: Double, max: Double)] = [:]
 
     public init(vault: SecretStore) {
         self.vault = vault
@@ -155,6 +158,7 @@ public final class HueService: DeviceService {
         var out: [ServiceDevice] = []
         for light in lightList {
             guard var device = Self.device(fromLight: light) else { continue }
+            if let range = Self.mirekRange(light) { mirekRanges[device.id] = range }
             let owner = (light["owner"] as? [String: Any])?["rid"] as? String ?? ""
             device.room = roomOf[owner]
             device.online = !offline.contains(owner)
@@ -196,7 +200,13 @@ public final class HueService: DeviceService {
         var out: [String: DeviceReading] = [:]
         for light in lightList {
             guard let id = light["id"] as? String, ids.contains(id) else { continue }
-            out[id] = DeviceReading(light: Self.lightState(light))
+            var features: [String: Any]?
+            if let range = Self.mirekRange(light) {
+                mirekRanges[id] = range
+                let kelvin = Self.kelvinRange(mirek: range)
+                features = ["tempMin": kelvin.min, "tempMax": kelvin.max]
+            }
+            out[id] = DeviceReading(light: Self.lightState(light), lightFeatures: features)
         }
         for sensor in sensorList {
             guard let id = sensor["id"] as? String, ids.contains(id) else { continue }
@@ -207,7 +217,7 @@ public final class HueService: DeviceService {
 
     public func send(kind: DeviceKind, id: String, patch: [String: Any], state: [String: Any]) async throws {
         guard kind == .light else { throw ServiceFailure("Hue no tiene aires acondicionados") }
-        let body = Self.lightBody(patch: DeviceKind.withPower(patch, state: state))
+        let body = Self.lightBody(patch: DeviceKind.withPower(patch, state: state), mirekRange: mirekRanges[id])
         guard !body.isEmpty else { return }
         let answer = try await call("PUT", "/clip/v2/resource/light/\(id)", body: body)
         if let errors = answer["errors"] as? [[String: Any]], let first = errors.first {
@@ -239,6 +249,13 @@ public final class HueService: DeviceService {
         device.capabilities = caps
         let archetype = (light["metadata"] as? [String: Any])?["archetype"] as? String ?? "light"
         device.detail = "\(archetype.replacingOccurrences(of: "_", with: " ")) · " + (caps.isEmpty ? "encendido/apagado" : caps.joined(separator: ", "))
+        // El blanco real de esta lámpara, si lo declara: viaja como funciones para que el
+        // editor y la hoja de luz limiten el deslizador a él en vez del 2200–6500 fijo.
+        if let range = mirekRange(light) {
+            let kelvin = kelvinRange(mirek: range)
+            device.features = ["tempMin": kelvin.min, "tempMax": kelvin.max]
+            device.detail += " · blanco \(kelvin.min)–\(kelvin.max) K"
+        }
         return device
     }
 
@@ -248,7 +265,9 @@ public final class HueService: DeviceService {
         if let b = (light["dimming"] as? [String: Any])?.double("brightness") { out["brightness"] = max(0.05, min(1, b / 100)) }
         let ct = light["color_temperature"] as? [String: Any]
         if ct?["mirek_valid"] as? Bool == true, let mirek = ct?.double("mirek") {
-            out["temp"] = max(2200, min(6500, ColorMath.kelvin(mired: mirek)))
+            // Limitado al blanco que la lámpara declara; sin declaración, el rango del panel.
+            let kelvin = mirekRange(light).map { kelvinRange(mirek: $0) }
+            out["temp"] = max(Double(kelvin?.min ?? 2200), min(Double(kelvin?.max ?? 6500), ColorMath.kelvin(mired: mirek)))
             out["color"] = NSNull()
         } else if let xy = (light["color"] as? [String: Any])?["xy"] as? [String: Any],
                   let x = xy.double("x"), let y = xy.double("y") {
@@ -262,11 +281,30 @@ public final class HueService: DeviceService {
         return (t?["temperature_report"] as? [String: Any])?.double("temperature") ?? t?.double("temperature")
     }
 
-    static func lightBody(patch: [String: Any]) -> [String: Any] {
+    /// El rango de mirek que la lámpara declara en `color_temperature.mirek_schema`
+    /// (`mirek_minimum` es su blanco más frío y `mirek_maximum` el más cálido), o nil si no
+    /// lo declara o viene imposible: entonces no se inventa ningún rango.
+    static func mirekRange(_ light: [String: Any]) -> (min: Double, max: Double)? {
+        let schema = (light["color_temperature"] as? [String: Any])?["mirek_schema"] as? [String: Any]
+        guard let lo = schema?.double("mirek_minimum"), let hi = schema?.double("mirek_maximum"),
+              lo > 0, hi > lo else { return nil }
+        return (lo, hi)
+    }
+
+    /// Ese rango en kelvin enteros para el panel: el mirek menor es el blanco más frío.
+    static func kelvinRange(mirek range: (min: Double, max: Double)) -> (min: Int, max: Int) {
+        (Int(ColorMath.kelvin(mired: range.max).rounded()), Int(ColorMath.kelvin(mired: range.min).rounded()))
+    }
+
+    static func lightBody(patch: [String: Any], mirekRange range: (min: Double, max: Double)? = nil) -> [String: Any] {
         var body: [String: Any] = [:]
         if let on = patch["on"] as? Bool { body["on"] = ["on": on] }
         if let b = patch["brightness"] as? Double { body["dimming"] = ["brightness": (b * 1000).rounded() / 10] }
-        if let k = patch["temp"] as? Double { body["color_temperature"] = ["mirek": Int(ColorMath.mired(kelvin: k).rounded())] }
+        if let k = patch["temp"] as? Double {
+            var mirek = ColorMath.mired(kelvin: k)
+            if let range { mirek = max(range.min, min(range.max, mirek)) }
+            body["color_temperature"] = ["mirek": Int(mirek.rounded())]
+        }
         if let hex = patch["color"] as? String, let (x, y) = ColorMath.xy(hex) { body["color"] = ["xy": ["x": x, "y": y]] }
         return body
     }

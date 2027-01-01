@@ -146,6 +146,9 @@ export function createStore(config, { timers = true } = {}) {
   for (const b of boilerCfg.values()) state.boilers[b.id] = defaultBoiler();
   // Lo que puede hacer cada tele real: sus teclas, apps y entradas.
   const tvFeatures = {};
+  // El blanco que cada luz real declara (tempMin/tempMax en kelvin, p. ej. el mirek_schema
+  // de una Hue); sin declaración se usa el rango de siempre, 2200–6500 K.
+  const lightFeatures = {};
   // Lo que puede hacer cada aspirador real y qué habitaciones conoce (sus propios ids y nombres).
   const vacuumFeatures = {};
   // Lo que puede hacer cada aire real, según informa el lado nativo. Un aire simulado puede hacerlo todo.
@@ -170,6 +173,7 @@ export function createStore(config, { timers = true } = {}) {
       for (const [id, s] of Object.entries(saved.tvs || {})) if (state.tvs[id]) Object.assign(state.tvs[id], s);
       for (const [id, s] of Object.entries(saved.boilers || {})) if (state.boilers[id]) Object.assign(state.boilers[id], s);
       for (const [id, f] of Object.entries(saved.tvFeatures || {})) if (state.tvs[id]) tvFeatures[id] = f;
+      for (const [id, f] of Object.entries(saved.lightFeatures || {})) if (state.lights[id]) lightFeatures[id] = f;
       state.festive = saved.festive === true;
       if (saved.modos && typeof saved.modos === 'object') {
         state.modos.niebla = saved.modos.niebla === true;
@@ -186,7 +190,7 @@ export function createStore(config, { timers = true } = {}) {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ home: config.name, ...state, features, cameraFeatures, vacuumFeatures, tvFeatures, events }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ home: config.name, ...state, features, cameraFeatures, vacuumFeatures, tvFeatures, lightFeatures, events }));
       } catch { /* ignóralo */ }
     }, 200);
   }
@@ -272,7 +276,10 @@ export function createStore(config, { timers = true } = {}) {
     const out = {};
     if ('on' in patch) out.on = Boolean(patch.on);
     if ('brightness' in patch && caps.includes('brightness')) out.brightness = clamp(patch.brightness, 0.05, 1);
-    if ('temp' in patch && caps.includes('temp')) { out.temp = clamp(patch.temp, 2200, 6500); out.color = null; }
+    if ('temp' in patch && caps.includes('temp')) {
+      const blanco = lightFeatures[id] || {};
+      out.temp = clamp(patch.temp, blanco.tempMin ?? 2200, blanco.tempMax ?? 6500); out.color = null;
+    }
     if ('color' in patch && caps.includes('color')) out.color = patch.color;
     if (cfg.festive) {
       if (PALETTE_COLORS[patch.palette]) out.palette = patch.palette;
@@ -543,6 +550,13 @@ export function createStore(config, { timers = true } = {}) {
     source: null,
     /** Se pone una vez que el panel ha arrancado: desde entonces una cámara de demostración nota lo que cambia en su habitación. */
     watching: false,
+
+    /** El blanco que esta luz declara, en kelvin; sin declaración, el rango de siempre. */
+    lightFeatures(id) {
+      const f = lightFeatures[id] || {};
+      const min = Number(f.tempMin), max = Number(f.tempMax);
+      return min > 0 && max > min ? { tempMin: min, tempMax: max } : { tempMin: 2200, tempMax: 6500 };
+    },
 
     /** Lo que el panel puede ofrecer para este aire: modos, velocidades del ventilador y los extras opcionales. */
     acFeatures(id) {
@@ -892,6 +906,13 @@ export function createStore(config, { timers = true } = {}) {
     // Estado informado por dispositivos reales (proveedor nativo). Nunca se devuelve como comando.
     applyRemote(update) {
       let any = false;
+      // Primero el blanco declarado: el estado que llega en la misma actualización ya se
+      // limita a él, no al rango anterior.
+      for (const [id, f] of Object.entries(update.lightFeatures || {})) {
+        if (!state.lights[id] || JSON.stringify(lightFeatures[id]) === JSON.stringify(f)) continue;
+        lightFeatures[id] = f;
+        any = true;
+      }
       for (const [id, patch] of Object.entries(update.lights || {})) any = writeLight(id, patch, { remote: true }) || any;
       for (const [id, patch] of Object.entries(update.acs || {})) any = writeAC(id, patch, { remote: true }) || any;
       for (const [id, patch] of Object.entries(update.boilers || {})) any = writeBoiler(id, patch, { remote: true }) || any;
