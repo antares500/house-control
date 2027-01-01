@@ -14,6 +14,8 @@ const WHITES = { warm: 2700, neutral: 4000, cool: 6500 };
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const pct = (v) => `${Math.round(v * 100)}%`;
+// «1 habitación», «2 habitaciones»: con un número delante manda su forma, no el plural fijo.
+const cuenta = (n, singular, plural) => `${n} ${n === 1 ? singular : plural}`;
 
 class ToolError extends Error {}
 const fail = (msg) => { throw new ToolError(msg); };
@@ -104,8 +106,8 @@ export function createAgent({ store, config, raw, render, onAction }) {
     const acsOn = config.acs.filter((a) => state.acs[a.id].on).length;
     const scene = config.scenes.find((s) => s.id === state.scene);
     const lines = [
-      `Casa "${config.name}": ${config.rooms.length} habitaciones, ${config.lights.length} luces (${lightsOn} encendidas), `
-      + `${config.acs.length} aires acondicionados (${acsOn} funcionando).${scene ? ` Escena activa: ${scene.name}.` : ''}`,
+      `Casa "${config.name}": ${cuenta(config.rooms.length, 'habitación', 'habitaciones')}, ${cuenta(config.lights.length, 'luz', 'luces')} (${cuenta(lightsOn, 'encendida', 'encendidas')}), `
+      + `${cuenta(config.acs.length, 'aire acondicionado', 'aires acondicionados')} (${acsOn} funcionando).${scene ? ` Escena activa: ${scene.name}.` : ''}`,
     ];
     for (const room of config.rooms) {
       const lights = config.lights.filter((l) => l.room === room.id);

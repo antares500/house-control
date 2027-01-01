@@ -215,7 +215,7 @@ export function applyOperations(raw, operations) {
         });
         // Las piezas nuevas se apoyan en el suelo de la habitación.
         op.items.forEach((item, k) => addFurniture.push(cleanFurniture(room.level && !item?.level ? { ...item, level: room.level } : item, `${where}, elemento ${k + 1}`)));
-        changes.push(`reamueblada ${room.name} (${op.items.length} piezas)`);
+        changes.push(`reamueblada ${room.name} (${op.items.length} ${op.items.length === 1 ? 'pieza' : 'piezas'})`);
         break;
       }
       case 'add_furniture': {
