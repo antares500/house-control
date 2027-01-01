@@ -191,7 +191,9 @@ struct RoomWidgetView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(room.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.text)
+                        // Con una sola lámpara, «1 encendida» y no «1 de 1 encendidas».
                         Text(on == 0 ? String(localized: "All off", comment: "Widget de habitación: cada lámpara de la habitación está apagada")
+                             : lights.count == 1 ? String(localized: "\(on) on", comment: "Centro de control: cuántas lámparas están encendidas, antes de la consigna del aire acondicionado («6 encendidas · AA 23°»); muy corto")
                              : String(localized: "\(on) of \(lights.count) on", comment: "Widget de habitación: cuántas lámparas de la habitación están encendidas, p. ej. «2 de 3 encendidas»"))
                             .font(.system(size: 11.5, weight: .medium)).foregroundStyle(on == 0 ? Palette.faint : Palette.warm)
                     }

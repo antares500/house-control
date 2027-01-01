@@ -117,10 +117,17 @@ extension HomeSnapshot.Scene {
 }
 
 extension HomeSnapshot {
-    /// «6 de 11 luces encendidas», «Todas las luces apagadas».
+    /// «6 de 11 luces encendidas», «Todas las luces apagadas». Con una sola
+    /// lámpara no hay «1 de 1 luces encendidas»: «1 luz encendida», con la
+    /// clave singular que ya usa Centro de control.
     var lightsLine: String {
-        lightsOn == 0 ? String(localized: "All lights off", comment: "Widget: cada lámpara de la casa está apagada")
-            : String(localized: "\(lightsOn) of \(lights.count) lights on", comment: "Widget: cuántas lámparas de la casa están encendidas, p. ej. «6 de 11 luces encendidas»")
+        if lightsOn == 0 {
+            return String(localized: "All lights off", comment: "Widget: cada lámpara de la casa está apagada")
+        }
+        if lights.count == 1 {
+            return String(localized: "\(lightsOn) lights on", comment: "Centro de control: cuántas lámparas están encendidas; corto")
+        }
+        return String(localized: "\(lightsOn) of \(lights.count) lights on", comment: "Widget: cuántas lámparas de la casa están encendidas, p. ej. «6 de 11 luces encendidas»")
     }
 
     var climateLine: String? {
