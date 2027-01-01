@@ -229,6 +229,10 @@ public struct SmartThingsSystemClock: SmartThingsClock {
 struct SmartThingsComponent: Sendable {
     var id: String
     var capabilities: [String]
+    /// Versión declarada de cada capacidad, para pedir su definición
+    /// oficial (`GET capabilities/{id}/{version}`). Si el listado no
+    /// la trae, la documentación oficial dice que solo existe la 1.
+    var versiones: [String: Int] = [:]
 }
 
 /// Dispositivo crudo de la cuenta, antes de mapear a capacidades.
@@ -267,6 +271,15 @@ public actor SmartThingsProvider: DeviceProvider {
     private var quotaMonth: String
     private var devices: [String: SmartThingsRawDevice] = [:]
     private var deviceOrder: [String] = []
+    /// Definiciones oficiales de capacidad ya pedidas, por
+    /// «id/versión»: el ORM de la marca. Se piden una vez por sesión
+    /// y solo de lo no mapeado a mano (más los rangos impuestos),
+    /// para no gastar cuota del plan en cada sondeo.
+    private var definiciones: [String: [String: JSONValue]] = [:]
+    /// Definiciones que ya fallaron en esta sesión: no reintentar en
+    /// cada refresco quemando cuota; lo desconocido sigue genérico
+    /// de solo lectura y avisado como capacidad extra.
+    private var definicionesFallidas: Set<String> = []
     private var locationNames: [String: String] = [:]
     private var roomNames: [String: String] = [:]
 
@@ -472,6 +485,7 @@ public actor SmartThingsProvider: DeviceProvider {
         for index in found.indices {
             try await loadStatus(into: &found[index])
         }
+        await cargarDefiniciones(de: found)
         devices = [:]
         deviceOrder = []
         for device in found {
@@ -526,10 +540,13 @@ public actor SmartThingsProvider: DeviceProvider {
             guard case .object(let comp) = component,
                   let compID = comp["id"]?.stringValue else { continue }
             var capabilities: [String] = []
+            var versiones: [String: Int] = [:]
             for capability in array(comp["capabilities"]) ?? [] {
                 if case .object(let cap) = capability,
                    let capID = cap["id"]?.stringValue {
                     capabilities.append(capID)
+                    versiones[capID] = cap["version"]?.numberValue
+                        .map(Int.init) ?? 1
                 }
             }
             if device.category == nil,
@@ -537,7 +554,9 @@ public actor SmartThingsProvider: DeviceProvider {
                case .object(let category) = first {
                 device.category = category["name"]?.stringValue
             }
-            device.components.append(SmartThingsComponent(id: compID, capabilities: capabilities))
+            device.components.append(SmartThingsComponent(
+                id: compID, capabilities: capabilities,
+                versiones: versiones))
         }
         if device.components.isEmpty {
             device.components = [SmartThingsComponent(id: "main", capabilities: [])]
@@ -576,6 +595,149 @@ public actor SmartThingsProvider: DeviceProvider {
                 }
             }
         }
+    }
+
+    /// Capacidades ya mapeadas a mano en `mapDevice`: su definición no
+    /// hace falta para pintarlas. Las de rango impuesto sí se piden
+    /// (`colorTemperature`, `fanSpeed`, consignas) para enseñar el
+    /// rango que la definición declara y no uno del cliente.
+    private static let capacidadesMapeadas: Set<String> = [
+        "switch", "switchLevel", "colorControl",
+        "temperatureMeasurement", "relativeHumidityMeasurement",
+        "battery", "powerMeter", "energyMeter", "voltageMeasurement",
+        "currentMeasurement", "lock", "windowShadeLevel",
+        "windowShade", "videoCamera", "videoStream", "imageCapture",
+        "thermostat", "thermostatMode", "thermostatOperatingState",
+        "presenceSensor", "washerOperatingState", "dryerOperatingState",
+        "dishwasherOperatingState", "ovenOperatingState", "washerMode",
+        "dryerMode", "dishwasherMode", "ovenMode", "custom.washerCycle",
+        "custom.dryerCycle", "refrigerator", "custom.refrigerator",
+        "motionSensor", "contactSensor", "waterSensor", "smokeDetector",
+        "carbonMonoxideDetector", "audioVolume", "audioMute",
+        "thermostatFanMode", "airConditionerMode",
+        "airConditionerFanMode", "healthCheck", "refresh",
+        "configuration", "ocf", "execute", "custom.error"
+    ]
+
+    /// Pide la definición oficial de cada capacidad presente que no
+    /// esté mapeada a mano, de mejor esfuerzo: si Samsung la niega o
+    /// no existe, el dispositivo se mapea igual, genérico de solo
+    /// lectura y avisado como capacidad extra. Nunca bloquea el
+    /// listado ni inventa un comando sin definición que lo declare.
+    private func cargarDefiniciones(de devices: [SmartThingsRawDevice]) async {
+        var pendientes: [(id: String, version: Int)] = []
+        var vistas: Set<String> = []
+        for device in devices {
+            for comp in device.components {
+                for capability in comp.capabilities
+                where !Self.capacidadesMapeadas.contains(capability) {
+                    let version = comp.versiones[capability] ?? 1
+                    let clave = "\(capability)/\(version)"
+                    if definiciones[clave] == nil,
+                       !definicionesFallidas.contains(clave),
+                       vistas.insert(clave).inserted {
+                        pendientes.append((capability, version))
+                    }
+                }
+            }
+        }
+        for pendiente in pendientes {
+            let clave = "\(pendiente.id)/\(pendiente.version)"
+            let idRuta = pendiente.id.addingPercentEncoding(
+                withAllowedCharacters: .urlPathAllowed
+                    .subtracting(CharacterSet(charactersIn: "/"))
+            ) ?? pendiente.id
+            if let definicion = try? await getJSON(
+                path: "capabilities/\(idRuta)/\(pendiente.version)") {
+                definiciones[clave] = definicion
+            } else {
+                definicionesFallidas.insert(clave)
+            }
+        }
+    }
+
+    /// Definición cacheada de una capacidad de un componente, si se
+    /// pudo pedir. Sin definición no se afirma rango ni escritura.
+    private func definicion(
+        _ capability: String, en comp: SmartThingsComponent
+    ) -> [String: JSONValue]? {
+        definiciones["\(capability)/\(comp.versiones[capability] ?? 1)"]
+    }
+
+    /// Esquema del valor de un atributo según su definición:
+    /// `attributes.<atributo>.schema.properties.value`, tal como lo
+    /// documenta Samsung (tipo, `enum`, `minimum`/`maximum`).
+    private static func esquemaValor(
+        _ definicion: [String: JSONValue]?, atributo: String
+    ) -> [String: JSONValue]? {
+        guard case .object(let atributos) = definicion?["attributes"] ?? .null,
+              case .object(let atributoDef) = atributos[atributo] ?? .null,
+              case .object(let esquema) = atributoDef["schema"] ?? .null,
+              case .object(let propiedades) = esquema["properties"] ?? .null,
+              case .object(let valor) = propiedades["value"] ?? .null
+        else { return nil }
+        return valor
+    }
+
+    /// Rango declarado en la definición para un atributo, si declara
+    /// ambos extremos; si no, `nil` y manda el respaldo del cliente.
+    private func rangoDeclarado(
+        _ capability: String, atributo: String,
+        en comp: SmartThingsComponent
+    ) -> ClosedRange<Double>? {
+        let esquema = Self.esquemaValor(
+            definicion(capability, en: comp), atributo: atributo)
+        guard let minimo = esquema?["minimum"]?.numberValue,
+              let maximo = esquema?["maximum"]?.numberValue,
+              minimo < maximo else { return nil }
+        return minimo...maximo
+    }
+
+    /// Comando `setter` que la definición declara para un atributo,
+    /// solo si existe en `commands` con un único argumento. Es la
+    /// única vía de escritura de una capacidad desconocida: el
+    /// comando lo declara Samsung, no se deduce del nombre. Lo
+    /// sensible (cerradura, alarma, seguridad, códigos) nunca se
+    /// ofrece como genérico: exige confirmación expresa, no un
+    /// interruptor de «Más controles».
+    private func setterDeclarado(
+        _ capability: String, atributo: String,
+        en comp: SmartThingsComponent
+    ) -> String? {
+        let sensible = ["lock", "alarm", "security", "code", "pin"]
+            .contains { capability.lowercased().contains($0)
+                || atributo.lowercased().contains($0) }
+        guard !sensible,
+              let definicion = definicion(capability, en: comp),
+              case .object(let atributos) = definicion["attributes"] ?? .null,
+              case .object(let atributoDef) = atributos[atributo] ?? .null,
+              let setter = atributoDef["setter"]?.stringValue,
+              esquemaArgumentoSetter(
+                  capability, atributo: atributo, en: comp) != nil
+        else { return nil }
+        return setter
+    }
+
+    /// Esquema del único argumento del `setter` declarado: sus
+    /// valores pueden ser más estrechos que los del atributo (la
+    /// puerta se abre/cierra por comando pero su estado admite más),
+    /// así que lo ofrecido y lo enviado salen de aquí.
+    private func esquemaArgumentoSetter(
+        _ capability: String, atributo: String,
+        en comp: SmartThingsComponent
+    ) -> [String: JSONValue]? {
+        guard let definicion = definicion(capability, en: comp),
+              case .object(let atributos) = definicion["attributes"] ?? .null,
+              case .object(let atributoDef) = atributos[atributo] ?? .null,
+              let setter = atributoDef["setter"]?.stringValue,
+              case .object(let comandos) = definicion["commands"] ?? .null,
+              case .object(let comando) = comandos[setter] ?? .null,
+              let argumentos = Self.array(comando["arguments"]),
+              argumentos.count == 1,
+              case .object(let argumento) = argumentos[0],
+              case .object(let esquema) = argumento["schema"] ?? .null
+        else { return nil }
+        return esquema
     }
 
     public func refresh(deviceIDs: [String]) async throws -> [ProviderDevice] {
@@ -861,7 +1023,35 @@ public actor SmartThingsProvider: DeviceProvider {
         case ("airConditionerFanMode", "fanMode", .genericEnum(_, let value)):
             return make("setFanMode", [value])
         default:
-            throw SmartThingsError.accionNoDisponible(code)
+            // Capacidad desconocida: solo el `setter` que su definición
+            // oficial declara para ese atributo, con el valor tal cual
+            // lo eligió la interfaz entre lo declarado. Sin definición
+            // cacheada (o sensible) se rechaza, sin inventar comando.
+            guard let compDef = device.components.first(
+                      where: { $0.id == comp }),
+                  let setter = setterDeclarado(
+                      capability, atributo: attribute, en: compDef)
+            else {
+                throw SmartThingsError.accionNoDisponible(code)
+            }
+            switch action {
+            case .genericBool(_, let value):
+                return make(setter, [value])
+            case .genericNumber(_, let value):
+                // Entero si el argumento lo declara entero; si no,
+                // el número tal cual.
+                let tipo = esquemaArgumentoSetter(
+                    capability, atributo: attribute, en: compDef
+                )?["type"]?.stringValue
+                return tipo == "integer"
+                    ? make(setter, [Int(value.rounded())])
+                    : make(setter, [value])
+            case .genericEnum(_, let value),
+                 .genericText(_, let value):
+                return make(setter, [value])
+            default:
+                throw SmartThingsError.accionNoDisponible(code)
+            }
         }
     }
 
@@ -967,7 +1157,13 @@ public actor SmartThingsProvider: DeviceProvider {
                     ))
                 case "colorTemperature":
                     capabilities.append(.colorTemperature(
-                        code: code("colorTemperature"), range: 2200...6500,
+                        code: code("colorTemperature"),
+                        // Rango de la definición oficial si se pudo
+                        // pedir; el impuesto solo como respaldo.
+                        range: rangoDeclarado(
+                            "colorTemperature",
+                            atributo: "colorTemperature", en: comp)
+                            ?? 2200...6500,
                         value: number("colorTemperature")
                     ))
                 case "colorControl":
@@ -1061,7 +1257,9 @@ public actor SmartThingsProvider: DeviceProvider {
                 case "fanSpeed":
                     capabilities.append(.fan(
                         isOn: nil, speed: number("fanSpeed"),
-                        speedRange: 0...4
+                        speedRange: rangoDeclarado(
+                            "fanSpeed", atributo: "fanSpeed", en: comp)
+                            ?? 0...4
                     ))
                 case "videoCamera", "videoStream", "imageCapture":
                     if !capabilities.contains(where: {
@@ -1094,7 +1292,13 @@ public actor SmartThingsProvider: DeviceProvider {
                         thermostat = .thermostat(
                             currentTemperature: current,
                             targetTemperature: target,
-                            targetRange: 5...35,
+                            targetRange: rangoDeclarado(
+                                "thermostatHeatingSetpoint",
+                                atributo: "heatingSetpoint", en: comp)
+                                ?? rangoDeclarado(
+                                    "thermostatCoolingSetpoint",
+                                    atributo: "coolingSetpoint", en: comp)
+                                ?? 5...35,
                             mode: text("thermostatMode")
                                 ?? device.status[comp.id]?["thermostatMode"]?[
                                     "thermostatMode"
@@ -1177,42 +1381,75 @@ public actor SmartThingsProvider: DeviceProvider {
                     ))
                 case "healthCheck", "refresh", "configuration",
                      "ocf", "execute", "custom.error":
-                    // Capacidades internas sin pantalla: se conservan crudas.
-                    capabilities.append(.unknown(
-                        code: "\(comp.id):\(capability)", type: capability,
-                        value: nil
-                    ))
+                    // Internas sin pantalla: quedan en el payload crudo
+                    // (`componentes`) y no se pintan ni como capacidad
+                    // extra, que es el aviso de lo desconocido real.
+                    break
                 default:
-                    // Desconocida: genérica de solo lectura según el valor que
-                    // declare el estado; sin definición no se inventa comando.
+                    // Desconocida: se mapea desde su definición oficial
+                    // si se pudo pedir (valores del `enum`, rango y
+                    // `setter` declarado); sin definición, genérica de
+                    // solo lectura según el valor del estado. Nunca se
+                    // inventa un comando ni un rango.
+                    let definicionCap = definicion(capability, en: comp)
                     if attributes.isEmpty {
+                        // Sin estado que enseñar: aviso de capacidad
+                        // extra con el nombre que declara la definición
+                        // (o el identificador si no se pudo pedir).
                         capabilities.append(.unknown(
-                            code: "\(comp.id):\(capability)", type: capability,
+                            code: "\(comp.id):\(capability)",
+                            type: definicionCap?["name"]?.stringValue
+                                ?? capability,
                             value: nil
                         ))
                     } else {
                         for (attribute, value) in attributes
                             .sorted(by: { $0.key < $1.key }) {
+                            let esquema = Self.esquemaValor(
+                                definicionCap, atributo: attribute)
+                            let escribible = setterDeclarado(
+                                capability, atributo: attribute,
+                                en: comp) != nil
                             switch value {
                             case .bool(let flag):
                                 capabilities.append(.genericBool(
                                     code: code(attribute), value: flag,
-                                    writable: false
+                                    writable: escribible
                                 ))
                             case .number(let amount):
+                                let rango = rangoDeclarado(
+                                    capability, atributo: attribute,
+                                    en: comp)
                                 capabilities.append(.genericNumber(
                                     code: code(attribute), value: amount,
-                                    range: nil, unit: unit(attribute),
-                                    writable: false
+                                    range: rango, unit: unit(attribute),
+                                    // Sin rango declarado no hay
+                                    // deslizador honesto que ofrecer.
+                                    writable: escribible && rango != nil
                                 ))
                             case .string(let label):
+                                // Valores del argumento del setter si
+                                // los declara (más estrechos); si no,
+                                // los del atributo.
+                                let valoresSetter = Self.stringList(
+                                    esquemaArgumentoSetter(
+                                        capability, atributo: attribute,
+                                        en: comp)?["enum"])
+                                let valores = valoresSetter.isEmpty
+                                    ? Self.stringList(esquema?["enum"])
+                                    : valoresSetter
                                 capabilities.append(.genericEnum(
                                     code: code(attribute), value: label,
-                                    values: [label], writable: false
+                                    values: valores.isEmpty
+                                        ? [label] : valores,
+                                    writable: escribible
+                                        && valores.count > 1
                                 ))
                             default:
                                 capabilities.append(.unknown(
-                                    code: code(attribute), type: capability,
+                                    code: code(attribute),
+                                    type: definicionCap?["name"]?
+                                        .stringValue ?? capability,
                                     value: value
                                 ))
                             }

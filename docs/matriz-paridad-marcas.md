@@ -67,7 +67,7 @@
 | 5 | Philips Hue | Sección completa abajo, integrada el 2027-01-01: enchufe por arquetipo declarado; blanco con rango `mirek_schema`; sin cuenta Hue, excepción local |
 | 6 | Tapo | Sección completa abajo, integrada el 2027-01-01: medición de enchufe y consumo hoy/mes/total; extras y detección ya en código; pendiente compilar, identidad y cuenta real |
 | 7 | Tuya | Sección completa abajo, integrada el 2027-01-01: al volver la corriente, giro de imagen y LED de cámara con confirmación; pendiente compilar y cuenta real |
-| 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: directo de cámara `videoStream` en iOS y Mac; persiana `windowShadeLevel` ya en código; pendiente compilar, identidad/plan y cuenta real |
+| 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: definición oficial de capacidad y aviso de extras; directo y persiana ya en código; pendiente compilar, identidad/plan y cuenta real |
 | 9 | Ariston NET | Sección completa abajo (27 funciones), verificada contra `be08bd9` e integrada el 2027-01-01: impulsión, reducida y exterior enseñadas y títulos legibles; pendiente compilar y cuenta real |
 | 10 | 4HEAT | Sección completa abajo, verificada contra el cliente real en `be08bd9` e integrada el 2027-01-01: potencia y alarma en la sección Caldera sin rangos inventados y aviso sin mapa; pendiente compilar y cuenta/caldera reales |
 
@@ -1251,21 +1251,31 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
   valor y unidad actuales de cada atributo, pero **no** declara rangos,
   enumerados completos ni comandos: eso vive en la definición de cada
   capacidad, que la API expone aparte (la documentación oficial lista
-  `GET /capabilities/{capabilityId}/{capabilityVersion}`). **El código actual
-  nunca pide esa definición**: trabaja con los identificadores de capacidad
-  del listado, los valores del estado y una tabla propia de correspondencias.
-  Consecuencia ORM: una capacidad nueva o desconocida entra como genérico de
-  solo lectura según el tipo del valor que traiga el estado, sin comando
-  inventado, pero tampoco se lee su definición para saber si es escribible,
-  su rango o sus valores; y si no trae atributos, cae a `unknown`, que el
-  perfil de familia recoge como capacidad extra y ambas vistas pintan en la
-  sección «Capacidades extra» con su código, en solo lectura
-  (`Familias.swift`, `capacidadesExtra` en iOS y Mac): el aviso que pide
-  Andres ya existe, aunque también lista las capacidades internas
-  (`healthCheck`, `refresh`…) que el proveedor marca `unknown`. La prueba de
-  fuego —comprar mañana algo nuevo y usarlo sin actualización— se cumple para
-  leerlo y para las capacidades ya mapeadas, no para controlarlo si su
-  capacidad de control es nueva.
+  `GET /capabilities/{capabilityId}/{capabilityVersion}`; solo existe la
+  versión 1). **Cierre ORM local el 2027-01-01, pendiente de push, sobre
+  `256a9f8`** (las salidas numeradas de enchufe múltiple del árbol local
+  anterior ya entraron en la cabeza `87ffeec`, no se duplican): el listado
+  conserva la versión declarada de cada capacidad y, tras el estado, se
+  pide la definición oficial de cada capacidad presente no mapeada a mano
+  (más las de rango impuesto: temperatura de blanco, ventilador y
+  consignas), una vez por sesión y cacheada por id/versión, de mejor
+  esfuerzo y sin reintentar en cada refresco lo que ya falló, para no
+  quemar cuota del plan. Con la definición, una capacidad desconocida se
+  mapea con los valores de su `enum` (los del argumento del `setter` si
+  son más estrechos), su rango `minimum`/`maximum` y escritura solo si la
+  definición declara un `setter` de un argumento para ese atributo
+  —nunca deducido del nombre y nunca en lo sensible
+  (cerradura/alarma/seguridad/códigos), que exige confirmación expresa—;
+  sin definición sigue genérica de solo lectura según el estado. Lo que
+  no trae estado que enseñar cae a `unknown` y el supercomponente iOS/Mac
+  ya lo avisa en «Capacidades extra» con el nombre que declara la
+  definición; las internas (`healthCheck`, `refresh`, `configuration`,
+  `ocf`, `execute`, `custom.error`) ya no contaminan ese aviso y quedan
+  solo en el payload crudo. La prueba de fuego —comprar mañana algo nuevo
+  y usarlo sin actualización— se cumple para leerlo, avisarlo y
+  controlarlo si su definición declara el `setter`; si el control va por
+  comandos enumerados sin `setter` (tipo `alarm`) o la definición no se
+  puede pedir, queda en solo lectura avisada, sin inventar payload.
 - **Correspondencia capacidad nativa → nombre unificado** (tal como está en
   `mapDevice`/`resolve`/`genericCommand` de `SmartThings.swift`; el código
   unificado conserva componente:capacidad:atributo como correspondencia con
@@ -1275,13 +1285,13 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
   |---|---|---|
   | `switch` (`switch`; `on`/`off`) | `power`, con canal numerado si varios componentes declaran `switch` (regleta/enchufe múltiple; cierre local de esta pasada) | `on`/`off` por salida |
   | `switchLevel` (`level`; `setLevel`) | `brightness` | 0–100 |
-  | `colorTemperature` (`colorTemperature`; `setColorTemperature`) | `colorTemperature` | Kelvin; el código impone 2200–6500 sin que el estado lo declare |
+  | `colorTemperature` (`colorTemperature`; `setColorTemperature`) | `colorTemperature` | Kelvin; rango de la definición oficial si se pudo pedir, 2200–6500 impuesto solo como respaldo |
   | `colorControl` (`hue`/`saturation`/`color`; `setColor`) | `color` (#RRGGBB) | tono y saturación 0–100 % |
   | `temperatureMeasurement` / `relativeHumidityMeasurement` / `battery` | `temperature` / `humidity` / `battery` | unidad del estado o °C/% por defecto |
   | `powerMeter` / `energyMeter` / `voltageMeasurement` / `currentMeasurement` | `energy` (potencia/consumo/tensión/corriente) | unidad del estado o W/kWh/V/A |
   | `lock` (`lock`; `lock`/`unlock`, con confirmación) | `lock` | `locked`/`unlocked` |
   | `windowShadeLevel` (`shadeLevel`; `setShadeLevel`) y `windowShade` (estado `open`/`closed`…) | `cover` | 0–100 (0 cerrada, 100 abierta); escribible solo si declara `windowShadeLevel`, a la que va la escritura y de la que se relee la confirmación; solo `windowShade` se enseña sin escribir y sin duplicar si el componente declara ambas |
-  | `fanSpeed` (`fanSpeed`; `setFanSpeed`) | `fan` | el código impone 0–4 sin que el estado lo declare |
+  | `fanSpeed` (`fanSpeed`; `setFanSpeed`) | `fan` | rango de la definición oficial si se pudo pedir, 0–4 impuesto solo como respaldo |
   | `videoCamera`/`videoStream`/`imageCapture` | `camera` (sin ajustes) | directo solo si el estado trae URL HTTPS |
   | `thermostat*` (consigna calefacción/refrigeración, modo, estado) | `thermostat` | consigna impuesta 5–35; modos solo si `supportedThermostatModes` viene en el estado |
   | `presenceSensor` (`presence`) | `presence` | `present`/`not present` |
@@ -1289,8 +1299,8 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
   | `motionSensor`/`contactSensor`/`waterSensor`/`smokeDetector`/`carbonMonoxideDetector` | `genericBool` de solo lectura por atributo | `active`/`open`/`wet`/`detected`… |
   | `audioVolume` (`volume`; `setVolume`), `audioMute` (`mute`; `mute`/`unmute`) | `genericNumber`/`genericEnum` escribibles | volumen 0–100; `muted`/`unmuted` |
   | `thermostatFanMode`, `airConditionerMode`, `airConditionerFanMode` | `genericEnum` escribible | valores de `supportedThermostatFanModes`/`supportedAcModes`/`supportedAcFanModes` si vienen |
-  | cualquier otra capacidad | `genericBool`/`genericNumber`/`genericEnum` de solo lectura, o `unknown` si no trae atributos | sin rango ni comando: no se inventa |
-  | `healthCheck`/`refresh`/`configuration`/`ocf`/`execute`/`custom.error` | `unknown` (interna, no se pinta) | — |
+  | cualquier otra capacidad | `genericBool`/`genericNumber`/`genericEnum` desde su definición oficial (enum, rango y `setter` declarado; sensible nunca escribible), o `unknown` avisado en «Capacidades extra» si no trae estado | sin definición: solo lectura según el estado, sin rango ni comando inventados |
+  | `healthCheck`/`refresh`/`configuration`/`ocf`/`execute`/`custom.error` | interna: solo payload crudo, no se pinta ni como capacidad extra | — |
 
 | Función de la app SmartThings | Qué hace | ¿Se puede aquí? | Estado verificado contra el código | Qué falta |
 |---|---|---|---|---|
@@ -1302,17 +1312,17 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
 | Grupos de iluminación | Agrupar bombillas/luces y controlarlas juntas | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún grupo leído ni escrito en `SmartThings.swift` | Solo con vía constatada; no enviar uno a uno fingiendo grupo |
 | Encender y apagar | Luz, enchufe, TV, electrodoméstico o aire desde cualquier sitio | Cuenta en la nube, solo si declara `switch` | **Hecho en código, con cierre local el 2027-01-01 pendiente de integrar.** Capacidad `power` por componente e interruptor en el supercomponente de familia (iOS y Mac); escritura `switch.on/off` con relectura de confirmación (`perform`, `accionPendiente`). Antes, una regleta o enchufe múltiple enseñaba varios «Encendido» sin distinguir y tocar cualquiera escribía siempre en el primer componente `switch` y confirmaba contra cualquier salida. Ahora cada salida declarada es un canal numerado («Canal 1», «Canal 2»… en el supercomponente iOS y Mac, que ya pintaba canales), la escritura va al componente de ese canal, un canal no declarado se rechaza sin tocar otra salida y la confirmación se relee solo de esa salida; con una sola salida, sin canal, como siempre. Sin payload nuevo: es el mismo comando `switch.on/off` en el componente que la cuenta declara | Integrar el cierre, compilar y probar con cuenta y regleta/enchufe múltiple reales; el nombre de cada salida es su número de canal, no una etiqueta de la cuenta |
 | Brillo | Regular intensidad de luces y dimmers | Cuenta en la nube, solo si declara `switchLevel` | **Hecho en código.** `brightness` 0–100 y deslizador en la hoja de luz; escritura `switchLevel.setLevel` acotada a 0–100 | Probar con luz real; transición gradual de la oficial: no está |
-| Temperatura de blanco | Blanco cálido a frío según la lámpara | Cuenta en la nube, solo si declara `colorTemperature` | **Parcial.** Deslizador y escritura `setColorTemperature` en Kelvin, pero el rango 2200–6500 lo impone el cliente: el estado no declara el rango de cada luz y la definición de la capacidad no se pide | Leer el rango de la definición de la capacidad o del dispositivo; no enseñar un rango inventado como si fuera el de la luz |
-| Color | Elegir color en luces RGB | Cuenta en la nube, solo si declara `colorControl` | **Hecho en código.** Antes el selector del supercomponente enviaba #RRGGBB y el proveedor solo aceptaba «tono,saturación», así que aplicar color fallaba siempre, y el color actual llegaba como «tono,saturación» y el selector no arrancaba en él. Ahora el proveedor convierte #RRGGBB a tono/saturación 0–100 para `colorControl.setColor` (sin inventar payload: es el comando ya existente) y enseña el color actual en #RRGGBB, del atributo `color` si viene en hex o convertido desde tono/saturación | Compilar y probarlo con una luz RGB real; un color oscuro o gris elegido manda solo tono/saturación: el brillo sigue siendo `switchLevel`, como en Samsung |
+| Temperatura de blanco | Blanco cálido a frío según la lámpara | Cuenta en la nube, solo si declara `colorTemperature` | **Parcial.** Deslizador y escritura `setColorTemperature` en Kelvin, y el rango sale de la definición oficial de la capacidad si se pudo pedir (cierre ORM local pendiente de push), con 2200–6500 impuesto solo como respaldo; la definición es genérica de la capacidad, no el rango exacto de cada luz | Probar con luz real si el rango genérico ofrece valores que la luz rechaza; rango por dispositivo solo con vía constatada |
+| Color | Elegir color en luces RGB | Cuenta en la nube, solo si declara `colorControl` | **Hecho en código, con cierre local el 2027-01-01 pendiente de push.** Antes el selector del supercomponente enviaba #RRGGBB y el proveedor solo aceptaba «tono,saturación», así que aplicar color fallaba siempre, y el color actual llegaba como «tono,saturación» y el selector no arrancaba en él. Ahora el proveedor convierte #RRGGBB a tono/saturación 0–100 para `colorControl.setColor` (sin inventar payload: es el comando ya existente) y enseña el color actual en #RRGGBB, del atributo `color` si viene en hex o convertido desde tono/saturación | Subir el cierre, compilar y probarlo con una luz RGB real; un color oscuro o gris elegido manda solo tono/saturación: el brillo sigue siendo `switchLevel`, como en Samsung |
 | Energía en tiempo real | Potencia, consumo acumulado, tensión y corriente de enchufes y electrodomésticos con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `powerMeter`/`energyMeter`/`voltageMeasurement`/`currentMeasurement` a filas de energía del supercomponente con la unidad del estado; lo no declarado no se enseña | Probar con enchufe/electrodoméstico real y comprobar unidades por modelo |
 | SmartThings Energy | Historial y coste por periodos, modo ahorro con IA y programación en horas valle | Servicio de la oficial; no consta vía en el código | **Ausente.** Ni historial de la cuenta ni tarifa ni ahorro: solo la energía instantánea de la fila anterior | No presentar lo instantáneo como Energy; solo con vía constatada |
 | Sensores de clima y batería | Temperatura, humedad y nivel de batería | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `temperatureMeasurement`/`relativeHumidityMeasurement`/`battery` en el supercomponente, con unidad del estado | Probar con sensor real; historial/gráficas de la oficial: no están |
 | Sensores de seguridad y presencia | Contacto, movimiento, humo, CO, agua y presencia | Cuenta en la nube, solo si el estado los trae | **Parcial.** Presencia tipada («hay alguien/sin nadie»); el resto cae a interruptores genéricos de solo lectura por atributo, con título crudo tipo «Main:motionSensor:motion» en «Más controles» y sin distinguir el atributo principal de los secundarios. Sin avisos (fila de notificaciones) | Nombre legible por capacidad/atributo sin cambiar el código enviado y solo el atributo principal; probar con sensores reales |
 | Cerradura | Bloquear y desbloquear desde cualquier sitio | Cuenta en la nube, solo si declara `lock` | **Hecho en código.** Capacidad `lock` escribible con confirmación sensible en el supercomponente y segunda confirmación en el proveedor (`accionSensibleSinConfirmar` si no viene confirmada); escritura `lock.lock/unlock` y relectura | Probar con cerradura real; el interruptor genérico «Cerrada» es la forma actual de enseñarlo |
 | Códigos y usuarios de cerradura | Códigos de acceso, usuarios y registro de aperturas | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** `lockCodes` y afines no se mapean: entrarían como genérico de solo lectura o `unknown` | Nunca sin vía y confirmación expresa; mientras, en la oficial |
-| Persiana y cortina | Abrir, cerrar, parar, posición y posición marcada | Cuenta en la nube, solo si declara persiana | **Parcial.** Antes la escritura iba siempre a `windowShade.setShadeLevel`, comando que no vive ahí (`windowShade` solo declara abrir/cerrar/pausar y su estado en texto; `setShadeLevel` y el atributo `shadeLevel` 0–100 son de `windowShadeLevel`, según la referencia oficial), así que el deslizador fallaba también en las que solo declaran el nivel, la confirmación se releía de la capacidad equivocada y declarar ambas duplicaba la persiana. Ahora la posición se escribe y se confirma en `windowShadeLevel` solo si el dispositivo la declara, sin duplicar; solo `windowShade` se enseña sin escribir, con posición únicamente en los extremos que su estado afirma (abierta/cerrada). Abrir/cerrar/parar (`windowShade.open/close/pause`) y la posición marcada (`windowShadePreset`) siguen sin ofrecerse: no hay acción común de abrir/cerrar en el supercomponente | Ofrecer abrir/cerrar/parar y posición marcada solo si los declara, con acción común; probar con motor real y sentido del porcentaje |
-| Termostato y aire acondicionado | Consigna, modo, ventilador y temperatura actual | Cuenta en la nube, solo si declara termostato/aire | **Parcial.** Consigna con rango impuesto 5–35 (el estado no declara el de cada aparato), escritura a calefacción si existe esa capacidad y si no a refrigeración, modos solo si `supportedThermostatModes` viene en el estado y con el valor crudo en el selector; modo de ventilador y modos de aire como genéricos escribibles con título crudo y valores de `supported*` si vienen | Rango y modos desde la definición de la capacidad, nombres legibles y consigna de aire sin preferir calefacción a ciegas; probar con termostato y aire reales |
-| Ventilador | Encender, apagar y velocidad | Cuenta en la nube, solo si declara `fanSpeed` | **Parcial.** Velocidad con rango impuesto 0–4 y encendido por `switch`; si el ventilador declara otro máximo, el deslizador miente | Rango desde la definición de la capacidad; probar con ventilador real |
+| Persiana y cortina | Abrir, cerrar, parar, posición y posición marcada | Cuenta en la nube, solo si declara persiana | **Parcial, con cierre local el 2027-01-01 pendiente de push.** Antes la escritura iba siempre a `windowShade.setShadeLevel`, comando que no vive ahí (`windowShade` solo declara abrir/cerrar/pausar y su estado en texto; `setShadeLevel` y el atributo `shadeLevel` 0–100 son de `windowShadeLevel`, según la referencia oficial), así que el deslizador fallaba también en las que solo declaran el nivel, la confirmación se releía de la capacidad equivocada y declarar ambas duplicaba la persiana. Ahora la posición se escribe y se confirma en `windowShadeLevel` solo si el dispositivo la declara, sin duplicar; solo `windowShade` se enseña sin escribir, con posición únicamente en los extremos que su estado afirma (abierta/cerrada). Abrir/cerrar/parar (`windowShade.open/close/pause`) y la posición marcada (`windowShadePreset`) siguen sin ofrecerse: no hay acción común de abrir/cerrar en el supercomponente | Ofrecer abrir/cerrar/parar y posición marcada solo si los declara, con acción común; probar con motor real y sentido del porcentaje |
+| Termostato y aire acondicionado | Consigna, modo, ventilador y temperatura actual | Cuenta en la nube, solo si declara termostato/aire | **Parcial.** Consigna con rango de la definición oficial de la consigna si se pudo pedir (cierre ORM local pendiente de push) y 5–35 impuesto solo como respaldo, escritura a calefacción si existe esa capacidad y si no a refrigeración, modos solo si `supportedThermostatModes` viene en el estado y con el valor crudo en el selector; modo de ventilador y modos de aire como genéricos escribibles con título crudo y valores de `supported*` si vienen | Rango y modos desde la definición de la capacidad, nombres legibles y consigna de aire sin preferir calefacción a ciegas; probar con termostato y aire reales |
+| Ventilador | Encender, apagar y velocidad | Cuenta en la nube, solo si declara `fanSpeed` | **Parcial.** Velocidad con rango de la definición oficial si se pudo pedir (cierre ORM local pendiente de push), 0–4 impuesto solo como respaldo, y encendido por `switch` | Probar con ventilador real si su máximo difiere del genérico de la definición |
 | Electrodomésticos (lavadora, secadora, lavavajillas, horno) | Programa, fase, tiempo restante, arrancar, pausar y reanudar | Cuenta en la nube, solo lo declarado | **Parcial.** Programa, fase y compartimentos se leen y se enseñan en el supercomponente, pero `canPause`/`canResume` se ponen a verdadero siempre y los botones Pausar/Reanudar envían acciones que el proveedor no mapea (`pauseAppliance` cae en «acción no mapeada»): botones que fallan. Cambiar programa y arrancar: ausentes. El tiempo de fin se usa como fase de respaldo, no como tiempo restante | No enseñar Pausar/Reanudar sin comando declarado que los respalde; programa/arranque solo con capacidades y confirmación constatadas; probar con electrodoméstico real |
 | Frigorífico y compartimentos | Temperatura actual y consigna de frigorífico/congelador | Cuenta en la nube, solo si declara compartimentos | **Parcial.** La temperatura actual por componente se enseña; la consigna se lee y se marca escribible si viene, pero ninguna pantalla la ofrece y `setCompartmentTemperature` no está mapeado en el proveedor | Consigna en el supercomponente solo si el compartimento la declara, con su rango real; probar con frigorífico real |
 | TV y altavoz: volumen y silencio | Volumen y silencio de TV, barra de sonido y altavoces | Cuenta en la nube, solo si declara `audioVolume`/`audioMute` | **Parcial.** Volumen 0–100 como deslizador «Volumen» y escritura `audioVolume.setVolume`; silencio como genérico escribible con título crudo y valores `muted`/`unmuted` sin traducir, escritura `audioMute.mute/unmute` | Título y valores legibles sin cambiar lo enviado; probar con TV/altavoz real |
@@ -1332,7 +1342,7 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
 | Modos y seguridad de la ubicación | Modo Casa/Ausente/Noche y armado de seguridad | Cuenta en la nube; exige `x:locations:*` y ámbito de seguridad, no pedidos | **Ausente.** Ningún modo ni estado de armado leído ni cambiado | Solo con ámbitos constatados y confirmación sensible |
 | Voz y plataformas de terceros | Bixby, Alexa y Google Assistant desde la oficial | Cuentas/plataformas de terceros; no consta aquí | **Fuera de alcance** (nada de asistentes de voz, Andres 2027-01-01). Ninguna configuración de voz en el cliente | No prometerlo: se configura en la oficial |
 | Robot aspirador Samsung | Limpiar, pausar, volver a la base y modos de limpieza | Cuenta en la nube, solo códigos declarados | **Parcial.** No hay mapeo a la capacidad de aspirador del supercomponente: el robot entra por `switch` y genéricos de solo lectura según el estado, sin empezar/pausar/base constatados | Mapear solo capacidades de robot declaradas con comandos constatados; probar con robot real |
-| Capacidades nuevas o desconocidas | Un producto nuevo funciona en la oficial sin actualizarla, por sus capacidades declaradas | Cuenta en la nube; la API declara la definición de cada capacidad aparte del estado | **Parcial.** Lo desconocido con atributos entra genérico de solo lectura con su valor y unidad, sin comando inventado; pero no se pide la definición de la capacidad (rango, enumerados, comandos, escribible) y varios rangos conocidos se imponen en el cliente (temperatura de blanco, consigna, ventilador). Lo que cae a `unknown` sí se avisa ya en «Capacidades extra» (iOS y Mac), aunque la lista incluye también capacidades internas (`healthCheck`, `refresh`…) | Pedir la definición de cada capacidad presente y mapear desde ella; sacar las internas del aviso de extra. Es el hueco ORM central de la marca |
+| Capacidades nuevas o desconocidas | Un producto nuevo funciona en la oficial sin actualizarla, por sus capacidades declaradas | Cuenta en la nube; la API declara la definición de cada capacidad aparte del estado | **Parcial, con cierre ORM local el 2027-01-01 pendiente de push.** Se pide `GET capabilities/{id}/{version}` de cada capacidad presente no mapeada a mano (versión del listado, caché por sesión, mejor esfuerzo sin quemar cuota) y lo desconocido se mapea desde ella: valores del `enum` —los del argumento del `setter` si son más estrechos—, rango declarado y escritura solo con `setter` de un argumento declarado, nunca en lo sensible; sin definición, genérico de solo lectura. Lo sin estado se avisa en «Capacidades extra» (iOS y Mac) con el nombre de la definición y las internas ya no contaminan el aviso. Rangos de blanco/ventilador/consigna desde la definición con respaldo impuesto | Subir el cierre, compilar y probarlo con un dispositivo de capacidad no mapeada y cuenta real; comandos enumerados sin `setter` y definiciones no pedibles quedan en solo lectura avisada. Identidad/plan siguen bloqueando la prueba |
 | Cuota del plan de API | Consumo mensual de llamadas del plan y su límite | Cuenta en la nube con plan de pago | **Cliente sin interfaz.** El cliente cuenta llamadas por mes, corta al llegar al límite configurado (100.000 por defecto) y recomienda intervalo de sondeo según consumo, pero ninguna pantalla enseña la cuota y el sondeo real es fijo cada 300 s sin usar esa recomendación | Enseñar consumo/límite en ajustes y sondear según cuota; el límite real es el del plan contratado, no el valor por defecto |
 
 ### Conteo SmartThings (40 funciones)
@@ -1351,7 +1361,8 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
   TV/altavoz volumen y silencio (silencio crudo), cámara en directo (solo
   si el estado trae URL), estado en tiempo real (sondeo fijo sin eventos),
   robot aspirador (sin mapeo de aspirador) y capacidades nuevas o
-  desconocidas (genérico de solo lectura sin definición ni aviso).
+  desconocidas (definición oficial pedida y aviso de extra en el cierre
+  local pendiente de push; sin verificar con cuenta real).
 - **Cliente sin interfaz (2):** escenas ejecutables (listadas y ejecutables
   en el cliente, sin pantalla y sin ámbito de lectura pedido) y cuota del
   plan (contada en el cliente, sin pantalla ni sondeo según cuota).
@@ -1364,17 +1375,19 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
 
 ### Siguiente paso de mayor valor en SmartThings
 
-Integrar lo de esta pasada (salidas múltiples de enchufe/regleta en
-`SmartThings.swift`, con esta sección de matriz), compilar en Xcode y
-probarlo con la cuenta y una regleta o enchufe múltiple reales de Andres,
-comprobando de paso si su cuenta puede conectar hoy (identidad y plan) o
-sigue bloqueada como dice la pantalla. El siguiente cierre sin inventar
-payload es la fila de cliente sin interfaz:
-pedir `r:scenes:*` y ofrecer las escenas de la cuenta en pantalla propia por
-ubicación; después, no enseñar Pausar/Reanudar de electrodoméstico sin
-comando que los respalde. De fondo quedan la identidad/plan con callback
-HTTPS, leer la definición de cada capacidad para rangos y comandos reales
-y rutinas/notificaciones, sin vía constatada en el código.
+Color, persiana y salidas numeradas ya están en la cabeza; subir en commit
+independiente el cierre ORM de esta pasada (definición oficial de cada
+capacidad no mapeada, aviso de capacidades extra sin internas y rangos
+declarados, en `SmartThings.swift` con esta sección de matriz), compilar en
+Xcode y probarlo con la cuenta de Andres y un dispositivo de capacidad no
+mapeada, comprobando de paso si su cuenta puede conectar hoy (identidad y
+plan) o sigue bloqueada como dice la pantalla. El siguiente cierre sin
+inventar payload es la fila de cliente sin interfaz: pedir `r:scenes:*` y
+ofrecer las escenas de la cuenta en pantalla propia por ubicación; después,
+no enseñar Pausar/Reanudar de electrodoméstico sin comando que los
+respalde. De fondo quedan la identidad/plan con callback HTTPS y
+rutinas/notificaciones, sin vía constatada en el código. Siguiente marca
+de la matriz: **Ariston NET**.
 
 ### Fuentes SmartThings
 
@@ -1408,6 +1421,14 @@ las páginas abiertas, 2027-01-01):
   JavaScript y en esta pasada solo se comprobó su existencia y título, no el
   detalle de cada capacidad):
   https://developer.smartthings.com/docs/devices/capabilities/capabilities-reference
+- Documentación oficial de capacidades, comprobada el 2027-01-01 para el
+  cierre ORM (definición = atributos + comandos; solo versión 1; esquema
+  del valor con tipo, `enum` y `minimum`/`maximum`; argumentos de comando
+  con sus propias restricciones, más estrechas que las del atributo):
+  https://developer.smartthings.com/docs/devices/capabilities/
+  y capacidades personalizadas (`setter` que modifica el atributo y
+  comandos enumerados como alternativa):
+  https://developer.smartthings.com/docs/devices/capabilities/custom-capabilities
 - Referencia oficial Home API, comprobada el 2027-01-01 para la persiana
   (`windowShade`: comandos abrir/cerrar/pausar y estado en texto;
   `windowShadeLevel`: `setShadeLevel` y `shadeLevel` entero 0–100, 0 cerrada
