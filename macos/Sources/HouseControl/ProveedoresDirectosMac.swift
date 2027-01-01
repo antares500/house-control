@@ -899,7 +899,7 @@ struct VistaMarcaProveedoraMac: View {
     private func cambiarEncendido(
         _ dispositivo: ProviderDevice, encendido: Bool
     ) {
-        if marca == .fourHeat, encendido {
+        if dispositivo.familia == .caldera, encendido {
             encendidoPorConfirmar = dispositivo
             return
         }
@@ -1498,7 +1498,7 @@ struct VistaCasasProveedoresMac: View {
     private func pedirEncendido(
         _ dispositivo: ProviderDevice, encendido: Bool
     ) {
-        if dispositivo.provider == .fourHeat, encendido {
+        if dispositivo.familia == .caldera, encendido {
             encendidoPorConfirmar = dispositivo
             return
         }

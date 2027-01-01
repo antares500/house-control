@@ -426,3 +426,123 @@ public struct SirenState: Codable, Equatable, Sendable {
         self.duracionSegundos = duracionSegundos
     }
 }
+
+/// Capacidad que la cuenta declara y House Control aún no sabe
+/// interpretar: se conserva en solo lectura y se avisa en pantalla con
+/// su código y tipo, nunca se oculta ni se le inventa un comando. Es la
+/// salida genérica para un producto o un registro nuevo (p. ej. un
+/// filemap 4HEAT sin confirmar).
+public struct CapacidadExtra: Codable, Equatable, Sendable {
+    public var codigo: String
+    public var tipo: String
+    public init(codigo: String, tipo: String) {
+        self.codigo = codigo
+        self.tipo = tipo
+    }
+}
+
+/// Medida técnica de una caldera tal como la declara su cuenta:
+/// presión, temperatura de humos, depresión, ACS/buffer o la que sea,
+/// con su código, valor y unidad. Sin código conocido no se le pone
+/// nombre inventado: se enseña el código declarado.
+public struct MedidaTecnicaCaldera: Codable, Equatable, Sendable {
+    public var codigo: String
+    public var valor: Double?
+    public var unidad: String?
+    public init(codigo: String, valor: Double? = nil,
+                unidad: String? = nil) {
+        self.codigo = codigo
+        self.valor = valor
+        self.unidad = unidad
+    }
+}
+
+/// Especificación de la familia caldera como tipo completo, no como
+/// variante de termostato: combustión (encendida, estado, alarma o
+/// bloqueo), consigna principal con su rango declarado, nivel de
+/// potencia de combustión con su rango o sus valores declarados,
+/// circuitos de agua (calefacción, ACS/tanque, zona) y medidas
+/// técnicas. Cada campo existe solo si la cuenta lo declara; lo no
+/// declarado queda nil/vacío y la interfaz no ofrece ese control ni
+/// enseña un rango inventado. No lleva acciones propias: escribir usa
+/// las acciones ya existentes (encendido confirmado, consigna, modo,
+/// circuito y genérico con el código declarado de potencia), sin
+/// inventar payload de ninguna marca.
+public struct EstadoCaldera: Codable, Equatable, Sendable {
+    /// Encendido declarado (ignición/extinción), no «en marcha»: una
+    /// caldera encendida puede estar en espera, encendiendo o enfriando.
+    public var encendida: Bool?
+    /// Estado de funcionamiento tal como lo nombra la cuenta
+    /// (encendiendo, en marcha, bloqueo, enfriando…), si lo declara.
+    public var estado: String?
+    public var temperaturaActual: Double?
+    public var unidadTemperatura: String?
+    /// Consigna principal (ambiente en estufa de aire, agua en hydro).
+    public var consigna: Double?
+    /// Rango de la consigna solo si la cuenta lo declara.
+    public var rangoConsigna: ClosedRange<Double>?
+    public var modo: String?
+    public var modos: [String]
+    /// Nivel de potencia de combustión: código declarado por la marca
+    /// (papel `powerLevel` en 4HEAT), valor numérico o texto, rango o
+    /// valores declarados (p. ej. 1–5/Auto) y si se puede escribir.
+    public var potenciaCodigo: String?
+    public var potenciaValor: Double?
+    public var potenciaTexto: String?
+    public var potenciaRango: ClosedRange<Double>?
+    public var potenciaValores: [String]
+    public var potenciaEscribible: Bool
+    /// Alarma o bloqueo declarado, en solo lectura: desbloquear exige
+    /// una vía constatada de la marca y nunca se deduce de este dato.
+    public var alarma: Bool?
+    public var alarmaTexto: String?
+    /// Circuitos de agua declarados (calefacción, ACS/tanque, zona).
+    public var circuitos: [ClimateCircuitState]
+    /// Medidas técnicas declaradas (presión, humos, ACS/buffer…).
+    public var medidasTecnicas: [MedidaTecnicaCaldera]
+    public init(encendida: Bool? = nil, estado: String? = nil,
+                temperaturaActual: Double? = nil,
+                unidadTemperatura: String? = nil,
+                consigna: Double? = nil,
+                rangoConsigna: ClosedRange<Double>? = nil,
+                modo: String? = nil, modos: [String] = [],
+                potenciaCodigo: String? = nil,
+                potenciaValor: Double? = nil,
+                potenciaTexto: String? = nil,
+                potenciaRango: ClosedRange<Double>? = nil,
+                potenciaValores: [String] = [],
+                potenciaEscribible: Bool = false,
+                alarma: Bool? = nil, alarmaTexto: String? = nil,
+                circuitos: [ClimateCircuitState] = [],
+                medidasTecnicas: [MedidaTecnicaCaldera] = []) {
+        self.encendida = encendida
+        self.estado = estado
+        self.temperaturaActual = temperaturaActual
+        self.unidadTemperatura = unidadTemperatura
+        self.consigna = consigna
+        self.rangoConsigna = rangoConsigna
+        self.modo = modo
+        self.modos = modos
+        self.potenciaCodigo = potenciaCodigo
+        self.potenciaValor = potenciaValor
+        self.potenciaTexto = potenciaTexto
+        self.potenciaRango = potenciaRango
+        self.potenciaValores = potenciaValores
+        self.potenciaEscribible = potenciaEscribible
+        self.alarma = alarma
+        self.alarmaTexto = alarmaTexto
+        self.circuitos = circuitos
+        self.medidasTecnicas = medidasTecnicas
+    }
+
+    /// Si hay algo que enseñar: una caldera sin ninguna capacidad
+    /// declarada no enseña una sección vacía; sus capacidades extra,
+    /// si las hay, se avisan aparte.
+    public var tieneContenido: Bool {
+        encendida != nil || estado != nil || temperaturaActual != nil
+            || consigna != nil || modo != nil || !modos.isEmpty
+            || potenciaCodigo != nil || alarma != nil
+            || alarmaTexto != nil || !circuitos.isEmpty
+            || !medidasTecnicas.isEmpty
+    }
+}

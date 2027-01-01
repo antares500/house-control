@@ -930,7 +930,7 @@ struct VistaMarcaProveedora: View {
     private func cambiarEncendido(
         _ dispositivo: ProviderDevice, encendido: Bool
     ) {
-        if marca == .fourHeat, encendido {
+        if dispositivo.familia == .caldera, encendido {
             encendidoPorConfirmar = dispositivo
             return
         }

@@ -256,6 +256,15 @@ public struct PerfilDispositivo: Equatable, Sendable {
                             rango: ClosedRange<Double>?, modo: String?,
                             modos: [String])?
     public let circuitos: [ClimateCircuitState]
+    /// Caldera como tipo completo (combustión, potencia, alarma,
+    /// circuitos de agua y medidas técnicas), derivada de las
+    /// capacidades presentes solo si la familia es caldera. Nil en
+    /// cualquier otra familia y también si la caldera no declara
+    /// ninguna capacidad que enseñar.
+    public let caldera: EstadoCaldera?
+    /// Capacidades declaradas que aún no se saben interpretar: se
+    /// conservan y se avisan en pantalla, no se descartan en silencio.
+    public let capacidadesExtra: [CapacidadExtra]
     public let cerradura: (cerrada: Bool?, escribible: Bool)?
     public let persiana: (posicion: Double?, rango: ClosedRange<Double>,
                           escribible: Bool)?
@@ -277,7 +286,8 @@ public struct PerfilDispositivo: Equatable, Sendable {
     public let sensores: [(codigo: String, valor: Double?, unidad: String?)]
 
     public init(dispositivo: ProviderDevice) {
-        familia = dispositivo.familia
+        let familiaDispositivo = dispositivo.familia
+        familia = familiaDispositivo
         canales = dispositivo.canalesEncendido
         var brillo: (ClosedRange<Double>, Double?)?
         var temperaturaColor: (ClosedRange<Double>, Double?)?
@@ -304,6 +314,34 @@ public struct PerfilDispositivo: Equatable, Sendable {
         var volumen: (String, Double?, ClosedRange<Double>?, Bool)?
         var genericos: [Capability] = []
         var sensores: [(String, Double?, String?)] = []
+        var capacidadesExtra: [CapacidadExtra] = []
+        // Papeles de caldera que llegan como genéricos con su código
+        // declarado (en 4HEAT, los papeles del filemap: `powerLevel` y
+        // `alarm`): se agrupan en la especificación de caldera en vez
+        // de quedar como controles crudos en «Más controles». Solo con
+        // código exacto conocido; cualquier otro registro sigue
+        // genérico o extra, sin nombre inventado.
+        var potenciaCodigo: String?
+        var potenciaValor: Double?
+        var potenciaTexto: String?
+        var potenciaRango: ClosedRange<Double>?
+        var potenciaValores: [String] = []
+        var potenciaEscribible = false
+        var alarmaCaldera: Bool?
+        var alarmaTextoCaldera: String?
+        var estadoCalderaTexto: String?
+        func esCodigoPotencia(_ codigo: String) -> Bool {
+            ["powerlevel", "power_level", "nivelpotencia",
+             "nivel_potencia", "potencia"].contains(codigo.lowercased())
+        }
+        func esCodigoAlarma(_ codigo: String) -> Bool {
+            ["alarm", "alarma", "bloqueo", "block"]
+                .contains(codigo.lowercased())
+        }
+        func esCodigoEstado(_ codigo: String) -> Bool {
+            ["state", "estado", "status", "operatingstate",
+             "operating_state"].contains(codigo.lowercased())
+        }
 
         for capacidad in dispositivo.capabilities {
             switch capacidad {
@@ -361,9 +399,51 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 where codigo.lowercased().contains("volume")
                     || codigo.lowercased().contains("volumen"):
                 volumen = (codigo, valor, rango, escribible)
+            case .genericNumber(let codigo, let valor, let rango,
+                                _, let escribible)
+                where familiaDispositivo == .caldera
+                    && esCodigoPotencia(codigo):
+                potenciaCodigo = codigo
+                potenciaValor = valor
+                potenciaRango = rango
+                potenciaEscribible = escribible
+            case .genericEnum(let codigo, let valor, let valores,
+                              let escribible)
+                where familiaDispositivo == .caldera
+                    && esCodigoPotencia(codigo):
+                potenciaCodigo = codigo
+                potenciaTexto = valor
+                potenciaValores = valores
+                potenciaEscribible = escribible
+            case .genericBool(let codigo, let valor, let escribible)
+                where familiaDispositivo == .caldera && !escribible
+                    && esCodigoAlarma(codigo):
+                // Solo lectura: una alarma escribible podría ser el
+                // desbloqueo de la marca y se queda en genéricos con
+                // su confirmación, no se convierte en dato.
+                alarmaCaldera = valor
+            case .genericEnum(let codigo, let valor, _, let escribible)
+                where familiaDispositivo == .caldera && !escribible
+                    && esCodigoAlarma(codigo):
+                alarmaTextoCaldera = valor
+            case .genericText(let codigo, let valor, let escribible)
+                where familiaDispositivo == .caldera && !escribible
+                    && esCodigoAlarma(codigo):
+                alarmaTextoCaldera = valor
+            case .genericEnum(let codigo, let valor, _, let escribible)
+                where familiaDispositivo == .caldera && !escribible
+                    && esCodigoEstado(codigo):
+                estadoCalderaTexto = valor
+            case .genericText(let codigo, let valor, let escribible)
+                where familiaDispositivo == .caldera && !escribible
+                    && esCodigoEstado(codigo):
+                estadoCalderaTexto = valor
             case .genericBool, .genericNumber, .genericEnum, .genericText:
                 genericos.append(capacidad)
-            case .sensorHistory, .energyHistory, .unknown:
+            case .unknown(let codigo, let tipo, _):
+                capacidadesExtra.append(
+                    CapacidadExtra(codigo: codigo, tipo: tipo))
+            case .sensorHistory, .energyHistory:
                 break
             }
         }
@@ -392,6 +472,43 @@ public struct PerfilDispositivo: Equatable, Sendable {
         self.volumen = volumen
         self.genericos = genericos
         self.sensores = sensores
+        self.capacidadesExtra = capacidadesExtra
+        if familiaDispositivo == .caldera {
+            var estado = EstadoCaldera()
+            estado.encendida =
+                dispositivo.canalesEncendido.first?.encendido
+            estado.estado = estadoCalderaTexto
+            if let termostato {
+                estado.temperaturaActual = termostato.0
+                estado.consigna = termostato.1
+                estado.rangoConsigna = termostato.2
+                estado.modo = termostato.3
+                estado.modos = termostato.4
+                if estado.temperaturaActual != nil {
+                    estado.unidadTemperatura = "°C"
+                }
+            }
+            if estado.temperaturaActual == nil, let temperatura {
+                estado.temperaturaActual = temperatura.0
+                estado.unidadTemperatura = temperatura.1
+            }
+            estado.potenciaCodigo = potenciaCodigo
+            estado.potenciaValor = potenciaValor
+            estado.potenciaTexto = potenciaTexto
+            estado.potenciaRango = potenciaRango
+            estado.potenciaValores = potenciaValores
+            estado.potenciaEscribible = potenciaEscribible
+            estado.alarma = alarmaCaldera
+            estado.alarmaTexto = alarmaTextoCaldera
+            estado.circuitos = circuitos
+            estado.medidasTecnicas = sensores.map {
+                MedidaTecnicaCaldera(codigo: $0.0, valor: $0.1,
+                                     unidad: $0.2)
+            }
+            self.caldera = estado.tieneContenido ? estado : nil
+        } else {
+            self.caldera = nil
+        }
     }
 
     public static func == (a: PerfilDispositivo, b: PerfilDispositivo) -> Bool {
@@ -399,5 +516,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
             && a.canales.count == b.canales.count
             && a.genericos == b.genericos
             && a.circuitos == b.circuitos
+            && a.caldera == b.caldera
+            && a.capacidadesExtra == b.capacidadesExtra
     }
 }

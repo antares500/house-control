@@ -49,6 +49,7 @@ struct VistaFamiliaDispositivo: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     encendido
+                    caldera
                     luz
                     camara
                     clima
@@ -56,6 +57,7 @@ struct VistaFamiliaDispositivo: View {
                     alarmaYMedia
                     resto
                     genericos
+                    capacidadesExtra
                 }
                 .padding(16)
             }
@@ -422,7 +424,7 @@ struct VistaFamiliaDispositivo: View {
                         encendido: canal.encendido
                     ) { valor in
                         pedir(.setPower(channel: canal.canal, isOn: valor),
-                              sensible: marca == .fourHeat && valor)
+                              sensible: perfil.familia == .caldera && valor)
                     }
                 }
             }
@@ -557,7 +559,7 @@ struct VistaFamiliaDispositivo: View {
     }
 
     @ViewBuilder private var clima: some View {
-        if let termostato = perfil.termostato {
+        if perfil.caldera == nil, let termostato = perfil.termostato {
             seccion("Clima") {
                 if let actual = termostato.actual {
                     filaDato(titulo: "Temperatura",
@@ -584,7 +586,7 @@ struct VistaFamiliaDispositivo: View {
                 }
             }
         }
-        if !perfil.circuitos.isEmpty {
+        if perfil.caldera == nil, !perfil.circuitos.isEmpty {
             seccion("Circuitos") {
                 ForEach(perfil.circuitos, id: \.id) { circuito in
                     VStack(alignment: .leading, spacing: 6) {
@@ -649,6 +651,188 @@ struct VistaFamiliaDispositivo: View {
                                 valor: formato(desplazamiento))
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /// Caldera como tipo completo: combustión, consigna, potencia,
+    /// alarma, circuitos de agua y medidas técnicas, solo lo que la
+    /// cuenta declara y con sus rangos declarados. Sin rango no hay
+    /// ajuste: se enseña el valor y se dice por qué, nunca un rango
+    /// inventado. El encendido sigue en su sección, con confirmación.
+    @ViewBuilder private var caldera: some View {
+        if let caldera = perfil.caldera {
+            seccion("Caldera") {
+                if let encendida = caldera.encendida {
+                    filaDato(titulo: "Encendido",
+                             valor: encendida ? "encendida" : "apagada")
+                }
+                if let estado = caldera.estado {
+                    filaDato(titulo: "Estado", valor: estado)
+                }
+                if caldera.alarma == true {
+                    filaDato(titulo: "Alarma",
+                             valor: "bloqueada o en alarma")
+                } else if caldera.alarma == false {
+                    filaDato(titulo: "Alarma", valor: "sin alarma")
+                }
+                if let alarmaTexto = caldera.alarmaTexto {
+                    filaDato(titulo: "Alarma", valor: alarmaTexto)
+                }
+                if let actual = caldera.temperaturaActual {
+                    filaDato(
+                        titulo: "Temperatura",
+                        valor: "\(formato(actual)) "
+                            + "\(caldera.unidadTemperatura ?? "°C")")
+                }
+                if let consigna = caldera.consigna,
+                   let rango = caldera.rangoConsigna {
+                    Stepper(value: Binding(
+                        get: { consigna },
+                        set: { ejecutar(.setThermostatTarget($0)) }),
+                        in: rango, step: 0.5) {
+                        Text(verbatim: "Consigna \(formato(consigna)) °C")
+                    }
+                    .disabled(ocupado)
+                } else if let consigna = caldera.consigna {
+                    filaDato(titulo: "Consigna",
+                             valor: "\(formato(consigna)) °C")
+                    Text(verbatim: "La cuenta no declara el rango de "
+                        + "la consigna: no se ofrece ajuste para no "
+                        + "inventarlo.")
+                        .font(.system(size: 13)).foregroundStyle(Theme.muted)
+                }
+                if !caldera.modos.isEmpty {
+                    Picker("Modo", selection: Binding(
+                        get: { caldera.modo ?? "" },
+                        set: { ejecutar(.setThermostatMode($0)) })) {
+                        ForEach(caldera.modos, id: \.self) {
+                            Text(verbatim: $0).tag($0)
+                        }
+                    }
+                    .disabled(ocupado)
+                } else if let modo = caldera.modo {
+                    filaDato(titulo: "Modo", valor: modo)
+                }
+                if let codigo = caldera.potenciaCodigo {
+                    if caldera.potenciaEscribible,
+                       !caldera.potenciaValores.isEmpty {
+                        Picker("Potencia", selection: Binding(
+                            get: { caldera.potenciaTexto ?? "" },
+                            set: {
+                                ejecutar(.genericEnum(
+                                    code: codigo, value: $0))
+                            })) {
+                            ForEach(caldera.potenciaValores, id: \.self) {
+                                Text(verbatim: $0).tag($0)
+                            }
+                        }
+                        .disabled(ocupado)
+                    } else if caldera.potenciaEscribible,
+                              let valor = caldera.potenciaValor,
+                              let rango = caldera.potenciaRango {
+                        Stepper(value: Binding(
+                            get: { valor },
+                            set: {
+                                ejecutar(.genericNumber(
+                                    code: codigo, value: $0))
+                            }),
+                            in: rango, step: 1) {
+                            Text(verbatim: "Potencia \(formato(valor))")
+                        }
+                        .disabled(ocupado)
+                    } else {
+                        filaDato(
+                            titulo: "Potencia",
+                            valor: caldera.potenciaTexto
+                                ?? caldera.potenciaValor.map(formato)
+                                ?? "—")
+                        if caldera.potenciaEscribible {
+                            Text(verbatim: "La cuenta no declara el "
+                                + "rango ni los niveles de potencia: "
+                                + "no se ofrece ajuste para no "
+                                + "inventarlo.")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
+                }
+                ForEach(caldera.circuitos, id: \.id) { circuito in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: circuito.name ?? circuito.id)
+                            .font(.system(size: 15, weight: .semibold))
+                        if let tipo = circuito.kind {
+                            filaDato(titulo: "Tipo", valor: tipo)
+                        }
+                        if let actual = circuito.currentTemperature {
+                            filaDato(titulo: "Temperatura",
+                                     valor: "\(formato(actual)) °C")
+                        }
+                        if let consigna = circuito.targetTemperature,
+                           circuito.writable,
+                           let rango = circuito.targetRange {
+                            Stepper(value: Binding(
+                                get: { consigna },
+                                set: {
+                                    ejecutar(.setCircuitTarget(
+                                        circuit: circuito.id, value: $0))
+                                }),
+                                in: rango, step: 0.5) {
+                                Text(verbatim: "Consigna "
+                                    + "\(formato(consigna)) °C")
+                            }
+                            .disabled(ocupado)
+                        } else if let consigna =
+                            circuito.targetTemperature {
+                            filaDato(titulo: "Consigna",
+                                     valor: "\(formato(consigna)) °C")
+                        }
+                        if circuito.writable,
+                           !circuito.availableModes.isEmpty {
+                            Picker("Modo", selection: Binding(
+                                get: { circuito.mode ?? "" },
+                                set: {
+                                    ejecutar(.setCircuitMode(
+                                        circuit: circuito.id, mode: $0))
+                                })) {
+                                ForEach(circuito.availableModes,
+                                        id: \.self) {
+                                    Text(verbatim: $0).tag($0)
+                                }
+                            }
+                            .disabled(ocupado)
+                        } else if let modo = circuito.mode {
+                            filaDato(titulo: "Modo", valor: modo)
+                        }
+                    }
+                }
+                ForEach(Array(caldera.medidasTecnicas.enumerated()),
+                        id: \.offset) { _, medida in
+                    if let valor = medida.valor {
+                        filaDato(titulo: tituloGenerico(medida.codigo),
+                                 valor: "\(formato(valor)) "
+                                     + "\(medida.unidad ?? "")")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Aviso de capacidades extra: lo que la cuenta declara y aún no
+    /// se sabe manejar se enseña con su código, en solo lectura, en
+    /// vez de desaparecer.
+    @ViewBuilder private var capacidadesExtra: some View {
+        if !perfil.capacidadesExtra.isEmpty {
+            seccion("Capacidades extra") {
+                Text(verbatim: "La cuenta declara estas capacidades "
+                    + "y House Control aún no sabe manejarlas. Se "
+                    + "conservan en solo lectura; el resto del "
+                    + "dispositivo funciona con lo declarado arriba.")
+                    .font(.system(size: 13)).foregroundStyle(Theme.muted)
+                ForEach(Array(perfil.capacidadesExtra.enumerated()),
+                        id: \.offset) { _, extra in
+                    filaDato(titulo: extra.codigo, valor: extra.tipo)
                 }
             }
         }
@@ -817,7 +1001,8 @@ struct VistaFamiliaDispositivo: View {
                                  valor: "\(formato(valor)) \(energia.unidad ?? "")")
                     }
                 }
-                if let temperatura = perfil.temperatura,
+                if perfil.caldera == nil,
+                   let temperatura = perfil.temperatura,
                    let valor = temperatura.valor {
                     filaDato(titulo: "Temperatura",
                              valor: "\(formato(valor)) \(temperatura.unidad ?? "°C")")
@@ -857,8 +1042,9 @@ struct VistaFamiliaDispositivo: View {
                             .disabled(ocupado)
                     }
                 }
-                ForEach(Array(perfil.sensores.enumerated()), id: \.offset) {
-                    _, sensor in
+                ForEach(Array((perfil.caldera == nil
+                    ? perfil.sensores : []).enumerated()),
+                        id: \.offset) { _, sensor in
                     if let valor = sensor.valor {
                         filaDato(titulo: sensor.codigo,
                                  valor: "\(formato(valor)) \(sensor.unidad ?? "")")

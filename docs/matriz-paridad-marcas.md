@@ -56,7 +56,7 @@
 | 7 | Tuya | Sección completa abajo, verificada contra la cabeza `06cef1e`; grabación y patrulla de cámara hechas en local el 2027-01-01, pendientes de push, de identidad de aplicación y de cuenta real |
 | 8 | SmartThings | Sección completa abajo, verificada contra la cabeza `64025a4`; color de luz hecho en local el 2027-01-01, pendiente de push, de identidad/plan de API y de cuenta real |
 | 9 | Ariston NET | Sección completa abajo, verificada contra la cabeza `5227e35`; modo y curva de circuito hechos en local el 2027-01-01, pendientes de push y de cuenta real; el cliente Ariston no está en el árbol descargado y así se dice en su sección |
-| 10 | 4HEAT | Pendiente |
+| 10 | 4HEAT | Sección completa abajo, verificada contra la cabeza `5227e35` en el árbol entregado a esta tanda; familia caldera como tipo completo y aviso de capacidades extra hechos en local el 2027-01-01, pendientes de integración, de push y de cuenta/caldera real |
 
 ---
 
@@ -1425,3 +1425,245 @@ programación, geofencing, consumo, errores/asistencia; presión no consta) y
 `docs/fuentes-home-assistant.md` (referencia comunitaria RemoteThermo y AC
 Midea local como mundo aparte; solo hechos, sin reutilizar código ni vía
 local).
+## 10. 4HEAT (TiEmme)
+
+Verificado contra el código en la cabeza `5227e35` (rama
+`espanol-integraciones-directas`), en el árbol entregado a esta tanda
+(`hc-par-4heat-src`, copia de `house-control-1049-src`, 55 archivos).
+Consta en ese árbol: la familia `caldera` y el perfil unificado
+(`core/Sources/HouseProviders/Familias.swift`), las capacidades
+(`Capacidades.swift`, `CapacidadesAmpliadas.swift`), el puente completo
+de la marca (`HouseProvidersBridge/FabricaProveedores.swift`,
+`CredencialesProveedores.swift`, `GestorProveedores.swift`), las
+pantallas de conexión y el supercomponente de familia en iOS y Mac, el
+modelo de caldera del panel web (`web/src/store.js`, `web/src/ui/panel.js`)
+y los documentos del repositorio citados. **No consta en el árbol
+entregado el archivo del cliente** (`FourHeatProvider`,
+`FourHeatConfiguration` y `FourHeatSession` se referencian desde la
+fábrica y el gestor, pero su implementación no viene en la copia), ni
+`web/src/ui/boiler.js` (el panel lo importa: `boilerTile`, `boilerSheet`,
+`boilerStatus`), ni el proyecto Xcode/`Package.swift` con el que
+compilar. Por tanto, lo que el cliente hace por dentro se afirma solo
+desde sus referencias y desde `docs/plan-espanol-integraciones-directas.md`
+y `docs/catalogo-ramas-producto.md`, y se marca como tal; ningún endpoint
+de la nube TiEmme se cita porque ninguno consta en el árbol revisado.
+Sin cuenta ni caldera 4HEAT reales: **nada de lo siguiente está
+verificado contra la nube de TiEmme ni contra una placa real**, solo
+contra el código entregado, y sin compilar aquí (no hay `swift` ni
+`swiftc` en este entorno, comprobado con `which`; sí `node`).
+
+Hecho de partida que condiciona toda la tabla: 4HEAT no es una marca de
+calderas ni un termostato. Es el módulo Wi-Fi y la app de TiEmme
+elettronica para placas de control de estufas y calderas de biomasa de
+muchos fabricantes, con variantes de módulo (4HEAT, 4HEAT Lite, WiKEY,
+PinKEY) y aplicaciones personalizables por fabricante (marcas blancas).
+El aparato real es una caldera/estufa de combustión: ignición y
+extinción, estado y bloqueo, consigna de ambiente o de agua, nivel de
+potencia de combustión, programación Chrono/24Heating, circuitos de
+agua en las hydro y medidas técnicas de la placa. Por eso en House
+Control es la **familia caldera como tipo completo**, con especificación
+propia, y no una variante del termostato ni del aire acondicionado: un
+termostato no tiene ignición, potencia de combustión, bloqueo ni humos.
+La vía es la nube de la marca blanca con la cuenta del usuario, como la
+app oficial; el TCP local al módulo queda descartado como vía principal
+(`docs/plan-espanol-integraciones-directas.md`) y no se usa Home
+Assistant para nada de esto.
+
+### Cómo se obtiene el listado y qué declara la API (ORM)
+
+- **Listado de productos del usuario.** La pantalla pide usuario y
+  contraseña 4HEAT, como la app oficial, y solo en un desplegable
+  opcional («Si no aparece tu estufa») el identificador de la estufa y
+  su PIN de emparejamiento (`ios/Sources/ProveedoresDirectosView.swift`,
+  caso `.fourHeat`, y su gemela de Mac). El gestor guarda
+  `CredencialesCuatroHeat` (usuario, contraseña, `idsDispositivos`,
+  `pines`) y construye el proveedor con
+  `FourHeatConfiguration(username:password:deviceIDs:pairingPINs:)`
+  (`GestorProveedores.conectarCuatroHeat`,
+  `FabricaProveedores.construirCuatroHeat`); la sesión se restaura y se
+  persiste con `onSessionUpdated` y el sondeo prudente de la marca es
+  cada 60 s (`FabricaProveedores.intervaloSondeo`). El listado entra por
+  el contrato común `DeviceProvider.discoverDevices()` y se enseña
+  agrupado por casa, tocando cada dispositivo para abrir su
+  supercomponente. Lo que **no** consta verificado: que el listado
+  automático desde la cuenta devuelva siempre todas las estufas sin
+  pedir ID/PIN; el propio catálogo lo lista como hueco («listado
+  automático 4HEAT», `docs/catalogo-ramas-producto.md`) y el plan dice
+  «sin listado automático verificado puede tocar el ID una vez». No se
+  pide más que la app oficial: ID/PIN van plegados y opcionales, nunca
+  como requisito visible por defecto.
+- **Ramas/tipos que devuelve.** No hay catálogo de modelos de TiEmme que
+  contar: los modelos son de terceros y son decenas a cientos. La rama
+  útil es el tipo de generador y su placa: en el repositorio constan
+  3 ramas (estufa pellet de aire; termoestufa/caldera hydro con
+  ACS/buffer; quemador/combi multifuel) y 2 familias de filemap en
+  código, `syevo` y `2ways` (`docs/catalogo-ramas-producto.md`). El
+  reconocimiento es por filemap/mapa de parámetros de la placa, no por
+  lista de modelos: «sin filemap, solo lectura» y «familia distinta de
+  `syevo`/`2ways` o sin filemap confirmado: solo lectura». En el perfil
+  unificado, todo dispositivo 4HEAT es familia `caldera` por proveedor
+  (`Familias.swift`: `provider == .fourHeat` gana a cualquier pista de
+  nombre), y también lo es cualquier otro aparato que la cuenta declare
+  como caldera/boiler/pellet/estufa.
+- **Qué declara la API de cada tipo.** No consta en el árbol entregado
+  una especificación pública de la nube TiEmme con propiedades,
+  acciones y eventos tipados, ni sus endpoints: la unidad de
+  especificación conocida es el **registro del filemap** de la placa,
+  con papeles semánticos. Los papeles constatados en el repositorio son
+  cinco: `power`, `setpoint`, `powerLevel`, `temperature` y `alarm`;
+  presión, ACS/buffer, crono, combustible/modo multifuel y demás
+  registros quedan genéricos o sin mapear
+  (`docs/catalogo-ramas-producto.md`, hueco 9). Rangos, unidades y
+  enumerados no son universales: dependen de la placa y de su filemap
+  (la potencia consta como 1–5/Auto en la rama de aire y como 0…5 en el
+  modelo del panel, `web/src/store.js`; la consigna puede ser de
+  ambiente o de agua según sea aire o hydro). Consecuencia ORM: solo se
+  ofrece control si la capacidad presente declara rango o valores; sin
+  rango declarado se enseña el valor y se dice por qué no hay ajuste,
+  nunca un deslizador inventado. Un registro desconocido entra como
+  `unknown` de solo lectura y, desde el cierre de esta tanda, se avisa
+  en pantalla como capacidad extra con su código y tipo en vez de
+  descartarse en silencio (antes el perfil lo tiraba:
+  `Familias.swift`, caso `unknown`).
+- **Correspondencia capacidad nativa → nombre unificado de la familia
+  caldera** (especificación `EstadoCaldera` en
+  `CapacidadesAmpliadas.swift`, derivada en `PerfilDispositivo.caldera`
+  solo desde capacidades presentes; escribir usa las acciones ya
+  existentes, sin payload nuevo de marca):
+
+  | Capacidad 4HEAT / filemap | Nombre unificado (familia caldera) | Rango/enumerado/unidad |
+  |---|---|---|
+  | papel `power` (ignición/extinción) | `caldera.encendida` + acción `setPower`, con confirmación explícita al encender cualquier caldera | encendida/apagada; no equivale a «en marcha» |
+  | estado de funcionamiento (apagada, encendiendo, en marcha, bloqueo, sin conexión, actualización) | `caldera.estado` si llega como genérico de solo lectura con código `state`/`estado`/`status`; en línea/fuera de línea en Datos | texto tal como lo declara la cuenta; «actualización requerida» no consta mapeado |
+  | papel `alarm` (bloqueo/error) | `caldera.alarma` / `caldera.alarmaTexto`, solo lectura | sí/no o texto de la cuenta; desbloquear no se deduce de este dato |
+  | papel `temperature` (temperatura principal real) | `caldera.temperaturaActual` + `unidadTemperatura` | °C salvo que la cuenta declare otra unidad |
+  | papel `setpoint` (consigna ambiente o agua) | `caldera.consigna` + `caldera.rangoConsigna` + `modo`/`modos`; acción `setThermostatTarget`/`setThermostatMode` | ajuste solo si el rango viene declarado; sin rango, solo lectura con aviso |
+  | papel `powerLevel` (potencia de combustión/calefacción) | `caldera.potenciaCodigo/Valor/Texto/Rango/Valores/Escribible`; acción genérica con el código declarado | 1–5/Auto consta en la rama de aire; se usa el rango o los valores que declare la cuenta, no uno impuesto |
+  | circuitos hydro, ACS/buffer, zona | `caldera.circuitos` (`ClimateCircuitState`); acciones `setCircuitTarget`/`setCircuitMode` | consigna y modo solo si el circuito se declara escribible y con rango/valores |
+  | presión, depresión de humos, temperaturas técnicas, ACS/buffer como medida | `caldera.medidasTecnicas` (código, valor, unidad) si llega como sensor declarado | unidad de la cuenta; sin código conocido se enseña el código, no un nombre inventado |
+  | Chrono / 24Heating | sin nombre unificado todavía: no hay capacidad de programación en el ORM | diario/semanal/fin de semana, 3 franjas; 24Heating con consigna o potencia por franja |
+  | registro desconocido / filemap sin confirmar | `capacidadesExtra` (código y tipo), solo lectura con aviso | sin comando: no se inventa |
+
+| Función de la app 4HEAT | Qué hace | ¿Se puede aquí? | Estado verificado contra el código | Qué falta |
+|---|---|---|---|---|
+| Cuenta: crear, entrar y salir | Registrarse con correo y contraseña, entrar, cerrar sesión y gestionar la cuenta | Cuenta en la nube para entrar; crear la cuenta no consta vía para terceros | **Parcial.** Entrar con usuario y contraseña como la oficial, en iOS y Mac, con la contraseña guardada en el almacén seguro para renovar sin molestar (`conectarCuatroHeat`, `CredencialesCuatroHeat`); desconectar la marca borra credenciales y sesión de este dispositivo. Crear cuenta, recuperar contraseña y cerrar sesión en la nube: no están y no consta su vía en el árbol | Guiar a crear/recuperar la cuenta en la oficial; no pedir nada más que usuario y contraseña |
+| Sesión guardada y estado en tiempo real | No volver a entrar en cada arranque y ver cambios de la estufa | Cuenta en la nube | **Hecho en código.** Sesión restaurada y persistida por la fábrica (`FourHeatSession`, `onSessionUpdated`), autoconexión con las credenciales guardadas y sondeo cada 60 s; refresco manual en la pantalla de la marca. Sin verificar con cuenta real ni con el archivo del cliente en el árbol | Probar con cuenta real que la sesión sobrevive a reinicios y cuánto tarda en verse un cambio (la oficial avisa de retrasos remotos de hasta minutos) |
+| Añadir un módulo nuevo | Alta guiada: botón de configuración del módulo, Wi-Fi temporal «4HEAT WI-FI», nombre y PIN, elegir la red de casa (4HEAT, Lite, WiKEY y PinKEY con pasos propios) | Imposible aquí sin aprovisionamiento: exige proximidad, la red temporal del módulo y el flujo de la oficial | **Ausente.** Ningún alta en el puente ni en las pantallas; House Control lee la cuenta ya configurada. El provisioning existente de la rama no se toca en esta tanda | No prometerlo: guiar a dar de alta el módulo en la oficial y que aparezca aquí al refrescar |
+| Encontrar un módulo ya configurado | Conectarse a un módulo ya dado de alta, por PIN en la misma Wi-Fi o con las credenciales del dispositivo en remoto | Cuenta en la nube; la vía local por PIN queda descartada como requisito | **Parcial.** ID y PIN plegados opcionales solo si la estufa no aparece al conectar, guardados por dispositivo para descargar su mapa de parámetros; sin vía local y sin listado automático verificado (hueco del catálogo) | Verificar con cuenta real si el listado automático basta siempre y retirar el ID/PIN de la vista si es así |
+| Listado de dispositivos | Página principal con cada módulo, su nombre, temperatura principal y estado | Cuenta en la nube | **Parcial.** Listado unificado agrupado por casa con fila por dispositivo, interruptor si declara encendido y detalle de familia al tocar; la temperatura principal no va en la fila y el listado automático no está verificado (fila anterior) | Temperatura y estado de combustión en la fila sin abrir el detalle; verificar el listado con una cuenta con varias estufas |
+| Encender y apagar (ignición/extinción) | Encender y apagar la estufa/caldera desde cualquier sitio | Cuenta en la nube, solo con filemap confirmado; sin mapa, solo lectura | **Hecho en código.** Interruptor en la fila y en el supercomponente; encender exige confirmación explícita («¿Encender la caldera?», aparato de combustión) en lista y detalle, iOS y Mac, y el gestor pasa `confirmandoEncendido: true` al proveedor (`GestorProveedores.accion`); desde esta tanda la confirmación es por familia caldera, no solo por marca 4HEAT. Sin verificar con caldera real | Probar ignición y extinción reales y que sin filemap confirmado no se ofrece encendido en ninguna pantalla |
+| Desbloquear tras bloqueo o error | Encender, apagar o desbloquear el sistema desde la pantalla de gestión | Cuenta en la nube en la oficial; no consta vía en el código entregado | **Ausente.** La alarma/bloqueo se enseña en la sección Caldera si la cuenta lo declara, pero no hay acción de desbloqueo ni se deduce de la alarma; una alarma escribible se queda en genéricos con confirmación, sin convertirla en dato | Solo con vía constatada y confirmación expresa: desbloquear una combustión a ciegas es justo lo que no hay que inventar |
+| Estado de funcionamiento y errores | Ver si está apagada, encendida, bloqueada por error, sin conexión o pendiente de actualización, y el error concreto | Cuenta en la nube | **Parcial.** En línea/fuera de línea en Datos, encendida/apagada, estado y alarma en la sección Caldera si la cuenta los declara con los códigos conocidos; el código de error concreto y «actualización requerida» no constan mapeados, y el cliente no viene en el árbol para comprobar qué emite | Mapear estado y error desde el filemap real sin inventar textos; enseñar el error concreto cuando la cuenta lo dé |
+| Temperatura principal real | Ver la temperatura que mide la estufa (ambiente o agua según el tipo) | Cuenta en la nube | **Hecho en código.** Papel `temperature` del filemap y capacidad de temperatura/termostato entran en `caldera.temperaturaActual` con su unidad y se enseñan en la sección Caldera del supercomponente (iOS y Mac), sin duplicar la sección Clima. Sin verificar con caldera real | Comprobar con una aire y una hydro qué temperatura es la principal en cada una y nombrarla como tal |
+| Consigna principal | Modificar y ver el termostato principal: temperatura de aire en estufas de aire y de agua en hydro | Cuenta en la nube, solo con rango declarado | **Parcial.** Consigna en la sección Caldera con ajuste solo si la cuenta declara el rango; sin rango se enseña el valor y se dice que no se ofrece ajuste para no inventarlo (antes la sección Clima imponía 5…35, un rango de termostato que en agua puede quedarse corto). El candado de la oficial para tocar la temperatura no tiene equivalente constatado aquí | Rango real por tipo de generador desde el filemap; comprobar si la consigna de agua y la de ambiente conviven como circuitos en las hydro |
+| Potencia de combustión/calefacción | Ajustar la potencia de trabajo (en algún manual de fabricante, solo desde la misma Wi-Fi que el módulo) | Cuenta en la nube solo si el filemap la declara escribible con rango o niveles; la restricción de misma red de la oficial no consta en la nube | **Parcial.** Papel `powerLevel` agrupado en la sección Caldera: selector si declara valores (1–5/Auto) o ajuste por niveles si declara rango, siempre con el código declarado; sin rango ni valores, solo lectura con aviso y sin deslizador inventado. Antes caía como genérico crudo en «Más controles» con deslizador 0…100 impuesto si no traía rango | Verificar con placa real si la potencia se puede escribir en remoto o solo en la misma red, y decirlo en pantalla si es lo segundo |
+| ACS, buffer y circuitos hydro | Temperatura de agua, ACS/buffer y zonas en termoestufas y calderas hydro | Cuenta en la nube, según generador | **Parcial.** Los circuitos declarados van dentro de la sección Caldera con tipo, temperatura, consigna solo si es escribible y con rango, y modo solo si declara valores escribibles (acción `setCircuitMode` ya existente, antes sin pantalla); qué emite el cliente para ACS/buffer no consta en el árbol y el catálogo marca la rama hydro como parcial | Verificar con una hydro real qué circuitos declara y si ACS es circuito propio o medida |
+| Presión y medidas técnicas | Valores de la placa: presión del circuito, temperaturas de humos/caldera y demás medidas según manuales | Cuenta en la nube solo si el filemap las declara; presión en la app oficial: no consta en las fuentes abiertas revisadas | **Parcial.** Toda medida declarada como sensor entra en `caldera.medidasTecnicas` con código, valor y unidad, sin nombre inventado si el código no se conoce; no hay sensores tipados de presión/depresión/humos porque sus códigos no constan en el árbol | Tipar presión, depresión y humos cuando consten sus códigos en un filemap real; mientras, código y unidad tal cual |
+| Menú completo de la placa | Acceso completo al menú del teclado de la placa desde la app, según la ficha de TiEmme | Cuenta en la nube en la oficial; aquí solo acciones ordinarias dentro de los límites declarados | **Ausente, a propósito.** La nota de conexión lo dice: solo acciones ordinarias dentro de los límites del mapa de parámetros; ningún menú técnico ni parámetros de instalador en el supercomponente | No exponer parámetros técnicos sin vía, límites y confirmación constatados; es trabajo de instalador, no de la casa |
+| Chrono (programación) | Programar encendido y apagado: diario, semanal o fin de semana, hasta 3 franjas, guardando en el aparato | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** No hay capacidad de programación en el ORM ni pantalla de horarios en ninguna familia; el registro de crono queda genérico o sin mapear según el catálogo | Capacidad de programación escribible común (sirve también a otras marcas) solo con el formato del filemap constatado |
+| 24Heating | Programas semanales guiados por rutina, con franjas de consigna o potencia, copiar franjas y sincronizar | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Nada de programas 24Heating leídos ni escritos; no se finge con automatizaciones propias de House Control | Igual que Chrono y después de él: sin formato constatado no se promete |
+| Gráficos e historial | Gráfica diaria de valores y estados registrados en el servidor y horas de funcionamiento por semana/mes | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** El contrato común tiene histórico (`history`) con respuesta vacía por defecto y ninguna pantalla de caldera lo pide; sin series no se dibuja nada | Histórico de sensor/estado de caldera cuando conste qué series guarda la nube y con qué resolución |
+| Pantalla de información | Todos los valores medidos que registra la placa, con los que se quieren ver personalizables | Cuenta en la nube | **Parcial.** Datos (qué es, marca, modelo, categoría, casa, estado, nº de capacidades), sección Caldera y medidas técnicas enseñan lo declarado; no son «todos los valores de la placa» ni se personaliza qué se ve | Completar con lo que el filemap real declare; personalizar la vista es de House Control, no de la cuenta, y debe decirse |
+| Notificaciones | Avisos de estado del sistema, por push y correo, también en remoto | Cuenta en la nube en la oficial; para terceros no consta vía | **Ausente.** Ningún registro de avisos ni aviso propio al sondear; una alarma solo se ve al abrir la caldera | Como mínimo aviso dentro de la app al detectar alarma en el sondeo; push de TiEmme sin vía constatada no se promete |
+| Compartir la gestión (my4HEAT) | Ver las credenciales de cada dispositivo y enviarlas por correo/mensaje a otro usuario para compartir la gestión | Cuenta en la nube en la oficial | **Ausente, y no se copia tal cual.** House Control no enseña ni envía credenciales del dispositivo; compartir la casa propia es otra cosa y no es compartir la cuenta 4HEAT | Compartir sin enseñar credenciales solo si consta una vía de invitación; mientras, decir que se hace en la oficial |
+| Renombrar, icono y complementos | Cambiar nombre e icono del dispositivo y elegir los widgets de su pantalla | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** El nombre se lee y se enseña; no se renombra en la cuenta ni se eligen icono o widgets de la oficial. La gráfica propia del plano es otra fila | Renombrar solo con vía constatada; el nombre en la casa propia de House Control no debe fingir que renombra en 4HEAT |
+| Eliminar dispositivo | Borrar un módulo configurado de la cuenta | Cuenta en la nube en la oficial | **Ausente.** Desconectar la marca borra credenciales y sesión de este dispositivo, no el módulo de la cuenta; ninguna baja de dispositivo en el puente | No prometerlo sin vía y confirmación; se hace en la oficial |
+| Asistencia remota y soporte | Activar la asistencia técnica remota y ver datos del servicio para pedir soporte por correo | Cuenta en la nube en la oficial, según fabricante | **Ausente.** Ni activación de asistencia ni datos de servicio en ninguna pantalla; en algún manual de fabricante la opción ni siquiera está habilitada en su dispositivo | Solo si consta por fabricante; mientras, en la oficial |
+| Info de producto, firmware y Wi-Fi | Código de producto de la placa TiEmme, versión de firmware del módulo e información de la red Wi-Fi (esta última solo en la misma red) | Cuenta en la nube para producto/firmware; Wi-Fi solo en local en la oficial | **Parcial.** Modelo y categoría se enseñan en Datos si la cuenta los declara; código de placa, firmware del módulo y red Wi-Fi no constan leídos en el árbol | Enseñar placa y firmware si la cuenta ya los devuelve; la Wi-Fi local no se pide porque la vía es la nube |
+| Ajustes de la app oficial | Idioma, tutorial, restaurar la app, versión, descargar el manual, centro de ayuda y termostatos inteligentes vinculados | De la oficial; no consta vía para terceros | **Parcial.** House Control tiene sus propios ajustes y desconexión de la marca, pero no el idioma/tutorial/manual de 4HEAT ni la vinculación de termostatos inteligentes que la oficial enlaza desde su inicio | No copiar ajustes de la oficial; el termostato vinculado, solo si consta qué es y su vía |
+| Alexa y Google Home | Encender, apagar y cambiar la consigna por voz y rutinas, vinculando la cuenta 4HEAT | Cuentas de terceros; no consta aquí | **Ausente.** Ninguna configuración de voz en el cliente ni en las pantallas; la vinculación se hace en Alexa/Google con la misma cuenta | No prometerlo: se configura en Alexa/Google Home |
+| Clima exterior y coordenadas | Widget de tiempo local con coordenadas GPS o manuales del módulo | Cuenta en la nube en la oficial, solo en la misma red según el manual | **Ausente.** Ningún widget de clima ni coordenadas del módulo en el supercomponente | No es función de la caldera: si se enseña clima, que sea el de la casa y dicho como tal |
+| Capacidades nuevas o filemap desconocido | Un generador o una placa nueva funciona en la oficial con su mapa de parámetros | Cuenta en la nube; sin filemap confirmado, solo lectura | **Parcial, con cierre local de esta tanda.** Lo desconocido entra genérico de solo lectura o `unknown`; desde esta tanda el `unknown` ya no se descarta en silencio: el perfil lo conserva en `capacidadesExtra` y el supercomponente (iOS y Mac) lo avisa con código y tipo. Controlarlo sigue exigiendo su filemap confirmado | Filemaps reales por placa y aviso también cuando el filemap no está confirmado y la caldera queda en solo lectura |
+| Elemento gráfico de caldera en el plano | La caldera como elemento gráfico en la habitación, con sus estados y controles al tocarla, y diseño aportado por el usuario para su modelo | De House Control, alimentado por la cuenta | **Parcial.** El panel tiene modelo de caldera (`on`, consigna, temperatura, potencia 0…5, alarma, en línea) y `panel.js` importa `boilerTile`/`boilerSheet`/`boilerStatus`, pero `boiler.js` no viene en el árbol entregado y no se puede verificar la gráfica; en el hub, una caldera directa entra como aire o luz (`ServicioProveedorDirecto`), no como caldera tipada, y el diseño propio del usuario consta como función futura en el plan | Verificar la gráfica con el archivo real, enlazar la familia caldera del proveedor con el elemento del plano sin pasar por aire/luz y guardar el diseño del usuario por modelo o rama |
+| Consumo y nivel de pellet | Consumo o nivel de pellet en la app | No consta en las fuentes revisadas | **No consta.** Ni la matriz de familias ni los manuales revisados lo atribuyen a la app; ningún campo de consumo/nivel en el código | No inventarlo: si un filemap lo declara, entrará como medida técnica con su unidad |
+| Modo y combustible multifuel | Modo/combustible en quemadores y combis multifuel | Cuenta en la nube según generador; no consta en el código | **No consta.** La rama consta en el catálogo como «pendiente cuenta real» y ningún modo de combustible se mapea en el árbol | Solo con un combi real y su filemap; mientras, genérico o extra con aviso |
+
+### Conteo 4HEAT (31 funciones)
+
+- **Hecho en código (3):** sesión guardada y estado por sondeo,
+  encender/apagar con confirmación explícita y temperatura principal
+  en la sección Caldera. Todo sin verificar con cuenta ni caldera
+  reales y sin el archivo del cliente en el árbol entregado.
+- **Parcial (13):** cuenta (entrar sí, crear/recuperar no), encontrar
+  módulo ya configurado (ID/PIN opcional, listado automático sin
+  verificar), listado de dispositivos, estado y errores, consigna
+  (solo con rango declarado), potencia (solo con rango o niveles
+  declarados), ACS/buffer y circuitos hydro, presión y medidas
+  técnicas, pantalla de información, info de producto/firmware/Wi-Fi,
+  ajustes de la app oficial, capacidades nuevas o filemap desconocido
+  (aviso de capacidades extra hecho en local en esta tanda) y elemento
+  gráfico de caldera en el plano (gráfica no verificable en el árbol).
+- **Cliente sin interfaz (0):** lo que el cliente sabe hacer y no se
+  ve no consta en el árbol entregado, porque su archivo no viene en la
+  copia; no se cuenta como cliente sin interfaz lo que no se ha podido
+  leer.
+- **Ausente (13):** añadir un módulo nuevo, desbloquear tras bloqueo,
+  menú completo de la placa, Chrono, 24Heating, gráficos e historial,
+  notificaciones, compartir la gestión, renombrar/icono/complementos,
+  eliminar dispositivo, asistencia remota y soporte, Alexa/Google
+  Home y clima exterior/coordenadas.
+- **No consta (2):** consumo y nivel de pellet y modo/combustible
+  multifuel.
+  3 + 13 + 0 + 13 + 2 = 31 filas contadas mecánicamente.
+
+### Siguiente paso de mayor valor en 4HEAT
+
+Integrar el cierre de esta tanda (familia caldera como tipo completo:
+`EstadoCaldera` y `CapacidadExtra` en
+`core/Sources/HouseProviders/CapacidadesAmpliadas.swift`, derivación en
+`PerfilDispositivo.caldera`/`capacidadesExtra` en `Familias.swift`,
+sección Caldera y aviso de capacidades extra en el supercomponente de
+iOS y Mac, confirmación de encendido por familia caldera en detalle y
+listas, y genérico numérico sin rango ya sin deslizador inventado),
+compilar en Xcode y probarlo con una cuenta y una caldera reales,
+comprobando de paso las tres cosas que el árbol entregado no deja
+verificar: el archivo del cliente y su listado automático sin ID/PIN,
+qué papeles y rangos emite un filemap real de aire y otro hydro, y la
+gráfica `boiler.js` del plano. El siguiente cierre sin inventar
+payload es enseñar la alarma detectada en el sondeo sin abrir la
+caldera y avisar en pantalla cuando el filemap no está confirmado y el
+aparato queda en solo lectura; después, Chrono/24Heating y gráficos,
+solo con el formato del filemap y de las series constatados. De fondo
+quedan el desbloqueo, la asistencia remota y el menú de placa, sin vía
+constatada y con confirmación expresa si algún día la hay.
+
+### Fuentes 4HEAT
+
+Manuales y fichas oficiales o de fabricante (URLs literales de la
+búsqueda y de las páginas abiertas, 2027-01-01):
+
+- Centro de ayuda oficial de TiEmme, manual 4HEAT (arquitectura
+  módulo/nube/app, módulos 4HEAT/Lite/WiKEY/PinKEY, alta con Wi-Fi
+  temporal y PIN, encontrar dispositivo, página principal con estados,
+  my4HEAT y compartir, ajustes y notificaciones, ajustes del
+  dispositivo con asistencia remota/widgets/info/firmware/Wi-Fi,
+  Chrono y 24Heating con 3 franjas, gráficos diarios y por periodo,
+  pantalla de información, Alexa y Google Home):
+  http://www.tiemmeelettronica.com/docs/4heathelpcenter/
+- Ficha oficial de TiEmme (app personalizable por fabricante,
+  encendido/extinción, temperaturas en tiempo real, Chrono
+  diario/semanal/fin de semana y acceso completo al menú del teclado):
+  http://www.tiemmeelettronica.com/en/shop/
+- Manual de fabricante en español del módulo Wi-Fi para 4HEAT
+  (funciones principales, potencia solo en la misma Wi-Fi, consigna de
+  agua en hydro y de aire en aire, estados por LED, gestión,
+  programación, gráficos, información y menú de potencia/termostato):
+  https://www.bronpi.com/downloads/manuales/wifi2.pdf
+- Guía Wi-Fi de fabricante en español (encender/apagar, informe de
+  errores, potencia, programación diaria/semanal/fin de semana,
+  historial gráfico, Alexa y Google):
+  https://ecofab.pt/wp-content/uploads/2024/04/WIFI-GUIA-ES-MARIE-ISAAC-ALBERT-NELSON-1524.pdf
+- Manual de fabricante que cita encender, apagar o desbloquear el
+  sistema desde la gestión 4HEAT:
+  https://www.manualslib.es/manual/271767/Grupo-Ignica-Fuoco-Vivo-Teide-9.html?page=33
+
+Del repositorio: `docs/catalogo-ramas-producto.md` (3 ramas, filemaps
+`syevo`/`2ways`, 5 papeles semánticos y listado automático como hueco),
+`docs/matriz-paridad-familias.md` (sección 11, caldera: combustión,
+Chrono, estado/bloqueo, temperaturas técnicas, desbloqueo citado y
+presión/consumo de pellet no consta),
+`docs/plan-espanol-integraciones-directas.md` (nube de marca blanca en
+vez de TCP local, sin mapa confirmado solo lectura, elemento gráfico
+de caldera y diseño del usuario como función futura, ID/PIN plegados
+opcionales) y `docs/fuentes-home-assistant.md` solo como referencia de
+hechos de datapoints locales, sin usar Home Assistant ni la vía local.
