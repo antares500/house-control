@@ -46,6 +46,17 @@ public protocol DeviceProvider: Sendable {
         deviceID: String, query: HistoryQuery
     ) async throws -> [DoorEvent]
 
+    /// Instantánea reciente de la cámara/mirilla como imagen (JPEG/PNG),
+    /// si la cuenta la ofrece. Puede ser la última guardada por la marca,
+    /// no necesariamente de este instante: la interfaz lo dice y enseña
+    /// la hora de carga, sin fingir que es el directo.
+    func snapshotImage(deviceID: String) async throws -> Data?
+
+    /// URL temporal de la última grabación guardada, si la cuenta la da
+    /// (suele exigir plan de grabación de la marca). Nil si no hay
+    /// grabación reproducible; no se inventa reproducción por evento.
+    func lastRecordingURL(deviceID: String) async throws -> URL?
+
     /// Automatizaciones del propio dispositivo que expone la cuenta.
     func deviceAutomations(deviceID: String) async throws -> [DeviceAutomation]
 }
@@ -63,5 +74,7 @@ public extension DeviceProvider {
     func doorEvents(
         deviceID: String, query: HistoryQuery
     ) async throws -> [DoorEvent] { [] }
+    func snapshotImage(deviceID: String) async throws -> Data? { nil }
+    func lastRecordingURL(deviceID: String) async throws -> URL? { nil }
     func deviceAutomations(deviceID: String) async throws -> [DeviceAutomation] { [] }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import AVKit
 import HouseProviders
 import HouseProvidersBridge
@@ -18,6 +19,16 @@ struct VistaFamiliaDispositivo: View {
     @State private var reproductor: AVPlayer?
     @State private var cargandoVideo = false
     @State private var problemaVideo: String?
+    @State private var instantanea: Data?
+    @State private var horaInstantanea: Date?
+    @State private var cargandoInstantanea = false
+    @State private var problemaInstantanea: String?
+    @State private var eventos: [DoorEvent]?
+    @State private var cargandoEventos = false
+    @State private var problemaEventos: String?
+    @State private var reproductorGrabacion: AVPlayer?
+    @State private var cargandoGrabacion = false
+    @State private var problemaGrabacion: String?
 
     private var perfil: PerfilDispositivo { dispositivo.perfil }
     private var marca: ProviderID { dispositivo.provider }
@@ -28,6 +39,7 @@ struct VistaFamiliaDispositivo: View {
                 VStack(spacing: 14) {
                     cabecera
                     directo
+                    instantaneaYEventos
                     datos
                     if let problema {
                         Text(verbatim: problema)
@@ -157,6 +169,217 @@ struct VistaFamiliaDispositivo: View {
             } catch {
                 problemaVideo = error.localizedDescription
             }
+        }
+    }
+
+    /// Instantánea y eventos recientes, solo si la cuenta declara
+    /// alguna de las dos cosas en la capacidad de mirilla. La imagen
+    /// puede ser la última guardada por la marca: se enseña la hora
+    /// de carga y se dice, sin fingir que es el directo.
+    @ViewBuilder private var instantaneaYEventos: some View {
+        if let mirilla = perfil.mirilla,
+           mirilla.hasSnapshot || mirilla.hasEventHistory {
+            seccion("Instantánea y eventos") {
+                if mirilla.hasSnapshot {
+                    if let instantanea,
+                       let imagen = UIImage(data: instantanea) {
+                        Image(uiImage: imagen)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: 220)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                        if let horaInstantanea {
+                            Text(verbatim: "Cargada a las "
+                                + horaInstantanea.formatted(
+                                    date: .omitted, time: .standard)
+                                + ". Puede ser la última imagen guardada "
+                                + "por la cuenta, no necesariamente de ahora.")
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(Theme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Button {
+                        cargarInstantanea()
+                    } label: {
+                        if cargandoInstantanea { ProgressView() }
+                        else {
+                            Label {
+                                Text(verbatim: instantanea == nil
+                                    ? "Ver instantánea"
+                                    : "Actualizar instantánea")
+                            } icon: {
+                                Image(systemName: "camera.fill")
+                            }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(cargandoInstantanea
+                        || dispositivo.isOnline == false)
+                    if let problemaInstantanea {
+                        Text(verbatim: problemaInstantanea)
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(Theme.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if mirilla.hasEventHistory {
+                    HStack {
+                        Text(verbatim: "Eventos recientes")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                        Spacer()
+                        if cargandoEventos { ProgressView() }
+                        Button("Actualizar") { cargarEventos() }
+                            .disabled(cargandoEventos)
+                    }
+                    if let problemaEventos {
+                        Text(verbatim: problemaEventos)
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(Theme.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if let eventos {
+                        if eventos.isEmpty {
+                            Text(verbatim: "La cuenta no ha devuelto "
+                                + "eventos de los últimos 30 días. Sin "
+                                + "plan de grabación de la marca puede no "
+                                + "haber historial guardado, o no haberse "
+                                + "podido leer la fecha de los eventos.")
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(Theme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            ForEach(eventos, id: \.id) { evento in
+                                HStack {
+                                    Text(verbatim: nombreEvento(evento.kind))
+                                    Spacer()
+                                    Text(verbatim: evento.date.formatted(
+                                        date: .abbreviated,
+                                        time: .shortened))
+                                        .foregroundStyle(Theme.muted)
+                                }
+                            }
+                        }
+                    }
+                    // Última grabación solo si la cuenta declara que
+                    // este dispositivo graba; sin eso no se promete.
+                    if perfil.camara?.grabacion == true {
+                        if let reproductorGrabacion {
+                            VideoPlayer(player: reproductorGrabacion)
+                                .frame(height: 220)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                            Button("Detener") {
+                                reproductorGrabacion.pause()
+                                self.reproductorGrabacion = nil
+                            }
+                        } else {
+                            Button {
+                                cargarUltimaGrabacion()
+                            } label: {
+                                if cargandoGrabacion { ProgressView() }
+                                else {
+                                    Label {
+                                        Text(verbatim: "Ver última grabación")
+                                    } icon: {
+                                        Image(systemName: "play.rectangle.fill")
+                                    }
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(cargandoGrabacion)
+                        }
+                        if let problemaGrabacion {
+                            Text(verbatim: problemaGrabacion)
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(Theme.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+            .task {
+                if mirilla.hasEventHistory, eventos == nil {
+                    cargarEventos()
+                }
+            }
+            .onDisappear {
+                reproductorGrabacion?.pause()
+                reproductorGrabacion = nil
+            }
+        }
+    }
+
+    private func cargarInstantanea() {
+        Haptics.shared.play("light")
+        cargandoInstantanea = true; problemaInstantanea = nil
+        Task { @MainActor in
+            defer { cargandoInstantanea = false }
+            do {
+                guard let datos = try await gestor.instantanea(
+                    marca: marca, dispositivoID: dispositivo.id),
+                    UIImage(data: datos) != nil
+                else {
+                    problemaInstantanea = "La cuenta no ha devuelto "
+                        + "una instantánea legible ahora mismo."
+                    return
+                }
+                instantanea = datos
+                horaInstantanea = Date()
+            } catch {
+                problemaInstantanea = error.localizedDescription
+            }
+        }
+    }
+
+    private func cargarEventos() {
+        cargandoEventos = true; problemaEventos = nil
+        Task { @MainActor in
+            defer { cargandoEventos = false }
+            let hasta = Date()
+            do {
+                eventos = try await gestor.eventosPuerta(
+                    marca: marca, dispositivoID: dispositivo.id,
+                    consulta: HistoryQuery(
+                        from: hasta.addingTimeInterval(-30 * 86_400),
+                        to: hasta, resolution: .day))
+            } catch {
+                problemaEventos = error.localizedDescription
+            }
+        }
+    }
+
+    private func cargarUltimaGrabacion() {
+        Haptics.shared.play("light")
+        cargandoGrabacion = true; problemaGrabacion = nil
+        Task { @MainActor in
+            defer { cargandoGrabacion = false }
+            do {
+                guard let url = try await gestor.ultimaGrabacionURL(
+                    marca: marca, dispositivoID: dispositivo.id)
+                else {
+                    problemaGrabacion = "La cuenta no ha devuelto una "
+                        + "grabación reproducible. Puede faltar el plan "
+                        + "de grabación de la marca o no haber eventos "
+                        + "grabados."
+                    return
+                }
+                let player = AVPlayer(url: url)
+                reproductorGrabacion = player
+                player.play()
+            } catch {
+                problemaGrabacion = error.localizedDescription
+            }
+        }
+    }
+
+    /// Tipo de evento en español; lo no conocido no enseña el código
+    /// crudo de la marca.
+    private func nombreEvento(_ tipo: String) -> String {
+        switch tipo.lowercased() {
+        case "ding": return "Han llamado al timbre"
+        case "motion": return "Movimiento detectado"
+        case "intercom_unlock": return "Apertura de puerta"
+        default: return "Otro evento"
         }
     }
 

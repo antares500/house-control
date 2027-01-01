@@ -193,11 +193,47 @@ public struct DoorViewerState: Codable, Equatable, Sendable {
     public var recentEvents: [DoorEvent]
     /// Si la cuenta permite consultar eventos antiguos por rango.
     public var hasEventHistory: Bool
+    /// Si la cuenta permite pedir una instantánea reciente. Solo se
+    /// ofrece el botón cuando el proveedor lo declara.
+    public var hasSnapshot: Bool
     public init(code: String? = nil, canChime: Bool = false,
                 intercom: IntercomState? = nil, recentEvents: [DoorEvent] = [],
-                hasEventHistory: Bool = false) {
+                hasEventHistory: Bool = false, hasSnapshot: Bool = false) {
         self.code = code; self.canChime = canChime; self.intercom = intercom
         self.recentEvents = recentEvents; self.hasEventHistory = hasEventHistory
+        self.hasSnapshot = hasSnapshot
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case code, canChime, intercom, recentEvents, hasEventHistory
+        case hasSnapshot
+    }
+
+    // Decodificación tolerante: un estado guardado antes de existir
+    // `hasSnapshot` (o cualquier campo nuevo) no debe tumbar la lectura.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        code = try container.decodeIfPresent(String.self, forKey: .code)
+        canChime = try container.decodeIfPresent(Bool.self, forKey: .canChime)
+            ?? false
+        intercom = try container.decodeIfPresent(
+            IntercomState.self, forKey: .intercom)
+        recentEvents = try container.decodeIfPresent(
+            [DoorEvent].self, forKey: .recentEvents) ?? []
+        hasEventHistory = try container.decodeIfPresent(
+            Bool.self, forKey: .hasEventHistory) ?? false
+        hasSnapshot = try container.decodeIfPresent(
+            Bool.self, forKey: .hasSnapshot) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(code, forKey: .code)
+        try container.encode(canChime, forKey: .canChime)
+        try container.encodeIfPresent(intercom, forKey: .intercom)
+        try container.encode(recentEvents, forKey: .recentEvents)
+        try container.encode(hasEventHistory, forKey: .hasEventHistory)
+        try container.encode(hasSnapshot, forKey: .hasSnapshot)
     }
 }
 

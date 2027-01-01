@@ -668,6 +668,41 @@ public final class GestorProveedoresDirectos: ObservableObject {
         return try await proveedor.videoURL(for: dispositivoID)
     }
 
+    /// Instantánea reciente de una cámara/mirilla, si su marca la
+    /// ofrece. Nil si la marca no está conectada o no la declara;
+    /// el error de la marca sube tal cual para enseñarlo claro.
+    public func instantanea(
+        marca: ProviderID, dispositivoID: String
+    ) async throws -> Data? {
+        guard let proveedor = await coordinador.proveedor(marca: marca) else {
+            return nil
+        }
+        return try await proveedor.snapshotImage(deviceID: dispositivoID)
+    }
+
+    /// Eventos de visita recientes de una mirilla/timbre en el rango,
+    /// si su marca los expone. Vacío si no hay marca conectada.
+    public func eventosPuerta(
+        marca: ProviderID, dispositivoID: String, consulta: HistoryQuery
+    ) async throws -> [DoorEvent] {
+        guard let proveedor = await coordinador.proveedor(marca: marca) else {
+            return []
+        }
+        return try await proveedor.doorEvents(
+            deviceID: dispositivoID, query: consulta)
+    }
+
+    /// URL temporal de la última grabación, si la cuenta la da.
+    /// Nil sin marca conectada o sin grabación reproducible.
+    public func ultimaGrabacionURL(
+        marca: ProviderID, dispositivoID: String
+    ) async throws -> URL? {
+        guard let proveedor = await coordinador.proveedor(marca: marca) else {
+            return nil
+        }
+        return try await proveedor.lastRecordingURL(deviceID: dispositivoID)
+    }
+
     /// Serie histórica si la marca la expone (energía o sensor).
     public func historico(
         marca: ProviderID, dispositivoID: String, codigo: String?,

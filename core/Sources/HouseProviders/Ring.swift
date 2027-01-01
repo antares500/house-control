@@ -426,6 +426,15 @@ public actor RingProvider: DeviceProvider {
                 recording: objectValue(raw["features"])["show_recordings"]?.boolValue,
                 panTilt: false
             ))
+            // Instantánea e historial ya los sabe pedir el cliente
+            // (`snapshot`, `history`): se declaran para que la pantalla
+            // única de cámara/mirilla los ofrezca. Sin intercomunicación
+            // declarada: el directo WebRTC sigue pendiente y no se finge.
+            // `canChime` queda a false porque el chime interior ya va
+            // como genérico escribible, no por esta capacidad.
+            capabilities.append(.doorViewer(DoorViewerState(
+                hasEventHistory: true, hasSnapshot: true
+            )))
         }
         if let battery = batteryPercentage(raw) {
             capabilities.append(.battery(code: "battery_life", percentage: battery))
@@ -551,6 +560,58 @@ public actor RingProvider: DeviceProvider {
         return parseEvents(response.body)
     }
 
+    /// Eventos de visita para la pantalla de familia, desde el historial.
+    ///
+    /// La fecha solo se enseña si consta en el payload en un formato
+    /// conocido (ISO 8601 o epoch en segundos/milisegundos, en
+    /// `created_at` y claves equivalentes). Un evento sin fecha legible
+    /// no se inventa ni se coloca en el rango: se descarta de esta
+    /// lista, y la interfaz avisa de esa posibilidad al enseñar vacío.
+    /// Sin verificar con cuenta real qué formato devuelve hoy Ring.
+    public func doorEvents(
+        deviceID: String, query: HistoryQuery
+    ) async throws -> [DoorEvent] {
+        let events = try await history(deviceID: deviceID, limit: 50)
+        var seen = Set<String>()
+        return events.compactMap { event in
+            guard seen.insert(event.id).inserted else { return nil }
+            guard let date = Self.eventDate(in: event.raw),
+                  date >= query.from, date <= query.to
+            else { return nil }
+            // Grabación e instantánea por evento: el payload revisado no
+            // las declara por evento, así que no se afirma ninguna.
+            return DoorEvent(id: event.id, date: date, kind: event.kind)
+        }
+        .sorted { $0.date > $1.date }
+    }
+
+    /// Fecha del evento si consta en un formato conocido; nil si no.
+    private static func eventDate(in raw: [String: JSONValue]) -> Date? {
+        for key in ["created_at", "createdAt", "timestamp", "time", "date"] {
+            guard let value = raw[key] else { continue }
+            if let number = value.numberValue {
+                // Epoch en segundos o en milisegundos según magnitud.
+                let seconds = number > 10_000_000_000 ? number / 1000 : number
+                if seconds > 0 {
+                    return Date(timeIntervalSince1970: seconds)
+                }
+            }
+            guard let text = value.stringValue, !text.isEmpty else { continue }
+            if let epoch = Double(text), epoch > 0 {
+                let seconds = epoch > 10_000_000_000 ? epoch / 1000 : epoch
+                return Date(timeIntervalSince1970: seconds)
+            }
+            let fractional = ISO8601DateFormatter()
+            fractional.formatOptions = [.withInternetDateTime,
+                                        .withFractionalSeconds]
+            if let date = fractional.date(from: text) { return date }
+            let plain = ISO8601DateFormatter()
+            plain.formatOptions = [.withInternetDateTime]
+            if let date = plain.date(from: text) { return date }
+        }
+        return nil
+    }
+
     private func parseEvents(_ body: Data) -> [RingEvent] {
         guard let value = try? JSONDecoder().decode(JSONValue.self, from: body),
               case .array(let items) = value
@@ -607,6 +668,12 @@ public actor RingProvider: DeviceProvider {
             return respaldo.body
         }
         throw RingError.accionNoDisponible("Ring no ha devuelto instantánea ahora mismo")
+    }
+
+    /// Vía genérica del protocolo: la instantánea de `snapshot`, con su
+    /// error claro si Ring no devuelve imagen ahora mismo.
+    public func snapshotImage(deviceID: String) async throws -> Data? {
+        try await snapshot(deviceID: deviceID)
     }
 
     /// URL temporal de la última grabación, si hay historial y plan que la guarde.
