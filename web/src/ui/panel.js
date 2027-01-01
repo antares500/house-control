@@ -17,6 +17,7 @@ import { christmasSeason, FESTIVIDADES, temporadaFestividad } from '../config.js
 import { vacuumTile, vacuumSheet, vacuumStatus, VACUUM_COLOR } from './vacuum.js';
 import { boilerTile, boilerSheet, boilerStatus, BOILER_COLOR } from './boiler.js';
 import { tvTile, tvSheet, tvStatus, tvColor } from './tv.js';
+import { bloqueDatosEnSuSitio } from './datos-en-su-sitio.js';
 
 // t() conoce el idioma cuando este módulo se carga, así que las etiquetas se traducen una vez, aquí.
 const MODE_LABEL = { cool: tc('ac mode', 'Cool'), heat: tc('ac mode', 'Heat'), dry: tc('ac mode', 'Dry'), fan: tc('ac mode', 'Fan'), auto: tc('ac mode', 'Auto') };
@@ -659,6 +660,17 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     sheet.classList.toggle('camera', target.kind === 'camera');
     sheet.classList.toggle('tv', target.kind === 'tv');
     sheet.replaceChildren(...sheetView.nodes);
+    // Datos en su sitio: al seleccionar el objeto en 3D (o en la lista),
+    // su actual e histórico de hoy viven en su hoja. Solo si una
+    // capacidad real los informó con fecha; sin dato, ningún bloque.
+    const datosBloque = bloqueDatosEnSuSitio(store.datosEnSuSitio(target), {
+      hoy: t('Today'),
+      sinHistorico: t('No history yet'),
+      sinCierre: t('no closing recorded'),
+      activo: t('On'),
+      inactivo: t('Off'),
+    });
+    if (datosBloque) sheet.append(datosBloque);
     sheetView.start?.();
     sheet.scrollTop = 0;
     panel.classList.add('hidden');

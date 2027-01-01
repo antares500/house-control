@@ -573,6 +573,23 @@ export function createStore(config, { timers = true } = {}) {
       return DEMO_CAMERA;
     },
 
+    /**
+     * Datos en su sitio de un objeto del plano: actual e histórico con
+     * fecha, tal como los manda el lado nativo dentro de las funciones
+     * declaradas de ese objeto (`datos`, ver ui/datos-en-su-sitio.js).
+     * Solo existe si una capacidad real lo informó: un objeto de
+     * demostración o sin histórico devuelve null y no se enseña nada.
+     * La caldera aún no tiene bolsa de funciones: también null.
+     */
+    datosEnSuSitio(target) {
+      const bolsas = {
+        light: lightFeatures, ac: features, camera: cameraFeatures,
+        vacuum: vacuumFeatures, tv: tvFeatures,
+      };
+      const datos = bolsas[target?.kind]?.[target.id]?.datos;
+      return datos && typeof datos === 'object' ? datos : null;
+    },
+
     /** True para una cámara que no está vinculada a nada: filma el modelo 3D. */
     isDemoCamera(id) {
       const cfg = cameraCfg.get(id);
