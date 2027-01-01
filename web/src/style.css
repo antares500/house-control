@@ -1410,6 +1410,13 @@ html.ios .options.effects .option { height: 70px; }
 .vac-rooms-hint { font-weight: 500; }
 .options.vac-settings { margin-top: 12px; padding-top: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .options.vac-settings .option { height: 96px; }
+.vac-map-label[hidden], .vac-map-button[hidden], .vac-map-box[hidden], .vac-map[hidden], .vac-map-legend[hidden] { display: none; }
+.vac-map-button { margin: 8px 2px 0; flex: none; align-self: flex-start; }
+.vac-map-box { margin: 10px 2px 0; flex: none; }
+.vac-map { width: 100%; height: auto; display: block; border-radius: 12px; background: var(--glass); }
+.vac-map-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.vac-map-room { display: inline-flex; align-items: center; gap: 6px; }
+.vac-map-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .tile.vacuum { grid-column: 1 / -1; }
 
 /* ---------- teles ---------- */

@@ -722,7 +722,7 @@ export function createStore(config, { timers = true } = {}) {
       const cfg = vacuumCfg.get(id);
       if (!cfg) return { fans: [], mops: [], locate: false, stop: false, rooms: [] };
       const planRooms = vacuumRooms(id).map((rid) => ({ id: rid, name: config.rooms.find((r) => r.id === rid)?.name || rid, plan: rid }));
-      if (!vacuumCommands(id)) return { fans: VACUUM_FANS, mops: VACUUM_MOPS, locate: true, stop: true, rooms: planRooms };
+      if (!vacuumCommands(id)) return { fans: VACUUM_FANS, mops: VACUUM_MOPS, locate: true, stop: true, rooms: planRooms, mapAvailable: false, map: null };
       const f = vacuumFeatures[id] || {};
       // Las habitaciones propias de un aspirador real, emparejadas con las del plano por nombre donde coinciden, para que el robot
       // en la vista 3D conduzca a la correcta.
@@ -733,6 +733,9 @@ export function createStore(config, { timers = true } = {}) {
         locate: f.locate ?? true,
         stop: f.stop ?? true,
         rooms: (f.rooms || []).map((r) => ({ id: String(r.id), name: r.name || String(r.id), plan: byName.get(String(r.name || '').trim().toLowerCase()) || null })),
+        // Mapa en solo lectura (Roborock): se pide al abrirlo, no en cada sondeo.
+        mapAvailable: Boolean(f.mapAvailable),
+        map: f.map && Array.isArray(f.map.rows) ? f.map : null,
       };
     },
 
@@ -745,7 +748,7 @@ export function createStore(config, { timers = true } = {}) {
      * Dice a un aspirador que limpie (`clean`: todas sus habitaciones, o `rooms`: ids de vacuumFeatures().rooms),
      * pause (`pause`), pare (`stop`), vuelva a casa (`dock`) o pite (`locate`); `fan` / `mop` solos cambian su potencia.
      */
-    vacuum(id, { action = null, rooms = null, fan = null, mop = null } = {}) {
+    vacuum(id, { action = null, rooms = null, fan = null, mop = null, map = false } = {}) {
       const v = state.vacuums[id];
       if (!v) return;
       const now = Date.now();
@@ -754,6 +757,7 @@ export function createStore(config, { timers = true } = {}) {
       if (fan && VACUUM_FANS.includes(fan)) { patch.fan = fan; send.fan = fan; }
       if (mop && VACUUM_MOPS.includes(mop)) { patch.mop = mop; send.mop = mop; }
       if (action) send.action = action;
+      if (map) send.map = true; // pedir el mapa actual; no cambia nada en el robot
       const feature = store.vacuumFeatures(id);
       if (action === 'clean') {
         const picked = rooms?.length ? feature.rooms.filter((r) => rooms.includes(r.id)) : null;

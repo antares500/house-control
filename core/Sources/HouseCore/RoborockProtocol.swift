@@ -275,9 +275,15 @@ enum RoborockStatus {
     }
 
     /// Lo que la aspiradora puede hacer, dado su estado (fregona solo cuando informa de un nivel de agua).
-    static func features(_ status: [String: Any], rooms: [[String: String]]) -> [String: Any] {
-        ["fans": VacuumVocabulary.fans,
-         "mops": status["water_box_mode"] == nil ? [] : VacuumVocabulary.mops,
-         "locate": true, "stop": true, "rooms": rooms]
+    static func features(_ status: [String: Any], rooms: [[String: String]],
+                         mapa: [String: Any]? = nil) -> [String: Any] {
+        var out: [String: Any] = ["fans": VacuumVocabulary.fans,
+                                  "mops": status["water_box_mode"] == nil ? [] : VacuumVocabulary.mops,
+                                  "locate": true, "stop": true, "rooms": rooms,
+                                  // El mapa se pide solo cuando el dueño lo abre en la hoja
+                                  // (patch «map»), nunca en el sondeo periódico.
+                                  "mapAvailable": true]
+        if let mapa { out["map"] = mapa }
+        return out
     }
 }

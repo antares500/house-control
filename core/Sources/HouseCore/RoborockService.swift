@@ -105,6 +105,8 @@ public final class RoborockService: DeviceService {
     // Las últimas respuestas de los robots.
     private var statuses: [String: [String: Any]] = [:]
     private var roomMaps: [String: (rooms: [[String: String]], fetched: Date)] = [:]
+    /// Mapas ya pedidos desde la hoja de cada aspirador, para enseñarlos sin volver a pedirlos en cada lectura.
+    private var mapasPanel: [String: [String: Any]] = [:]
     private var watched: Set<String> = []
     private var changePending = false
 
@@ -190,6 +192,7 @@ public final class RoborockService: DeviceService {
         rrHomeId = nil
         statuses = [:]
         roomMaps = [:]
+        mapasPanel = [:]
         retryAt = .distantPast
         retryDelay = 10
         brokerError = nil
@@ -517,7 +520,7 @@ public final class RoborockService: DeviceService {
             case .answered:
                 guard let status = statuses[duid] else { continue }
                 let (state, online) = RoborockStatus.reading(status)
-                out[duid] = DeviceReading(vacuum: state, vacuumFeatures: RoborockStatus.features(status, rooms: roomMaps[duid]?.rooms ?? []),
+                out[duid] = DeviceReading(vacuum: state, vacuumFeatures: RoborockStatus.features(status, rooms: roomMaps[duid]?.rooms ?? [], mapa: mapasPanel[duid]),
                                           online: online)
             case .silent:
                 out[duid] = DeviceReading(online: false)
@@ -618,6 +621,16 @@ public final class RoborockService: DeviceService {
         let home = try await loadHome()
         guard let robot = home.robots[id] else { throw ServiceFailure("Este robot ya no está en la cuenta Roborock.") }
         guard robot.supported else { throw ServiceFailure("\(robot.name) usa un protocolo que esta app aún no admite.") }
+        if patch["map"] as? Bool == true {
+            // Solo lectura y solo bajo demanda: el mismo `get_map_v1` de importar el
+            // plano, reducido para la hoja. No se sondea el mapa en cada lectura.
+            let datos = try await callMapa(id)
+            do {
+                mapasPanel[id] = try RoborockMapa.analizar(datos).paraPanel()
+            } catch let error as RoborockMapa.ErrorMapa {
+                throw ServiceFailure(error.localizedDescription)
+            }
+        }
         if let fan = patch["fan"] as? String {
             let percent = (statuses[id]?.double("fan_power")).map { RoborockStatus.isPercentFan(Int($0)) } ?? false
             guard let value = RoborockStatus.fanValue(fan, percent: percent) else { throw ServiceFailure("Potencia de aspiración desconocida «\(fan)».") }

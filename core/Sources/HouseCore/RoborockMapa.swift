@@ -303,6 +303,40 @@ public struct RoborockMapa: Equatable {
                             segmentos: segmentos(rejilla: rejilla, ancho: ancho, alto: alto))
     }
 
+    /// La rejilla reducida para enseñarla en la hoja del aspirador (solo lectura):
+    /// filas de texto, un carácter por bloque de celdas. `.` es lo que no es suelo
+    /// segmentado (desconocido, pared u obstáculo: no se distingue, porque el
+    /// analizador solo constata el suelo) y cada segmento va con su carácter en
+    /// `segmentos` (su id es el índice en esa cadena), para cruzarlo con los
+    /// nombres de `get_room_mapping`. En cada bloque manda el segmento con más
+    /// celdas; sin suelo segmentado, `.`.
+    public func paraPanel(maxLado: Int = 160) -> [String: Any] {
+        let alfabeto = Array("0123456789abcdefghijklmnopqrstu")
+        let factor = max(1, Int(ceil(Double(max(ancho, alto)) / Double(max(1, maxLado)))))
+        var filas: [String] = []
+        var fila = 0
+        while fila < alto {
+            var texto = ""
+            var columna = 0
+            while columna < ancho {
+                var cuentas: [Int: Int] = [:]
+                for f in fila..<min(alto, fila + factor) {
+                    for c in columna..<min(ancho, columna + factor) {
+                        let byte = rejilla[f * ancho + c]
+                        guard byte & 7 == 7 else { continue }
+                        let segmento = Int(byte >> 3)
+                        if segmento > 0, segmento < alfabeto.count { cuentas[segmento, default: 0] += 1 }
+                    }
+                }
+                texto.append(cuentas.max { $0.value < $1.value }.map { alfabeto[$0.key] } ?? ".")
+                columna += factor
+            }
+            filas.append(texto)
+            fila += factor
+        }
+        return ["rows": filas, "segments": String(alfabeto)]
+    }
+
     /// Geometría simple de una estancia desde el contorno del lidar.
     ///
     /// El robot ve a ras de suelo: un sofá, los muebles de cocina, un

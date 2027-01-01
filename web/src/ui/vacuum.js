@@ -128,12 +128,62 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
   const mop = option('droplet', t('Mopping'), MOP_LABEL, () => f().mops, 'mop');
   const settings = h('div.options.vac-settings', fan.el, mop.el);
 
+  // El mapa actual en solo lectura, solo si la plataforma lo ofrece (Roborock): se
+  // pide al tocar el botón y llega con la siguiente lectura; nunca se sondea.
+  const MAP_COLORS = ['#4fa8ff', '#3ce872', '#ffb21f', '#ff7ab6', '#9b8cff', '#2dd4bf', '#f97316', '#a3e635', '#38bdf8', '#fb7185'];
+  const mapLabel = h('div.field-label.vac-map-label', h('span', t('Map')));
+  const mapButton = h('button.pill.vac-map-button', {
+    onclick: () => { haptic('light'); store.vacuum(id, { map: true }); },
+  }, t('Show the map'));
+  const mapCanvas = h('canvas.vac-map', { role: 'img', 'aria-label': t('Map') });
+  const mapLegend = h('div.vac-map-legend');
+  const mapBox = h('div.vac-map-box', mapCanvas, mapLegend);
+  let mapKey = '';
+  const drawMap = () => {
+    const feats = f();
+    const map = feats.map;
+    mapLabel.hidden = mapBox.hidden = !feats.mapAvailable;
+    mapButton.hidden = !feats.mapAvailable;
+    mapButton.textContent = map ? t('Update the map') : t('Show the map');
+    mapCanvas.hidden = mapLegend.hidden = !map;
+    if (!map) return;
+    const key = JSON.stringify(map.rows) + JSON.stringify(feats.rooms);
+    if (key === mapKey) return;
+    mapKey = key;
+    const rows = map.rows;
+    const width = Math.max(...rows.map((r) => r.length));
+    mapCanvas.width = width * 4;
+    mapCanvas.height = rows.length * 4;
+    const ctx = mapCanvas.getContext('2d');
+    ctx.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
+    const colorOf = (ch) => MAP_COLORS[Math.max(0, (map.segments || '').indexOf(ch)) % MAP_COLORS.length];
+    rows.forEach((row, y) => {
+      let x = 0;
+      while (x < row.length) {
+        const ch = row[x];
+        let end = x + 1;
+        while (end < row.length && row[end] === ch) end++;
+        if (ch !== '.') { ctx.fillStyle = colorOf(ch); ctx.fillRect(x * 4, y * 4, (end - x) * 4, 4); }
+        x = end;
+      }
+    });
+    const names = new Map(feats.rooms.map((r) => [String(r.id), r.name]));
+    const seen = [...new Set(rows.join(''))].filter((ch) => ch !== '.');
+    mapLegend.replaceChildren(...seen.map((ch) => {
+      const segment = String((map.segments || '').indexOf(ch));
+      const dot = h('span.vac-map-dot');
+      dot.style.background = colorOf(ch);
+      return h('span.vac-map-room', dot, names.get(segment) || segment);
+    }));
+  };
+
   const nodes = [
     head(cfg.name, sub, locate),
     h('div.readout.vac-readout', h('div.big', batteryIco, battery, h('small', '%')), h('div.vac-side', statusText, stats)),
     actions,
     roomsLabel, roomsBox,
     settings,
+    mapLabel, mapButton, mapBox,
   ];
 
   const view = {
@@ -166,6 +216,7 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
       settings.style.gridTemplateColumns = `repeat(${(!fan.el.hidden) + (!mop.el.hidden) || 1}, minmax(0, 1fr))`;
       fan.update(); mop.update();
       drawRooms();
+      drawMap();
     },
   };
   return view;
