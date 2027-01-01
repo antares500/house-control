@@ -73,6 +73,7 @@ struct VistaFamiliaDispositivoMac: View {
                     }
                     instantaneaYEventos
                     historialCamaraTapo
+                    datos
                     encendido
                     caldera
                     luz
@@ -565,6 +566,39 @@ struct VistaFamiliaDispositivoMac: View {
         }
     }
 
+    /// Qué es y sus datos, tal como los declara su cuenta, igual
+    /// que en iOS. La batería y la última lectura ya se enseñan en
+    /// su sección y en la cabecera; aquí no se duplican.
+    private var datos: some View {
+        seccion("Datos") {
+            filaDato(titulo: "Qué es", valor: perfil.familia.nombre)
+            filaDato(titulo: "Marca", valor: marca.displayName)
+            if let producto = dispositivo.productName, !producto.isEmpty {
+                filaDato(titulo: "Modelo", valor: producto)
+            }
+            if let categoria = dispositivo.category, !categoria.isEmpty {
+                filaDato(titulo: "Categoría", valor: categoria)
+            }
+            // Solo si la cuenta la declara en el listado; sin
+            // declaración no hay fila ni versión inventada.
+            if let firmware = perfil.firmware {
+                filaDato(titulo: "Firmware", valor: firmware)
+            }
+            if let casa = dispositivo.homeName, !casa.isEmpty {
+                filaDato(titulo: "Casa", valor: casa)
+            }
+            if let habitacion = dispositivo.roomName, !habitacion.isEmpty {
+                filaDato(titulo: "Habitación", valor: habitacion)
+            }
+            filaDato(titulo: "Estado", valor: dispositivo.isOnline == true
+                ? "en línea"
+                : dispositivo.isOnline == false
+                    ? "sin conexión" : "no consta")
+            filaDato(titulo: "Capacidades",
+                     valor: "\(dispositivo.capabilities.count)")
+        }
+    }
+
     @ViewBuilder private var encendido: some View {
         if !perfil.canales.isEmpty {
             seccion("Encendido") {
@@ -630,9 +664,11 @@ struct VistaFamiliaDispositivoMac: View {
     @ViewBuilder private var camara: some View {
         if let camara = perfil.camara {
             seccion("Cámara") {
-                if let privacidad = camara.privacidad {
+                // Declarada sin valor: «sin dato», no desaparece ni
+                // se finge un interruptor apagado.
+                if perfil.privacidadCamaraDeclarada {
                     filaInterruptor(titulo: "Privacidad",
-                                    encendido: privacidad) {
+                                    encendido: camara.privacidad) {
                         pedir(.setCameraPrivacy($0), sensible: true)
                     }
                 }

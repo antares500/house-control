@@ -266,8 +266,17 @@ public struct PerfilDispositivo: Equatable, Sendable {
     /// sensor), con su código y unidad. Ofrecerlos no promete
     /// datos: si la cuenta no guarda serie, se dice «sin dato».
     public let historiales: [(codigo: String, unidad: String?)]
+    /// Versión de firmware si la cuenta la declara en el listado
+    /// (`firmwareVersion` en `raw`, p. ej. Aqara); sin declaración,
+    /// nil y no se enseña fila. Solo lectura: actualizar el
+    /// firmware no consta vía y no se promete.
+    public let firmware: String?
     public let camara: (privacidad: Bool?, visionNocturna: Bool?,
                         movimiento: Bool?, grabacion: Bool?, ptz: Bool)?
+    /// La cuenta declara control de privacidad de cámara aunque su
+    /// valor aún no conste: la vista enseña «sin dato» en vez de
+    /// ocultar la fila. Sin declaración no se promete el control.
+    public let privacidadCamaraDeclarada: Bool
     public let controlCamara: CameraControlState?
     public let mirilla: DoorViewerState?
     public let termostato: (actual: Double?, consigna: Double?,
@@ -535,7 +544,15 @@ public struct PerfilDispositivo: Equatable, Sendable {
         self.humedadDeclarada = humedadDeclarada
         self.bateria = bateria
         self.bateriaDeclarada = bateriaDeclarada
+        let firmwareDeclarado = dispositivo.raw["firmwareVersion"]?
+            .stringValue?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        self.firmware = (firmwareDeclarado?.isEmpty == false)
+            ? firmwareDeclarado : nil
         self.camara = camara
+        self.privacidadCamaraDeclarada =
+            dispositivo.raw["privacidadCamaraDeclarada"]?.boolValue == true
+            || camara?.0 != nil
         self.controlCamara = controlCamara
         self.mirilla = mirilla
         self.termostato = termostato

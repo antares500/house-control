@@ -1046,6 +1046,9 @@ public actor AqaraProvider: DeviceProvider {
         var capabilities: [Capability] = []
         let onOffCount = device.traits.filter { $0.traitCode == "OnOff" }.count
         var cameraPrivacy: Bool?
+        // Privacidad declarada aunque su valor no conste: la vista
+        // enseña «sin dato» en vez de ocultar la fila.
+        var privacidadCamaraDeclarada = false
         var hasCamera = device.deviceTypes.contains {
             $0.localizedCaseInsensitiveContains("camera")
         }
@@ -1204,6 +1207,7 @@ public actor AqaraProvider: DeviceProvider {
                 // Solo como privacidad de la sección Cámara, con su
                 // confirmación; no duplicar como genérico.
                 hasCamera = true
+                privacidadCamaraDeclarada = true
                 cameraPrivacy = bool.map { !$0 }
             case "RemoteUnlock" where hayEstadoCerradura:
                 // Ya está en el interruptor «Cerrada» (setLock usa este
@@ -1276,6 +1280,18 @@ public actor AqaraProvider: DeviceProvider {
         }
 
         var raw = device.raw
+        // Firmware ya leído del listado (`firmwareVersion` en
+        // `parseDevice`): se conserva normalizado para enseñarlo en
+        // Datos del supercomponente. Vacío o ausente no se enseña;
+        // actualizarlo no consta vía y no se promete.
+        if let firmware = device.firmware?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !firmware.isEmpty {
+            raw["firmwareVersion"] = .string(firmware)
+        }
+        if privacidadCamaraDeclarada {
+            raw["privacidadCamaraDeclarada"] = .bool(true)
+        }
         raw["positionId"] = device.positionId.map(JSONValue.string) ?? .null
         raw["deviceTypes"] = .array(device.deviceTypes.map(JSONValue.string))
         raw["accionesSensibles"] = .array(

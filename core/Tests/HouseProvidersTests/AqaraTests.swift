@@ -356,6 +356,10 @@ final class AqaraTests: XCTestCase {
         XCTAssertTrue(perfil.bateriaDeclarada)
         XCTAssertNil(perfil.humedad)
         XCTAssertNil(perfil.bateria)
+        // Sin firmware declarado en el listado no hay versión que
+        // enseñar, y sin privacidad declarada no se promete.
+        XCTAssertNil(perfil.firmware)
+        XCTAssertFalse(perfil.privacidadCamaraDeclarada)
     }
 
 
@@ -468,6 +472,18 @@ final class AqaraTests: XCTestCase {
             }
             return false
         })
+        // Privacidad declarada con valor no booleano: el perfil la
+        // conserva declarada para que la vista enseñe «sin dato»
+        // en vez de ocultar la fila.
+        XCTAssertTrue(camara.perfil.privacidadCamaraDeclarada)
+        XCTAssertNil(camara.perfil.camara?.privacidad)
+
+        // Firmware ya leído del listado, visible en el perfil para
+        // Datos en enchufe, puerta y cámara; es el declarado, sin
+        // convertir ni inventar actualización.
+        XCTAssertEqual(enchufe.perfil.firmware, "1.0")
+        XCTAssertEqual(puerta.perfil.firmware, "1.0")
+        XCTAssertEqual(camara.perfil.firmware, "1.0")
 
         // Sin vía constatada en el código, no hay historial que dar.
         let consulta = HistoryQuery(

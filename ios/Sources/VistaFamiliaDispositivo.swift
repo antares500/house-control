@@ -629,6 +629,11 @@ struct VistaFamiliaDispositivo: View {
             if let categoria = dispositivo.category, !categoria.isEmpty {
                 filaDato(titulo: "Categoría", valor: categoria)
             }
+            // Solo si la cuenta la declara en el listado; sin
+            // declaración no hay fila ni versión inventada.
+            if let firmware = perfil.firmware {
+                filaDato(titulo: "Firmware", valor: firmware)
+            }
             if let casa = dispositivo.homeName, !casa.isEmpty {
                 filaDato(titulo: "Casa", valor: casa)
             }
@@ -723,9 +728,11 @@ struct VistaFamiliaDispositivo: View {
     @ViewBuilder private var camara: some View {
         if let camara = perfil.camara {
             seccion("Cámara") {
-                if let privacidad = camara.privacidad {
+                // Declarada sin valor: «sin dato», no desaparece ni
+                // se finge un interruptor apagado.
+                if perfil.privacidadCamaraDeclarada {
                     filaInterruptor(titulo: "Privacidad",
-                                    encendido: privacidad) {
+                                    encendido: camara.privacidad) {
                         pedir(.setCameraPrivacy($0), sensible: true)
                     }
                 }
