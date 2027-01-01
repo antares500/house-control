@@ -851,7 +851,7 @@ vía toca la red local.
 | Energía en tiempo real | Potencia, tensión, corriente y consumo acumulado de enchufes con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `cur_power`/`cur_voltage`/`cur_current`/`add_ele` con escala y unidad (`descriptorInferido`, `MapeadorFunciones`) a filas de energía del supercomponente; lo no declarado no se enseña | Probar con enchufe con medición real y comprobar escalas (la de tensión/corriente es inferida si no hay especificación) |
 | Historial de energía y coste | Consumo por días/semanas/meses y estimación | Cuenta en la nube en la oficial; aquí solo consta lo local | **Parcial.** Histórico local en memoria desde que se abrió la app (`registrarMuestras`, `history` en `ProveedorTuya`), declarado como local en el propio dispositivo (`raw["historico"]`); sin endpoint histórico de Tuya, sin periodos de la cuenta y sin tarifa | Historial de la cuenta solo con vía constatada; no presentar el local como el de Tuya |
 | Horarios | Encender/apagar a horas y días, guardados en el dispositivo o la nube | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún horario leído ni escrito en `HouseSmartLife` (buscado horario/schedule/timer: nada); los temporizadores propios de House Control no son los del dispositivo. La ayuda oficial da límites de horarios locales y en la nube, así que es función central | Vía constatada primero; mientras, decir que se programa en la oficial |
-| Temporizador y cuenta atrás | Apagar/encender tras un tiempo | Cuenta en la nube, solo si el dispositivo declara el punto | **Parcial.** Un `countdown_1` declarado cae a control numérico genérico con su rango en «Más controles», sin interfaz de temporizador ni nombre legible; `countdown` a secas lo interpreta el mapeador como tiempo restante de electrodoméstico. Sin punto declarado, ausente | Temporizador con nombre y unidades solo sobre el punto declarado y su rango; no inventar el punto |
+| Temporizador y cuenta atrás | Apagar/encender tras un tiempo | Cuenta en la nube, solo si el dispositivo declara el punto | **Hecho en código, con cierre local el 2027-01-01 pendiente de push.** Antes un `countdown_1` declarado caía a deslizador genérico sin nombre ni unidad (y con rango inventado 0–100 si no declaraba). Ahora el supercomponente (iOS y Mac) lo ofrece como «Cuenta atrás» (con canal en regletas, y la cuenta atrás de cada canal viaja también con su hijo en `TuyaProveedor.dispositivos`): estado como duración legible y atajos Cancelar/1/5/15/30 min/1/2 h solo si el descriptor lo declara escribible, con rango que los contiene y unidad de segundos declarada (`s` en especificación QR o schema móvil); cada atajo confirma antes de enviarse y `comandos` rechaza valores fuera del rango declarado. Sin rango o unidad declarados (p. ej. proyecto cloud sin especificación) queda en solo lectura con su valor, sin programar nada inventado; `countdown` a secas sigue siendo tiempo restante de electrodoméstico | Subir el cierre, compilar y probarlo con enchufe y luz Tuya reales que declaren `countdown_1` (y regleta con varios canales), comprobando que la unidad llega declarada en la vía móvil; sin punto declarado sigue ausente, como debe |
 | Escenas Tap-to-Run | Ejecutar un conjunto de acciones con un toque | Cuenta en la nube; aquí solo por la vía QR | **Cliente sin interfaz.** `SmartLifeService.scenes` lista las escenas de cada casa y `triggerScene` las ejecuta, pero solo se usan para teclas IR aprendidas (`InfraredTV`, `SceneSwitch`) y para responder al panel web (`smartLifeScenes`); ninguna pantalla propia las ofrece, y la vía móvil principal no las lee. `deviceAutomations` devuelve vacío a propósito: no se presentan como automatizaciones del dispositivo | Ofrecerlas en una pantalla propia solo si la vía activa las lee; con login móvil, antes constatar la lectura o decir que exigen la vía QR |
 | Automatizaciones | Si-entonces por hora, clima, ubicación o estado de dispositivo | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ninguna automatización Tuya leída, creada ni activada en `HouseSmartLife`; las propias de House Control no son las de la cuenta | Es de lo central de la oficial: vía constatada antes de tocar la interfaz |
 | Notificaciones instantáneas | Avisos de sensores, cámaras y estado en el teléfono | Cuenta en la nube en la oficial; no consta vía para terceros | **Ausente.** Ningún registro de avisos ni flujo de eventos en `HouseSmartLife`; House Control solo se entera al sondear | No prometer avisos Tuya sin vía constatada |
@@ -881,17 +881,19 @@ vía toca la red local.
 
 ### Conteo Tuya (41 funciones)
 
-- **Hecho en código (14):** listado, encender/apagar, canales, brillo,
+- **Hecho en código (15):** listado, encender/apagar, canales, brillo,
   color (JSON `colour_data` convertido a hex, verificado), energía en tiempo
-  real, sensores de clima/aire, sensores de seguridad, termostato/aire,
+  real, temporizador/cuenta atrás (con el cierre local de esta pasada
+  dentro, solo sobre el punto, rango y unidad declarados), sensores de
+  clima/aire, sensores de seguridad, termostato/aire,
   persiana, privacidad/nocturna/movimiento/seguimiento, grabación y patrulla
   (con el cierre local de esta pasada dentro), PTZ/posiciones/calibración y
   controles genéricos declarados. Todo por la nube y sin verificar con
   cuenta real; la vía principal exige la identidad de aplicación.
-- **Parcial (14):** cuenta (identidad necesaria), casas/habitaciones (solo
+- **Parcial (13):** cuenta (identidad necesaria), casas/habitaciones (solo
   lectura), temperatura de blanco (rango inferido si no declara), efectos de
-  luz, historial de energía y de clima (solo local), temporizador (genérico
-  sin interfaz propia), alarma/sirena, cerradura, robot, directo de cámara
+  luz, historial de energía y de clima (solo local), alarma/sirena,
+  cerradura, robot, directo de cámara
   (sin vía móvil), mando IR, electrodomésticos y estado en tiempo real
   (sondeo sin eventos).
 - **Cliente sin interfaz (1):** escenas Tap-to-Run (listadas y ejecutables
@@ -901,20 +903,22 @@ vía toca la red local.
   notificaciones, grabaciones, audio bidireccional, tipos/zonas de
   detección, compartir/miembros, renombrar/eliminar, firmware y
   voz/terceros.
-  14 + 14 + 1 + 12 = 41 filas contadas mecánicamente.
+  15 + 13 + 1 + 12 = 41 filas contadas mecánicamente.
 
 ### Siguiente paso de mayor valor en Tuya
 
-Subir en commit independiente lo de esta pasada (interruptores de grabación
-y patrulla en `TuyaProveedor.swift` y títulos con confirmación en ambas
-vistas de familia, con esta sección de matriz), compilar en Xcode y probarlo
-con la cuenta y una cámara Tuya reales de Andres, comprobando de paso el
-login móvil completo (`dp.publish`, RSA y `chKey` siguen sin verificar). El
-siguiente cierre sin inventar payload es la fila de cliente sin interfaz:
-ofrecer las escenas Tap-to-Run en una pantalla propia cuando la vía activa
-las lee (hoy solo QR), diciendo claro cuando la vía móvil no puede; después,
-el temporizador con nombre sobre el punto declarado. De fondo quedan la
-identidad de aplicación, el directo por la vía móvil y
+Subir en commit independiente lo de esta pasada (cuenta atrás por canal en
+`TuyaProveedor.swift` y fila de temporizador con atajos y confirmación en
+ambas vistas de familia, con esta sección de matriz; los interruptores de
+grabación y patrulla de la pasada anterior siguen pendientes de push si aún
+no subieron), compilar en Xcode y probarlo con la cuenta y un enchufe o luz
+Tuya reales de Andres que declaren `countdown_1`, comprobando de paso el
+login móvil completo (`dp.publish`, RSA y `chKey` siguen sin verificar) y
+que la unidad de segundos llega declarada por esa vía. El siguiente cierre
+sin inventar payload es la fila de cliente sin interfaz: ofrecer las escenas
+Tap-to-Run en una pantalla propia cuando la vía activa las lee (hoy solo QR
+secundario, en Mac), diciendo claro cuando la vía móvil no puede. De fondo
+quedan la identidad de aplicación, el directo por la vía móvil y
 horarios/automatizaciones, sin vía constatada en el código.
 
 ### Fuentes Tuya

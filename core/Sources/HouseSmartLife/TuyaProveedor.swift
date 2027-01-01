@@ -335,6 +335,18 @@ public final class ProveedorTuya: DeviceProvider {
             }.sorted { $0.1 < $1.1 }
             if canales.count > 1 {
                 for (codigo, canal, encendido) in canales {
+                    // La cuenta atrás del canal (`countdown_n`) viaja
+                    // con su hijo, con el rango y la unidad que el
+                    // descriptor declare; sin declaración no aparece.
+                    var capacidadesHijo: [Capability] = [
+                        .power(code: codigo, channel: canal,
+                               isOn: encendido),
+                    ]
+                    if let cuentaAtras = capacidades.first(where: {
+                        $0.code == "countdown_\(canal)"
+                    }) {
+                        capacidadesHijo.append(cuentaAtras)
+                    }
                     salida.append(ProviderDevice(
                         provider: .tuya,
                         id: "\(id)#\(codigo)",
@@ -345,10 +357,7 @@ public final class ProveedorTuya: DeviceProvider {
                         productName: textoNoVacio(
                             entrada["product"] as? String),
                         isOnline: enLinea,
-                        capabilities: [
-                            .power(code: codigo, channel: canal,
-                                   isOn: encendido),
-                        ],
+                        capabilities: capacidadesHijo,
                         raw: [
                             "tipoPropio": .string("canal"),
                             "codigo": .string(codigo),
@@ -939,6 +948,14 @@ public final class ProveedorTuya: DeviceProvider {
             guard escribible(codigo, descriptores: descriptores) else {
                 throw ErrorProveedorTuya.accionNoDisponible(
                     "\(codigo) no es escribible")
+            }
+            // Fuera del rango declarado no se escribe: la cuenta
+            // atrás de un enchufe o una luz solo acepta los segundos
+            // que su descriptor declara, ni uno más.
+            if let rango = descriptor(codigo)?.scaledRange,
+               !rango.contains(valor) {
+                throw ErrorProveedorTuya.accionNoDisponible(
+                    "\(codigo) fuera de su rango declarado")
             }
             return [comando(codigo, numeroCrudo(codigo, valor))]
         case .genericEnum(let codigo, let valor):
