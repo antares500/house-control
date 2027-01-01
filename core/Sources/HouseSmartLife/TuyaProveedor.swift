@@ -233,7 +233,7 @@ public final class ProveedorTuya: DeviceProvider {
                 case .temperature(let c, let v, let u):
                     codigo = c; valor = v; unidad = u
                 case .humidity(let c, let v):
-                    codigo = c; valor = v; unidad = "%"
+                    codigo = c; valor = v; unidad = nil
                 case .sensor(let c, let v, let u):
                     codigo = c; valor = v; unidad = u
                 case .presence(let estado):
@@ -256,6 +256,13 @@ public final class ProveedorTuya: DeviceProvider {
                 }
                 guard let codigo, let valor else { continue }
                 let clave = "\(dispositivo.id)|\(codigo)"
+                // La unidad guardada es la declarada ahora; si el
+                // punto deja de declararla, no se conserva la vieja.
+                if let unidad, !unidad.isEmpty {
+                    unidadesHistorico[clave] = unidad
+                } else {
+                    unidadesHistorico.removeValue(forKey: clave)
+                }
                 var serie = muestras[clave] ?? []
                 // Sin duplicar la misma muestra en refrescos seguidos.
                 if let ultima = serie.last,
@@ -268,7 +275,6 @@ public final class ProveedorTuya: DeviceProvider {
                     serie.removeFirst(serie.count - 10_000)
                 }
                 muestras[clave] = serie
-                if let unidad { unidadesHistorico[clave] = unidad }
             }
         }
     }
@@ -310,9 +316,15 @@ public final class ProveedorTuya: DeviceProvider {
                 "tipoPropio": .string(tipoPropio(
                     categoria: categoria,
                     codigos: Set(descriptoresDispositivo.map(\.code)))),
-                "historico": .string(
-                    "local, desde que se abrió la aplicación"),
             ]
+            if capacidades.contains(where: {
+                if case .energyHistory = $0 { return true }
+                if case .sensorHistory = $0 { return true }
+                return false
+            }) {
+                crudo["historico"] = .string(
+                    "local, desde que se abrió la aplicación")
+            }
             if let sub = booleanoReal(entrada["sub"]) {
                 crudo["sub"] = .bool(sub)
             }
@@ -497,16 +509,22 @@ public final class ProveedorTuya: DeviceProvider {
         var salida: [Capability] = []
         for capacidad in capacidades {
             switch capacidad {
-            case .energy(let codigo, let magnitud, _, _):
-                salida.append(.energyHistory(EnergyHistoryState(
-                    code: codigo, kinds: [magnitud], resolutions: [])))
+            case .energy(let codigo, let magnitud, _, let unidad):
+                // Histórico por periodo solo si el punto declara
+                // unidad: sin ella una serie sería un número sin
+                // significado y no se ofrece.
+                if let unidad, !unidad.isEmpty {
+                    salida.append(.energyHistory(EnergyHistoryState(
+                        code: codigo, kinds: [magnitud],
+                        resolutions: [])))
+                }
             case .temperature(let codigo, _, let unidad):
                 salida.append(.sensorHistory(SensorHistoryState(
                     code: codigo, kind: "temperatura",
-                    unit: unidad ?? "°C", resolutions: [])))
+                    unit: unidad, resolutions: [])))
             case .humidity(let codigo, _):
                 salida.append(.sensorHistory(SensorHistoryState(
-                    code: codigo, kind: "humedad", unit: "%",
+                    code: codigo, kind: "humedad", unit: nil,
                     resolutions: [])))
             default:
                 break
@@ -598,26 +616,14 @@ public final class ProveedorTuya: DeviceProvider {
         // Escalas y rangos habituales de Tuya solo donde el mapeo
         // existente ya los apoya; la especificación, si llega, manda.
         switch codigo {
-        case "cur_power":
-            descriptor.scale = 1; descriptor.unit = "W"
-        case "cur_voltage":
-            descriptor.scale = 1; descriptor.unit = "V"
-        case "cur_current":
-            descriptor.scale = 0; descriptor.unit = "mA"
-        case "add_ele":
-            descriptor.scale = 2; descriptor.unit = "kWh"
-        case "temp_current", "va_temperature":
-            if let numero = (valor as? NSNumber)?.doubleValue,
-               abs(numero) > 60 {
-                descriptor.scale = 1
-            }
-            descriptor.unit = "°C"
-        case "humidity_value", "va_humidity", "humidity":
-            if let numero = (valor as? NSNumber)?.doubleValue,
-               numero > 100 {
-                descriptor.scale = 1
-            }
-            descriptor.unit = "%"
+        // Energía y clima sin especificación (proyecto cloud): ni
+        // escala ni unidad se inventan. El valor crudo se enseña tal
+        // cual y sin unidad; con especificación/schema mandan la
+        // escala y la unidad que el punto declare.
+        case "cur_power", "cur_voltage", "cur_current", "add_ele",
+             "temp_current", "va_temperature", "humidity_value",
+             "va_humidity", "humidity":
+            break
         case "bright_value_v2":
             if descriptor.range == nil { descriptor.range = 10...1000 }
         case "bright_value":

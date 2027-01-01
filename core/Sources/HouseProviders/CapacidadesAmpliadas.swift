@@ -307,14 +307,17 @@ public struct HistorySeries: Codable, Equatable, Sendable {
     /// Resumen para iPhone y Mac, una sola vez: «1 muestra» en
     /// singular, nunca «1 muestras».
     public var textoResumen: String {
+        // Sin muestras no hay mínimo ni máximo: no se inventa un 0.
         let valores = samples.map(\.value)
+        guard let minimo = valores.min(), let maximo = valores.max()
+        else { return "sin muestras" }
         let unidad = unit ?? ""
         let cantidad = samples.count == 1
             ? "1 muestra" : "\(samples.count) muestras"
         return "\(cantidad) · mínimo "
-            + "\((valores.min() ?? 0).formatted(.number.precision(.fractionLength(0...2)))) \(unidad)"
+            + "\(minimo.formatted(.number.precision(.fractionLength(0...2)))) \(unidad)"
             + " · máximo "
-            + "\((valores.max() ?? 0).formatted(.number.precision(.fractionLength(0...2)))) \(unidad)"
+            + "\(maximo.formatted(.number.precision(.fractionLength(0...2)))) \(unidad)"
     }
 }
 

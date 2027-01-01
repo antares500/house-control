@@ -106,7 +106,12 @@ public struct VariantesCamara: Equatable, Sendable {
             ?? (perfil.camara?.ptz == true ? PTZState() : nil)
         detecciones = perfil.controlCamara?.detections ?? []
         seguimiento = perfil.controlCamara?.tracking
-        formatoVideo = .esperado(marca: dispositivo.provider)
+        // El formato es solo el que el proveedor declare para este
+        // dispositivo; el esperado por marca no es un dato suyo
+        // (en Tuya, la vía móvil no da directo aunque QR/cloud den
+        // HLS) y no se enseña como si lo fuera.
+        formatoVideo = dispositivo.raw["formatoVideo"]?.stringValue
+            .flatMap { FormatoVideo(rawValue: $0) } ?? .desconocido
 
         // Nocturno: modo declarado por código genérico si existe;
         // si no, el interruptor agregado; si tampoco, desconocido.
@@ -164,10 +169,9 @@ public struct VariantesCamara: Equatable, Sendable {
         if nocturno == .desconocido, let interruptor = perfil.camara?.visionNocturna {
             nocturno = interruptor ? .encendido : .apagado
         }
-        if almacenamiento == .desconocido,
-           let grabacion = perfil.camara?.grabacion {
-            almacenamiento = grabacion ? .desconocido : .sinGrabacion
-        }
+        // `record_switch` apagado dice que ahora no graba, no que
+        // no tenga dónde grabar: sin declaración de almacenamiento
+        // queda desconocido, no «sin grabación».
         self.nocturno = nocturno
         self.almacenamiento = almacenamiento
         self.sirena = sirena

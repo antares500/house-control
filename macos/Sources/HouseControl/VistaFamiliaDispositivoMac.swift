@@ -33,10 +33,10 @@ struct VistaFamiliaDispositivoMac: View {
     @State private var fechaGrabacion: Date?
     @State private var cargandoGrabacion = false
     @State private var problemaGrabacion: String?
+    @State private var periodoHistorialDias = 7
     @State private var seriesHistorial: [String: HistorySeries] = [:]
-    @State private var sinDatoHistorial: Set<String> = []
-    @State private var cargandoHistorial: Set<String> = []
-    @State private var problemaHistorial: [String: String] = [:]
+    @State private var cargandoHistorial = false
+    @State private var problemaHistorial: String?
     @State private var colorElegido = Color.white
     @State private var colorInicializado = false
 
@@ -70,6 +70,7 @@ struct VistaFamiliaDispositivoMac: View {
                     clima
                     aspirador
                     alarmaYMedia
+                    historialEnergia
                     resto
                     historial
                     genericos
@@ -628,13 +629,13 @@ struct VistaFamiliaDispositivoMac: View {
                         .disabled(ocupado)
                     }
                 }
-                // Para Tapo no consta formato de vídeo en este
-                // cliente: «sin dato», no el formato genérico.
-                filaDato(titulo: "Vídeo",
-                         valor: marca == .tapo
-                            ? "sin dato"
-                            : dispositivo.variantesCamara
-                                .formatoVideo.nombre)
+                if dispositivo.variantesCamara.formatoVideo
+                    != .desconocido {
+                    filaDato(
+                        titulo: "Vídeo",
+                        valor: dispositivo.variantesCamara
+                            .formatoVideo.nombre)
+                }
                 if dispositivo.variantesCamara.almacenamiento != .desconocido {
                     filaDato(
                         titulo: "Grabación",
@@ -1105,6 +1106,111 @@ struct VistaFamiliaDispositivoMac: View {
         }
     }
 
+    /// Histórico de energía por periodo, solo magnitudes con
+    /// histórico y unidad declarados. En Tuya es local: muestras
+    /// registradas en esta app desde que se abrió, no el historial
+    /// de la cuenta de la marca ni un coste estimado.
+    @ViewBuilder private var historialEnergia: some View {
+        if !perfil.historialEnergia.isEmpty {
+            seccion("Historial de energía") {
+                Picker("Periodo", selection: $periodoHistorialDias) {
+                    Text(verbatim: "24 horas").tag(1)
+                    Text(verbatim: "7 días").tag(7)
+                    Text(verbatim: "30 días").tag(30)
+                }
+                .pickerStyle(.segmented)
+                if cargandoHistorial { ProgressView() }
+                if let problemaHistorial {
+                    Text(verbatim: problemaHistorial)
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(AspectoMac.rojo)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(Array(perfil.historialEnergia.enumerated()),
+                        id: \.offset) { _, magnitud in
+                    if let serie = seriesHistorial[magnitud.codigo] {
+                        if serie.samples.isEmpty {
+                            filaDato(
+                                titulo: nombreEnergia(magnitud.magnitud),
+                                valor: "sin muestras en este periodo")
+                        } else {
+                            filaDato(
+                                titulo: nombreEnergia(magnitud.magnitud),
+                                valor: resumenHistorial(
+                                    serie, unidadDeclarada: magnitud.unidad))
+                            if let primera = serie.samples.first,
+                               let ultima = serie.samples.last {
+                                Text(verbatim: "De "
+                                    + primera.date.formatted(
+                                        date: .abbreviated,
+                                        time: .shortened)
+                                    + " a "
+                                    + ultima.date.formatted(
+                                        date: .abbreviated,
+                                        time: .shortened)
+                                    + ".")
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(AspectoMac.textoSecundario)
+                                    .fixedSize(horizontal: false,
+                                               vertical: true)
+                            }
+                        }
+                    }
+                }
+                if marca == .tuya {
+                    Text(verbatim: "Muestras registradas en esta "
+                        + "aplicación desde que se abrió; no es el "
+                        + "historial de la cuenta de la marca.")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(AspectoMac.textoSecundario)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .task(id: periodoHistorialDias) {
+                await cargarHistorialEnergia()
+            }
+        }
+    }
+
+    private func resumenHistorial(
+        _ serie: HistorySeries, unidadDeclarada: String
+    ) -> String {
+        let valores = serie.samples.map(\.value)
+        guard let minimo = valores.min(), let maximo = valores.max()
+        else { return "sin muestras en este periodo" }
+        // La unidad de la serie manda; si no trae, la declarada por
+        // el punto. Nunca una supuesta.
+        let unidad = (serie.unit?.isEmpty == false)
+            ? serie.unit : unidadDeclarada
+        let cantidad = serie.samples.count == 1
+            ? "1 muestra" : "\(serie.samples.count) muestras"
+        return cantidad + " · " + textoNumero(minimo, unidad: unidad)
+            + " a " + textoNumero(maximo, unidad: unidad)
+    }
+
+    private func cargarHistorialEnergia() async {
+        cargandoHistorial = true; problemaHistorial = nil
+        defer { cargandoHistorial = false }
+        let hasta = Date()
+        let desde = hasta.addingTimeInterval(
+            -Double(periodoHistorialDias) * 86_400)
+        var series: [String: HistorySeries] = [:]
+        for magnitud in perfil.historialEnergia {
+            do {
+                if let serie = try await gestor.historico(
+                    marca: marca, dispositivoID: dispositivo.id,
+                    codigo: magnitud.codigo,
+                    consulta: HistoryQuery(
+                        from: desde, to: hasta, resolution: .hour)) {
+                    series[magnitud.codigo] = serie
+                }
+            } catch {
+                problemaHistorial = error.localizedDescription
+            }
+        }
+        seriesHistorial = series
+    }
+
     @ViewBuilder private var resto: some View {
         if perfil.cerradura != nil || perfil.persiana != nil
             || perfil.ventilador != nil || perfil.volumen != nil
@@ -1176,47 +1282,17 @@ struct VistaFamiliaDispositivoMac: View {
                                                     unidad: nil))
                     }
                 }
-                if esEnchufeTapo {
-                    filaDato(titulo: "Potencia ahora",
-                             valor: textoEnergiaTapo(.power))
-                    filaDato(titulo: "Consumo de hoy",
-                             valor: textoEnergiaTapo(.todayConsumption))
-                    filaDato(titulo: "Consumo del mes",
-                             valor: textoEnergiaTapo(.monthConsumption))
-                    filaDato(titulo: "Consumo total",
-                             valor: textoEnergiaTapo(.totalConsumption))
-                    // Sin serie por periodo constatada en la API
-                    // usada aquí: «sin dato», no una gráfica
-                    // construida con hoy/mes.
-                    filaDato(titulo: "Historial por periodo",
-                             valor: "sin dato")
-                    ForEach(Array(perfil.energia.enumerated()),
-                            id: \.offset) { _, energia in
-                        if energia.magnitud == .voltage
-                            || energia.magnitud == .current,
-                           let valor = energia.valor {
-                            filaDato(
-                                titulo: nombreEnergia(energia.magnitud),
-                                valor: "\(formato(valor)) "
-                                    + "\(energia.unidad ?? "")")
-                        }
-                    }
-                } else {
-                    ForEach(Array(perfil.energia.enumerated()),
-                            id: \.offset) { _, energia in
-                        if let valor = energia.valor {
-                            filaDato(
-                                titulo: nombreEnergia(energia.magnitud),
-                                valor: "\(formato(valor)) "
-                                    + "\(energia.unidad ?? "")")
-                        }
+                ForEach(Array(perfil.energia.enumerated()), id: \.offset) {
+                    _, energia in
+                    if let valor = energia.valor {
+                        filaDato(titulo: nombreEnergia(energia.magnitud),
+                                 valor: textoNumero(valor, unidad: energia.unidad))
                     }
                 }
                 if perfil.caldera == nil,
                    let temperatura = perfil.temperatura {
                     filaDato(titulo: "Temperatura",
-                             valor: textoNumero(temperatura.valor,
-                                                unidad: temperatura.unidad))
+                             valor: textoNumero(valor, unidad: temperatura.unidad))
                 }
                 if perfil.humedadDeclarada {
                     filaDato(titulo: "Humedad",
@@ -1738,9 +1814,6 @@ struct VistaFamiliaDispositivoMac: View {
         // luz al cumplirse: confirma como el resto de acciones que
         // cortan la corriente.
         if esCuentaAtras(codigo) { return true }
-        // Qué hace el enchufe al volver la corriente decide si algo
-        // se enciende solo tras un corte: confirma antes de cambiarlo.
-        if codigo == "relay_status" { return true }
         guard case .array(let codigos)? =
             dispositivo.raw["accionesSensibles"] else { return false }
         return codigos.contains { $0.stringValue == codigo }

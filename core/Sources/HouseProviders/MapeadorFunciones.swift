@@ -165,24 +165,27 @@ public enum ProviderCapabilityMapper {
                 ))
             case "colour_data", "colour_data_v2", "color_data":
                 result.append(.color(code: code, value: text))
+            // Energía: la unidad es solo la declarada por el punto de
+            // datos; sin declaración se enseña el número sin unidad,
+            // nunca una supuesta (W, V, mA o kWh) que podría ser falsa.
             case "cur_power", "power":
                 result.append(.energy(
-                    code: code, kind: .power, value: number, unit: descriptor.unit ?? "W"
+                    code: code, kind: .power, value: number, unit: descriptor.unit
                 ))
             case "cur_voltage", "voltage":
                 result.append(.energy(
-                    code: code, kind: .voltage, value: number, unit: descriptor.unit ?? "V"
+                    code: code, kind: .voltage, value: number, unit: descriptor.unit
                 ))
             case "cur_current", "current":
                 result.append(.energy(
-                    code: code, kind: .current, value: number, unit: descriptor.unit ?? "mA"
+                    code: code, kind: .current, value: number, unit: descriptor.unit
                 ))
             case "add_ele", "total_energy", "energy":
                 result.append(.energy(
                     code: code,
                     kind: .totalConsumption,
                     value: number,
-                    unit: descriptor.unit ?? "kWh"
+                    unit: descriptor.unit
                 ))
             case "temp_current", "va_temperature":
                 if hasThermostatTarget {
@@ -190,12 +193,12 @@ public enum ProviderCapabilityMapper {
                     thermostat.current = number
                 } else {
                     result.append(.temperature(
-                        code: code, value: number, unit: descriptor.unit ?? "°C"
+                        code: code, value: number, unit: descriptor.unit
                     ))
                 }
             case "temperature":
                 result.append(.temperature(
-                    code: code, value: number, unit: descriptor.unit ?? "°C"
+                    code: code, value: number, unit: descriptor.unit
                 ))
             case "temp_set", "target_temp", "target_temperature":
                 if thermostatIndex == nil { thermostatIndex = result.count }

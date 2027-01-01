@@ -64,10 +64,10 @@
 | 2 | Xiaomi | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: medición completa del enchufe (potencia, consumo acumulado, tensión, corriente); modos MIoT enumerados ya en código; pendiente compilar y cuenta real |
 | 3 | Aqara | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: sensores de puerta/presencia y seguridad legibles; color Hue/Saturation ya en código; actuales sin datos falsos en local e historial ausente sin vía constatada; pendiente compilar, identidad y cuenta real |
 | 4 | Roborock | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: mapa en solo lectura en la hoja del aspirador; pendiente compilar y cuenta/robot reales |
-| 5 | Philips Hue | Sección completa abajo, integrada el 2027-01-01: enchufe por arquetipo declarado; blanco con rango `mirek_schema`; sin cuenta Hue, excepción local |
-| 6 | Tapo | Sección completa abajo, integrada el 2027-01-01: medición de enchufe y consumo hoy/mes/total; extras y detección ya en código; pendiente compilar, identidad y cuenta real |
-| 7 | Tuya | Sección completa abajo, integrada el 2027-01-01: al volver la corriente, giro de imagen y LED de cámara con confirmación; pendiente compilar y cuenta real |
-| 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: definición oficial de capacidad y aviso de extras; directo y persiana ya en código; pendiente compilar, identidad/plan y cuenta real |
+| 5 | Philips Hue | Sección completa abajo, reverificada contra `91e2f4b` el 2027-01-01: el índice anterior daba el enchufe por arquetipo como integrado y en `91e2f4b` no lo estaba; cierre local en esta pasada (arquetipo «plug» → enchufe del plano y de la hoja, pendiente de push y de bridge real); blanco con rango `mirek_schema` ya en código; sin cuenta Hue, excepción local |
+| 6 | Tapo | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: extras declarados no mapeados siempre visibles en solo lectura con aviso; detección/privacidad/PTZ ya en código; pendiente compilar y cuenta real |
+| 7 | Tuya | Sección completa abajo, reverificada contra `c7718b6` el 2027-01-01: cuenta atrás por canal y grabación/patrulla ya en la cabeza; «al volver la corriente» (`relay_status`), giro de imagen y LED de cámara quedan en local sin subir, y en esta pasada energía/histórico solo con unidad declarada e histórico local por periodo en pantalla, sin eventos ni grabaciones inventados; pendiente integrar, compilar y cuenta real |
+| 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: directo de cámara `videoStream` en iOS y Mac; persiana `windowShadeLevel` ya en código; pendiente compilar, identidad/plan y cuenta real |
 | 9 | Ariston NET | Sección completa abajo (27 funciones), verificada contra `be08bd9` e integrada el 2027-01-01: impulsión, reducida y exterior enseñadas y títulos legibles; pendiente compilar y cuenta real |
 | 10 | 4HEAT | Sección completa abajo; en la cabeza `256a9f8` el cliente aún emitía potencia/alarma con el id del registro y rango 0…5 impuesto pese a lo que decía esta fila: cierre local 2027-01-01 (código unificado por papel, sin rango inventado, extras no declarados y aviso sin filemap en Caldera iOS/Mac) pendiente de integrar, compilar y cuenta/caldera reales |
 
@@ -1076,7 +1076,7 @@ identidad inyectada sin constantes reales, vídeo de cámaras pendiente).
 ## 7. Tuya (apps Tuya Smart y Smart Life)
 
 Reverificado contra el código en la cabeza
-`256a9f87fc3bbbc36cb33fc40037b82367194040`
+`c7718b6f0240ec306ee737f510178342ca9369c5`
 (rama `espanol-integraciones-directas`). Descargado en esta pasada, solo
 lectura y con blob SHA comprobado local = remoto:
 `core/Sources/HouseSmartLife/TuyaProveedor.swift` (1031 líneas, blob
@@ -1084,7 +1084,7 @@ lectura y con blob SHA comprobado local = remoto:
 `SmartLifeService.swift` (535), `SmartLifePlatform.swift` (362) y
 `TuyaService.swift` (604), además de las dos vistas de familia
 (`VistaFamiliaDispositivo.swift` y `VistaFamiliaDispositivoMac.swift`),
-`MapeadorFunciones.swift`, `GestorProveedores.swift` y esta matriz. Sin cuenta ni dispositivo Tuya reales: **nada de lo siguiente
+`MapeadorFunciones.swift`, `Capacidades.swift`, `CapacidadesAmpliadas.swift`, `Familias.swift`, `VariantesCamara.swift`, `GestorProveedores.swift` y esta matriz. No existe `core/Sources/HouseProviders/Tuya.swift` en esta cabeza: Tuya vive en `HouseSmartLife`. Sin cuenta ni dispositivo Tuya reales: **nada de lo siguiente
 está verificado contra una cuenta Tuya real**, solo contra el código, y sin
 compilar aquí (no hay `swiftc`, `xtool` ni `swift`, comprobado con `which`;
 sí `node`).
@@ -1106,7 +1106,7 @@ común es `ProveedorTuya` (`TuyaProveedor.swift`), que generaliza los tres
 backends al modelo de capacidades sin segundo login. Todo es nube: ninguna
 vía toca la red local.
 
-ORM de puntos de datos, reverificado en `256a9f8`: la vía móvil lee el
+ORM de puntos de datos, reverificado en `c7718b6`: la vía móvil lee el
 schema completo de cada dispositivo (`TuyaMovilService.registrar`): id de
 DP, `code` (o `dp_<id>` si no declara código), tipo
 (bool/value/enum/string/bitmap/raw), `property` con `min`/`max`/`step`/
@@ -1116,8 +1116,10 @@ escribible; la vía QR lee la especificación (`functions` escribible,
 como enumerado o bits). El proyecto cloud no lee especificación: infiere
 del estado y solo escribe códigos semánticos conocidos o canales
 `switch_n` (`descriptorInferido`, `codigosEscribiblesConocidos`), con
-suelos inferidos de rango/escala en brillo, blanco, consigna y energía si
-la marca no declara. Lo desconocido no se descarta: bool/número/enum caen
+suelos inferidos de rango en brillo, blanco y consigna si la marca no
+declara; en energía y clima ya no se infieren escala ni unidad en local
+(antes `cur_power`/`add_ele` recibían escala y W/kWh supuestos y el
+mapeador común ponía W/V/mA/kWh/°C por defecto: falsos retirados). Lo desconocido no se descarta: bool/número/enum caen
 a control genérico con su rango, unidad, valores y escribible declarados
 en «Más controles» (título crudo si nadie lo ha nombrado), texto
 desconocido queda en solo lectura y fault/raw se enseñan en «Capacidades
@@ -1140,8 +1142,8 @@ pertenencia al enumerado declarado antes de enviar (`comandos`).
 | Temperatura de blanco | Blanco cálido a frío según la lámpara | Cuenta en la nube, solo si declara `temp_value(_v2)` | **Parcial.** Rango de la especificación si llega; si no, suelo inferido 0–1000/0–255 del cliente (`descriptorInferido`), contra la regla de rangos presentes. La escritura pone `work_mode=white` si el dispositivo lo declara (`comandos`, `.setColorTemperature`) | Sin rango declarado, enseñar solo el valor o acotar con lo constatado; probar con lámpara real |
 | Color | Elegir color en bombillas y tiras RGB | Cuenta en la nube, solo si declara `colour_data(_v2)` | **Hecho en código.** Verificado lo anotado en Tapo: el color Tuya llega como JSON `{"h","s","v"}` y `valorJSON`/`hexDesdeColorTuya` lo convierte a `#rrggbb` (escala 255 o 1000 según magnitud), así que el selector del supercomponente arranca en el color actual; la escritura invierte la conversión y pone `work_mode=colour` si consta (`comandos`, `.setColor`). Queda un comentario viejo en ambas vistas que aún habla del JSON sin convertir: el código ya lo convierte | Probar con bombilla RGB v1 y v2 reales; corregir el comentario viejo de las vistas |
 | Efectos y escenas de luz | Modos y efectos dinámicos de tiras y bombillas | Cuenta en la nube, solo lo que cada luz declare | **Parcial.** `work_mode` se ofrece como enum genérico con sus valores declarados; `scene_data` y efectos propios caen a genérico de texto/solo lectura en «Más controles», sin editor de efectos ni escritura constatada de la escena | Ofrecer solo modos declarados con nombre legible; efectos solo con escritura constatada por modelo |
-| Energía en tiempo real | Potencia, tensión, corriente y consumo acumulado de enchufes con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `cur_power`/`cur_voltage`/`cur_current`/`add_ele` con escala y unidad (`descriptorInferido`, `MapeadorFunciones`) a filas de energía del supercomponente; lo no declarado no se enseña | Probar con enchufe con medición real y comprobar escalas (la de tensión/corriente es inferida si no hay especificación) |
-| Historial de energía y coste | Consumo por días/semanas/meses y estimación | Cuenta en la nube en la oficial; aquí solo consta lo local | **Parcial.** Histórico local en memoria desde que se abrió la app (`registrarMuestras`, `history` en `ProveedorTuya`), declarado como local en el propio dispositivo (`raw["historico"]`); sin endpoint histórico de Tuya, sin periodos de la cuenta y sin tarifa | Historial de la cuenta solo con vía constatada; no presentar el local como el de Tuya |
+| Energía en tiempo real | Potencia, tensión, corriente y consumo acumulado de enchufes con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código, con cierre local el 2027-01-01 pendiente de integrar.** `cur_power`/`cur_voltage`/`cur_current`/`add_ele` a filas de energía del supercomponente (iOS y Mac) con la escala y la unidad que declare el punto (schema móvil o especificación QR); sin declaración (proyecto cloud) se enseña el valor crudo sin unidad, sin escala ni W/V/mA/kWh supuestos, que antes se inventaban en `descriptorInferido` y en el mapeador común. Lo no declarado no se enseña | Integrar, compilar y probar con enchufe con medición real en las tres vías, comprobando que schema/especificación traen escala y unidad; sin eso el número crudo es lo único honesto |
+| Historial de energía y coste | Consumo por días/semanas/meses y estimación | Cuenta en la nube en la oficial; aquí solo consta lo local | **Parcial, con cierre local el 2027-01-01 pendiente de integrar.** Histórico local en memoria desde que se abrió la app (`registrarMuestras`, `history` en `ProveedorTuya`), ahora en pantalla en iOS y Mac por periodo (24 horas/7/30 días) solo para magnitudes con histórico y unidad declarados (`PerfilDispositivo.historialEnergia`), con número de muestras, mínimo–máximo con su unidad y fechas primera/última reales de las muestras, diciendo que es local y no el de la cuenta. Sin endpoint histórico de Tuya en el código, sin periodos de la cuenta y sin tarifa ni coste; `raw["historico"]` solo se declara si hay histórico | Historial de la cuenta solo con vía constatada; no presentar el local como el de Tuya; probar con enchufe real que la unidad llega declarada |
 | Horarios | Encender/apagar a horas y días, guardados en el dispositivo o la nube | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún horario leído ni escrito en `HouseSmartLife` (buscado horario/schedule/timer: nada); los temporizadores propios de House Control no son los del dispositivo. La ayuda oficial da límites de horarios locales y en la nube, así que es función central | Vía constatada primero; mientras, decir que se programa en la oficial |
 | Temporizador y cuenta atrás | Apagar/encender tras un tiempo | Cuenta en la nube, solo si el dispositivo declara el punto | **Hecho en código y ya en la cabeza `256a9f8`.** Antes un `countdown_1` declarado caía a deslizador genérico sin nombre ni unidad (y con rango inventado 0–100 si no declaraba). Ahora el supercomponente (iOS y Mac) lo ofrece como «Cuenta atrás» (con canal en regletas, y la cuenta atrás de cada canal viaja también con su hijo en `TuyaProveedor.dispositivos`): estado como duración legible y atajos Cancelar/1/5/15/30 min/1/2 h solo si el descriptor lo declara escribible, con rango que los contiene y unidad de segundos declarada (`s` en especificación QR o schema móvil); cada atajo confirma antes de enviarse y `comandos` rechaza valores fuera del rango declarado. Sin rango o unidad declarados (p. ej. proyecto cloud sin especificación) queda en solo lectura con su valor, sin programar nada inventado; `countdown` a secas sigue siendo tiempo restante de electrodoméstico | Compilar y probarlo con enchufe y luz Tuya reales que declaren `countdown_1` (y regleta con varios canales), comprobando que la unidad llega declarada en la vía móvil; sin punto declarado sigue ausente, como debe |
 | Al volver la corriente | Qué hace el enchufe/regleta/interruptor tras un corte: encendido, apagado o como estaba | Cuenta en la nube, solo si declara `relay_status` y sus valores | **Hecho en código, con cierre local el 2027-01-01 pendiente de integrar.** En la cabeza `256a9f8` no estaba, pese a que el índice lo daba por integrado: con especificación caía a enum genérico con título y valores crudos (`power_on`/`last`…) y sin confirmación, y sin especificación a texto crudo de solo lectura. Ahora el supercomponente único (iOS y Mac) lo enseña como «Al volver la corriente» con valores legibles en los dos dialectos conocidos (`power_on`/`power_off`/`last` y `on`/`off`/`memory`; un valor no conocido se enseña tal cual), solo ofrece los valores que cada dispositivo declara, confirma antes de cambiarlo por decidir si algo se enciende solo tras un corte, y el valor enviado sigue siendo el declarado sin traducir (`comandos`, `.genericEnum`, que ya rechazaba valores fuera del enumerado). Sin declaración escribible queda en solo lectura legible; en regletas vive en el padre, no en cada canal | Integrar el cierre, compilar y probarlo con enchufe Tuya real en ambos dialectos; sin cuenta real no está verificado |
@@ -1157,7 +1159,7 @@ pertenencia al enumerado declarado antes de enviar (`comandos`).
 | Cerradura | Bloquear/desbloquear y credenciales (huella, código, tarjeta) | Cuenta en la nube solo para el interruptor declarado; credenciales, no consta vía | **Parcial.** `switch_lock` solo escribible si el descriptor lo declara o es código conocido, con confirmación sensible en el supercomponente (`comandos`, `.setLock`); huella/códigos/tarjetas y registro de aperturas: ausentes | Probar con cerradura real; credenciales nunca sin vía y confirmación expresa |
 | Robot aspirador | Limpiar, pausar, volver a la base, succión, mapa y habitaciones | Cuenta en la nube, solo códigos declarados escribibles | **Parcial.** Empezar/pausar/base/succión como botones del supercomponente solo si el descriptor declara cada código escribible (mapeador común, `codigoEmpezar` y afines); el panel del hub usa `TuyaMapper.vacuumCommands`. Sin mapa ni limpieza por habitaciones constatados en Tuya | Probar con robot real; mapa solo con vía constatada |
 | Cámara en directo | Ver la cámara en vivo desde cualquier sitio | Cuenta en la nube por QR o proyecto cloud; por login móvil no consta | **Parcial.** HLS por `stream/actions/allocate` en QR (`SmartLifeService.streamURL`) y proyecto cloud (`TuyaService.streamURL`), reproducido en el supercomponente; la vía móvil devuelve `nil` sin fingir vídeo (`TuyaMovilService.streamURL`). Es decir: con la vía principal recomendada no hay directo | Constatar el directo por la vía móvil o decir en pantalla que exige QR/proyecto; probar con cámara real |
-| Grabaciones en la nube y tarjeta | Historial grabado, eventos con vídeo y reproducción | Cuenta en la nube con suscripción o tarjeta en la oficial; no consta vía en el código | **Ausente.** Ni listado de grabaciones ni eventos ni reproducción en `HouseSmartLife`; `doorEvents` devuelve vacío | No prometerlo sin vía constatada y sin suscripción del usuario |
+| Grabaciones en la nube y tarjeta | Historial grabado, eventos con vídeo y reproducción | Cuenta en la nube con suscripción o tarjeta en la oficial; no consta vía en el código | **Ausente, auditado el 2027-01-01.** Ni listado de grabaciones ni eventos con fecha ni reproducción en `HouseSmartLife` (buscado alarm/message/record/playback/cloud/event en los tres backends: solo `record_switch` y el directo HLS); `doorEvents` devuelve vacío, sin instantánea ni última grabación (`snapshotImage`/`lastRecordingURL` heredan `nil`) y ninguna pantalla promete eventos de cámara Tuya. Falsos retirados en local: la fila «Vídeo HLS» salía del formato esperado por marca aunque la vía móvil no dé directo (ahora solo si el proveedor lo declara para ese dispositivo) y «Grabación: sin grabación» salía de `record_switch` apagado, que solo dice que ahora no graba | No prometerlo sin vía constatada y sin suscripción del usuario; eventos/grabaciones solo con endpoint y fecha que consten en la respuesta |
 | Privacidad, visión nocturna, movimiento, seguimiento, giro de imagen y LED | Tapar lente, infrarrojos, detección, seguimiento, girar la imagen y LED de estado de la cámara | Cuenta en la nube, solo si declara cada punto | **Hecho en código, con cierre local el 2027-01-01 pendiente de integrar.** `basic_private`, `basic_nightvision` (enum 0/1/2 traducido a interruptor en `valorJSON`), `motion_switch` y `motion_tracking` con interruptores con confirmación en el supercomponente y escritura en `comandos`; a diferencia de Tapo, aquí el proveedor sí trata las acciones que la interfaz envía. `basic_flip` y `basic_indicator` ya llegaban como genéricos escribibles (códigos semánticos conocidos en `codigosEscribiblesConocidos`, escritura `genericBool` ya constatada) pero con título crudo («Basic flip»/«Basic indicator») y sin confirmación: ahora se enseñan como «Girar la imagen de la cámara» y «LED de estado de la cámara» y confirman como el resto de interruptores de cámara, en iOS y Mac, sin cambiar el código enviado; si el descriptor los declara de solo lectura quedan como dato legible, sin interruptor | Integrar el cierre y probar con cámara real; la visión nocturna automática (0) se enseña como encendida, sin distinguirla |
 | Grabación y patrulla de cámara | Activar la grabación y la patrulla PTZ | Cuenta en la nube, solo si declara `record_switch`/`cruise_switch` | **Hecho en código y ya en la cabeza `256a9f8`.** Antes era capacidad presente sin interruptor: el mapeador común resumía `record_switch` en la capacidad de cámara y `cruise_switch` en la presencia de PTZ, y ninguna pantalla los ofrecía. Ahora `capacidadesExtra` los ofrece como controles genéricos escribibles solo si el descriptor los declara escribibles, con título legible y confirmación como el resto de interruptores de cámara en iOS y Mac; la escritura ya constaba (`genericBool` sobre códigos conocidos, sin inventar payload) | Compilar y probarlo con cámara Tuya real con grabación y patrulla; si el descriptor los declara de solo lectura, el interruptor sale deshabilitado y debe verse así |
 | Giro, posiciones y calibración PTZ | Mover la cámara, ir a posiciones marcadas y calibrar | Cuenta en la nube, solo si declara PTZ | **Hecho en código.** `ptz_control` en 8 direcciones, `zoom_control`, parada, posiciones declaradas en `ptz_preset` y calibración como posición «Calibrar» (`comandos`, `.ptzMove/.ptzStop/.ptzGoToPreset`), botones solo por ejes declarados en el supercomponente. Crear posiciones nuevas: ausente | Probar con cámara PTZ real y comprobar el sentido de giro por modelo |
@@ -1177,8 +1179,9 @@ pertenencia al enumerado declarado antes de enviar (`comandos`).
 - **Hecho en código (16):** listado, encender/apagar, canales, brillo,
   color (JSON `colour_data` convertido a hex, verificado), energía en tiempo
   real, temporizador/cuenta atrás (ya en `256a9f8`, solo sobre el punto,
-  rango y unidad declarados), al volver la corriente y giro de imagen/LED
-  de cámara (cierre local de esta pasada, pendiente de integrar), sensores de
+  rango y unidad declarados), al volver la corriente, giro de imagen/LED
+  de cámara y energía sin unidad inventada (cierres locales pendientes de
+  integrar), sensores de
   clima/aire, sensores de seguridad, termostato/aire,
   persiana, privacidad/nocturna/movimiento/seguimiento, grabación y patrulla
   (ya en `256a9f8`), PTZ/posiciones/calibración y
@@ -1186,7 +1189,8 @@ pertenencia al enumerado declarado antes de enviar (`comandos`).
   cuenta real; la vía principal exige la identidad de aplicación.
 - **Parcial (13):** cuenta (identidad necesaria), casas/habitaciones (solo
   lectura), temperatura de blanco (rango inferido si no declara), efectos de
-  luz, historial de energía y de clima (solo local), alarma/sirena,
+  luz, historial de energía (local, por periodo en pantalla) y de clima (solo
+  local), alarma/sirena,
   cerradura, robot, directo de cámara
   (sin vía móvil), mando IR, electrodomésticos y estado en tiempo real
   (sondeo sin eventos).
@@ -1200,16 +1204,17 @@ pertenencia al enumerado declarado antes de enviar (`comandos`).
 
 ### Siguiente paso de mayor valor en Tuya
 
-Integrar en commit independiente lo de esta pasada («al volver la
-corriente» legible y con confirmación y giro de imagen/LED de cámara
-nombrados y con confirmación, en ambas vistas de familia, con esta
-sección de matriz), compilar en Xcode y probarlo con la cuenta y un
-enchufe y una cámara Tuya reales de Andres que declaren `relay_status`,
-`basic_flip` y `basic_indicator` (y de paso `countdown_1`), comprobando
-el login móvil completo (`dp.publish`, RSA y `chKey` siguen sin
-verificar) y que la unidad de segundos llega declarada por esa vía. La
-medición de enchufe ya estaba hecha en código (energía en tiempo real),
-así que no se duplica. El siguiente cierre sin inventar payload es la
+Integrar en commit independiente lo local sin subir («al volver la
+corriente» legible y con confirmación, giro de imagen/LED de cámara
+nombrados y con confirmación, y energía/histórico solo con unidad
+declarada con histórico local por periodo, en ambas vistas de familia,
+con esta sección de matriz), compilar en Xcode y probarlo con la cuenta
+y un enchufe con medición y una cámara Tuya reales de Andres que
+declaren `relay_status`, `basic_flip`, `basic_indicator`, `cur_power` y
+`add_ele` con unidad (y de paso `countdown_1`), comprobando el login
+móvil completo (`dp.publish`, RSA y `chKey` siguen sin verificar) y que
+las unidades llegan declaradas por esa vía. Eventos y grabaciones de
+cámara siguen ausentes: sin endpoint constatado no se inventan. El siguiente cierre sin inventar payload es la
 fila de cliente sin interfaz: ofrecer las escenas Tap-to-Run en una
 pantalla propia cuando la vía activa las lee (hoy solo QR secundario,
 sin envoltorio público de ejecución), diciendo claro cuando la vía móvil
