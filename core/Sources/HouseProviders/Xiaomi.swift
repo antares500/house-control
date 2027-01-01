@@ -211,6 +211,22 @@ public struct XiaomiSystemClock: XiaomiClock {
     public func now() -> Date { Date() }
 }
 
+/// Opción de un modo enumerado MIoT tal como la declara la
+/// especificación del modelo: el valor que hay que escribir en la nube
+/// (normalmente numérico) y su descripción para enseñarla. Guardar solo
+/// la descripción hacía que el selector no casara con el valor actual
+/// y que al elegir se escribiera texto donde MIoT espera el valor.
+struct OpcionEnumeradaMIoT: Equatable, Sendable {
+    var valor: JSONValue
+    var descripcion: String?
+    /// Texto que ve la interfaz en el selector genérico: la descripción
+    /// si es única en la lista, y desambiguada con el valor entre
+    /// paréntesis si otra opción comparte descripción o no hay
+    /// descripción. La etiqueta nunca se escribe en la nube: al elegir
+    /// se resuelve contra esta lista y se escribe `valor`.
+    var etiqueta: String
+}
+
 /// Propiedad MIoT declarada por la especificación del modelo.
 struct XiaomiProperty: Equatable, Sendable {
     var siid: Int
@@ -222,7 +238,7 @@ struct XiaomiProperty: Equatable, Sendable {
     var unit: String?
     var minValue: Double?
     var maxValue: Double?
-    var valueList: [String] = []
+    var valueList: [OpcionEnumeradaMIoT] = []
     var value: JSONValue?
 
     var code: String { "\(siid):\(piid):\(name)" }
@@ -771,10 +787,9 @@ public actor XiaomiProvider: DeviceProvider {
                     unit: property["unit"]?.stringValue,
                     minValue: range?["min"]?.numberValue,
                     maxValue: range?["max"]?.numberValue,
-                    valueList: (array(property["value-list"]) ?? []).compactMap {
-                        $0.objectValue?["description"]?.stringValue
-                            ?? $0.objectValue?["value"]?.numberValue.map { String(Int($0)) }
-                    }
+                    valueList: Self.opcionesEnumeradas(
+                        de: array(property["value-list"]) ?? []
+                    )
                 ))
             }
             for actionValue in array(service["actions"]) ?? [] {
@@ -789,6 +804,127 @@ public actor XiaomiProvider: DeviceProvider {
             }
         }
         return spec.properties.isEmpty && spec.actions.isEmpty ? nil : spec
+    }
+
+    /// Opciones enumeradas de la `value-list` de una propiedad,
+    /// conservando valor y descripción de cada entrada declarada.
+    /// Una entrada sin valor escalar no es escribible y se descarta
+    /// (si no queda ninguna, la propiedad entra por su formato, sin
+    /// fingir un selector); las repetidas exactas se quedan en una.
+    /// Pura para poder probarla sin cuenta ni red.
+    static func opcionesEnumeradas(
+        de lista: [JSONValue]
+    ) -> [OpcionEnumeradaMIoT] {
+        var opciones: [OpcionEnumeradaMIoT] = []
+        for entrada in lista {
+            guard let objeto = entrada.objectValue,
+                  let valor = objeto["value"] else { continue }
+            switch valor {
+            case .number, .string, .bool:
+                break
+            case .null, .array, .object:
+                continue
+            }
+            let descripcionCruda = objeto["description"]?.stringValue?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let descripcion = (descripcionCruda?.isEmpty ?? true)
+                ? nil : descripcionCruda
+            if opciones.contains(where: {
+                $0.valor == valor && $0.descripcion == descripcion
+            }) { continue }
+            opciones.append(OpcionEnumeradaMIoT(
+                valor: valor, descripcion: descripcion, etiqueta: ""
+            ))
+        }
+        // Etiquetas únicas para el selector: descripción a secas si es
+        // única; si se repite o falta, se añade el valor declarado.
+        let descripciones = opciones.compactMap(\.descripcion)
+        var usadas: Set<String> = []
+        for indice in opciones.indices {
+            let opcion = opciones[indice]
+            var etiqueta: String
+            if let descripcion = opcion.descripcion,
+               descripciones.filter({ $0 == descripcion }).count == 1 {
+                etiqueta = descripcion
+            } else if let descripcion = opcion.descripcion {
+                etiqueta = "\(descripcion) (\(textoValorEnumerado(opcion.valor)))"
+            } else {
+                etiqueta = textoValorEnumerado(opcion.valor)
+            }
+            while usadas.contains(etiqueta) {
+                etiqueta += " (\(textoValorEnumerado(opcion.valor)))"
+            }
+            usadas.insert(etiqueta)
+            opciones[indice].etiqueta = etiqueta
+        }
+        return opciones
+    }
+
+    /// Texto de un valor enumerado declarado: entero sin decimales
+    /// cuando lo es, sin truncar un valor con decimales.
+    static func textoValorEnumerado(_ valor: JSONValue) -> String {
+        switch valor {
+        case .number(let numero):
+            if numero == numero.rounded(),
+               abs(numero) < 9_007_199_254_740_992 {
+                return String(Int64(numero))
+            }
+            return String(numero)
+        case .string(let texto):
+            return texto
+        case .bool(let activo):
+            return activo ? "sí" : "no"
+        case .null, .array, .object:
+            return "sin declarar"
+        }
+    }
+
+    /// Si dos valores enumerados son el mismo aunque la nube devuelva
+    /// el actual con otro tipo escalar que el declarado (p. ej. el
+    /// número como texto, o un booleano para un 0/1). Solo sirve para
+    /// reconocer el valor actual y validar: al escribir se envía
+    /// siempre el valor tal como lo declara la especificación.
+    static func coincideValorEnumerado(
+        _ declarado: JSONValue, _ actual: JSONValue
+    ) -> Bool {
+        if declarado == actual { return true }
+        switch (declarado, actual) {
+        case (.number(let numero), .string(let texto)),
+             (.string(let texto), .number(let numero)):
+            return Double(
+                texto.trimmingCharacters(in: .whitespaces)
+            ) == numero
+        case (.bool(let activo), .number(let numero)),
+             (.number(let numero), .bool(let activo)):
+            return (activo ? 1.0 : 0.0) == numero
+        case (.bool(let activo), .string(let texto)),
+             (.string(let texto), .bool(let activo)):
+            return texto.lowercased() == (activo ? "true" : "false")
+        default:
+            return false
+        }
+    }
+
+    /// Valor declarado que corresponde a la etiqueta elegida en el
+    /// selector. Acepta también la descripción a secas o el valor en
+    /// texto cuando son inequívocos en la lista (estados guardados de
+    /// antes de este arreglo); si no casa con ninguna opción
+    /// declarada, o casa con varias, devuelve `nil` y no se escribe
+    /// nada: nunca se manda la etiqueta como si fuera el valor.
+    static func valorEnumerado(
+        en propiedad: XiaomiProperty, etiqueta: String
+    ) -> JSONValue? {
+        let opciones = propiedad.valueList
+        if let opcion = opciones.first(where: { $0.etiqueta == etiqueta }) {
+            return opcion.valor
+        }
+        let porDescripcion = opciones.filter { $0.descripcion == etiqueta }
+        if porDescripcion.count == 1 { return porDescripcion[0].valor }
+        let porValor = opciones.filter {
+            textoValorEnumerado($0.valor) == etiqueta
+        }
+        if porValor.count == 1 { return porValor[0].valor }
+        return nil
     }
 
     /// Nombre corto de un URN MIoT: el segmento anterior al valor.
@@ -925,7 +1061,20 @@ public actor XiaomiProvider: DeviceProvider {
         case .genericNumber(let code, let value):
             try await write(device: device, spec: spec, code: code, value: .number(value))
         case .genericEnum(let code, let value):
-            try await write(device: device, spec: spec, code: code, value: .string(value))
+            // La interfaz elige por etiqueta; a la nube va el valor
+            // declarado de esa opción (numérico en los modos MIoT),
+            // nunca la etiqueta como texto.
+            guard let property = spec.properties.first(where: {
+                $0.code == code
+            }), let declarado = Self.valorEnumerado(
+                en: property, etiqueta: value
+            ) else {
+                throw XiaomiError.accionNoDisponible(
+                    "valor no declarado en la especificación: \(value)")
+            }
+            try await write(
+                device: device, spec: spec, code: code, value: declarado
+            )
         case .genericText(let code, let value):
             if code.hasPrefix("action:") {
                 try await runAction(device: device, spec: spec, code: code)
@@ -948,6 +1097,15 @@ public actor XiaomiProvider: DeviceProvider {
             $0.writable && ($0.name == name || $0.code == code)
         }) else {
             throw XiaomiError.accionNoDisponible(name ?? code ?? "propiedad")
+        }
+        // Enumerado declarado: solo se escribe un valor de su lista,
+        // venga por el selector genérico o por una acción semántica.
+        if !property.valueList.isEmpty,
+           !property.valueList.contains(where: {
+               Self.coincideValorEnumerado($0.valor, value)
+           }) {
+            throw XiaomiError.fueraDeRango(
+                "\(property.name): valor no declarado en la especificación")
         }
         if let number = value.numberValue {
             if let min = property.minValue, number < min {
@@ -1282,10 +1440,37 @@ public actor XiaomiProvider: DeviceProvider {
             return .energy(code: property.code, kind: .power, value: number, unit: property.unit)
         default:
             if !property.valueList.isEmpty {
+                // El valor actual casa por el valor declarado, no por
+                // la descripción: el selector enseña la etiqueta de
+                // esa opción y al elegir se escribe su valor.
+                var valores = property.valueList.map(\.etiqueta)
+                var valorActual: String?
+                if let valor = property.value {
+                    if let opcion = property.valueList.first(where: {
+                        Self.coincideValorEnumerado($0.valor, valor)
+                    }) {
+                        valorActual = opcion.etiqueta
+                    } else {
+                        // El dispositivo devuelve un valor que la
+                        // especificación no lista (modelo más nuevo
+                        // que su especificación): se enseña como
+                        // desconocido en vez de dejar el selector en
+                        // blanco o fingir una opción. Elegirlo no
+                        // escribe nada: `perform` lo rechaza por no
+                        // estar declarado.
+                        var desconocido = "Valor actual no declarado"
+                            + " (\(Self.textoValorEnumerado(valor)))"
+                        while valores.contains(desconocido) {
+                            desconocido += " · actual"
+                        }
+                        valores.append(desconocido)
+                        valorActual = desconocido
+                    }
+                }
                 return .genericEnum(
                     code: property.code,
-                    value: property.value?.stringValue ?? number.map { String(Int($0)) },
-                    values: property.valueList,
+                    value: valorActual,
+                    values: valores,
                     writable: property.writable
                 )
             }
