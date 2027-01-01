@@ -3424,6 +3424,67 @@
         }
       }
     },
+    "House Control follows the language of your Mac." : {
+      "comment" : "Ajustes de Mac: nota de la sección del idioma",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "House Control folgt der Sprache deines Mac."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το House Control ακολουθεί τη γλώσσα του Mac σας."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "House Control sigue el idioma de tu Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "House Control suit la langue de votre Mac."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "House Control segue la lingua del tuo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "House ControlはMacの言語に合わせます。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "House Control использует язык вашего Mac."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "House Control, Mac’inizin dilini izler."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "House Control 會跟隨 Mac 的語言。"
+          }
+        }
+      }
+    },
     "House Control starts with your Mac and waits in the menu bar." : {
       "extractionState" : "manual",
       "generatesSymbol" : false,
