@@ -730,16 +730,29 @@ public actor SmartThingsProvider: DeviceProvider {
                 "colorTemperature", "setColorTemperature", [Int(value)]
             )
         case .setColor(let value):
+            // La acción común de color llega como #RRGGBB (el selector del
+            // supercomponente de familia); Samsung espera tono y
+            // saturación en porcentaje 0–100 en `colorControl.setColor`.
+            // Sin esta conversión el selector enseñaba un color y al
+            // aplicarlo la acción se rechazaba siempre. Se sigue
+            // aceptando «tono,saturación» por compatibilidad interna.
+            let tonoSaturacion: (Double, Double)?
             let parts = value.split(separator: ",")
-            guard parts.count == 2,
-                  let hue = Double(parts[0]),
-                  let saturation = Double(parts[1]) else {
+            if parts.count == 2,
+               let hue = Double(parts[0]),
+               let saturation = Double(parts[1]) {
+                tonoSaturacion = (hue, saturation)
+            } else {
+                tonoSaturacion = Self.tonoSaturacionDesdeHex(value)
+            }
+            guard let (hue, saturation) = tonoSaturacion else {
                 throw SmartThingsError.accionNoDisponible(
                     "color sin tono y saturación"
                 )
             }
             return try command("colorControl", "setColor", [[
-                "hue": hue, "saturation": saturation
+                "hue": min(100, max(0, hue)),
+                "saturation": min(100, max(0, saturation))
             ]])
         case .setThermostatTarget(let value):
             if device.components.contains(
@@ -905,12 +918,24 @@ public actor SmartThingsProvider: DeviceProvider {
                         value: number("colorTemperature")
                     ))
                 case "colorControl":
+                    // Valor unificado en #RRGGBB, como el resto de marcas,
+                    // para que el selector arranque en el color actual.
+                    // Si el estado trae el atributo `color` en hex se usa
+                    // tal cual; si no, se convierte desde tono/saturación
+                    // (porcentaje 0–100) con brillo pleno, porque el
+                    // brillo real va aparte en `switchLevel`.
                     let hue = number("hue")
                     let saturation = number("saturation")
+                    let hexEstado = text("color").flatMap { valor in
+                        Self.tonoSaturacionDesdeHex(valor) != nil
+                            ? valor : nil
+                    }
                     capabilities.append(.color(
                         code: code("color"),
-                        value: hue != nil && saturation != nil
-                            ? "\(hue!),\(saturation!)" : nil
+                        value: hexEstado ?? (hue != nil && saturation != nil
+                            ? Self.hexDesdeTonoSaturacion(
+                                hue: hue!, saturation: saturation!)
+                            : nil)
                     ))
                 case "temperatureMeasurement":
                     capabilities.append(.temperature(
@@ -1316,6 +1341,64 @@ public actor SmartThingsProvider: DeviceProvider {
             }
         }
         return result
+    }
+
+    /// #RRGGBB a tono y saturación en porcentaje 0–100, la escala que
+    /// declara `colorControl` (tono 0–100 sobre el círculo de 360°).
+    /// Nil si el texto no es un hex de seis dígitos.
+    static func tonoSaturacionDesdeHex(
+        _ hex: String
+    ) -> (hue: Double, saturation: Double)? {
+        var texto = hex.trimmingCharacters(in: .whitespaces)
+        if texto.hasPrefix("#") { texto.removeFirst() }
+        guard texto.count == 6, let valor = UInt32(texto, radix: 16)
+        else { return nil }
+        let r = Double((valor >> 16) & 0xFF) / 255
+        let g = Double((valor >> 8) & 0xFF) / 255
+        let b = Double(valor & 0xFF) / 255
+        let maximo = max(r, g, b)
+        let minimo = min(r, g, b)
+        let delta = maximo - minimo
+        var grados = 0.0
+        if delta > 0 {
+            if maximo == r {
+                grados = 60 * ((g - b) / delta)
+                    .truncatingRemainder(dividingBy: 6)
+            } else if maximo == g {
+                grados = 60 * ((b - r) / delta + 2)
+            } else {
+                grados = 60 * ((r - g) / delta + 4)
+            }
+        }
+        if grados < 0 { grados += 360 }
+        let saturacion = maximo == 0 ? 0 : delta / maximo * 100
+        return (grados / 360 * 100, saturacion)
+    }
+
+    /// Tono y saturación en porcentaje 0–100 a #RRGGBB con brillo pleno.
+    static func hexDesdeTonoSaturacion(
+        hue: Double, saturation: Double
+    ) -> String {
+        let grados = min(100, max(0, hue)) / 100 * 360
+        let saturacion = min(100, max(0, saturation)) / 100
+        let croma = saturacion
+        let x = croma * (1 - abs((grados / 60)
+            .truncatingRemainder(dividingBy: 2) - 1))
+        let m = 1 - croma
+        let (r, g, b): (Double, Double, Double)
+        switch grados {
+        case ..<60: (r, g, b) = (croma, x, 0)
+        case ..<120: (r, g, b) = (x, croma, 0)
+        case ..<180: (r, g, b) = (0, croma, x)
+        case ..<240: (r, g, b) = (0, x, croma)
+        case ..<300: (r, g, b) = (x, 0, croma)
+        default: (r, g, b) = (croma, 0, x)
+        }
+        func byte(_ componente: Double) -> Int {
+            min(255, max(0, Int(((componente + m) * 255).rounded())))
+        }
+        return String(
+            format: "#%02X%02X%02X", byte(r), byte(g), byte(b))
     }
 
     static func formEncode(_ text: String) -> String {

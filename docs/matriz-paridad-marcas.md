@@ -54,7 +54,7 @@
 | 5 | Philips Hue | Sección completa abajo, verificada contra la cabeza `06cef1e`; movimiento y batería del sensor hechos en local el 2027-01-01, pendientes de push y de bridge real; sin cuenta Hue: excepción local frente a «todo en las apps» |
 | 6 | Tapo | Sección completa abajo, verificada contra la cabeza `06cef1e`; selector de color hecho en local el 2027-01-01, pendiente de push, de identidad de aplicación y de cuenta real |
 | 7 | Tuya | Sección completa abajo, verificada contra la cabeza `06cef1e`; grabación y patrulla de cámara hechas en local el 2027-01-01, pendientes de push, de identidad de aplicación y de cuenta real |
-| 8 | SmartThings | Pendiente |
+| 8 | SmartThings | Sección completa abajo, verificada contra la cabeza `64025a4`; color de luz hecho en local el 2027-01-01, pendiente de push, de identidad/plan de API y de cuenta real |
 | 9 | Ariston NET | Pendiente |
 | 10 | 4HEAT | Pendiente |
 
@@ -932,3 +932,236 @@ Del repositorio: `docs/catalogo-ramas-producto.md`,
 `docs/matriz-paridad-familias.md` y
 `docs/plan-espanol-integraciones-directas.md` (Tuya en la nube con la cuenta,
 sin red local).
+
+---
+
+## 8. SmartThings (Samsung)
+
+Verificado contra el código en la cabeza
+`64025a4841617a2b024129059342eac3b1aa8677` (rama
+`espanol-integraciones-directas`). Descargado en esta pasada, solo lectura y
+con blob SHA comprobado local = remoto,
+`core/Sources/HouseProviders/SmartThings.swift` (1326 líneas en esa cabeza;
+blob `e850b08df1e608549fd1e8ffd0fac9f5904fec02`), además del subconjunto ya
+descargado para las marcas anteriores y comprobado de nuevo contra `64025a4`
+(matriz, ambas vistas de familia, `Familias.swift`, `Capacidades.swift`,
+`CapacidadesAmpliadas.swift`, `MapeadorFunciones.swift`, `Modelos.swift`,
+`Proveedor.swift`, puente `HouseProvidersBridge` y vistas de conexión iOS/Mac).
+Sin cuenta ni dispositivo SmartThings reales: **nada de lo siguiente está
+verificado contra una cuenta Samsung real**, solo contra el código, y sin
+compilar aquí (no hay `swiftc`, `xtool` ni `swift`, comprobado con `which`;
+sí `node`).
+
+Hecho de partida que condiciona toda la tabla: SmartThings sí tiene API
+oficial para terceros, pero no es «entrar con la cuenta y ya». La
+documentación oficial de registro de una API Access App exige registrar la
+aplicación para obtener credenciales OAuth 2.0, un servidor web con URL HTTPS
+pública para el callback y un plan Developer o Business de pago; el secreto
+de cliente no puede ir incrustado en una app distribuida. En el código eso se
+traduce en identidad necesaria: la pantalla dice que SmartThings aún no se
+puede conectar sin identidad de aplicación y solo en «Avanzado» acepta el
+`clientId`/`clientSecret`/URI de redirección de la aplicación propia de la
+persona usuaria (`ProveedoresDirectosView.swift`, caso `.smartThings`, y su
+gemela de Mac; `GestorProveedores.conectarSmartThings`). El comentario de
+cabecera de `SmartThings.swift` anota además que desde diciembre de 2026 las
+llamadas OAuth directas exigen plan de API de pago y que la disponibilidad
+por país debe reverificarse (en la investigación inicial España no aparecía
+en el plan individual): eso consta en el código, no reverificado en esta
+pasada contra la página de planes de Samsung. Todo lo demás es nube
+`https://api.smartthings.com/v1`, sin red local ni Home Assistant.
+
+### Cómo se obtiene el listado y qué declara la API (ORM)
+
+- **Listado de productos del usuario.** Con sesión OAuth,
+  `SmartThingsProvider.discoverDevices()` pide `GET locations` y
+  `GET locations/<id>/rooms` para resolver nombres (de mejor esfuerzo: si
+  fallan, quedan los identificadores) y después `GET devices?max=200`
+  siguiendo la paginación `_links.next` solo si sigue en el mismo servidor
+  HTTPS, para no enviar el token a otro destino. De cada dispositivo se lee
+  `deviceId`, `parentDeviceId`, `label`/`name`, `locationId`, `roomId`,
+  `deviceTypeName`/`manufacturerName`, salud `health.state` y, lo importante
+  para el ORM, sus **componentes** (`components[].id`), cada uno con su
+  **categoría** (`categories[].name`, solo se conserva la primera del primer
+  componente que la traiga) y sus **capacidades declaradas**
+  (`components[].capabilities[].id`). Después, un `GET
+  devices/<id>/status` por dispositivo trae el estado por componente →
+  capacidad → atributo → `{value, unit}`. No hay lista cerrada de modelos:
+  manda lo que la cuenta devuelve, y lo desconocido entra genérico (abajo).
+- **Ramas/tipos que devuelve.** La rama no es un modelo: es categoría +
+  capacidades por componente. En el repositorio constan 12 ramas agrupando
+  142 categorías de dispositivo y 138 capabilities contadas en la
+  documentación oficial (`docs/catalogo-ramas-producto.md`): iluminación/
+  interruptores/enchufes, sensores y botones, cerraduras/puertas/persianas/
+  válvulas, clima, ventilación y aire, cocina, lavandería, robot aspirador,
+  TV y audio, cámara/timbre/seguridad, hub/escenas e infraestructura y
+  energía/otros (medidores, cargador EV, solar, batería). Un mismo aparato
+  Samsung (TV, lavadora, frigorífico, aire) y uno de terceros
+  (Matter/Zigbee/Z-Wave vía hub o nube a nube) entran por la misma puerta:
+  componentes con capacidades.
+- **Qué declara la API de cada tipo.** La unidad de especificación es la
+  **capacidad**: atributos con tipo, valores/enumerados y unidades, y
+  comandos con argumentos, según la referencia oficial de capacidades. El
+  estado de la cuenta declara qué capacidades tiene *este* dispositivo y el
+  valor y unidad actuales de cada atributo, pero **no** declara rangos,
+  enumerados completos ni comandos: eso vive en la definición de cada
+  capacidad, que la API expone aparte (la documentación oficial lista
+  `GET /capabilities/{capabilityId}/{capabilityVersion}`). **El código actual
+  nunca pide esa definición**: trabaja con los identificadores de capacidad
+  del listado, los valores del estado y una tabla propia de correspondencias.
+  Consecuencia ORM: una capacidad nueva o desconocida entra como genérico de
+  solo lectura según el tipo del valor que traiga el estado, sin comando
+  inventado, pero tampoco se lee su definición para saber si es escribible,
+  su rango o sus valores; y si no trae atributos, cae a `unknown`, que el
+  perfil de familia descarta en silencio (`Familias.swift`: `unknown` no se
+  pinta), sin el aviso de «capacidades extra» que pide Andres. La prueba de
+  fuego —comprar mañana algo nuevo y usarlo sin actualización— se cumple para
+  leerlo y para las capacidades ya mapeadas, no para controlarlo si su
+  capacidad de control es nueva.
+- **Correspondencia capacidad nativa → nombre unificado** (tal como está en
+  `mapDevice`/`resolve`/`genericCommand` de `SmartThings.swift`; el código
+  unificado conserva componente:capacidad:atributo como correspondencia con
+  el parámetro nativo):
+
+  | Capacidad SmartThings (atributo/comando) | Nombre unificado | Rango/enumerado |
+  |---|---|---|
+  | `switch` (`switch`; `on`/`off`) | `power` | `on`/`off` |
+  | `switchLevel` (`level`; `setLevel`) | `brightness` | 0–100 |
+  | `colorTemperature` (`colorTemperature`; `setColorTemperature`) | `colorTemperature` | Kelvin; el código impone 2200–6500 sin que el estado lo declare |
+  | `colorControl` (`hue`/`saturation`/`color`; `setColor`) | `color` (#RRGGBB) | tono y saturación 0–100 % |
+  | `temperatureMeasurement` / `relativeHumidityMeasurement` / `battery` | `temperature` / `humidity` / `battery` | unidad del estado o °C/% por defecto |
+  | `powerMeter` / `energyMeter` / `voltageMeasurement` / `currentMeasurement` | `energy` (potencia/consumo/tensión/corriente) | unidad del estado o W/kWh/V/A |
+  | `lock` (`lock`; `lock`/`unlock`, con confirmación) | `lock` | `locked`/`unlocked` |
+  | `windowShade`/`windowShadeLevel` (`shadeLevel`) | `cover` | 0–100; la escritura va siempre a `windowShade.setShadeLevel` |
+  | `fanSpeed` (`fanSpeed`; `setFanSpeed`) | `fan` | el código impone 0–4 sin que el estado lo declare |
+  | `videoCamera`/`videoStream`/`imageCapture` | `camera` (sin ajustes) | directo solo si el estado trae URL HTTPS |
+  | `thermostat*` (consigna calefacción/refrigeración, modo, estado) | `thermostat` | consigna impuesta 5–35; modos solo si `supportedThermostatModes` viene en el estado |
+  | `presenceSensor` (`presence`) | `presence` | `present`/`not present` |
+  | `washer/dryer/dishwasher/ovenOperatingState`, `*Mode`, `custom.*Cycle`, `refrigerator` | `appliance` (programa, fase, compartimentos) | texto del estado; sin arranque/pausa mapeados |
+  | `motionSensor`/`contactSensor`/`waterSensor`/`smokeDetector`/`carbonMonoxideDetector` | `genericBool` de solo lectura por atributo | `active`/`open`/`wet`/`detected`… |
+  | `audioVolume` (`volume`; `setVolume`), `audioMute` (`mute`; `mute`/`unmute`) | `genericNumber`/`genericEnum` escribibles | volumen 0–100; `muted`/`unmuted` |
+  | `thermostatFanMode`, `airConditionerMode`, `airConditionerFanMode` | `genericEnum` escribible | valores de `supportedThermostatFanModes`/`supportedAcModes`/`supportedAcFanModes` si vienen |
+  | cualquier otra capacidad | `genericBool`/`genericNumber`/`genericEnum` de solo lectura, o `unknown` si no trae atributos | sin rango ni comando: no se inventa |
+  | `healthCheck`/`refresh`/`configuration`/`ocf`/`execute`/`custom.error` | `unknown` (interna, no se pinta) | — |
+
+| Función de la app SmartThings | Qué hace | ¿Se puede aquí? | Estado verificado contra el código | Qué falta |
+|---|---|---|---|---|
+| Cuenta Samsung y conexión de terceros | Entrar con la cuenta Samsung; en la oficial no se pide nada más | Identidad necesaria: API Access App registrada, plan de pago y callback HTTPS según la documentación oficial; sin identidad de House Control no hay entrada solo con la cuenta | **Parcial.** OAuth 2.0 authorization code implementado (`authorizationURL`, `completarAutorizacion`, renovación con refresh token y rotación persistida en llavero, retorno `housecontrol://smartthings` y pegado manual de código/URL con comprobación de estado), ámbitos `r:devices:*`, `x:devices:*`, `r:locations:*`, `x:scenes:*`. Pero la pantalla dice que aún no se puede conectar y solo en «Avanzado» pide `clientId`/`clientSecret`/URI propios; la URI por defecto es un esquema propio, no el HTTPS público que la documentación oficial exige para registrar la app | Identidad/plan propios o acuerdo con Samsung y callback HTTPS; mientras, decirlo como se dice y no pedir claves al usuario como vía normal. Reverificar disponibilidad del plan en España |
+| Añadir un dispositivo | Alta guiada de TV, electrodoméstico, hub o dispositivo Matter/Zigbee/Z-Wave, con proximidad y red de casa | Imposible aquí sin aprovisionamiento: exige proximidad y el flujo de la oficial | **Ausente.** Ningún alta en `SmartThings.swift` ni en el puente; lo añadido en la oficial aparece al refrescar el listado | Guiar a dar de alta en la oficial; no inventar el alta |
+| Listado de productos | Ver todos los dispositivos de la cuenta, de Samsung y de terceros, con estado y ubicación | Cuenta en la nube, con la identidad anterior | **Hecho en código.** `discoverDevices()` paginado con `_links`, componentes/capacidades/categoría por dispositivo y estado por dispositivo; hijos por `parentDeviceId`; familia deducida de categoría/nombre/capacidades sin lista cerrada (`Familias.swift`) | Probar con cuenta real grande (un `status` por dispositivo gasta cuota); categoría solo de la primera componente que la declara |
+| Ubicaciones y habitaciones | Crear/editar ubicaciones y habitaciones, mover dispositivos, modos de ubicación | Cuenta en la nube para leer (`r:locations:*`); escribir exige `w:locations:*`/`x:locations:*`, no pedidos | **Parcial.** Nombres de ubicación y habitación se leen (`locations`, `locations/<id>/rooms`) y alimentan la propuesta editable de House Control, con el identificador crudo como respaldo si la lectura falla. Sin crear/editar/mover en la cuenta ni modos | Solo con ámbitos y vía constatados; la casa propia de House Control no es la ubicación Samsung y debe decirse |
+| Favoritos e inicio personalizado | Dispositivos, rutinas, escenas y servicios frecuentes en la pantalla de inicio | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún favorito SmartThings leído ni escrito (buscado en proveedor y puente: nada) | No fingirlo con el orden propio sin decir que es de House Control |
+| Grupos de iluminación | Agrupar bombillas/luces y controlarlas juntas | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún grupo leído ni escrito en `SmartThings.swift` | Solo con vía constatada; no enviar uno a uno fingiendo grupo |
+| Encender y apagar | Luz, enchufe, TV, electrodoméstico o aire desde cualquier sitio | Cuenta en la nube, solo si declara `switch` | **Hecho en código.** Capacidad `power` por componente e interruptor en el supercomponente de familia (iOS y Mac); escritura `switch.on/off` en el componente que declara la capacidad, con relectura de confirmación (`perform`, `accionPendiente`) | Probar con cuenta real; un aparato con varios componentes `switch` enseña varios «Encendido» sin nombre de componente |
+| Brillo | Regular intensidad de luces y dimmers | Cuenta en la nube, solo si declara `switchLevel` | **Hecho en código.** `brightness` 0–100 y deslizador en la hoja de luz; escritura `switchLevel.setLevel` acotada a 0–100 | Probar con luz real; transición gradual de la oficial: no está |
+| Temperatura de blanco | Blanco cálido a frío según la lámpara | Cuenta en la nube, solo si declara `colorTemperature` | **Parcial.** Deslizador y escritura `setColorTemperature` en Kelvin, pero el rango 2200–6500 lo impone el cliente: el estado no declara el rango de cada luz y la definición de la capacidad no se pide | Leer el rango de la definición de la capacidad o del dispositivo; no enseñar un rango inventado como si fuera el de la luz |
+| Color | Elegir color en luces RGB | Cuenta en la nube, solo si declara `colorControl` | **Hecho en código, con cierre local el 2027-01-01 pendiente de push.** Antes el selector del supercomponente enviaba #RRGGBB y el proveedor solo aceptaba «tono,saturación», así que aplicar color fallaba siempre, y el color actual llegaba como «tono,saturación» y el selector no arrancaba en él. Ahora el proveedor convierte #RRGGBB a tono/saturación 0–100 para `colorControl.setColor` (sin inventar payload: es el comando ya existente) y enseña el color actual en #RRGGBB, del atributo `color` si viene en hex o convertido desde tono/saturación | Subir el cierre, compilar y probarlo con una luz RGB real; un color oscuro o gris elegido manda solo tono/saturación: el brillo sigue siendo `switchLevel`, como en Samsung |
+| Energía en tiempo real | Potencia, consumo acumulado, tensión y corriente de enchufes y electrodomésticos con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `powerMeter`/`energyMeter`/`voltageMeasurement`/`currentMeasurement` a filas de energía del supercomponente con la unidad del estado; lo no declarado no se enseña | Probar con enchufe/electrodoméstico real y comprobar unidades por modelo |
+| SmartThings Energy | Historial y coste por periodos, modo ahorro con IA y programación en horas valle | Servicio de la oficial; no consta vía en el código | **Ausente.** Ni historial de la cuenta ni tarifa ni ahorro: solo la energía instantánea de la fila anterior | No presentar lo instantáneo como Energy; solo con vía constatada |
+| Sensores de clima y batería | Temperatura, humedad y nivel de batería | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `temperatureMeasurement`/`relativeHumidityMeasurement`/`battery` en el supercomponente, con unidad del estado | Probar con sensor real; historial/gráficas de la oficial: no están |
+| Sensores de seguridad y presencia | Contacto, movimiento, humo, CO, agua y presencia | Cuenta en la nube, solo si el estado los trae | **Parcial.** Presencia tipada («hay alguien/sin nadie»); el resto cae a interruptores genéricos de solo lectura por atributo, con título crudo tipo «Main:motionSensor:motion» en «Más controles» y sin distinguir el atributo principal de los secundarios. Sin avisos (fila de notificaciones) | Nombre legible por capacidad/atributo sin cambiar el código enviado y solo el atributo principal; probar con sensores reales |
+| Cerradura | Bloquear y desbloquear desde cualquier sitio | Cuenta en la nube, solo si declara `lock` | **Hecho en código.** Capacidad `lock` escribible con confirmación sensible en el supercomponente y segunda confirmación en el proveedor (`accionSensibleSinConfirmar` si no viene confirmada); escritura `lock.lock/unlock` y relectura | Probar con cerradura real; el interruptor genérico «Cerrada» es la forma actual de enseñarlo |
+| Códigos y usuarios de cerradura | Códigos de acceso, usuarios y registro de aperturas | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** `lockCodes` y afines no se mapean: entrarían como genérico de solo lectura o `unknown` | Nunca sin vía y confirmación expresa; mientras, en la oficial |
+| Persiana y cortina | Abrir, cerrar, parar, posición y posición marcada | Cuenta en la nube, solo si declara persiana | **Parcial.** Posición 0–100 con deslizador en el supercomponente, pero la escritura va siempre a `windowShade.setShadeLevel`: un dispositivo que solo declare `windowShadeLevel` (donde vive `setShadeLevel`) puede rechazarla, y abrir/cerrar/parar (`windowShade.open/close/pause`) y la posición marcada no se ofrecen | Escribir en la capacidad que el dispositivo declare y ofrecer abrir/cerrar/parar solo si los declara; probar con motor real y sentido del porcentaje |
+| Termostato y aire acondicionado | Consigna, modo, ventilador y temperatura actual | Cuenta en la nube, solo si declara termostato/aire | **Parcial.** Consigna con rango impuesto 5–35 (el estado no declara el de cada aparato), escritura a calefacción si existe esa capacidad y si no a refrigeración, modos solo si `supportedThermostatModes` viene en el estado y con el valor crudo en el selector; modo de ventilador y modos de aire como genéricos escribibles con título crudo y valores de `supported*` si vienen | Rango y modos desde la definición de la capacidad, nombres legibles y consigna de aire sin preferir calefacción a ciegas; probar con termostato y aire reales |
+| Ventilador | Encender, apagar y velocidad | Cuenta en la nube, solo si declara `fanSpeed` | **Parcial.** Velocidad con rango impuesto 0–4 y encendido por `switch`; si el ventilador declara otro máximo, el deslizador miente | Rango desde la definición de la capacidad; probar con ventilador real |
+| Electrodomésticos (lavadora, secadora, lavavajillas, horno) | Programa, fase, tiempo restante, arrancar, pausar y reanudar | Cuenta en la nube, solo lo declarado | **Parcial.** Programa, fase y compartimentos se leen y se enseñan en el supercomponente, pero `canPause`/`canResume` se ponen a verdadero siempre y los botones Pausar/Reanudar envían acciones que el proveedor no mapea (`pauseAppliance` cae en «acción no mapeada»): botones que fallan. Cambiar programa y arrancar: ausentes. El tiempo de fin se usa como fase de respaldo, no como tiempo restante | No enseñar Pausar/Reanudar sin comando declarado que los respalde; programa/arranque solo con capacidades y confirmación constatadas; probar con electrodoméstico real |
+| Frigorífico y compartimentos | Temperatura actual y consigna de frigorífico/congelador | Cuenta en la nube, solo si declara compartimentos | **Parcial.** La temperatura actual por componente se enseña; la consigna se lee y se marca escribible si viene, pero ninguna pantalla la ofrece y `setCompartmentTemperature` no está mapeado en el proveedor | Consigna en el supercomponente solo si el compartimento la declara, con su rango real; probar con frigorífico real |
+| TV y altavoz: volumen y silencio | Volumen y silencio de TV, barra de sonido y altavoces | Cuenta en la nube, solo si declara `audioVolume`/`audioMute` | **Parcial.** Volumen 0–100 como deslizador «Volumen» y escritura `audioVolume.setVolume`; silencio como genérico escribible con título crudo y valores `muted`/`unmuted` sin traducir, escritura `audioMute.mute/unmute` | Título y valores legibles sin cambiar lo enviado; probar con TV/altavoz real |
+| TV: fuente, reproducción y entradas | Cambiar fuente/entrada, reproducir/pausar y mando | Cuenta en la nube en la oficial; no consta mapeo en el código | **Ausente.** `mediaPlayback`, `mediaInputSource`, `keypadInput` y afines no se mapean: genérico de solo lectura o `unknown` | Solo con capacidades declaradas y comandos constatados por tipo; no enseñar un mando que falla |
+| Cámara en directo | Ver la cámara o el timbre en vivo | Cuenta en la nube solo si el estado entrega una URL reproducible | **Parcial.** `videoURL` devuelve la URL HTTPS que traiga el estado de `videoStream`/`videoCamera` (prefiere `.m3u8`) y el supercomponente la reproduce como HLS; si el estado no trae URL, error claro sin fingir vídeo. No hay petición de sesión de directo | Constatar con cámara real si el estado trae URL o hace falta pedirla; sin eso, decir que el directo puede no estar |
+| Cámara: grabaciones, eventos y ajustes | Historial grabado, eventos, privacidad, visión nocturna y detección | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** La capacidad de cámara se emite sin ajustes y privacidad/nocturna/movimiento se rechazan con «ajustes de cámara no expuestos por la cuenta»; sin grabaciones ni eventos | Solo con vía constatada por modelo |
+| Escenas: ejecutar | Ejecutar una escena de la ubicación con un toque | Cuenta en la nube (`x:scenes:*` pedido; leerlas pide `r:scenes:*`, no pedido) | **Cliente sin interfaz.** `listarEscenas()` y `ejecutarEscena(id:)` existen (`GET scenes` paginado, `POST scenes/<id>/execute`), pero ninguna pantalla las ofrece y el ámbito de lectura de escenas no se solicita, así que listar puede fallar por autorización | Añadir `r:scenes:*` y ofrecerlas en pantalla propia por ubicación; probar con cuenta real |
+| Escenas: crear, editar y borrar | Crear una escena con dispositivos y estados, editarla y borrarla | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ninguna escritura de escenas en `SmartThings.swift` | Solo con vía constatada; ejecutar lo creado en la oficial es la fila anterior |
+| Rutinas y reglas | Automatizaciones por hora, clima, ubicación o estado, con acciones y avisos | Cuenta en la nube en la oficial; la API de reglas existe pero exige ámbitos `r:rules:*`/`w:rules:*` no pedidos | **Ausente.** Ninguna regla leída, creada ni activada; las automatizaciones propias de House Control no son las de la cuenta | Es de lo central de la oficial: ámbitos y vía constatados antes de tocar la interfaz |
+| Servicios Life y SmartApps | Energy, Cooking, Find, Monitor, cuidado de ropa/familia/mascotas y SmartApps preconfiguradas | Servicios de la oficial; no consta vía en el código | **Ausente.** Ningún servicio ni SmartApp leído ni ofrecido | No prometerlos: se usan en la oficial |
+| Miembros y compartir | Invitar a otras cuentas a la ubicación y gestionar miembros | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de miembros en proveedor ni puente | No prometerlo sin vía constatada; compartir la casa propia de House Control es otra cosa y debe decirse |
+| Historial de actividad | Actividad y eventos recientes de dispositivos y rutinas | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún historial leído | Solo con vía constatada |
+| Notificaciones | Avisos de dispositivos y rutinas en el teléfono y su ajuste | Cuenta en la nube en la oficial; para terceros exige webhook/eventos con servidor, según la documentación oficial | **Ausente.** Ningún registro de avisos ni flujo de eventos; House Control solo se entera al sondear | No prometer avisos SmartThings sin vía constatada y sin servidor propio |
+| Estado en tiempo real | Ver cambios al instante y estado de conexión | Cuenta en la nube al sondear; eventos en tiempo real con plan y webhook/SSE según la documentación oficial | **Parcial.** Estado en línea de `health.state`, estado completo al refrescar y sondeo fijo de la marca cada 300 s (`FabricaProveedores.intervaloSondeo`); el cliente sabe degradar el sondeo según cuota y tiene bandera SSE, pero nadie la activa ni se usa el intervalo recomendado. Un cambio en la oficial tarda en verse | Usar el intervalo según cuota o decir la antigüedad; eventos solo con vía constatada |
+| Renombrar, editar y eliminar dispositivo | Cambiar nombre/habitación y desvincular el dispositivo | Cuenta en la nube; la documentación oficial sitúa renombrar/borrar en `w:devices:*`, no pedido | **Ausente.** El nombre solo se lee; ninguna escritura de nombre ni baja | Renombrar solo con ámbito y vía constatados; eliminar, en la oficial |
+| Hub y firmware | Estado del hub, versión y actualización de dispositivos | En la oficial; no consta vía en el código | **Ausente.** El hub, si la cuenta lo lista, entra como dispositivo genérico por sus capacidades; ni versión leída ni actualización (buscado firmware: nada) | Como mucho enseñar lo que la cuenta ya declare; actualizar, en la oficial |
+| Modos y seguridad de la ubicación | Modo Casa/Ausente/Noche y armado de seguridad | Cuenta en la nube; exige `x:locations:*` y ámbito de seguridad, no pedidos | **Ausente.** Ningún modo ni estado de armado leído ni cambiado | Solo con ámbitos constatados y confirmación sensible |
+| Voz y plataformas de terceros | Bixby, Alexa y Google Assistant desde la oficial | Cuentas/plataformas de terceros; no consta aquí | **Ausente.** Ninguna configuración de voz en el cliente | No prometerlo: se configura en la oficial |
+| Robot aspirador Samsung | Limpiar, pausar, volver a la base y modos de limpieza | Cuenta en la nube, solo códigos declarados | **Parcial.** No hay mapeo a la capacidad de aspirador del supercomponente: el robot entra por `switch` y genéricos de solo lectura según el estado, sin empezar/pausar/base constatados | Mapear solo capacidades de robot declaradas con comandos constatados; probar con robot real |
+| Capacidades nuevas o desconocidas | Un producto nuevo funciona en la oficial sin actualizarla, por sus capacidades declaradas | Cuenta en la nube; la API declara la definición de cada capacidad aparte del estado | **Parcial.** Lo desconocido con atributos entra genérico de solo lectura con su valor y unidad, sin comando inventado; pero no se pide la definición de la capacidad (rango, enumerados, comandos, escribible), varios rangos conocidos se imponen en el cliente (temperatura de blanco, consigna, ventilador) y lo que cae a `unknown` no se pinta ni se avisa como capacidad extra | Pedir la definición de cada capacidad presente y mapear desde ella; avisar de capacidades extra no manejables en vez de ocultarlas. Es el hueco ORM central de la marca |
+| Cuota del plan de API | Consumo mensual de llamadas del plan y su límite | Cuenta en la nube con plan de pago | **Cliente sin interfaz.** El cliente cuenta llamadas por mes, corta al llegar al límite configurado (100.000 por defecto) y recomienda intervalo de sondeo según consumo, pero ninguna pantalla enseña la cuota y el sondeo real es fijo cada 300 s sin usar esa recomendación | Enseñar consumo/límite en ajustes y sondear según cuota; el límite real es el del plan contratado, no el valor por defecto |
+
+### Conteo SmartThings (40 funciones)
+
+- **Hecho en código (7):** listado de productos, encender/apagar, brillo,
+  color (con el cierre local de esta pasada dentro), energía en tiempo real,
+  sensores de clima/batería y cerradura con confirmación. Todo por la nube,
+  con identidad necesaria y sin verificar con cuenta real.
+- **Parcial (14):** cuenta/conexión (identidad y plan necesarios),
+  ubicaciones/habitaciones (solo lectura), temperatura de blanco (rango
+  impuesto), sensores de seguridad/presencia (títulos crudos), persiana
+  (escritura a una sola capacidad), termostato/aire (rango impuesto y modos
+  crudos), ventilador (rango impuesto), electrodomésticos (botones de
+  pausa que fallan), frigorífico/compartimentos (consigna sin pantalla),
+  TV/altavoz volumen y silencio (silencio crudo), cámara en directo (solo
+  si el estado trae URL), estado en tiempo real (sondeo fijo sin eventos),
+  robot aspirador (sin mapeo de aspirador) y capacidades nuevas o
+  desconocidas (genérico de solo lectura sin definición ni aviso).
+- **Cliente sin interfaz (2):** escenas ejecutables (listadas y ejecutables
+  en el cliente, sin pantalla y sin ámbito de lectura pedido) y cuota del
+  plan (contada en el cliente, sin pantalla ni sondeo según cuota).
+- **Ausente (17):** añadir dispositivo, favoritos, grupos de iluminación,
+  SmartThings Energy, códigos de cerradura, TV fuente/reproducción,
+  grabaciones y ajustes de cámara, crear/editar/borrar escenas, rutinas,
+  servicios Life/SmartApps, miembros, historial, notificaciones,
+  renombrar/eliminar, hub/firmware, modos/seguridad de ubicación y
+  voz/terceros.
+  7 + 14 + 2 + 17 = 40 filas contadas mecánicamente.
+
+### Siguiente paso de mayor valor en SmartThings
+
+Subir en commit independiente lo de esta pasada (conversión de color en
+`SmartThings.swift` con esta sección de matriz), compilar en Xcode y
+probarlo con la cuenta y una luz RGB reales de Andres, comprobando de paso
+si su cuenta puede conectar hoy (identidad y plan) o sigue bloqueada como
+dice la pantalla. El siguiente cierre sin inventar payload es la fila de
+cliente sin interfaz: pedir `r:scenes:*` y ofrecer las escenas de la cuenta
+en pantalla propia por ubicación; después, no enseñar Pausar/Reanudar de
+electrodoméstico sin comando que los respalde y escribir la persiana en la
+capacidad que declare. De fondo quedan la identidad/plan con callback
+HTTPS, leer la definición de cada capacidad para rangos y comandos reales
+con aviso de capacidades extra, y rutinas/notificaciones, sin vía constatada
+en el código. Siguiente marca de la matriz: **Ariston NET**.
+
+### Fuentes SmartThings
+
+Fichas, ayuda y documentación oficiales (URLs literales de la búsqueda y de
+las páginas abiertas, 2027-01-01):
+
+- Ficha oficial SmartThings en App Store en español (control desde donde
+  estés, escenas, rutinas por hora/clima/estado, acceso compartido,
+  notificaciones, Google Assistant, SmartThings Energy y Cooking, TV y
+  electrodomésticos Samsung y marcas de terceros):
+  https://apps.apple.com/es/app/smartthings/id1222822904
+- Ayuda oficial Samsung en español sobre la app (dispositivos, salas,
+  rutinas, favoritos, grupos de iluminación, Vida con Find/Monitor,
+  SmartApps, miembros, historial, notificaciones y asistente de voz; cuenta
+  Samsung necesaria):
+  https://www.samsung.com/co/support/apps-services/set-up-the-smartthings-app-on-your-galaxy-phone/
+  y https://www.samsung.com/cl/support/apps-services/set-up-the-smartthings-app-on-your-phone/
+- Documentación oficial de desarrolladores, arquitectura de la plataforma
+  (ubicaciones con habitaciones/dispositivos/automatizaciones/escenas,
+  miembros, modos, tipos de dispositivo hub/nube/directo/móvil, reglas y
+  escenas, API Access Apps OAuth 2.0 y referencia de capacidades):
+  https://developer.smartthings.com/docs/
+- Documentación oficial de registro de API Access App (registro para
+  credenciales OAuth 2.0, servidor web HTTPS público, plan Developer o
+  Business de pago, ámbitos `r`/`w`/`x` por recurso incluidos
+  `r:scenes:*`, `r:rules:*`/`w:rules:*`, `w:devices:*` para renombrar/borrar
+  y ámbito de seguridad de ubicación):
+  https://developer.smartthings.com/docs/service-integrations/app-setup
+- Referencia oficial de capacidades de producción (la lista de capacidades
+  estándar mantenidas por SmartThings; la página carga su contenido con
+  JavaScript y en esta pasada solo se comprobó su existencia y título, no el
+  detalle de cada capacidad):
+  https://developer.smartthings.com/docs/devices/capabilities/capabilities-reference
+
+Del repositorio: `docs/catalogo-ramas-producto.md` (12 ramas, 142 categorías
+y 138 capabilities contadas), `docs/matriz-paridad-familias.md` y
+`docs/plan-espanol-integraciones-directas.md` (SmartThings en la nube con la
+cuenta, sin red local).
