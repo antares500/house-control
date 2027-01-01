@@ -411,7 +411,7 @@
   "Over the internet, your Mac is reached through Cloudflare’s free quick tunnel ({tool}, about 20 MB, from Cloudflare’s GitHub). No Cloudflare account is needed.": "インターネット経由の場合、MacにはCloudflareの無料Quick Tunnel（{tool}、約20 MB、CloudflareのGitHubから入手）を通じて接続します。Cloudflareのアカウントは不要です。",
   "Page Up · Page Down": "Page Up · Page Down",
   "Pair": "ペアリング",
-  "Pair your iPhone with this Mac: right-click the menu bar icon → Pair Phone….": "iPhoneをこのMacとペアリングします：メニューバーのアイコンを右クリック →「Pair Phone…」。",
+  "Pair your iPhone with this Mac: right-click the menu bar icon → Pair Phone….": "iPhoneをこのMacとペアリングします：メニューバーのアイコンを右クリック →「スマートフォンとペアリング…」（英語では「Pair Phone…」）。",
   "Paired with {name}": "{name}とペアリングしました",
   "Paired with the Hue Bridge": "Hue Bridgeとペアリングしました",
   "Pairing": "ペアリング",

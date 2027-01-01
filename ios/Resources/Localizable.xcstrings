@@ -4890,7 +4890,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "**Pair Phone…**（古いバージョンでは**Pair iPhone…**）を選ぶと、コードが表示されます。"
+            "value" : "**スマートフォンとペアリング…**（英語では**Pair Phone…**、古いバージョンでは**Pair iPhone…**）を選ぶと、コードが表示されます。"
           }
         },
         "ru" : {
@@ -15787,7 +15787,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "またはコンピュータで**Copy Pairing Link**を押して、ここに貼り付けます。"
+            "value" : "またはコンピュータで**ペアリングリンクをコピー**（英語では**Copy Pairing Link**）を押して、ここに貼り付けます。"
           }
         },
         "ru" : {
@@ -25696,7 +25696,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "コンピュータで「Copy Pairing Link」を使い、下に貼り付けてください。"
+            "value" : "コンピュータで「ペアリングリンクをコピー」（英語では「Copy Pairing Link」）を使い、下に貼り付けてください。"
           }
         },
         "ru" : {
