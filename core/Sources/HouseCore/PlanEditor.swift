@@ -245,13 +245,17 @@ public struct PlanEditor {
             let cx = x + w * (Double(slot % columns) + 0.5) / Double(columns)
             let cz = z + d * (Double(slot / columns) + 0.5) / Double(rows)
             let name = device["name"] as? String ?? "Light"
-            let id = uniqueId("\(room).light", taken: taken)
+            // Enchufe si la plataforma lo declara (`outlet`, p. ej. el arquetipo «plug» de
+            // Hue) o, sin declaración, si no admite nada y su nombre dice que es una toma.
+            let outlet = device["outlet"] as? Bool == true
+                || ((device["capabilities"] as? [String] ?? []).isEmpty && Self.isOutlet(name))
+            let id = uniqueId(outlet ? "\(room).outlet" : "\(room).light", taken: taken)
             taken.insert(id)
             var light: [String: Any] = ["id": id, "name": name, "room": room, "type": Self.fixture(for: name),
                                         "pos": [Self.fix(cx), Self.fix(cz)],
-                                        "capabilities": device["capabilities"] as? [String] ?? []]
+                                        "capabilities": outlet ? [String]() : device["capabilities"] as? [String] ?? []]
             if light["type"] as? String == "strip" { light["length"] = 1.0 }
-            if (device["capabilities"] as? [String] ?? []).isEmpty, Self.isOutlet(name) {
+            if outlet {
                 light["outlet"] = true
                 light["type"] = "table" // lo que muestra en su lugar una app antigua
             }

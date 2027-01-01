@@ -66,6 +66,10 @@ public struct ServiceDevice {
     public var online = true
     /// Para luces: cuáles de «brightness», «temp», «color» admite.
     public var capabilities: [String] = []
+    /// Una «luz» que en realidad es un enchufe inteligente, cuando la plataforma lo declara
+    /// (el arquetipo «plug» de Hue): se propone como enchufe del plano, no como lámpara.
+    /// Viaja como `outlet`, solo cuando es verdad.
+    public var outlet = false
     /// Para aires: el rango de consigna que acepta.
     public var range: (min: Double, max: Double)?
     /// Una descripción técnica corta («luz · color_temp, hs»).
@@ -85,6 +89,7 @@ public struct ServiceDevice {
         if let homeName { out["homeName"] = homeName }
         if let features { out["features"] = features }
         if let range { out["min"] = range.min; out["max"] = range.max }
+        if outlet { out["outlet"] = true }
         return out
     }
 }

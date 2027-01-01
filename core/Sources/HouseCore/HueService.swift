@@ -248,7 +248,13 @@ public final class HueService: DeviceService {
         if light["color"] != nil { caps.append("color") }
         device.capabilities = caps
         let archetype = (light["metadata"] as? [String: Any])?["archetype"] as? String ?? "light"
-        device.detail = "\(archetype.replacingOccurrences(of: "_", with: " ")) · " + (caps.isEmpty ? "encendido/apagado" : caps.joined(separator: ", "))
+        // El enchufe inteligente Hue entra como recurso de luz, pero el bridge lo declara:
+        // con arquetipo «plug» es un enchufe del plano (solo encendido/apagado, sin
+        // deslizador ni color), se llame como se llame; sin esa declaración no se adivina.
+        device.outlet = archetype == "plug"
+        device.detail = device.outlet
+            ? "enchufe · encendido/apagado"
+            : "\(archetype.replacingOccurrences(of: "_", with: " ")) · " + (caps.isEmpty ? "encendido/apagado" : caps.joined(separator: ", "))
         // El blanco real de esta lámpara, si lo declara: viaja como funciones para que el
         // editor y la hoja de luz limiten el deslizador a él en vez del 2200–6500 fijo.
         if let range = mirekRange(light) {

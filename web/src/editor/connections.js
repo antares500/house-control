@@ -626,7 +626,10 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       }
       let note = null;
       if (device && kind === 'light' && device.capabilities) {
-        item.capabilities = [...device.capabilities];
+        // Un enchufe declarado por su plataforma (arquetipo «plug» de Hue) se muestra
+        // como enchufe y solo enciende/apaga, se llame como se llame.
+        if (device.outlet === true) item.outlet = true;
+        item.capabilities = device.outlet === true ? [] : [...device.capabilities];
         note = device.capabilities.length
           ? t('Matched what it can do: {capabilities}', { capabilities: device.capabilities.map((c) => CAPABILITY_LABEL[c] || c).join(', ') })
           : t('Matched: an on/off switch');

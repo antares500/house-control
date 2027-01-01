@@ -883,6 +883,9 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
       pad = createColorPad({ value: s().color, onInput: (c) => set({ on: true, color: c }) });
       swatches = SWATCHES.map((c) => h('button.swatch', { 'aria-label': t('Colour {hex}', { hex: c }), vars: { '--sw': c }, onclick: () => { haptic('light'); set({ on: true, color: c }); } }));
       nodes.push(h('div.field-label', h('span', t('Colour')), colorLabel), pad.el, h('div.swatches', swatches));
+    } else if (cfg.outlet) {
+      // Un enchufe solo enciende y apaga: nada de atenuar ni de lámpara.
+      nodes.push(h('div.sheet-note', icon('plug', 20), `${roomName.get(cfg.room)} · ${t('Outlet')}`));
     } else {
       nodes.push(h('div.sheet-note', icon(cfg.type, 20),
         isPhone
