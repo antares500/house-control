@@ -237,50 +237,86 @@ contrato nativo).
 
 ## 2. Xiaomi (Mi Home / Xiaomi Home)
 
-Verificado contra el código en la cabeza `06cef1e6d536e0eacb9e9ba8e96b427b96a992f4`
-(rama `espanol-integraciones-directas`). Además del subconjunto ya descargado
-para Ring, se descargaron en esta pasada `core/Sources/HouseProviders/Xiaomi.swift`
-(1359 líneas, blob `3e167e4ada952a2e9d7bca884c595ae03f3d2dc1`, comprobado
-local = remoto) y `Casas.swift` (blob `4ac2450e310c87c720c7ebe4f6931d5080a37cbd`,
-comprobado). Sin cuenta Xiaomi real: **nada de lo siguiente está verificado
-contra la nube de Xiaomi**, solo contra el código, y sin compilar aquí (no hay
-`swiftc` ni `xtool` en esta máquina, comprobado). En la pasada local del
-2027-01-01 se cerraron además los modos enumerados MIoT en `Xiaomi.swift`
-(ahora 1544 líneas en el árbol local; las referencias de línea de esta
-sección ya son las de ese árbol), pendiente de push, de compilar y de
-probarlo con cuenta real, igual que los botones de acción.
+Verificado contra el código en la cabeza `be08bd9b9d89204fabf4734456df3228c40c7927`
+(rama `espanol-integraciones-directas`): `Xiaomi.swift` de 1359 líneas
+(blob `3e167e4ada952a2e9d7bca884c595ae03f3d2dc1`), `Familias.swift`,
+`Capacidades.swift`, `CapacidadesAmpliadas.swift`, `MapeadorFunciones.swift`,
+`Modelos.swift` y `VistaFamiliaDispositivo` en iOS y Mac, tal como vienen en
+la base de esta pasada. Sin cuenta Xiaomi real: **nada está verificado contra
+la nube de Xiaomi**, solo contra el código, y sin compilar (no hay toolchain
+Swift en esta máquina). Nota de integración del coordinador: el árbol local de esta pasada traía un `Xiaomi.swift` anterior a `be08bd9`; en la cabeza sí están los modos enumerados MIoT (`valueList` con valor y etiqueta), los botones de acción MIoT y el genérico numérico sin rango en solo lectura, y el cierre de esta pasada se fusionó a tres vías sobre esa cabeza sin perderlos. En esta pasada se cierra además la medición del enchufe (potencia,
+consumo acumulado, tensión y corriente semánticos), sin compilar y sin
+verificar con cuenta real.
 
 Hecho de partida: Xiaomi no ofrece a terceros una API de cuenta de usuario
 equivalente a Mi Home en las fuentes revisadas. El cliente habla con la nube
 privada de la cuenta (`account.xiaomi.com` y `*.api.io.mi.com` por región,
-`Xiaomi.swift:18` y `:1207`) con identidad de cliente inyectada y vacía por
-defecto (`XiaomiClientIdentity`, `:45`; `CredencialesXiaomi.idCliente`): es
+`Xiaomi.swift:18` y `cloud` `:1049`) con identidad de cliente inyectada y vacía por
+defecto (`XiaomiClientIdentity`, `:45`): es
 «cuenta en la nube» con identidad necesaria/no oficial, no con identidad
 propia concedida. La especificación MIoT de cada modelo se descarga en tiempo
-de ejecución de `miot-spec.org` (`:90`, `loadSpec` `:740`), así que el control
+de ejecución de `miot-spec.org` (`:90`, `loadSpec` `:724`), así que el control
 depende de lo que declare esa especificación, no de una lista de modelos.
+
+### Cómo se obtiene el listado y qué declara la API (ORM)
+
+- **Listado real manda.** Por cada región con sesión se pide
+  `app/home/device_list` (`deviceList`, `Xiaomi.swift:694`) y se conserva
+  `did`, nombre, modelo, casa/habitación si vienen, en línea y URN de
+  especificación si viene; la clave es `región|did` (`XiaomiRawDevice.key`,
+  `:261`), así que el mismo `did` en dos regiones son dos dispositivos y cada
+  acción enruta a la región guardada de ese dispositivo (`cloud(region:)`,
+  `:1049`). Una región caída no tumba las demás (`discoverDevices`, `:651`).
+- **Declaración MIoT completa, leída en tiempo de ejecución.** Modelo → URN →
+  especificación en `miot-spec.org/miot-spec-v2/instance` (`loadSpec`, `:724`,
+  con caché por URN y por modelo). `parseSpec` (`:753`) lee servicios
+  (`siid`) con propiedades (`piid`: nombre corto del URN, formato,
+  lectura/escritura, unidad, rango `value-range` mínimo/máximo y
+  `value-list`) y acciones (`aiid`). No lee eventos ni el paso (`step`) del
+  rango, y de `value-list` conserva solo la descripción (ver defecto en
+  «Control de propiedades»). Sin especificación, el dispositivo entra como
+  desconocido de solo lectura (`providerDevice`, `:1162`), nunca con comandos
+  inventados: es la prueba de fuego para un modelo nuevo mañana.
+- **Mapeo ORM.** `capability` (`:1239`) traduce por nombre MIoT a la capacidad
+  unificada conservando la correspondencia nativa en el código
+  `siid:piid:nombre` (y `action:siid:aiid:nombre` en acciones): encendido,
+  brillo y temperatura de color con su rango declarado, temperatura, humedad,
+  batería, presencia, energía (potencia/consumo/tensión/corriente desde esta
+  pasada) y algún electrodoméstico; la cámara se agrupa en
+  `camera`/`cameraControl` si declara privacidad, visión nocturna, detección,
+  seguimiento o PTZ (`providerDevice`, `:1162`). Todo lo demás declarado entra
+  genérico por tipo (bool/número con rango y unidad/enumerado/texto) en «Más
+  controles» del supercomponente único iOS+Mac, y las acciones declaradas
+  como botón con confirmación. La familia se deduce de modelo y capacidades
+  (`Familias.swift`), sin lista blanca de modelos.
+- **Escritura validada.** `perform` (`:877`) → `write`
+  (`app/miotspec/prop/set`, `:940`) rechaza propiedades no escribibles y
+  valores fuera del rango declarado; `runAction`
+  (`app/miotspec/action`, `:973`) solo ejecuta acciones declaradas. Lo que
+  MIoT declara y Mi Home esconde (p. ej. tensión/corriente del enchufe) sale
+  por esta vía genérica/semántica sin inventar payloads.
 
 | Función de la app Xiaomi Home | Qué hace | ¿Se puede aquí? | Estado verificado contra el código | Qué falta |
 |---|---|---|---|---|
-| Inicio de sesión | Entrar con la cuenta Xiaomi (correo, teléfono o ID) y contraseña; captcha o código solo si Xiaomi lo exige | Cuenta en la nube, identidad necesaria (cliente no oficial inyectado); se pide lo mismo que en la app oficial | **Hecho en código.** `XiaomiProvider.login(username:password:captcha:code:region:)` (`Xiaomi.swift:496`): `pass/serviceLogin` previo + `pass/serviceLoginAuth2`, captcha/código como estados sin bucle; orquestación `GestorProveedores.conectarXiaomi` (`GestorProveedores.swift:1016`) e interfaz usuario/contraseña en iOS (`ProveedoresDirectosView.swift:438`) y Mac. Teléfono español sin prefijo se normaliza a +34 (`normalizarUsuario`, `:603`) | Probar con cuenta real; sin identidad de cliente válida puede fallar el login y hay que decirlo, no fingirlo |
-| Entrada por QR | Escanear con Mi Home un QR mostrado en otro dispositivo | Cuenta en la nube; solo tiene sentido con segundo dispositivo | **Hecho en código como alternativa en Mac.** `beginQRLogin`/`completarLoginQR` (`Xiaomi.swift:433`, `:458`), `conectarXiaomiQR`/`completarQRXiaomi` en el gestor (`:1079`, `:1105`) y pantalla QR solo en Mac; en iPhone no se ofrece porque no se puede escanear a sí mismo | Probar con cuenta real |
-| Sesión guardada | No volver a pedir la contraseña en cada arranque | Cuenta en la nube | **Hecho en código.** Sesiones persistidas por callback (`XiaomiSession` con token y secreto por región, `:112`), contraseña nunca guardada (`CredencialesXiaomi` solo usuario/regiones/identidad); `connect()` reanuda (`:367`). No hay renovación automática: si caduca, `sesionCaducada` y a reconectar (`cloud`, `:1207`) | Probar caducidad real; renovación sin contraseña si la nube la permite: no consta |
-| Multirregión | La app oficial trabaja en una región cada vez; los dispositivos de otra región no aparecen hasta cambiarla | Cuenta en la nube; aquí se puede mejorar: misma cuenta, sesión por región a la vez | **Hecho en código, mejor que la oficial.** Ocho regiones (`XiaomiRegion`, `:18`), una sesión por región (`sessions`, `regionStates`), `anadirRegion` sin reintroducir contraseña (`:379`), clave de dispositivo `región|did` (`XiaomiRawDevice.key`, `:277`), cada acción enruta a la región del dispositivo (`cloud(region:)`) y una región caída no tumba las demás (`discoverDevices`, `:667`). Interfaz: región principal + «buscar en todas» en iOS/Mac | Probar con cuenta con dispositivos en dos regiones; que una región pida captcha/código no debe bloquear las demás (en código no bloquea) |
-| Listado de dispositivos | Ver todos los dispositivos de la cuenta y su estado en tiempo real | Cuenta en la nube | **Hecho en código.** `discoverDevices` (`:667`) + `deviceList` (`app/home/device_list`, `:710`) por región, deduplicado por `región|did`; estado por sondeo de propiedades legibles en lote (`refresh`, `app/miotspec/prop/get`, `:940`) con presupuesto de peticiones y backoff por región | Probar con cuenta real qué devuelve el listado (nombres de casa/habitación, en línea); tiempo real es sondeo, no push |
-| Casas y habitaciones | Organizar por hogares y habitaciones; varios hogares por cuenta | Cuenta en la nube para leer la propuesta; la organización propia es local a House Control | **Parcial.** Se leen `home_name`/`room_name` si el listado los trae (`:727`) y entran como propuesta editable en las casas propias multifabricante (`Casas.swift`, `importarPropuesta` `:310`); no se escribe casa/habitación en la cuenta Xiaomi (buscado en `Xiaomi.swift`: ninguna llamada de casas) | Confirmar con cuenta real si el listado trae casa/habitación; escribir en la cuenta solo si constara la vía |
+| Inicio de sesión | Entrar con la cuenta Xiaomi (correo, teléfono o ID) y contraseña; captcha o código solo si Xiaomi lo exige | Cuenta en la nube, identidad necesaria (cliente no oficial inyectado); se pide lo mismo que en la app oficial | **Hecho en código.** `XiaomiProvider.login(username:password:captcha:code:region:)` (`Xiaomi.swift:480`): `pass/serviceLogin` previo + `pass/serviceLoginAuth2`, captcha/código como estados sin bucle; orquestación `GestorProveedores.conectarXiaomi` (`GestorProveedores.swift:1016`) e interfaz usuario/contraseña en iOS (`ProveedoresDirectosView.swift:438`) y Mac. Teléfono español sin prefijo se normaliza a +34 (`normalizarUsuario`, `:587`) | Probar con cuenta real; sin identidad de cliente válida puede fallar el login y hay que decirlo, no fingirlo |
+| Entrada por QR | Escanear con Mi Home un QR mostrado en otro dispositivo | Cuenta en la nube; solo tiene sentido con segundo dispositivo | **Hecho en código como alternativa en Mac.** `beginQRLogin`/`completarLoginQR` (`Xiaomi.swift:417`, `:442`), `conectarXiaomiQR`/`completarQRXiaomi` en el gestor (`:1079`, `:1105`) y pantalla QR solo en Mac; en iPhone no se ofrece porque no se puede escanear a sí mismo | Probar con cuenta real |
+| Sesión guardada | No volver a pedir la contraseña en cada arranque | Cuenta en la nube | **Hecho en código.** Sesiones persistidas por callback (`XiaomiSession` con token y secreto por región, `:112`), contraseña nunca guardada (`CredencialesXiaomi` solo usuario/regiones/identidad); `connect()` reanuda (`:351`). No hay renovación automática: si caduca, `sesionCaducada` y a reconectar (`cloud`, `:1049`) | Probar caducidad real; renovación sin contraseña si la nube la permite: no consta |
+| Multirregión | La app oficial trabaja en una región cada vez; los dispositivos de otra región no aparecen hasta cambiarla | Cuenta en la nube; aquí se puede mejorar: misma cuenta, sesión por región a la vez | **Hecho en código, mejor que la oficial.** Ocho regiones (`XiaomiRegion`, `:18`), una sesión por región (`sessions`, `regionStates`), `anadirRegion` sin reintroducir contraseña (`:363`), clave de dispositivo `región|did` (`XiaomiRawDevice.key`, `:261`), cada acción enruta a la región del dispositivo (`cloud(region:)`) y una región caída no tumba las demás (`discoverDevices`, `:651`). Interfaz: región principal + «buscar en todas» en iOS/Mac | Probar con cuenta con dispositivos en dos regiones; que una región pida captcha/código no debe bloquear las demás (en código no bloquea) |
+| Listado de dispositivos | Ver todos los dispositivos de la cuenta y su estado en tiempo real | Cuenta en la nube | **Hecho en código.** `discoverDevices` (`:651`) + `deviceList` (`app/home/device_list`, `:694`) por región, deduplicado por `región|did`; estado por sondeo de propiedades legibles en lote (`refresh` `:804`, `app/miotspec/prop/get`) con presupuesto de peticiones y backoff por región | Probar con cuenta real qué devuelve el listado (nombres de casa/habitación, en línea); tiempo real es sondeo, no push |
+| Casas y habitaciones | Organizar por hogares y habitaciones; varios hogares por cuenta | Cuenta en la nube para leer la propuesta; la organización propia es local a House Control | **Parcial.** Se leen `home_name`/`room_name` si el listado los trae (`:711`) y entran como propuesta editable en las casas propias multifabricante (`Casas.swift`, `importarPropuesta` `:310`); no se escribe casa/habitación en la cuenta Xiaomi (buscado en `Xiaomi.swift`: ninguna llamada de casas) | Confirmar con cuenta real si el listado trae casa/habitación; escribir en la cuenta solo si constara la vía |
 | Añadir un dispositivo nuevo | Alta guiada por wifi/Bluetooth/QR, con su red y habitación | No consta vía con la cuenta: exige proximidad y aprovisionamiento de la app oficial | **Ausente.** Ningún flujo de alta en `Xiaomi.swift` ni en las pantallas de conexión; solo se lee la cuenta ya configurada | No prometerlo: guiar a darlo de alta en Xiaomi Home y que aparezca aquí al refrescar |
-| Control de propiedades del dispositivo | Ajustar todo lo que el modelo declara: encendido, niveles, modos y ajustes propios | Cuenta en la nube vía MIoT-Spec del modelo | **Parcial, con los enumerados cerrados en local** (2027-01-01, pendiente de push, compilación y cuenta real). Escritura validada por rango contra la especificación (`perform` `:1013`, `write` `app/miotspec/prop/set` `:1089`); mapeo semántico solo para encendido, brillo, temperatura de color, temperatura, humedad, batería, presencia, energía instantánea y algún electrodoméstico (`capability`, `:1397`), el resto genérico en «Más controles» con título ya legible en local (sin prefijo `siid:piid:`). Modos enumerados: la `value-list` conserva valor y descripción de cada opción (`OpcionEnumeradaMIoT`, `:219`; `opcionesEnumeradas`, `:815`), el selector casa el valor actual por el valor declarado y enseña su descripción —desambiguada con el valor si otra opción comparte descripción, y «Valor actual no declarado» si el dispositivo devuelve un valor que la especificación no lista— y al elegir se escribe el valor declarado, numérico en los modos MIoT, nunca la etiqueta como texto (`capability`, `:1442`; `perform .genericEnum`, `:1063`); `write` rechaza cualquier valor fuera de la lista declarada, venga por el selector o por una acción semántica. Queda un defecto verificado: un número genérico sin rango declarado cae al deslizador 0–100 de la vista, un rango no declarado | Subir, compilar y probar un modo enumerado real (luz, enchufe o cámara); no enseñar deslizador sin rango declarado, siguiente cierre |
-| Acciones del dispositivo | Ejecutar acciones propias del modelo: iniciar/pausar limpieza, volver a la base, alimentar, etc. según declare | Cuenta en la nube vía acción MIoT | **Hecho en código en local, pendiente de push y de cuenta real** (2027-01-01, sobre `06cef1e`; aún no subido). El cliente ya sabía ejecutarlas (`runAction`, `app/miotspec/action`, `:1131`) y las emitía como texto genérico escribible (`providerDevice`, `:1372`), pero la pantalla solo las pintaba como dato. Ahora «Más controles» en `VistaFamiliaDispositivo` (iOS) y su gemela de Mac muestra un botón por acción declarada, con confirmación previa y título legible; el código `action:siid:aiid:nombre` no cambia | Subirlo, compilar y probar con cuenta real; acciones que exijan argumentos de entrada seguirán fallando con error visible (se envía `in: []`, `:1131`), y nombres de acción en inglés de la especificación sin traducir |
-| Luz | Encendido, brillo, temperatura de color, color y escenas de luz según modelo | Cuenta en la nube | **Parcial.** Encendido/brillo/temperatura de color semánticos con rango de la especificación (`capability`, `:1405`); si la especificación no da rango se inventa 0–100 / 1700–6500 K por defecto. Los modos de luz que la especificación declare como enumerados ya casan con el valor actual y escriben su valor numérico en local (ver control de propiedades). Color: no hay caso semántico en `capability` (buscado «color» en `Xiaomi.swift`: solo temperatura de color), cae a genérico. Escenas de luz: no están | Color semántico cuando conste su formato MIoT en un modelo real; quitar rangos por defecto no declarados |
-| Clima y ventilador | Aire acondicionado (consigna, modo, ventilador), ventilador (velocidad, oscilación), purificador/humidificador | Cuenta en la nube | **Parcial.** Todo llega como propiedades genéricas MIoT: no se emite capacidad de termostato ni de ventilador en `capability`/`providerDevice` (buscado en `Xiaomi.swift`), así que no hay sección Clima/Ventilador de la familia; los modos enumerados ya casan y escriben su valor declarado en local, pero siguen en «Más controles» sin semántica de clima/ventilador | Mapear consigna/modo/velocidad a las capacidades de familia usando solo lo declarado |
-| Enchufe y energía | Encendido, horarios y estadística de consumo en modelos compatibles | Cuenta en la nube | **Parcial.** Encendido semántico y potencia instantánea si la especificación declara `electric-power`/`power-consumption` (`capability`, `:1439`); los modos enumerados que declare (p. ej. estado tras corte) ya casan y escriben su valor declarado en local. Consumo acumulado e histórico: `history()` no está implementado en `XiaomiProvider` (hereda el `nil` de `Proveedor.swift`), buscado en `Xiaomi.swift` | Histórico de energía si la cuenta lo expone por una vía que conste; hoy no consta en el código |
-| Cámara: controles | Privacidad/reposo, visión nocturna, detección de movimiento/personas y seguimiento según modelo | Cuenta en la nube vía MIoT | **Parcial.** Capacidad de cámara con privacidad, nocturna (`night-shot` 0/2, validado contra la lista declarada si la hay), movimiento y seguimiento humano/movimiento si la especificación los declara (`providerDevice`, `:1349`); los demás ajustes enumerados que declare (p. ej. sensibilidad) entran genéricos y ya casan/escriben por valor en local. Grabación siempre `nil` y reposo solo si coincide con `privacy` | Probar con cámara real qué propiedades declara su especificación; zonas: no están |
-| Cámara: vídeo en directo | Directo, captura y llamada bidireccional en la app oficial | Cuenta en la nube solo si el modelo declara HLS; el resto es P2P cifrado (MISS) | **Parcial.** `videoURL` (`:1182`) pide la acción `start-hls-stream` si la especificación la declara y devuelve su URL; si no, error claro `videoPendienteP2P`. Sin captura/instantánea (`snapshotImage` no implementado, hereda `nil`) y sin audio bidireccional (buscado en `Xiaomi.swift`: ningún símbolo de audio) | Directo P2P MISS es el hueco mayor de la marca; instantánea solo si constara vía en la cuenta |
-| Cámara PTZ | Girar/inclinar, seguir movimiento y calibrar | Cuenta en la nube si hay acción MIoT; el movimiento real de muchos modelos va por la sesión de vídeo | **Parcial.** Seguimiento y calibración (`ptz-calibrate`) si se declaran (`providerDevice`, `:1358`); mover usa acción MIoT `ptz-move` y afines si existe y, si no, error explícito de que va por MISS (`moverPTZ`, `:1165`). Sin presets salvo «Calibrar» | Va con el directo P2P; presets solo si la especificación los declara |
+| Control de propiedades del dispositivo | Ajustar todo lo que el modelo declara: encendido, niveles, modos y ajustes propios | Cuenta en la nube vía MIoT-Spec del modelo | **Parcial.** Escritura validada por rango contra la especificación (`perform` `:877`, `write` `app/miotspec/prop/set` `:940`); mapeo semántico solo para encendido, brillo, temperatura de color, temperatura, humedad, batería, presencia, energía y algún electrodoméstico (`capability`, `:1239`), el resto genérico en «Más controles» con título legible (sin prefijo `siid:piid:`) y número sin rango declarado en solo lectura, sin deslizador inventado (iOS `VistaFamiliaDispositivo.swift:1092`, Mac gemela). **Defecto verificado en `be08bd9`:** los enumerados MIoT no están cerrados en este árbol — `parseSpec` conserva solo la descripción de cada opción de `value-list` (`:774`), el valor actual numérico no casa con esas descripciones (`capability`, `:1285`) y al elegir se escribe la etiqueta como texto (`.genericEnum` → `.string(value)`, `:927`), no el valor declarado | Integrar/probar el cierre de enumerados (valor + descripción, escritura por valor declarado) si existe en otro árbol, o hacerlo; probarlo con un modo real de cámara, enchufe o luz |
+| Acciones del dispositivo | Ejecutar acciones propias del modelo: iniciar/pausar limpieza, volver a la base, alimentar, etc. según declare | Cuenta en la nube vía acción MIoT | **Hecho en código en `be08bd9`, sin verificar con cuenta real.** `runAction` (`app/miotspec/action`, `:973`) y «Más controles» en iOS y Mac muestra un botón por acción declarada, con confirmación previa y título legible (iOS `VistaFamiliaDispositivo.swift:1111`); el código `action:siid:aiid:nombre` conserva la correspondencia nativa | Probar con cuenta real; acciones que exijan argumentos de entrada seguirán fallando con error visible (se envía `in: []`, `:973`), y nombres de acción en inglés de la especificación sin traducir |
+| Luz | Encendido, brillo, temperatura de color, color y escenas de luz según modelo | Cuenta en la nube | **Parcial.** Encendido/brillo/temperatura de color semánticos con rango de la especificación (`capability`, `:1247`); si la especificación no da rango se inventa 0–100 / 1700–6500 K por defecto. Los modos de luz enumerados sufren el defecto de enumerados de «Control de propiedades». Color: no hay caso semántico en `capability` (buscado «color» en `Xiaomi.swift`: solo temperatura de color), cae a genérico. Escenas de luz: no están | Color semántico cuando conste su formato MIoT en un modelo real; quitar rangos por defecto no declarados |
+| Clima y ventilador | Aire acondicionado (consigna, modo, ventilador), ventilador (velocidad, oscilación), purificador/humidificador | Cuenta en la nube | **Parcial.** Todo llega como propiedades genéricas MIoT: no se emite capacidad de termostato ni de ventilador en `capability`/`providerDevice` (buscado en `Xiaomi.swift`), así que no hay sección Clima/Ventilador de la familia; los modos enumerados siguen en «Más controles» sin semántica de clima/ventilador y con el defecto de enumerados | Mapear consigna/modo/velocidad a las capacidades de familia usando solo lo declarado |
+| Enchufe y energía | Encendido, horarios y estadística de consumo en modelos compatibles | Cuenta en la nube | **Parcial, con la medición cerrada en esta pasada** (sin compilar, no verificado con cuenta real). Encendido semántico y medición completa si la especificación la declara (`capability`, `:1281`): `electric-power` como potencia instantánea, `power-consumption` como consumo acumulado —antes se pintaba también como potencia, pese a coexistir con `electric-power` como propiedad distinta en los enchufes MIoT—, `voltage` como tensión y `electric-current` como corriente, conservando la unidad declarada y el código `siid:piid:nombre`; la pantalla de familia ya sabía pintar las cuatro magnitudes (`nombreEnergia`, iOS `VistaFamiliaDispositivo.swift:1212`). Los modos enumerados que declare (p. ej. estado tras corte) sufren el defecto de enumerados. Histórico de consumo: `history()` no está implementado en `XiaomiProvider` (hereda el `nil` de `Proveedor.swift`) | Probar con un enchufe real que declare las cuatro magnitudes; histórico solo si la cuenta lo expone por una vía que conste |
+| Cámara: controles | Privacidad/reposo, visión nocturna, detección de movimiento/personas y seguimiento según modelo | Cuenta en la nube vía MIoT | **Parcial.** Capacidad de cámara con privacidad, nocturna (`night-shot` 0/2, validado contra la lista declarada si la hay), movimiento y seguimiento humano/movimiento si la especificación los declara (`providerDevice`, `:1195`); los demás ajustes enumerados que declare (p. ej. sensibilidad de detección, modo de grabación) entran genéricos con el defecto de enumerados. Grabación siempre `nil` y reposo solo si coincide con `privacy` | Probar con cámara real qué propiedades declara su especificación; zonas: no están |
+| Cámara: vídeo en directo | Directo, captura y llamada bidireccional en la app oficial | Cuenta en la nube solo si el modelo declara HLS; el resto es P2P cifrado (MISS) | **Parcial.** `videoURL` (`:1024`) pide la acción `start-hls-stream` si la especificación la declara y devuelve su URL; si no, error claro `videoPendienteP2P`. Sin captura/instantánea (`snapshotImage` no implementado, hereda `nil`) y sin audio bidireccional (buscado en `Xiaomi.swift`: ningún símbolo de audio) | Directo P2P MISS es el hueco mayor de la marca; instantánea solo si constara vía en la cuenta |
+| Cámara PTZ | Girar/inclinar, seguir movimiento y calibrar | Cuenta en la nube si hay acción MIoT; el movimiento real de muchos modelos va por la sesión de vídeo | **Parcial.** Seguimiento y calibración (`ptz-calibrate`) si se declaran (`providerDevice`, `:1204`); mover usa acción MIoT `ptz-move` y afines si existe y, si no, error explícito de que va por MISS (`moverPTZ`, `:1007`). Sin presets salvo «Calibrar» | Va con el directo P2P; presets solo si la especificación los declara |
 | Grabaciones y reproducción | Reproducir historial de microSD o nube (Xiaomi Home Secure), eventos y descarga | Nube con suscripción o tarjeta en la cámara; vía para terceros no consta | **Ausente.** `lastRecordingURL` no implementado (hereda `nil`), sin eventos de cámara (`doorEvents` hereda vacío) y ninguna llamada de grabación en `Xiaomi.swift` (buscado «record», «playback», «cloud» de vídeo: solo el transporte genérico) | No prometerlo sin vía constatada; decir en la interfaz que se ve en Xiaomi Home |
-| Aspirador | Iniciar/pausar/base, succión, fregado, mapa con habitaciones/zonas, historial y horarios | Cuenta en la nube para control básico; mapa cifrado sin vía constatada | **Parcial.** Sin capacidad de aspirador emitida (buscado `VacuumState` en `Xiaomi.swift`: no está): estado y ajustes como genéricos MIoT —succión y modos enumerados ya casan y escriben su valor declarado en local— y acciones (iniciar/base si se declaran) ahora con botón en local. Mapa, habitaciones, zonas e historial: ausentes, coincide con `docs/catalogo-ramas-producto.md` («mapa cifrado pendiente») | Sección Aspirador de la familia desde lo declarado; mapa solo con vía constatada y cuenta real |
-| Cerradura y acceso | Estado, eventos y gestión de huella/PIN/tarjeta según modelo | Cuenta en la nube para estado; credenciales exigen proximidad/identidad, no consta vía | **Parcial.** Sin capacidad de cerradura emitida (buscado `.lock` en `Xiaomi.swift`: no está): lo que declare la especificación entra genérico —los enumerados ya casan y escriben su valor declarado en local—, incluidas acciones ahora con botón y confirmación. Credenciales: ausentes | Mapear estado sin tocar credenciales; nunca desbloquear sin confirmación (ya la hay en acciones) |
-| Sensores e historial | Temperatura, humedad, movimiento, contacto, fugas y sus gráficas/eventos | Cuenta en la nube para el valor actual | **Parcial.** Temperatura/humedad/presencia/batería semánticos si se declaran (`capability`, `:1417`); resto genérico. Historial y eventos: `history()`/`presenceEvents()` no implementados (heredan vacío), buscado en `Xiaomi.swift` | Historial solo si la cuenta lo expone por vía constatada |
+| Aspirador | Iniciar/pausar/base, succión, fregado, mapa con habitaciones/zonas, historial y horarios | Cuenta en la nube para control básico; mapa cifrado sin vía constatada | **Parcial.** Sin capacidad de aspirador emitida (buscado `VacuumState` en `Xiaomi.swift`: no está): estado y ajustes como genéricos MIoT —succión y modos enumerados con el defecto de enumerados— y acciones (iniciar/base si se declaran) con botón. Mapa, habitaciones, zonas e historial: ausentes, coincide con `docs/catalogo-ramas-producto.md` («mapa cifrado pendiente») | Sección Aspirador de la familia desde lo declarado; mapa solo con vía constatada y cuenta real |
+| Cerradura y acceso | Estado, eventos y gestión de huella/PIN/tarjeta según modelo | Cuenta en la nube para estado; credenciales exigen proximidad/identidad, no consta vía | **Parcial.** Sin capacidad de cerradura emitida (buscado `.lock` en `Xiaomi.swift`: no está): lo que declare la especificación entra genérico —enumerados con el defecto citado—, incluidas acciones con botón y confirmación. Credenciales: ausentes | Mapear estado sin tocar credenciales; nunca desbloquear sin confirmación (ya la hay en acciones) |
+| Sensores e historial | Temperatura, humedad, movimiento, contacto, fugas y sus gráficas/eventos | Cuenta en la nube para el valor actual | **Parcial.** Temperatura/humedad/presencia/batería semánticos si se declaran (`capability`, `:1259`); resto genérico. Historial y eventos: `history()`/`presenceEvents()` no implementados (heredan vacío), buscado en `Xiaomi.swift` | Historial solo si la cuenta lo expone por vía constatada |
 | Automatización y escenas | Tareas inteligentes y escenas entre dispositivos, por hora, ubicación, sensor o estado | Cuenta en la nube en la oficial; vía para terceros no consta en las fuentes revisadas | **Ausente.** `deviceAutomations` no implementado (hereda vacío) y ninguna llamada de escenas/automatización en `Xiaomi.swift` (buscado «scene», «automation»: nada). Las automatizaciones propias de House Control entre marcas son otro sistema y no se cuentan aquí | No inventar el formato: o vía constatada o automatización propia de House Control, diciendo que no es la de Xiaomi |
 | Horarios y temporizador | Encender/apagar y tareas a horas fijas por dispositivo | Cuenta en la nube en la oficial; no consta vía | **Ausente.** Buscado «timer», «schedule», «horario» en `Xiaomi.swift`: nada. Si un modelo declara una propiedad de temporizador, entra genérica sin semántica de horario | Igual que automatización: sin formato constatado no se escribe |
 | Notificaciones | Avisos de movimiento, puerta, batería y eventos en el teléfono | Push exige registrar el cliente en Xiaomi; no consta vía | **Ausente.** Sin registro push ni eventos sondeados visibles para Xiaomi (buscado «notification» en `Xiaomi.swift`: solo la URL de código de login). El sondeo de estado no genera avisos | Primero avisos dentro de la app desde el sondeo, si se decide; push real sin vía constatada no se promete |
@@ -291,35 +327,30 @@ depende de lo que declare esa especificación, no de una lista de modelos.
 
 ### Conteo Xiaomi (26 funciones)
 
-- **Hecho en código (5):** inicio de sesión, entrada por QR en Mac, sesión
-  guardada, multirregión simultánea y listado de dispositivos. Aparte,
-  **acciones del dispositivo hechas en local** el 2027-01-01 y pendientes de
-  push, contadas en su fila. Todo sin verificar con cuenta real.
+- **Hecho en código (6):** inicio de sesión, entrada por QR en Mac, sesión
+  guardada, multirregión simultánea, listado de dispositivos y acciones del
+  dispositivo con botón. Todo sin verificar con cuenta real.
 - **Parcial (11):** casas/habitaciones, control de propiedades, luz, clima y
   ventilador, enchufe y energía, controles de cámara, vídeo en directo, PTZ,
-  aspirador, cerradura y sensores. Dentro de control de propiedades, los
-  modos enumerados MIoT quedaron cerrados en local el 2027-01-01 (valor y
-  descripción conservados, escritura por valor declarado), sin cambiar el
-  conteo: la fila sigue parcial por el deslizador genérico sin rango y por
+  aspirador, cerradura y sensores. Dentro de enchufe y energía, la medición
+  (potencia, consumo acumulado, tensión, corriente) quedó cerrada en esta
+  pasada sin cambiar el conteo: la fila sigue parcial por el histórico y por
   falta de prueba con cuenta real.
-- **Cliente sin interfaz (0):** las acciones MIoT ya tienen botón en local;
-  falta subirlo y probarlo.
+- **Cliente sin interfaz (0).**
 - **Ausente (9):** añadir dispositivo, grabaciones, automatización/escenas,
   horarios, notificaciones, compartir, renombrar/eliminar en la cuenta,
-  firmware y voz/terceros. La fila de acciones queda entre hecho-en-local y
-  parcial hasta probarla: 5 + 1 + 11 + 9 = 26.
+  firmware y voz/terceros. 6 + 11 + 9 = 26.
 
 ### Siguiente paso de mayor valor en Xiaomi
 
-Subir en commits independientes lo hecho en local (botones de acción MIoT y
-títulos legibles, iOS y Mac; y modos enumerados MIoT conservando valor y
-descripción en `Xiaomi.swift`), compilar en Xcode y probarlo con una cuenta
-Xiaomi real, idealmente con dispositivos en dos regiones y con un modo
-enumerado de luz, enchufe o cámara que cambiar y releer. El siguiente cierre
-es no enseñar deslizador genérico sin rango declarado (hoy la vista cae a
-0–100), y después mapear a semántica de familia solo lo que la
-especificación declare (clima/ventilador, aspirador, cerradura, color).
-El directo P2P MISS vale más a la larga, pero es trabajo grande y va
+Reconciliar e integrar el cierre de modos enumerados MIoT (valor y
+descripción conservados, escritura por el valor declarado): no está en el
+`Xiaomi.swift` de `be08bd9`, y afecta a cámara, enchufe, luz y aspirador a la
+vez. Después, compilar y probar con cuenta real —idealmente dispositivos en
+dos regiones, un enchufe que declare las cuatro magnitudes de energía y un
+modo enumerado que cambiar y releer— y mapear a semántica de familia solo lo
+que la especificación declare (clima/ventilador, aspirador, cerradura,
+color). El directo P2P MISS vale más a la larga, pero es trabajo grande y va
 después.
 
 ### Fuentes Xiaomi

@@ -1436,8 +1436,28 @@ public actor XiaomiProvider: DeviceProvider {
                 code: property.code,
                 occupied: property.value?.boolValue ?? number.map { $0 != 0 }
             ))
-        case "electric-power", "power-consumption":
+        case "electric-power":
+            // Potencia instantánea que declara la especificación MIoT.
             return .energy(code: property.code, kind: .power, value: number, unit: property.unit)
+        case "power-consumption":
+            // Consumo acumulado, no potencia instantánea: en los enchufes
+            // MIoT convive con `electric-power` como propiedad distinta
+            // (p. ej. consumo en kWh frente a potencia en W). Se conserva
+            // la unidad declarada, sin convertirla ni inventarla.
+            return .energy(
+                code: property.code, kind: .totalConsumption,
+                value: number, unit: property.unit
+            )
+        case "voltage":
+            return .energy(
+                code: property.code, kind: .voltage,
+                value: number, unit: property.unit
+            )
+        case "electric-current":
+            return .energy(
+                code: property.code, kind: .current,
+                value: number, unit: property.unit
+            )
         default:
             if !property.valueList.isEmpty {
                 // El valor actual casa por el valor declarado, no por
