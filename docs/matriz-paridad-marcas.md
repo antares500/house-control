@@ -67,9 +67,9 @@
 | 5 | Philips Hue | Sección completa abajo, reverificada contra `256a9f8` el 2027-01-01: el índice anterior daba el enchufe por arquetipo como integrado y en la cabeza no lo estaba; cierre local (arquetipo «plug» → enchufe del plano, del editor y de la hoja) y estado actual real de enchufe/sensor en esta pasada: movimiento, luz ambiental en lux y batería solo si el bridge los da por válidos, con fecha del último informe cuando la trae, sin historial (el bridge no lo expone); pendiente de push y de bridge real; sin cuenta Hue, excepción local anotada, decisión cuenta/nube de Andres pendiente |
 | 6 | Tapo | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: extras declarados no mapeados siempre visibles en solo lectura con aviso; detección/privacidad/PTZ ya en código; pendiente compilar y cuenta real |
 | 7 | Tuya | Sección completa abajo, reverificada contra `91e2f4b` el 2027-01-01: cuenta atrás y grabación/patrulla ya en la cabeza; «al volver la corriente» (`relay_status`) NO estaba en esa cabeza pese a lo que decía este índice y queda cerrada en local en esta pasada, pendiente de integrar, compilar y cuenta real |
-| 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: directo de cámara `videoStream` en iOS y Mac; persiana `windowShadeLevel` ya en código; cierre local 2027-01-01 (pendiente de integrar): histórico de energía y eventos de cámara desde `history/devices` del SDK oficial, `powerConsumptionReport` actual y directo desde el objeto `stream`/`startStream`; pendiente compilar, identidad/plan y cuenta real |
-| 9 | Ariston NET | Sección completa abajo (27 funciones), verificada contra `be08bd9` e integrada el 2027-01-01: impulsión, reducida y exterior enseñadas y títulos legibles; pendiente compilar y cuenta real |
-| 10 | 4HEAT | Sección completa abajo; en la cabeza `256a9f8` el cliente aún emitía potencia/alarma con el id del registro y rango 0…5 impuesto pese a lo que decía esta fila: cierre local 2027-01-01 (código unificado por papel, sin rango inventado, extras no declarados y aviso sin filemap en Caldera iOS/Mac) pendiente de integrar, compilar y cuenta/caldera reales |
+| 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: directo de cámara `videoStream` en iOS y Mac; persiana `windowShadeLevel` ya en código; pendiente compilar, identidad/plan y cuenta real |
+| 9 | Ariston NET | Sección completa abajo (27 funciones), verificada contra `256a9f8` el 2027-01-01; impulsión y reducidas enseñadas, títulos legibles, duplicados de «Más controles» quitados, confirmación de Boost, temperaturas actuales con qué son (acumulador/exterior/termo/zona) y hora de lectura de la nube, y consumo constatado en la nube pero no implementado sin payload verificado, todo en local y pendiente de integración (en la cabeza aún se descartaban y el índice anterior los daba por integrados sin estarlo); pendiente compilar y cuenta real |
+| 10 | 4HEAT | Sección completa abajo, verificada contra el cliente real en `be08bd9` e integrada el 2027-01-01: potencia y alarma en la sección Caldera sin rangos inventados y aviso sin mapa; pendiente compilar y cuenta/caldera reales |
 
 ---
 
@@ -1570,9 +1570,20 @@ impulsión/reducida/exterior ya integradas, pero en el código de `256a9f8`
 seguían crudos y los duplicados de «Más controles» seguían; eso se cierra
 ahora en local (abajo), reutilizando el trabajo recuperable de la tanda
 anterior contra esta cabeza y añadiendo las reducidas BSB/VELIS ya leídas
-y la confirmación de Boost, pendiente de integración. La exterior sigue
-como «Temperatura» sin decir que es exterior porque el perfil unificado
-no conserva su código. Sin cuenta ni equipo
+y la confirmación de Boost, pendiente de integración. Pasada de
+actuales e historial (2027-01-01, sobre esa misma base local, cabeza
+remota `c7718b6` según la tarea): cada temperatura actual dice qué es
+(el proveedor declara el título en `raw` porque el perfil unificado no
+conserva el código: acumulador de agua caliente, agua caliente BSB,
+agua del termo, ambiente de la zona y exterior), la cabecera dice
+cuándo se leyeron los datos de la nube (`leidaEl`, hora de lectura, no
+de medición, que la nube no declara), las reducidas se titulan
+«Consigna reducida» para no pasar por temperatura actual, la planta
+desconocida ya no repite gw/nombre/familia/conexión como datos sueltos,
+«en línea» ya no se afirma solo porque `isOffline48H` sea falso, y un
+termo sin estado leído ya no inventa su termostato. El consumo queda
+constatado como expuesto por la nube pero no implementado (fila
+propia): sin payload verificado en esta pasada no se inventa. Sin cuenta ni equipo
 Ariston reales: **nada de lo siguiente está verificado contra una cuenta
 Ariston NET real**, solo contra el código, y sin compilar aquí (no hay
 `swiftc`, `xtool` ni `swift`, comprobado con `which`; sí `node` y `ffmpeg`).
@@ -1660,13 +1671,14 @@ Home Assistant.
   | `eco`, `boostOn` (VELIS) | `genericBool` escribible «Eco»/«Boost» (Boost con confirmación en local) | sí/no |
   | `antiLeg` (VELIS) | `genericBool` de solo lectura «Antilegionela» | sí/no, si el estado lo trae |
   | `avShw` (VELIS) | `sensor` «Duchas disponibles» | número de duchas disponibles |
-  | `OutsideTemp`/`outTemp` | `temperature` | °C; se enseña como «Temperatura» sin decir que es la exterior (el perfil no conserva el código) |
+  | `OutsideTemp`/`outTemp` | `temperature` con título declarado en `raw` (`temperaturaSensorTitulo`) | °C; se enseña «Temperatura exterior» (cierre local 2027-01-01; antes «Temperatura» a secas, indistinguible de la del acumulador en la misma pantalla) |
   | `ChFlowTemp` (GALEVO, cierre local 2027-01-01) | `genericNumber` de solo lectura «Temperatura de impulsión» | °C, sin rango: dato, no deslizador; no consta escritura |
-  | `ZoneEconomyTemp` (GALEVO), `chRedTemp` (BSB zona), `dhwReduTemp` (BSB ACS), `reducedTemp` (VELIS Nuos) (cierre local 2027-01-01) | `genericNumber` de solo lectura «Temperatura reducida» (la de ACS, «…de agua caliente») | °C, sin rango; ya se leían/conservaban al escribir y se descartaban; no consta escritura propia |
+  | `ZoneEconomyTemp` (GALEVO), `chRedTemp` (BSB zona), `dhwReduTemp` (BSB ACS), `reducedTemp` (VELIS Nuos) (cierre local 2027-01-01) | `genericNumber` de solo lectura «Consigna reducida» (la de ACS, «…de agua caliente»; título corregido en local el 2027-01-01: es una consigna, no una temperatura actual) | °C, sin rango; ya se leían/conservaban al escribir y se descartaban; no consta escritura propia |
   | `IsFlameOn`/`IsHeatingPumpOn`, `flame`/`hpOn`, `ZoneHeatRequest` | `genericBool` de solo lectura con título legible (llama, bomba, «Pidiendo calor») | sí/no |
   | `HeatingCircuitPressure` | `sensor` «Presión del circuito» | bar |
   | `DhwMode`, `Holiday` (GALEVO) | ninguno: se piden en cada lectura y se descartan | —; no se enseñan sin constatar su significado con cuenta real |
-  | planta de familia desconocida | genéricos de solo lectura por campo escalar; compuesto a `unknown` no pintado | sin rango ni comando: no se inventa |
+  | planta de familia desconocida | genéricos de solo lectura por campo escalar, sin repetir gw/nombre/familia/conexión (cierre local 2027-01-01); compuesto a `unknown` no pintado | sin rango ni comando: no se inventa |
+| hora de lectura (todas las familias) | `raw["leidaEl"]` ISO 8601 y títulos en `raw["temperaturaActualTitulo"]`/`raw["temperaturaSensorTitulo"]` (cierre local 2027-01-01) | la vista enseña «datos de las HH:MM» y qué es cada temperatura; es hora de lectura de la nube, no de medición |
 
 | Función de la app Ariston NET | Qué hace | ¿Se puede aquí? | Estado verificado contra el código | Qué falta |
 |---|---|---|---|---|
@@ -1675,10 +1687,10 @@ Home Assistant.
 | Listado de productos | Ver calderas, aerotermia, híbridas, termos y aire de la cuenta, con zonas | Cuenta en la nube | **Hecho en código.** `remote/plants` + `velis/plants` unidos por `gw`, familia por `sys`/`wheType`, zonas como hijos con nombre de `features` (GALEVO) o «Zona N» (BSB) y estado de conexión de `isOffline48H`; familia deducida sin lista cerrada de modelos | Probar con cuenta real con varias plantas y zonas; el split de aire no entra por esta vía (fila propia) |
 | Modo de la instalación y encender/apagar | Verano, invierno, solo calefacción, refrigeración, apagado o vacaciones; encender y apagar la calefacción de una vez | Cuenta en la nube, solo GALEVO con `PlantMode` | **Parcial.** Selector de modo en «Más controles» con título legible «Modo de la instalación» (cierre local 2027-01-01) y valores en español, escritura `dataItems/set` con valor anterior; el encendido/apagado está mapeado en el proveedor (`setPower` a invierno/apagado) pero la planta no emite capacidad `power`, así que ninguna pantalla lo ofrece como interruptor. En BSB no hay modo de planta, solo de ACS y zonas | Encendido/apagado visible en la planta GALEVO reutilizando la escritura ya constatada; probar con caldera/aerotermia real |
 | Zonas: consigna y modo | Temperatura deseada y modo (apagado, manual, programa) por zona de calefacción/refrigeración | Cuenta en la nube, solo zonas declaradas | **Hecho en código.** Zona hija con termostato en el supercomponente (iOS y Mac): consigna con el rango declarado en el item si viene y modo con las opciones declaradas (GALEVO) o la tabla BSB; escritura a `ZoneComfortTemp`/`ZoneMode` o a `bsbZones/.../temperatures` y `.../mode` con valor anterior | Probar con zonas reales; si una zona GALEVO no trae `ZoneComfortTemp` pero sí `ZoneDesiredTemp`, la consigna se enseña y al escribir falla siempre (el proveedor exige el item de confort): escribir en el item que se enseña |
-| Temperatura ambiente y demanda | Temperatura actual de cada zona y si está pidiendo calor | Cuenta en la nube, solo lo declarado | **Parcial.** Actual en la tarjeta de clima de la zona; demanda `ZoneHeatRequest` como dato de solo lectura «Pidiendo calor» en «Más controles» (cierre local 2027-01-01) | Probar con zona real |
-| Agua caliente de caldera/aerotermia | Consigna de ACS, temperatura del acumulador y modo de ACS | Cuenta en la nube, solo si `features` declara ACS (GALEVO) o el estado BSB lo trae | **Parcial.** Termostato de ACS en la planta con rango declarado si viene (GALEVO/BSB) y modo apagado/encendido en BSB; el deslizador genérico duplicado «DhwTemp» en «Más controles» se quita en local (cierre 2027-01-01; la escritura sigue por el termostato de ACS) y la reducida BSB `dhwReduTemp` ya leída se enseña de solo lectura; el `DhwMode` GALEVO que se pide en cada lectura no se enseña ni se escribe | Enseñar el modo de ACS GALEVO solo si su enumerado se constata con cuenta real y probar consigna y acumulador |
-| Estado de la instalación | Página de instalación: presión, llama, bomba de calor/circulación, temperatura exterior e impulsión | Cuenta en la nube, solo lo declarado | **Parcial, con cierre local el 2027-01-01 pendiente de integración.** Presión «Presión del circuito», llama y bomba como datos de solo lectura con título legible, impulsión `ChFlowTemp` enseñada como dato de solo lectura en la planta GALEVO y reducidas `ZoneEconomyTemp`/`chRedTemp`/`dhwReduTemp`/`reducedTemp` en zona/ACS/termo (todas se leían ya y se descartaban; sin rango ni escritura inventados); la exterior sigue como «Temperatura» sin decir que es exterior | Decir que la temperatura es exterior conservando su código en el perfil unificado y probar con instalación real |
-| Termo: encender, consigna y modo | Encender/apagar el termo, temperatura deseada y modo según familia (manual, programa, noche, iMemory, green, boost, comfort) | Cuenta en la nube, solo VELIS con `wheType` conocido | **Parcial.** Encendido por `power`, modo en la tarjeta de clima y consigna con stepper (cierre del stepper ya integrado); antes el stepper imponía 5–35 cuando la marca no declara rango y la consigna típica de un termo quedaba fuera, sin poder subirla. Ahora, sin rango declarado, los límites del stepper se abren alrededor de la consigna actual en iOS y Mac, sin presentarlos como rango del aparato y dejando que la nube rechace lo no admitido. El modo duplicado como genérico «mode»/«opMode» en «Más controles» se quita en local (cierre 2027-01-01; la escritura sigue por el termostato) y la reducida `reducedTemp` del Nuos ya leída se enseña de solo lectura; la consigna sigue sin rango declarado por la nube | Integrar el cierre, compilar y probar con un termo real de cada `wheType` que se tenga |
+| Temperatura ambiente y demanda | Temperatura actual de cada zona y si está pidiendo calor | Cuenta en la nube, solo lo declarado | **Parcial.** Actual en la tarjeta de clima de la zona titulada «Temperatura ambiente de la zona» y con la hora de lectura de la nube en la cabecera (cierre local 2027-01-01); demanda `ZoneHeatRequest` como dato de solo lectura «Pidiendo calor» en «Más controles» | Probar con zona real; la nube no declara cuándo midió el sensor, solo consta cuándo se leyó |
+| Agua caliente de caldera/aerotermia | Consigna de ACS, temperatura del acumulador y modo de ACS | Cuenta en la nube, solo si `features` declara ACS (GALEVO) o el estado BSB lo trae | **Parcial.** Termostato de ACS en la planta con rango declarado si viene (GALEVO/BSB) y modo apagado/encendido en BSB; la actual se titula «Agua caliente (acumulador)» en GALEVO y «Temperatura del agua caliente» en BSB, con hora de lectura (cierre local 2027-01-01); el deslizador genérico duplicado «DhwTemp» en «Más controles» se quita en local (la escritura sigue por el termostato de ACS) y la reducida BSB `dhwReduTemp` ya leída se enseña de solo lectura como «Consigna reducida de agua caliente»; el `DhwMode` GALEVO que se pide en cada lectura no se enseña ni se escribe | Enseñar el modo de ACS GALEVO solo si su enumerado se constata con cuenta real y probar consigna y acumulador |
+| Estado de la instalación | Página de instalación: presión, llama, bomba de calor/circulación, temperatura exterior e impulsión | Cuenta en la nube, solo lo declarado | **Parcial, con cierre local el 2027-01-01 pendiente de integración.** Presión «Presión del circuito», llama y bomba como datos de solo lectura con título legible, impulsión `ChFlowTemp` enseñada como dato de solo lectura en la planta GALEVO, exterior titulada «Temperatura exterior» y reducidas `ZoneEconomyTemp`/`chRedTemp`/`dhwReduTemp`/`reducedTemp` como «Consigna reducida» en zona/ACS/termo (todas se leían ya y se descartaban; sin rango ni escritura inventados), todo con hora de lectura de la nube en la cabecera | Probar con instalación real; si una planta sin sonda exterior devuelve un valor centinela, no consta cuál es y no se filtra a ciegas |
+| Termo: encender, consigna y modo | Encender/apagar el termo, temperatura deseada y modo según familia (manual, programa, noche, iMemory, green, boost, comfort) | Cuenta en la nube, solo VELIS con `wheType` conocido | **Parcial.** Encendido por `power`, modo en la tarjeta de clima y consigna con stepper (cierre del stepper ya integrado); antes el stepper imponía 5–35 cuando la marca no declara rango y la consigna típica de un termo quedaba fuera, sin poder subirla. Ahora, sin rango declarado, los límites del stepper se abren alrededor de la consigna actual en iOS y Mac, sin presentarlos como rango del aparato y dejando que la nube rechace lo no admitido. La actual se titula «Temperatura del agua del termo» con hora de lectura y un termo sin estado leído ya no inventa termostato (cierre local 2027-01-01). El modo duplicado como genérico «mode»/«opMode» en «Más controles» se quita en local (la escritura sigue por el termostato) y la reducida `reducedTemp` del Nuos ya leída se enseña de solo lectura como «Consigna reducida»; la consigna sigue sin rango declarado por la nube | Integrar el cierre, compilar y probar con un termo real de cada `wheType` que se tenga |
 | Duchas disponibles y aviso de ducha lista | Cuántas duchas hay disponibles, aviso cuando la primera está lista y, en Velis Evo, ajuste por número de duchas | Cuenta en la nube para leer; el ajuste por duchas no consta en el código | **Parcial.** `avShw` se enseña como sensor «Duchas disponibles» (cierre local 2027-01-01); sin aviso de ducha lista y sin ajuste por duchas: en `wheType` 1 la consigna por temperatura se rechaza con error claro («se ajusta por número de duchas») pero no se ofrece el ajuste que lo sustituye | Solo con payload constatado en cuenta real, ajuste por duchas; el aviso exigiría eventos o sondeo pensado para ello, no fingirlo |
 | Eco y Boost del termo | Eco/Eco Evo que aprende hábitos y Boost que sube a la temperatura máxima temporalmente | Cuenta en la nube, solo si el estado los trae | **Parcial.** Interruptores escribibles «Eco» y «Boost» en «Más controles» (títulos legibles y confirmación para Boost en iOS y Mac, cierre local 2027-01-01), escritura `switchEco`/`boost` ya constatada | Probar con termo real que la confirmación sale y Boost responde |
 | Antilegionela y protecciones | Ciclo antilegionela, antihielo, antiquemaduras y demás protecciones del termo | Cuenta en la nube para ver lo declarado; configurarlas no consta en el código | **Parcial.** `antiLeg` se enseña de solo lectura «Antilegionela» (cierre local 2027-01-01) si el estado lo trae; antihielo y resto de protecciones no se leen ni se enseñan | Enseñar solo lo que el estado declare; nunca desactivar protecciones desde aquí sin vía y confirmación expresas |
@@ -1686,7 +1698,7 @@ Home Assistant.
 | Programación inteligente y Optimum Start | La app aprende hábitos, optimiza la programación semanal y calcula la antelación de arranque | Servicio de la oficial; no consta vía en el código | **Ausente.** Ningún ajuste inteligente leído ni activado | No prometerlo: se configura en la oficial |
 | Geofencing | La calefacción se ajusta al acercarse o alejarse de casa según la ubicación del móvil | Servicio de la oficial con ubicación del teléfono; no consta vía en el código | **Ausente.** Ninguna zona geográfica ni ajuste por ubicación | No prometerlo sin vía constatada; la ubicación es del móvil de cada persona, no de la cuenta |
 | Vacaciones | Desactivar la calefacción durante las vacaciones y reanudar al volver en la fecha fijada | Cuenta en la nube para el modo; fechas no constan en el código | **Parcial.** El modo «vacaciones» de planta GALEVO se puede elegir en el selector de modo; sin fecha de vuelta ni reanudación programada, y el item `Holiday` que se pide en cada lectura se descarta sin enseñar si está activo | Enseñar `Holiday` ya leído solo si su significado se constata con cuenta real; fechas solo con vía constatada |
-| Consumo energético y consejos | Informes y estadísticas de consumo en kWh o euros por día/mes/año y consejos de ahorro | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún consumo leído: ni instantáneo ni histórico, ni tarifa ni consejos | No presentar temperaturas como consumo; solo con vía constatada |
+| Consumo energético y consejos | Informes y estadísticas de consumo en kWh o euros por día/mes/año y consejos de ahorro | Cuenta en la nube: la nube sí lo expone según proyectos abiertos (energía por cubos e informe del mes pasado), pero el payload no quedó verificado en esta pasada | **Ausente, a propósito.** Ningún consumo leído ni gráfica de relleno: la biblioteca abierta documenta `update_energy` y, para aerotermia GALEVO con `hasMetering`, totales producidos/consumidos por periodo en la web de la cuenta (estimaciones de Ariston, cubos de 2 h, una petición por hora como mucho); Gladys lee gas y electricidad del mes pasado cada 6 h. Pero esos mismos proyectos discuten totales falsos por cubos de dos horas mal interpretados según modelo, así que sin el payload constatado y sin cuenta real no se implementa: un consumo mal sumado es un dato falso | Implementar solo tras constatar ruta, payload y semántica de cubos con cuenta real (o leyendo el código abierto entero, sin copiarlo); empezar por el informe del mes pasado, que no exige sumar cubos; nunca presentar temperaturas como consumo |
 | Notificaciones de avería y código de error | Aviso en tiempo real de fallo con código y descripción para asistencia | Cuenta en la nube en la oficial; para terceros no consta vía de eventos | **Ausente.** Ningún error leído ni aviso: solo `isOffline48H` como «sin conexión» al refrescar, con sondeo cada 300 s | No prometer avisos Ariston sin vía constatada; como mucho, enseñar el error si el estado de una planta real lo declara |
 | Servicio técnico y asistencia remota | Centro oficial cercano, contacto, asistencia remota 24/7, Active Care y Ariston NET Pro de pago | Servicio de la oficial y de pago en parte; no consta aquí | **Ausente.** Ningún dato de servicio técnico ni asistencia en el cliente | No prometerlo: se usa en la oficial |
 | Invitados | Gestionar huéspedes que controlan la instalación con su propia cuenta | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de invitados en proveedor ni puente | No prometerlo sin vía constatada; compartir la casa propia de House Control es otra cosa y debe decirse |
@@ -1694,8 +1706,8 @@ Home Assistant.
 | Voz y plataformas de terceros | Alexa, Google Assistant y Apple Home desde la oficial | Cuentas/plataformas de terceros; no consta aquí | **Fuera de alcance** (nada de asistentes de voz, Andres 2027-01-01). Ninguna configuración de voz en el cliente | No se cierra: fuera de alcance |
 | Ajustes avanzados de instalación | Ajustes avanzados de calefacción, ACS y termo según producto | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** De `features` solo se usan zonas y presencia de ACS; el resto de lo que la planta declara no se lee ni se enseña | Solo magnitudes declaradas y constatadas una a una; parámetros de instalador, en la oficial o con técnico |
 | Renombrar, dirección y eliminar producto | Cambiar nombre del equipo y dirección de la instalación, y darlo de baja | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** El nombre solo se lee del listado; ninguna escritura de nombre, dirección ni baja | Renombrar solo con vía constatada; eliminar, en la oficial |
-| Estado en tiempo real | Ver cambios y conexión al momento | Cuenta en la nube al sondear; eventos no constan | **Parcial.** Estado completo al refrescar con sondeo fijo cada 300 s, peticiones serializadas y espaciadas y respeto del bloqueo 429 con un reintento acotado en lecturas; un cambio en la oficial o en el equipo tarda en verse y refrescar más bloquearía la cuenta | Decir la antigüedad del dato si se enseña como actual; no sondear más rápido contra el bloqueo |
-| Productos nuevos o desconocidos | Un producto nuevo funciona en la oficial sin actualizarla | Cuenta en la nube; sin especificación pública que leer, manda lo que la planta declara | **Parcial.** Familia nueva (`sys`/`wheType` desconocido) entra genérica de solo lectura por campos escalares, sin comando inventado; pero lo compuesto cae a `unknown` no pintado, lo nuevo dentro de una familia conocida se ignora en silencio (en GALEVO ni se pide: lista fija de items) y no hay aviso de capacidades extra | Avisar de capacidades extra no manejables en vez de ocultarlas y pedir en GALEVO solo items constatados; es el hueco ORM central de la marca |
+| Estado en tiempo real | Ver cambios y conexión al momento | Cuenta en la nube al sondear; eventos no constan | **Parcial.** Estado completo al refrescar con sondeo fijo cada 300 s, peticiones serializadas y espaciadas y respeto del bloqueo 429 con un reintento acotado en lecturas; un cambio en la oficial o en el equipo tarda en verse y refrescar más bloquearía la cuenta. Cierre local 2027-01-01: la cabecera dice «datos de las HH:MM» (hora de lectura de la nube, no de medición) y «en línea» ya no se afirma solo porque `isOffline48H` sea falso (solo consta «sin conexión» si lleva 48 h sin verse; si no, «sin dato») | No sondear más rápido contra el bloqueo; probar con cuenta real que la hora enseñada es la de la última lectura |
+| Productos nuevos o desconocidos | Un producto nuevo funciona en la oficial sin actualizarla | Cuenta en la nube; sin especificación pública que leer, manda lo que la planta declara | **Parcial.** familia nueva (`sys`/`wheType` desconocido) entra genérica de solo lectura por campos escalares sin repetir gw/nombre/familia/conexión (cierre local 2027-01-01), sin comando inventado; pero lo compuesto cae a `unknown` no pintado, lo nuevo dentro de una familia conocida se ignora en silencio (en GALEVO ni se pide: lista fija de items) y no hay aviso de capacidades extra | Avisar de capacidades extra no manejables en vez de ocultarlas y pedir en GALEVO solo items constatados; es el hueco ORM central de la marca |
 | Wi-Fi y firmware del equipo | Reconfigurar la red Wi-Fi del producto y actualizarlo | En la oficial y con proximidad; no consta vía en el código | **Ausente.** Ninguna reconfiguración ni versión de firmware leída | Guiar a la oficial; como mucho enseñar lo que el listado ya declare si se constata |
 
 ### Conteo Ariston NET (27 funciones)
@@ -1706,20 +1718,22 @@ Home Assistant.
 - **Parcial (12):** cuenta/conexión (vía no oficial, sin crear ni recuperar),
   modo de planta y encendido (encendido sin interruptor), temperatura
   ambiente y demanda, ACS de caldera/aerotermia (duplicado quitado en
-  local y `DhwMode` descartado), estado de la instalación (impulsión y
-  reducidas enseñadas en local; exterior sin decir que es exterior), termo
-  encendido/consigna/modo (stepper ya integrado y modo duplicado quitado
-  en local), duchas (sin aviso ni ajuste por duchas), Eco/Boost (con
+  local y `DhwMode` descartado), estado de la instalación (impulsión, exterior titulada y
+  reducidas como consigna en local, con hora de lectura), termo
+  encendido/consigna/modo (stepper ya integrado, modo duplicado quitado
+  y actual titulada en local), duchas (sin aviso ni ajuste por duchas), Eco/Boost (con
   confirmación de Boost en local), antilegionela/protecciones (solo
   `antiLeg` si viene), vacaciones (modo sin fechas y `Holiday` descartado),
-  estado en tiempo real (sondeo de 300 s sin eventos) y productos nuevos o
-  desconocidos (genérico de solo lectura sin aviso de capacidades extra).
+  estado en tiempo real (sondeo de 300 s sin eventos, con hora de
+  lectura y sin afirmar «en línea» sin prueba) y productos nuevos o
+  desconocidos (genérico de solo lectura sin duplicados ni aviso de
+  capacidades extra).
 - **Cliente sin interfaz (0):** ninguna función completa está solo en el
   cliente; lo que el cliente lee y no enseña (`DhwMode`, `Holiday` y el
   encendido de planta mapeado sin capacidad `power`) está contado dentro de
   sus filas parciales.
 - **Ausente (12):** añadir/registrar producto, programación horaria semanal,
-  programación inteligente y Optimum Start, geofencing, consumo y consejos,
+  programación inteligente y Optimum Start, geofencing, consumo y consejos (la nube lo expone según proyectos abiertos, pero sin payload verificado no se implementa),
   notificaciones de avería, servicio técnico y asistencia remota, invitados,
   aire acondicionado split, ajustes avanzados, renombrar/
   dirección/eliminar y Wi-Fi/firmware.
@@ -1727,12 +1741,15 @@ Home Assistant.
 
 ### Siguiente paso de mayor valor en Ariston NET
 
-Integrar en commit independiente lo de esta pasada (impulsión
+Integrar en commit independiente lo de estas pasadas (impulsión
 `ChFlowTemp` y reducidas `ZoneEconomyTemp`/`chRedTemp`/`dhwReduTemp`/
-`reducedTemp` enseñadas de solo lectura, títulos legibles de presión,
-llama, bomba, demanda, duchas, Eco, Boost, antilegionela y modo de
-instalación en iOS y Mac, duplicados de consigna de ACS GALEVO y modo de
-termo VELIS quitados de «Más controles» y confirmación de Boost, sin
+`reducedTemp` enseñadas de solo lectura como «Consigna reducida»,
+títulos legibles de presión, llama, bomba, demanda, duchas, Eco, Boost,
+antilegionela y modo de instalación en iOS y Mac, duplicados de consigna
+de ACS GALEVO y modo de termo VELIS quitados de «Más controles»,
+confirmación de Boost, temperaturas actuales con qué son y hora de
+lectura de la nube, planta desconocida sin duplicados, «en línea» sin
+afirmar sin prueba y termo sin estado sin termostato inventado, sin
 cambiar códigos ni payloads enviados), compilar en Xcode y probarlo con la
 cuenta y los equipos reales de Andres. El siguiente cierre sin inventar
 payload es ofrecer el encendido de planta GALEVO reutilizando la escritura
@@ -1778,6 +1795,18 @@ terceros, y así se dice en la tabla:
   español (área en el mapa, hasta tres zonas y dos viviendas, modos
   verano/invierno/vacaciones):
   https://www.ariston.com/es-es/the-comfort-way/hogar-y-bienestar/geolocalizacion-como-parte-de-la-programacion-inteligente
+
+Proyectos abiertos revisados en la pasada de actuales e historial
+(2027-01-01; no son fuentes oficiales y no se copió su código): la
+biblioteca documenta `update_energy` y los totales de medición por
+periodo con cubos de 2 h y aviso de que son estimaciones de Ariston
+(https://pypi.org/project/ariston-net-api/0.21.0/); Gladys lee el
+consumo del mes pasado cada 6 h y dice que no es un contador en tiempo
+real (https://gladysassistant.com/docs/integrations/external/ariston-net/);
+y un fallo abierto muestra totales diarios casi dobles por interpretar
+mal los cubos de dos horas según modelo, que es el riesgo de dato falso
+que frena implementarlo sin payload verificado
+(https://github.com/fustom/ariston-remotethermo-home-assistant-v3/issues/601).
 
 Del repositorio: `docs/catalogo-ramas-producto.md` (8 ramas Ariston NET,
 familia desconocida en solo lectura y split pendiente de protocolo aparte),

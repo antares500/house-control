@@ -20,6 +20,11 @@ import Foundation
 // - BSB: estado en GET remote/bsbPlantData/<gw> (zonas dentro de "zones").
 // - VELIS: estado en GET velis/<plantData>/<gw>, donde plantData depende de la
 //   familia (plantData, medPlantData, sePlantData o slpPlantData).
+// - Consumo: la nube lo expone (los proyectos abiertos leen energía con
+//   update_energy y el informe del mes pasado; ver matriz), pero aquí no
+//   se pide: sin el payload constatado en esta pasada y con los cubos de
+//   dos horas que esos proyectos discuten, enseñarlo sería arriesgar un
+//   consumo falso. Nada de gráficas de relleno.
 
 /// Respuesta HTTP mínima que necesita el cliente Ariston.
 public struct AristonHTTPResponse: Sendable {
@@ -535,6 +540,7 @@ public actor AristonNetProvider: DeviceProvider {
         case .bsb:
             let gw = plants[index].gw
             plants[index].estado = try await get("remote/bsbPlantData/\(gw)").objeto ?? [:]
+            plants[index].leidaEl = clock.now()
             plants[index].dispositivos = Self.bsbDevices(plants[index])
         case .velis:
             if let kind = plants[index].velis {
@@ -542,11 +548,12 @@ public actor AristonNetProvider: DeviceProvider {
                 plants[index].estado =
                     try await get("velis/\(kind.lectura)/\(gw)").objeto ?? [:]
             }
+            plants[index].leidaEl = clock.now()
             plants[index].dispositivos = Self.velisDevices(plants[index])
         case .desconocida:
+            plants[index].leidaEl = clock.now()
             plants[index].dispositivos = [Self.unknownDevice(plants[index])]
         }
-        plants[index].leidaEl = clock.now()
     }
 
     private func loadGalevo(at index: Int) async throws {
@@ -578,6 +585,7 @@ public actor AristonNetProvider: DeviceProvider {
             indexed["\(id):\(zone)"] = item
         }
         plants[index].items = indexed
+        plants[index].leidaEl = clock.now()
         plants[index].dispositivos = Self.galevoDevices(plants[index], zones: zones)
     }
 
@@ -617,12 +625,23 @@ public actor AristonNetProvider: DeviceProvider {
     ) -> ProviderDevice {
         var raw = plant.raw
         for (key, value) in rawExtra { raw[key] = value }
+        // Cuándo se leyó este estado de la nube (no cuándo midió el
+        // sensor, que la nube no declara): la vista lo enseña para que
+        // una temperatura de hace minutos no parezca de ahora mismo,
+        // porque el refresco se espacia 300 s contra el bloqueo 429.
+        if let leidaEl = plant.leidaEl {
+            raw["leidaEl"] = .string(ISO8601DateFormatter().string(from: leidaEl))
+        }
         return ProviderDevice(
             provider: .aristonNet,
             id: plant.gw,
             name: plant.nombre,
             category: plant.familia.rawValue,
-            isOnline: plant.raw["isOffline48H"]?.booleano.map { !$0 },
+            // Solo consta «sin conexión» cuando la nube dice que
+            // lleva 48 h sin verse; lo contrario no prueba que esté
+            // en línea ahora, así que no se afirma.
+            isOnline: plant.raw["isOffline48H"]?.booleano == true
+                ? false : nil,
             capabilities: capabilities,
             raw: raw
         )
@@ -681,7 +700,20 @@ public actor AristonNetProvider: DeviceProvider {
         if let pressure = item("HeatingCircuitPressure")?["value"]?.numero {
             capabilities.append(.sensor(code: "HeatingCircuitPressure", value: pressure, unit: "bar"))
         }
-        var devices = [baseDevice(plant, capabilities: capabilities)]
+        // Qué es cada temperatura actual, para que la vista no enseñe
+        // dos «Temperatura» sin decir cuál es el acumulador y cuál la
+        // exterior (el perfil unificado no conserva el código).
+        var titulos: [String: JSONValue] = [:]
+        if hasDhw(features: plant.features), item("DhwTemp") != nil {
+            titulos["temperaturaActualTitulo"] =
+                .string("Agua caliente (acumulador)")
+        }
+        if item("OutsideTemp")?["value"]?.numero != nil {
+            titulos["temperaturaSensorTitulo"] =
+                .string("Temperatura exterior")
+        }
+        var devices = [baseDevice(
+            plant, capabilities: capabilities, rawExtra: titulos)]
 
         for zone in zones {
             let comfort = item("ZoneComfortTemp", zone)
@@ -726,7 +758,7 @@ public actor AristonNetProvider: DeviceProvider {
                 name: zoneName(features: plant.features, zone: zone) ?? "Zona \(zone)",
                 category: "GALEVO",
                 capabilities: zoneCapabilities,
-                raw: ["zone": .number(Double(zone))]
+                raw: Self.rawZona(plant, zone: zone)
             ))
         }
         return devices
@@ -762,7 +794,17 @@ public actor AristonNetProvider: DeviceProvider {
                 capabilities.append(.genericBool(code: code, value: value, writable: false))
             }
         }
-        var devices = [baseDevice(plant, capabilities: capabilities)]
+        var titulos: [String: JSONValue] = [:]
+        if dhwComfort != nil || data["dhwTemp"] != nil {
+            titulos["temperaturaActualTitulo"] =
+                .string("Temperatura del agua caliente")
+        }
+        if data["outTemp"]?.numero != nil {
+            titulos["temperaturaSensorTitulo"] =
+                .string("Temperatura exterior")
+        }
+        var devices = [baseDevice(
+            plant, capabilities: capabilities, rawExtra: titulos)]
 
         let zones = data["zones"]?.objeto ?? [:]
         for key in zones.keys.sorted(by: { (Int($0) ?? 0) < (Int($1) ?? 0) }) {
@@ -797,7 +839,8 @@ public actor AristonNetProvider: DeviceProvider {
                 name: "Zona \(zone)",
                 category: "BSB",
                 capabilities: zoneCapabilities,
-                raw: ["zone": .number(Double(zone)), "estado": .object(zoneData)]
+                raw: Self.rawZona(
+                    plant, zone: zone, extra: ["estado": .object(zoneData)])
             ))
         }
         return devices
@@ -817,15 +860,23 @@ public actor AristonNetProvider: DeviceProvider {
         // Sin genérico duplicado: el modo ya va en el termostato
         // del termo y su escritura es la misma
         // (`setThermostatMode` escribe el modo de la familia).
-        capabilities.append(.thermostat(
-            currentTemperature: data[kind.campoActual]?.numero,
-            targetTemperature: kind.campoConsigna.flatMap { data[$0]?.numero },
-            targetRange: nil,
-            mode: modeCode.flatMap { code in
-                kind.modos.first { $0.codigo == code }?.nombre
-            },
-            availableModes: kind.modos.map(\.nombre)
-        ))
+        // Y sin estado leído no se inventa el termostato: si la
+        // nube no devolvió ni temperatura ni consigna ni modo, no
+        // hay nada que enseñar ni que ajustar.
+        if data[kind.campoActual] != nil
+            || data[kind.campoModo] != nil
+            || kind.campoConsigna.map({ data[$0] != nil }) == true {
+            capabilities.append(.thermostat(
+                currentTemperature: data[kind.campoActual]?.numero,
+                targetTemperature:
+                    kind.campoConsigna.flatMap { data[$0]?.numero },
+                targetRange: nil,
+                mode: modeCode.flatMap { code in
+                    kind.modos.first { $0.codigo == code }?.nombre
+                },
+                availableModes: kind.modos.map(\.nombre)
+            ))
+        }
         // Reducida (Nuos Split): ya venía en el estado (se conserva
         // al escribir la consigna) y se descartaba. Solo lectura.
         if let reduced = data["reducedTemp"]?.numero {
@@ -844,13 +895,27 @@ public actor AristonNetProvider: DeviceProvider {
         if let showers = data["avShw"]?.numero {
             capabilities.append(.sensor(code: "avShw", value: showers, unit: "duchas"))
         }
-        return [baseDevice(plant, capabilities: capabilities, rawExtra: ["estado": .object(data)])]
+        return [baseDevice(
+            plant, capabilities: capabilities,
+            rawExtra: [
+                "estado": .object(data),
+                "temperaturaActualTitulo":
+                    .string("Temperatura del agua del termo"),
+            ])]
     }
 
     /// Planta desconocida: campos escalares como genéricos de solo lectura.
     private static func unknownDevice(_ plant: AristonPlant) -> ProviderDevice {
         var capabilities: [Capability] = []
-        for (code, value) in plant.raw.sorted(by: { $0.key < $1.key }) {
+        // Sin duplicados: gw, nombre, familia y conexión ya son el
+        // identificador, el nombre, la categoría y el estado del
+        // dispositivo; enseñarlos otra vez como datos sueltos (un
+        // «sys: 7» sin significado) es ruido, no información.
+        let yaEnsenados: Set<String> = [
+            "gw", "name", "sys", "wheType", "isOffline48H",
+        ]
+        for (code, value) in plant.raw.sorted(by: { $0.key < $1.key })
+        where !yaEnsenados.contains(code) {
             switch value {
             case .bool(let bool):
                 capabilities.append(.genericBool(code: code, value: bool, writable: false))
@@ -865,6 +930,25 @@ public actor AristonNetProvider: DeviceProvider {
             }
         }
         return baseDevice(plant, capabilities: capabilities)
+    }
+
+    /// Raw de una zona hija: su temperatura actual es la ambiente de
+    /// la zona y se leyó con el resto de la planta.
+    private static func rawZona(
+        _ plant: AristonPlant, zone: Int,
+        extra: [String: JSONValue] = [:]
+    ) -> [String: JSONValue] {
+        var raw: [String: JSONValue] = [
+            "zone": .number(Double(zone)),
+            "temperaturaActualTitulo":
+                .string("Temperatura ambiente de la zona"),
+        ]
+        for (key, value) in extra { raw[key] = value }
+        if let leidaEl = plant.leidaEl {
+            raw["leidaEl"] =
+                .string(ISO8601DateFormatter().string(from: leidaEl))
+        }
+        return raw
     }
 
     private static func range(_ item: [String: JSONValue]) -> ClosedRange<Double>? {

@@ -126,6 +126,7 @@ struct VistaFamiliaDispositivo: View {
             partes.append(habitacion)
         }
         if dispositivo.isOnline == false { partes.append("sin conexión") }
+        if let leido = textoLeido { partes.append(leido) }
         if let bateria = perfil.bateria {
             partes.append("batería \(formato(bateria)) %")
         } else if perfil.bateriaDeclarada {
@@ -138,6 +139,38 @@ struct VistaFamiliaDispositivo: View {
                     date: .abbreviated, time: .shortened))
         }
         return partes.joined(separator: " · ")
+    }
+
+    /// Qué es la temperatura actual si el proveedor lo declara en
+    /// `raw` (acumulador, agua del termo, ambiente de la zona…):
+    /// sin eso, dos «Temperatura» en la misma pantalla no dicen
+    /// cuál es cuál. Sin declaración, el título genérico de siempre.
+    private var tituloTemperaturaActual: String {
+        dispositivo.raw["temperaturaActualTitulo"]?.stringValue
+            ?? "Temperatura"
+    }
+
+    /// Qué es la temperatura del sensor suelto (p. ej. la exterior
+    /// de Ariston NET), si el proveedor lo declara.
+    private var tituloTemperaturaSensor: String {
+        dispositivo.raw["temperaturaSensorTitulo"]?.stringValue
+            ?? "Temperatura"
+    }
+
+    /// Cuándo se leyeron estos datos de la cuenta, si el proveedor
+    /// lo declara (`leidaEl`): es la hora de lectura, no la de la
+    /// medición, y evita presentar como «ahora» un dato espaciado
+    /// por el límite de peticiones de la marca.
+    private var textoLeido: String? {
+        guard let texto = dispositivo.raw["leidaEl"]?.stringValue,
+              let fecha = ISO8601DateFormatter().date(from: texto)
+        else { return nil }
+        let hora = fecha.formatted(date: .omitted, time: .shortened)
+        if Calendar.current.isDateInToday(fecha) {
+            return "datos de las \(hora)"
+        }
+        return "datos del "
+            + fecha.formatted(date: .abbreviated, time: .shortened)
     }
 
     /// Directo de cámara/mirilla: se pide la URL temporal a la
@@ -590,11 +623,9 @@ struct VistaFamiliaDispositivo: View {
             if let habitacion = dispositivo.roomName, !habitacion.isEmpty {
                 filaDato(titulo: "Habitación", valor: habitacion)
             }
-            // Sin dato de conexión no se afirma «en línea».
-            filaDato(titulo: "Estado", valor: dispositivo.isOnline == true
-                ? "en línea"
-                : dispositivo.isOnline == false
-                    ? "sin conexión" : "sin dato")
+            filaDato(titulo: "Estado", valor: dispositivo.isOnline == false
+                ? "sin conexión"
+                : dispositivo.isOnline == true ? "en línea" : "sin dato")
             if let bateria = perfil.bateria {
                 filaDato(titulo: "Batería", valor: "\(formato(bateria)) %")
             } else if perfil.bateriaDeclarada {
@@ -765,9 +796,8 @@ struct VistaFamiliaDispositivo: View {
         if perfil.caldera == nil, let termostato = perfil.termostato {
             seccion("Clima") {
                 if let actual = termostato.actual {
-                    filaDato(titulo: "Temperatura",
-                             valor: textoNumero(actual,
-                                                unidad: unidadClima))
+                    filaDato(titulo: tituloTemperaturaActual,
+                             valor: "\(formato(actual)) °C")
                 }
                 if let consigna = termostato.consigna {
                     if marca == .aqara, termostato.rango == nil {
@@ -907,7 +937,7 @@ struct VistaFamiliaDispositivo: View {
                 }
                 if let actual = caldera.temperaturaActual {
                     filaDato(
-                        titulo: "Temperatura",
+                        titulo: tituloTemperaturaActual,
                         valor: "\(formato(actual)) "
                             + "\(caldera.unidadTemperatura ?? "°C")")
                 }
@@ -1371,9 +1401,10 @@ struct VistaFamiliaDispositivo: View {
                     }
                 }
                 if perfil.caldera == nil,
-                   let temperatura = perfil.temperatura {
-                    filaDato(titulo: "Temperatura",
-                             valor: textoNumero(valor, unidad: temperatura.unidad))
+                   let temperatura = perfil.temperatura,
+                   let valor = temperatura.valor {
+                    filaDato(titulo: tituloTemperaturaSensor,
+                             valor: "\(formato(valor)) \(temperatura.unidad ?? "°C")")
                 }
                 if perfil.humedadDeclarada {
                     filaDato(titulo: "Humedad",
@@ -1945,8 +1976,8 @@ struct VistaFamiliaDispositivo: View {
         case "PlantMode": return "Modo de la instalación"
         case "ChFlowTemp": return "Temperatura de impulsión"
         case "ZoneEconomyTemp", "chRedTemp", "reducedTemp":
-            return "Temperatura reducida"
-        case "dhwReduTemp": return "Temperatura reducida de agua caliente"
+            return "Consigna reducida"
+        case "dhwReduTemp": return "Consigna reducida de agua caliente"
         case "ZoneHeatRequest": return "Pidiendo calor"
         case "IsFlameOn", "flame": return "Llama"
         case "IsHeatingPumpOn", "hpOn": return "Bomba de calefacción"
