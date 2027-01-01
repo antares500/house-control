@@ -326,7 +326,7 @@ código de la Open API queda en «Avanzado (opcional)» en ambas.
 | Añadir un dispositivo nuevo | Alta guiada de hub, sensor, cerradura o cámara, con su red y habitación | No consta vía con la cuenta: exige proximidad y aprovisionamiento de la app oficial | **Ausente.** Ningún flujo de alta en `Aqara.swift`, `AqaraCuenta.swift` ni en las pantallas de conexión; solo se lee la cuenta ya configurada | No prometerlo: guiar a darlo de alta en Aqara Home y que aparezca aquí al refrescar |
 | Control de lo que declara cada dispositivo | Ajustar los ajustes propios de cada modelo, no solo encendido | Cuenta en la nube vía traits declarados (Open API); la privada no | **Parcial.** Open API: escritura validada contra el trait declarado (`perform`, `Aqara.swift:769`, `spec.write.trait`; rechaza no escribible y fuera de lista en enumerados) y resto genérico por tipo con rango/valores declarados (`genericCapability`, `:1072`). Dos defectos: rangos de reserva inventados cuando el trait no declara mínimo/máximo (brillo 0–100, temperatura de color 2700–6500 K, consigna 5–35, cortina 0–100, `range(trait:fallback:)`, `:1062`) y deslizador genérico 0–100 de la vista sin rango declarado. Privada: solo `setPower` (`AqaraCuenta.swift:275`, `app/v1.0/lumi/res/write` con `4.1.85`); cualquier otra acción lanza «solo encendido/apagado» | Quitar rangos no declarados (sin rango, sin deslizador); que la vía privada no prometa controles que no tiene |
 | Luz: encendido, brillo y temperatura de color | Encender, atenuar y ajustar el blanco de bombillas y tiras | Cuenta en la nube vía traits | **Parcial.** Semántico en Open API: `OnOff` por canal si hay varios endpoints, `CurrentLevel`, `ColorTemperature` (`mapDevice`, `Aqara.swift:927` en adelante) con escritura acotada al rango declarado (`resolve`, `:808`). En la privada una luz solo enciende/apaga y además se le emite capacidad de energía que puede no tener (`capacidades`, `AqaraCuenta.swift:170`). Escenas de luz: no están | Probar con luz real qué traits declara; escenas solo si constara su vía |
-| Luz: color | Elegir color en luces RGB | Cuenta en la nube si el modelo declara los traits; el propio código los nombra Hue/Saturation | **Parcial, sin semántica.** `setColor` lanza «color por Hue/Saturation» (`Aqara.swift:836`) y ningún trait de color se mapea a `.color` en `mapDevice`: si el modelo declara Hue/Saturation entran como números genéricos en «Más controles», con el rango que declaren o el 0–100 inventado de la vista. Contradice `docs/catalogo-ramas-producto.md`, que da la iluminación Aqara por «cubierto» incluido color | Selector de color en la sección Luz escribiendo solo los traits declarados con su rango, sin inventar formato; corregir el catálogo |
+| Luz: color | Elegir color en luces RGB | Cuenta en la nube si el modelo declara los traits; el propio código los nombra Hue/Saturation | **Parcial, mejorado en local y pendiente de push y de cuenta real** (2027-01-01). Antes `setColor` lanzaba «color por Hue/Saturation» y los traits entraban como números genéricos. Ahora, si el modelo declara el par Hue/Saturation en el mismo endpoint, numérico, escribible y con rango declarado en los dos (`parColor`, `Aqara.swift`), entra como capacidad `.color` en la sección Luz del supercomponente (selector ya existente en iOS y Mac, sin duplicado genérico) y `setColor` escribe ambos traits en una sola llamada `spec.write.trait`, normalizando por el rango que declare cada trait sin asumir escala (0–360, 0–254, 0–100…); el valor actual se enseña en #RRGGBB a brillo pleno solo si constan tono y saturación. Trait suelto, de solo lectura o sin rango: sigue genérico visible en «Más controles», sin selector que falle. En la vía privada una luz sigue solo encendiendo/apagando. Sigue contradiciendo `docs/catalogo-ramas-producto.md`, que da la iluminación Aqara por «cubierto» incluido color sin matizar identidad ni vía privada | Probar con luz RGB real qué traits y rangos declara (los nombres Hue/Saturation constan solo en el propio código); corregir el catálogo; color también en la vía que quede |
 | Interruptores, enchufes y relés | Encender por canal y ver consumo del aparato conectado | Cuenta en la nube | **Parcial.** Open API: canales por endpoint (`OnOff` con canal si hay más de uno) y energía potencia/tensión/corriente/total si se declara (`CurrentPower`/`ActivePower`, `CurrentVoltage`, `CurrentCurrent`, `TotalEnergy` en `mapDevice`). Privada: un solo encendido sin canal y potencia si responde `load_power`/`0.12.85` (`refresh`, `AqaraCuenta.swift:205`); un interruptor doble se enseña como uno | Canales también en la vía que quede; probar con enchufe e interruptor doble reales |
 | Energía e histórico de consumo | Consumo actual y estadística en enchufes compatibles | Cuenta en la nube para el valor actual; histórico no consta vía | **Parcial.** Valor actual sí (fila anterior). Histórico: `history()` no está implementado en ninguno de los dos proveedores (hereda el `nil` de `Proveedor.swift`; buscado en ambos archivos) | Histórico solo si la cuenta lo expone por vía que conste; hoy no consta en el código |
 | Cortina, persiana y garaje | Abrir/cerrar por porcentaje y programar horarios | Cuenta en la nube vía trait de posición | **Parcial.** `TargetPositionPercentage`/`CurrentPositionPercentage` a capacidad de cortina (`Aqara.swift:988`) y `setCoverPosition` acotado (`:852`), con deslizador en la familia. Defectos: si el modelo declara ambos traits se emiten dos capacidades de cortina y la vista se queda con la última (`PerfilDispositivo` en `Familias.swift`); inclinación de persiana no se mapea (cae a genérico si se declara); en la privada una cortina entra `unknown` o como encendido si el modelo contiene «switch». Horarios: fila de horarios | Una sola capacidad de cortina (objetivo manda, actual como dato); probar con motor real |
@@ -362,7 +362,9 @@ código de la Open API queda en «Avanzado (opcional)» en ambas.
   ambientales, sensores de seguridad, cerradura estado/desbloqueo, cámara
   controles y hub/hijos/Matter. Aparte, **controles sensibles con confirmación hechos
   en local** el 2027-01-01 y pendientes de push, dentro de las filas de
-  cerradura y cámara. Todo sin verificar con cuenta real.
+  cerradura y cámara, y **color de luz por Hue/Saturation hecho en
+  local** el 2027-01-01 y pendiente de push, dentro de la fila de color.
+  Todo sin verificar con cuenta real.
 - **Cliente sin interfaz (0):** tras el cierre local, lo que el cliente
   sabe escribir ya se puede pedir desde la familia; falta subirlo.
 - **Ausente (14):** añadir dispositivo, AC por infrarrojos, botones,
@@ -375,12 +377,13 @@ código de la Open API queda en «Avanzado (opcional)» en ambas.
 
 ### Siguiente paso de mayor valor en Aqara
 
-Subir en commit independiente lo de esta pasada (confirmación de genéricos
-sensibles en iOS/Mac, cerradura escribible por desbloqueo remoto y sin
-duplicados genéricos en `Aqara.swift`, con esta sección de matriz), compilar
-en Xcode y probarlo con una cuenta Aqara real con identidad inyectada. El
-siguiente cierre sin inventar payload es enseñar como dato legible lo que
-hoy se pinta como control deshabilitado o código crudo: sensores booleanos
+Subir en commit independiente lo de estas pasadas (confirmación de genéricos
+sensibles en iOS/Mac, cerradura escribible por desbloqueo remoto, sin
+duplicados genéricos y color de luz por Hue/Saturation en `Aqara.swift`, con
+esta sección de matriz), compilar en Xcode y probarlo con una cuenta Aqara
+real con identidad inyectada y una luz RGB. El siguiente cierre sin inventar
+payload es enseñar como dato legible lo que hoy se
+pinta como control deshabilitado o código crudo: sensores booleanos
 (contacto, fuga, humo, CO, ocupación como presencia) y la versión de
 firmware ya leída, en el supercomponente de familia. Después, quitar los
 rangos de reserva no declarados. El bloqueo de fondo sigue siendo la

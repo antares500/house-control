@@ -775,40 +775,53 @@ public actor AqaraProvider: DeviceProvider {
         guard var device = devices[deviceID] else {
             throw AqaraError.accionNoDisponible("dispositivo no descubierto")
         }
-        let (trait, value) = try resolve(action, in: device)
-        guard trait.writable else {
-            throw AqaraError.accionNoDisponible("\(trait.traitCode) no es escribible")
-        }
-        if trait.isSensitive, !confirmada {
-            throw AqaraError.accionSensibleSinConfirmar("actuar sobre \(trait.traitCode)")
+        // Casi toda acción escribe un trait; el color escribe dos
+        // (tono y saturación) en la misma llamada, que ya viaja como
+        // lista de traits. Ningún formato nuevo: los mismos campos
+        // que la escritura genérica ya enviaba por separado.
+        let escrituras = try resolve(action, in: device)
+        for (trait, _) in escrituras {
+            guard trait.writable else {
+                throw AqaraError.accionNoDisponible("\(trait.traitCode) no es escribible")
+            }
+            if trait.isSensitive, !confirmada {
+                throw AqaraError.accionSensibleSinConfirmar("actuar sobre \(trait.traitCode)")
+            }
         }
         let result = try await intent(
             "spec.write.trait",
-            data: ["traits": .array([.object([
-                "deviceId": .string(deviceID),
-                "endpointId": .number(Double(trait.endpointId)),
-                "functionCode": .string(trait.functionCode),
-                "traitCode": .string(trait.traitCode),
-                "value": value,
-            ])])],
+            data: ["traits": .array(escrituras.map { trait, value in
+                .object([
+                    "deviceId": .string(deviceID),
+                    "endpointId": .number(Double(trait.endpointId)),
+                    "functionCode": .string(trait.functionCode),
+                    "traitCode": .string(trait.traitCode),
+                    "value": value,
+                ])
+            })],
             authenticated: true
         )
         if case .object(let fields) = result,
-           case .array(let items)? = fields["data"],
-           case .object(let first)? = items.first,
-           let code = first["code"]?.numberValue, code != 0 {
-            throw AqaraError.api(codigo: Int(code), mensaje: "escritura rechazada")
+           case .array(let items)? = fields["data"] {
+            for item in items {
+                if case .object(let entry) = item,
+                   let code = entry["code"]?.numberValue, code != 0 {
+                    throw AqaraError.api(codigo: Int(code), mensaje: "escritura rechazada")
+                }
+            }
         }
-        if let index = device.traits.firstIndex(where: { $0.code == trait.code }) {
-            device.traits[index].value = value
-            devices[deviceID] = device
+        for (trait, value) in escrituras {
+            if let index = device.traits.firstIndex(where: { $0.code == trait.code }) {
+                device.traits[index].value = value
+            }
         }
+        devices[deviceID] = device
     }
 
     private func resolve(
         _ action: DeviceAction,
         in device: AqaraRawDevice
-    ) throws -> (AqaraTrait, JSONValue) {
+    ) throws -> [(AqaraTrait, JSONValue)] {
         func trait(_ code: String, endpoint: Int? = nil) throws -> AqaraTrait {
             let matches = device.traits.filter {
                 $0.traitCode == code && (endpoint == nil || $0.endpointId == endpoint)
@@ -826,54 +839,70 @@ public actor AqaraProvider: DeviceProvider {
         }
         switch action {
         case .setPower(let channel, let isOn):
-            return (try trait("OnOff", endpoint: channel), .bool(isOn))
+            return [(try trait("OnOff", endpoint: channel), .bool(isOn))]
         case .setBrightness(let value):
             let found = try trait("CurrentLevel")
-            return (found, .number(clamped(value, found)))
+            return [(found, .number(clamped(value, found)))]
         case .setColorTemperature(let value):
             let found = try trait("ColorTemperature")
-            return (found, .number(clamped(value, found)))
-        case .setColor:
-            throw AqaraError.accionNoDisponible("color por Hue/Saturation")
+            return [(found, .number(clamped(value, found)))]
+        case .setColor(let hex):
+            // Color común #RRGGBB a tono/saturación en la escala que
+            // declare cada trait: se normaliza por su rango declarado
+            // (0–360, 0–254, 0–100…), sin asumir ninguna escala. Sin
+            // par completo con rango no se inventa el color.
+            guard let par = Self.parColor(device.traits),
+                  let tonoSaturacion = Self.tonoSaturacion(desdeHex: hex)
+            else {
+                throw AqaraError.accionNoDisponible(
+                    "sin Hue/Saturation escribibles con rango declarado")
+            }
+            return [
+                (par.tono, .number(Self.valorEnRango(
+                    fraccion: tonoSaturacion.tono / 360, trait: par.tono))),
+                (par.saturacion, .number(Self.valorEnRango(
+                    fraccion: tonoSaturacion.saturacion,
+                    trait: par.saturacion))),
+            ]
         case .setThermostatTarget(let value):
             let found = try trait("TargetTemperature")
-            return (found, .number(clamped(value, found)))
+            return [(found, .number(clamped(value, found)))]
         case .setThermostatMode(let mode):
-            return (try trait("ThermostatMode"), .string(mode))
+            return [(try trait("ThermostatMode"), .string(mode))]
         case .setLock(let isLocked):
             // Abrir exige RemoteUnlock; cerrar, LockState si es escribible.
             if !isLocked, let unlock = device.traits.first(where: {
                 $0.traitCode == "RemoteUnlock"
             }) {
-                return (unlock, .bool(true))
+                return [(unlock, .bool(true))]
             }
-            return (try trait("LockState"), .bool(isLocked))
+            return [(try trait("LockState"), .bool(isLocked))]
         case .setCoverPosition(let value):
             let found = try trait("TargetPositionPercentage")
-            return (found, .number(clamped(value, found)))
+            return [(found, .number(clamped(value, found)))]
         case .setFanPower(let isOn):
-            return (try trait("OnOff"), .bool(isOn))
+            return [(try trait("OnOff"), .bool(isOn))]
         case .setFanSpeed(let value):
             let found = try trait("FanSpeed")
-            return (found, .number(clamped(value, found)))
+            return [(found, .number(clamped(value, found)))]
         case .setCameraPrivacy(let privacy):
-            return (try trait("CameraActiveStatus"), .bool(!privacy))
+            return [(try trait("CameraActiveStatus"), .bool(!privacy))]
         case .setCameraNightVision, .setCameraMotionDetection:
             throw AqaraError.accionNoDisponible("sin trait de cámara equivalente")
         case .genericBool(let code, let value):
-            return (try traitByCode(code, in: device), .bool(value))
+            return [(try traitByCode(code, in: device), .bool(value))]
         case .genericNumber(let code, let value):
             let found = try traitByCode(code, in: device)
-            return (found, .number(clamped(value, found)))
+            return [(found, .number(clamped(value, found)))]
         case .genericEnum(let code, let value):
             let found = try traitByCode(code, in: device)
             if !found.supportedValues.isEmpty,
                !found.supportedValues.contains(value) {
                 throw AqaraError.accionNoDisponible("valor fuera de la lista")
             }
-            return (found, .string(value))
+            return [(found, .string(value))]
         case .genericText(let code, let value):
-            return (try traitByCode(code, in: device), .string(value))
+            return [(try traitByCode(code, in: device), .string(value))]
         default:
             throw AqaraError.accionNoDisponible("acción no mapeada en traits")
         }
@@ -887,6 +916,104 @@ public actor AqaraProvider: DeviceProvider {
             throw AqaraError.accionNoDisponible("sin trait \(code)")
         }
         return found
+    }
+
+    // MARK: - Color por tono y saturación
+
+    /// Par Hue/Saturation utilizable como color: mismo endpoint, tipo
+    /// numérico, escribible y con rango declarado en los dos. Es el
+    /// único caso con semántica de color; un trait suelto, de solo
+    /// lectura o sin rango queda genérico en «Más controles», visible
+    /// como capacidad extra y sin selector que luego falle.
+    static func parColor(
+        _ traits: [AqaraTrait]
+    ) -> (tono: AqaraTrait, saturacion: AqaraTrait)? {
+        func utilizable(_ trait: AqaraTrait) -> Bool {
+            trait.writable
+                && (trait.type == "Integer" || trait.type == "Float")
+                && trait.minValue != nil && trait.maxValue != nil
+                && trait.minValue! < trait.maxValue!
+        }
+        for tono in traits where tono.traitCode == "Hue" && utilizable(tono) {
+            let candidatas = traits.filter {
+                $0.traitCode == "Saturation" && utilizable($0)
+                    && $0.endpointId == tono.endpointId
+            }
+            if let saturacion = candidatas.first(where: {
+                $0.functionCode == tono.functionCode
+            }) ?? candidatas.first {
+                return (tono, saturacion)
+            }
+        }
+        return nil
+    }
+
+    /// Fracción 0–1 de un valor dentro del rango declarado del trait.
+    static func fraccion(valor: Double, trait: AqaraTrait) -> Double? {
+        guard let minimo = trait.minValue, let maximo = trait.maxValue,
+              minimo < maximo
+        else { return nil }
+        return min(max((valor - minimo) / (maximo - minimo), 0), 1)
+    }
+
+    /// Valor en la escala declarada para una fracción 0–1, redondeado
+    /// si el trait es entero. Nunca fuera del rango declarado.
+    static func valorEnRango(fraccion: Double, trait: AqaraTrait) -> Double {
+        let minimo = trait.minValue ?? 0
+        let maximo = trait.maxValue ?? minimo
+        let valor = minimo + min(max(fraccion, 0), 1) * (maximo - minimo)
+        return trait.type == "Integer" ? valor.rounded() : valor
+    }
+
+    /// Tono (0–360) y saturación (0–1) desde el #RRGGBB común. El
+    /// brillo del color elegido no viaja: va en su propio control.
+    static func tonoSaturacion(
+        desdeHex hex: String
+    ) -> (tono: Double, saturacion: Double)? {
+        var texto = hex.trimmingCharacters(in: .whitespaces)
+        if texto.hasPrefix("#") { texto.removeFirst() }
+        guard texto.count == 6, let valor = UInt32(texto, radix: 16)
+        else { return nil }
+        let rojo = Double((valor >> 16) & 0xFF) / 255
+        let verde = Double((valor >> 8) & 0xFF) / 255
+        let azul = Double(valor & 0xFF) / 255
+        let maximo = max(rojo, verde, azul)
+        let minimo = min(rojo, verde, azul)
+        let diferencia = maximo - minimo
+        guard diferencia > 0, maximo > 0 else { return (0, 0) }
+        var tono: Double
+        switch maximo {
+        case rojo: tono = 60 * ((verde - azul) / diferencia)
+        case verde: tono = 60 * ((azul - rojo) / diferencia + 2)
+        default: tono = 60 * ((rojo - verde) / diferencia + 4)
+        }
+        if tono < 0 { tono += 360 }
+        return (tono, diferencia / maximo)
+    }
+
+    /// #RRGGBB desde tono (0–360) y saturación (0–1) a brillo pleno,
+    /// como en el resto de marcas: el brillo real va aparte y no debe
+    /// oscurecer el color que enseña el selector.
+    static func hex(tono: Double, saturacion: Double) -> String {
+        let tonoNormalizado = tono.truncatingRemainder(dividingBy: 360)
+        let angulo = tonoNormalizado < 0 ? tonoNormalizado + 360 : tonoNormalizado
+        let croma = min(max(saturacion, 0), 1)
+        let x = croma * (1 - abs((angulo / 60).truncatingRemainder(dividingBy: 2) - 1))
+        let base = 1 - croma
+        let rgb: (Double, Double, Double)
+        switch angulo {
+        case ..<60: rgb = (croma, x, 0)
+        case ..<120: rgb = (x, croma, 0)
+        case ..<180: rgb = (0, croma, x)
+        case ..<240: rgb = (0, x, croma)
+        case ..<300: rgb = (x, 0, croma)
+        default: rgb = (croma, 0, x)
+        }
+        func byte(_ componente: Double) -> Int {
+            min(max(Int(((componente + base) * 255).rounded()), 0), 255)
+        }
+        return String(
+            format: "#%02X%02X%02X", byte(rgb.0), byte(rgb.1), byte(rgb.2))
     }
 
     /// La Open API oficial no da vídeo: error explícito, nunca un falso directo.
@@ -917,8 +1044,17 @@ public actor AqaraProvider: DeviceProvider {
         let desbloqueoRemotoEscribible = device.traits.contains {
             $0.traitCode == "RemoteUnlock" && $0.writable
         }
+        // Color: solo el primer par Hue/Saturation completo (ver
+        // `parColor`) entra como color de la sección Luz y no se
+        // duplica como genérico; cualquier otro trait de color que
+        // declare el modelo sigue visible en «Más controles».
+        let parDeColor = Self.parColor(device.traits)
+        let codigosDeColor = Set(parDeColor.map {
+            [$0.tono.code, $0.saturacion.code]
+        } ?? [])
 
         for trait in device.traits {
+            if codigosDeColor.contains(trait.code) { continue }
             let number = trait.value?.numberValue
                 ?? trait.value?.stringValue.flatMap(Double.init)
             let bool = trait.value?.boolValue
@@ -1015,6 +1151,29 @@ public actor AqaraProvider: DeviceProvider {
             }
         }
 
+        if let parDeColor {
+            // Valor actual solo si constan tono y saturación: sin los
+            // dos no se inventa un color, pero la capacidad existe y
+            // el selector de la sección Luz se ofrece igual. La
+            // escala es la declarada por cada trait, normalizada.
+            func numeroDe(_ trait: AqaraTrait) -> Double? {
+                trait.value?.numberValue
+                    ?? trait.value?.stringValue.flatMap(Double.init)
+            }
+            var actual: String?
+            if let valorTono = numeroDe(parDeColor.tono),
+               let valorSaturacion = numeroDe(parDeColor.saturacion),
+               let fraccionTono = Self.fraccion(
+                   valor: valorTono, trait: parDeColor.tono),
+               let fraccionSaturacion = Self.fraccion(
+                   valor: valorSaturacion, trait: parDeColor.saturacion) {
+                actual = Self.hex(
+                    tono: fraccionTono * 360,
+                    saturacion: fraccionSaturacion)
+            }
+            capabilities.append(.color(
+                code: parDeColor.tono.code, value: actual))
+        }
         if targetTemperature != nil || thermostatMode != nil {
             capabilities.append(.thermostat(
                 currentTemperature: currentTemperature,
