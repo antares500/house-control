@@ -26430,6 +26430,17 @@
         }
       }
     },
+    "Walls" : {
+      "comment" : "Plano de Roborock: selector de cómo se dibujan las paredes, geometría simple o como las vio el robot",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paredes"
+          }
+        }
+      }
+    },
     "Website" : {
       "comment" : "Ajustes › Acerca de: enlace a la web de la app",
       "localizations" : {
