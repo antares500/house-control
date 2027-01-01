@@ -132,11 +132,12 @@ export function createStore(config, { timers = true } = {}) {
   const vacuumCfg = new Map((config.vacuums || []).map((v) => [v.id, v]));
   const tvCfg = new Map((config.tvs || []).map((v) => [v.id, v]));
   const boilerCfg = new Map((config.boilers || []).map((b) => [b.id, b]));
+  const objetoCfg = new Map((config.objetos || []).map((o) => [o.id, o]));
 
   // `festive`: modo Navidad — nieve alrededor de la casa, sus paredes iluminadas, los árboles y guirnaldas encendidos.
   // `modos`: los demás modos de ambiente — niebla (combinable) y una festividad cada vez
   // (Reyes, Año Nuevo europeo o chino, Carnaval, San Juan), que viste casa y calle.
-  const state = { lights: {}, acs: {}, boilers: {}, cameras: {}, vacuums: {}, tvs: {}, scene: null, festive: false,
+  const state = { lights: {}, acs: {}, boilers: {}, cameras: {}, vacuums: {}, tvs: {}, objetos: {}, scene: null, festive: false,
     modos: { niebla: false, festividad: null } };
   for (const l of config.lights) state.lights[l.id] = defaultLight(l);
   for (const a of config.acs) state.acs[a.id] = defaultAC(a, config.outdoorTemp);
@@ -144,6 +145,9 @@ export function createStore(config, { timers = true } = {}) {
   for (const v of vacuumCfg.values()) state.vacuums[v.id] = defaultVacuum();
   for (const v of tvCfg.values()) state.tvs[v.id] = defaultTV();
   for (const b of boilerCfg.values()) state.boilers[b.id] = defaultBoiler();
+  // Un objeto (puerta/ducha/sensor) no tiene estado propio que inventar:
+  // solo si su dispositivo está en línea, cuando la cuenta lo dice.
+  for (const o of objetoCfg.values()) state.objetos[o.id] = { online: null };
   // Lo que puede hacer cada tele real: sus teclas, apps y entradas.
   const tvFeatures = {};
   // El blanco que cada luz real declara (tempMin/tempMax en kelvin, p. ej. el mirek_schema
@@ -157,6 +161,11 @@ export function createStore(config, { timers = true } = {}) {
   const cameraFeatures = {};
   // Lo que cada cámara vio hace poco (movimiento), lo más nuevo primero: { at, text }.
   const events = {};
+  // Datos en su sitio por id de plano, tal como los manda el lado nativo
+  // en applyRemote (`datos`): actual e histórico con fecha de una
+  // capacidad real. En memoria solo: guardarlos haría pasar el histórico
+  // de ayer por el de hoy al reabrir.
+  const datosPorId = {};
   for (const c of cameraCfg.values()) events[c.id] = [];
 
   let restored = false;
@@ -218,7 +227,7 @@ export function createStore(config, { timers = true } = {}) {
   // infrarrojas) en vez de docenas. Un cambio que el dispositivo rechaza se deshace.
   const COOL_DOWN = { light: 300, ac: 900, boiler: 900, camera: 600, vacuum: 800, tv: 400 };
   // Lo que se dice a las demás vistas de esta casa (y adoptan).
-  const shared = () => ({ lights: state.lights, acs: state.acs, boilers: state.boilers, cameras: state.cameras, vacuums: state.vacuums, tvs: state.tvs, scene: state.scene, festive: state.festive, modos: state.modos });
+  const shared = () => ({ lights: state.lights, acs: state.acs, boilers: state.boilers, cameras: state.cameras, vacuums: state.vacuums, tvs: state.tvs, objetos: state.objetos, datos: datosPorId, scene: state.scene, festive: state.festive, modos: state.modos });
   const outbox = new Map();
 
   const slotOf = (kind, id) => ({ light: state.lights, camera: state.cameras, vacuum: state.vacuums, tv: state.tvs, boiler: state.boilers }[kind] || state.acs)[id];
@@ -582,6 +591,8 @@ export function createStore(config, { timers = true } = {}) {
      * La caldera aún no tiene bolsa de funciones: también null.
      */
     datosEnSuSitio(target) {
+      const directos = datosPorId[target?.id];
+      if (directos && typeof directos === 'object') return directos;
       const bolsas = {
         light: lightFeatures, ac: features, camera: cameraFeatures,
         vacuum: vacuumFeatures, tv: tvFeatures,
@@ -589,6 +600,8 @@ export function createStore(config, { timers = true } = {}) {
       const datos = bolsas[target?.kind]?.[target.id]?.datos;
       return datos && typeof datos === 'object' ? datos : null;
     },
+
+    objetoCfg,
 
     /** True para una cámara que no está vinculada a nada: filma el modelo 3D. */
     isDemoCamera(id) {
@@ -919,6 +932,17 @@ export function createStore(config, { timers = true } = {}) {
           any = true;
         }
       }
+      for (const [id, s] of Object.entries(other.objetos || {})) {
+        if (state.objetos[id] && state.objetos[id].online !== (s?.online ?? null)) {
+          state.objetos[id].online = s?.online ?? null; any = true;
+        }
+      }
+      if (other.datos && typeof other.datos === 'object'
+        && JSON.stringify(datosPorId) !== JSON.stringify(other.datos)) {
+        for (const id of Object.keys(datosPorId)) delete datosPorId[id];
+        Object.assign(datosPorId, other.datos);
+        any = true;
+      }
       const scene = other.scene ?? null;
       if (scene !== state.scene) { state.scene = scene; any = true; }
       if (any) emit({ type: 'bulk', remote: true, adopted: true, source: other.source || null });
@@ -962,6 +986,23 @@ export function createStore(config, { timers = true } = {}) {
       for (const [id, f] of Object.entries(update.features || {})) {
         if (!state.acs[id] || JSON.stringify(features[id]) === JSON.stringify(f)) continue;
         features[id] = f;
+        any = true;
+      }
+      // Objetos puerta/ducha/sensor: solo en línea o no, si la cuenta lo dice.
+      for (const [id, patch] of Object.entries(update.objetos || {})) {
+        if (!state.objetos[id]) continue;
+        const online = typeof patch?.online === 'boolean' ? patch.online : null;
+        if (state.objetos[id].online !== online) { state.objetos[id].online = online; any = true; }
+      }
+      // Datos en su sitio de cualquier objeto del plano (puerta, ducha,
+      // sensor, y también luz/aire/cámara si su capacidad los da): el
+      // lado nativo los construye desde capacidades unificadas, nunca
+      // desde el proveedor en crudo. Sin datos, se retira el bloque:
+      // un histórico viejo no se queda enseñado como si fuera de hoy.
+      for (const [id, datos] of Object.entries(update.datos || {})) {
+        const limpio = datos && typeof datos === 'object' ? datos : null;
+        if (JSON.stringify(datosPorId[id] ?? null) === JSON.stringify(limpio)) continue;
+        if (limpio) datosPorId[id] = limpio; else delete datosPorId[id];
         any = true;
       }
       if (any) emit({ type: 'bulk', remote: true });

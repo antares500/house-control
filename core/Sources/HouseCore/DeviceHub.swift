@@ -104,7 +104,7 @@ public final class DeviceHub {
         tuyaSensors = [:]
         defer { watchLinks() }
         guard let plan else { return }
-        for (kind, key) in [("light", "lights"), ("ac", "acs"), ("camera", "cameras"), ("vacuum", "vacuums"), ("tv", "tvs")] {
+        for (kind, key) in [("light", "lights"), ("ac", "acs"), ("camera", "cameras"), ("vacuum", "vacuums"), ("tv", "tvs"), ("objeto", "objetos")] {
             for device in plan[key] as? [[String: Any]] ?? [] {
                 guard let id = device["id"] as? String else { continue }
                 let sensor = Self.sensorLink(device["sensor"])
@@ -208,7 +208,7 @@ public final class DeviceHub {
         let (fromTuya, fromServices) = await (tuyaPart, servicePart)
         guard fromTuya != nil || fromServices != nil else { return nil }
         var merged: [String: Any] = [:]
-        for key in ["lights", "lightFeatures", "acs", "features", "cameras", "cameraFeatures", "vacuums", "vacuumFeatures", "tvs", "tvFeatures"] {
+        for key in ["lights", "lightFeatures", "acs", "features", "cameras", "cameraFeatures", "vacuums", "vacuumFeatures", "tvs", "tvFeatures", "objetos", "datos"] {
             var section = fromTuya?[key] as? [String: Any] ?? [:]
             for (id, value) in fromServices?[key] as? [String: Any] ?? [:] {
                 if var existing = section[id] as? [String: Any], let more = value as? [String: Any] {
@@ -244,7 +244,19 @@ public final class DeviceHub {
         var cameras: [String: Any] = [:], cameraFeatures: [String: Any] = [:]
         var vacuums: [String: Any] = [:], vacuumFeatures: [String: Any] = [:]
         var tvs: [String: Any] = [:], tvFeatures: [String: Any] = [:]
+        var objetos: [String: Any] = [:], datos: [String: Any] = [:]
         for (id, link) in serviceLinks {
+            // Datos en su sitio de cualquier objeto enlazado (puerta,
+            // ducha, sensor, y también luz/aire/cámara si su capacidad
+            // los da): viajan aparte, por id del plano.
+            if let lectura = readings[link.service]?[link.id],
+               let suyos = lectura.datos {
+                datos[id] = suyos
+            }
+            if link.kind == .objeto, let reading = readings[link.service]?[link.id] {
+                objetos[id] = ["online": reading.online]
+                continue
+            }
             if link.kind == .tv, let reading = readings[link.service]?[link.id] {
                 tvs[id] = (reading.tv ?? [:]).merging(["online": reading.online]) { a, _ in a }
                 if let known = reading.tvFeatures { tvFeatures[id] = known }
@@ -277,7 +289,8 @@ public final class DeviceHub {
                let t = reading.temperature { acs[id] = ["roomTemp": t] }
         }
         return ["lights": lights, "lightFeatures": lightFeatures, "acs": acs, "features": features, "cameras": cameras, "cameraFeatures": cameraFeatures,
-                "vacuums": vacuums, "vacuumFeatures": vacuumFeatures, "tvs": tvs, "tvFeatures": tvFeatures]
+                "vacuums": vacuums, "vacuumFeatures": vacuumFeatures, "tvs": tvs, "tvFeatures": tvFeatures,
+                "objetos": objetos, "datos": datos]
     }
 
     private func pollCloud() async -> [String: Any]? {

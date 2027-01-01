@@ -10,7 +10,11 @@
 // nunca el proveedor en crudo):
 //   datos = {
 //     titulo: 'Puerta de entrada',               // opcional
-//     actual: { texto: 'Abierta', at: 1735… },   // opcional; at = ms epoch
+//     actual: { texto: 'Abierta', at: 1735…, activo: true }, // opcional;
+    //          at = ms epoch solo si la cuenta da la fecha; activo (bool)
+    //          es el mismo estado en máquina, para el objeto 3D (hoja de
+    //          la puerta, agua de la ducha, luz del sensor): sin él, el
+    //          3D no finge estado alguno.
 //     // Serie con fechas, como HistorySeries.samples de HouseProviders:
 //     serie: { unidad: '°C', muestras: [{ at, valor }] },
 //     // Cambios de estado con fecha (contacto puerta, presencia, ducha…):
@@ -250,9 +254,14 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
   if (ultima) {
     const activo = datos.etiquetaActivo || textos.activo || 'Activo';
     const inactivo = datos.etiquetaInactivo || textos.inactivo || 'Inactivo';
+    // La duración sale de las dos fechas reales del intervalo, no de
+    // una estimación: ducha de 12 min o puerta abierta 3 min.
+    const minutos = ultima.sinCierre ? null
+      : Math.round((ultima.fin - ultima.inicio) / 60000);
     bloque.append(elemento('div', 'sheet-note', ultima.sinCierre
       ? `${activo} ${hora(ultima.inicio)} · ${textos.sinCierre || 'sin cierre registrado'}`
-      : `${activo} ${hora(ultima.inicio)} · ${inactivo} ${hora(ultima.fin)}`));
+      : `${activo} ${hora(ultima.inicio)} · ${inactivo} ${hora(ultima.fin)}`
+        + (minutos != null && minutos > 0 ? ` · ${minutos} min` : '')));
   }
   return bloque;
 }

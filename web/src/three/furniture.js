@@ -269,6 +269,28 @@ const builders = {
     );
   },
 
+  // Una ducha: plato, mampara de cristal, columna con alcachofa y grifo.
+  // Como mueble es solo el objeto; enlazada como objeto `ducha` del plano
+  // enseña además sus datos si su dispositivo los da (objetos.js).
+  shower({ width = 0.9 }) {
+    const cristal = new THREE.MeshStandardMaterial({
+      color: '#bcd8e8', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.32,
+    });
+    const metal = mat(METAL, { rough: 0.25, metal: 0.9 });
+    return group(
+      at(box(width, 0.06, 0.9, mat(WHITE, { rough: 0.3 }), { r: 0.02 }), 0, 0, 0),
+      at(box(width, 0.02, 0.84, mat('#cfd8dc', { rough: 0.4 }), { r: 0.008 }), 0, 0.06, 0),
+      // Mampara al frente y a un lado; el otro lado es la pared del plano.
+      at(box(width, 1.95, 0.015, cristal, { r: 0 }), 0, 0.06, 0.44),
+      at(box(0.015, 1.95, 0.9, cristal, { r: 0 }), width / 2, 0.06, 0),
+      at(box(width, 0.03, 0.03, metal, { r: 0.008 }), 0, 2.0, 0.44),
+      // Columna, alcachofa y mando contra la pared de atrás.
+      at(cyl(0.016, 0.016, 1.9, metal, 10), -width / 2 + 0.12, 0.06, -0.38),
+      at(cyl(0.11, 0.13, 0.03, metal, 20), -width / 2 + 0.12, 1.98, -0.3),
+      at(cyl(0.035, 0.035, 0.05, metal, 14), -width / 2 + 0.12, 1.05, -0.36),
+    );
+  },
+
   toilet() {
     const c = mat(WHITE, { rough: 0.25 });
     const bowl = at(cyl(0.19, 0.13, 0.4, c), 0, 0, 0.1);
@@ -370,6 +392,7 @@ export function footprint(item) {
     case 'plant': return [0.45, 0.45];
     case 'vanity': return [w || 1, 0.5];
     case 'bathtub': return [1.7, 0.78];
+    case 'shower': return [w || 0.9, 0.9];
     case 'toilet': return [0.4, 0.66];
     case 'desk': return [w || 1.4, 0.65];
     case 'wardrobe': return [w || 1.6, 0.6];

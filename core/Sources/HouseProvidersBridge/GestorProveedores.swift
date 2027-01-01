@@ -728,6 +728,18 @@ public final class GestorProveedoresDirectos: ObservableObject {
             deviceID: dispositivoID, eventID: eventoID)
     }
 
+    /// Eventos de presencia/ocupación en el rango, si la marca los
+    /// expone. Vacío si no hay marca conectada o no los declara.
+    public func eventosPresencia(
+        marca: ProviderID, dispositivoID: String, consulta: HistoryQuery
+    ) async throws -> [PresenceEvent] {
+        guard let proveedor = await coordinador.proveedor(marca: marca) else {
+            return []
+        }
+        return try await proveedor.presenceEvents(
+            deviceID: dispositivoID, query: consulta)
+    }
+
     /// Serie histórica si la marca la expone (energía o sensor).
     public func historico(
         marca: ProviderID, dispositivoID: String, codigo: String?,

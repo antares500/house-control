@@ -205,7 +205,7 @@ function translateDemo(raw) {
   const plan = structuredClone(raw);
   const name = (item) => { if (item && typeof item.name === 'string') item.name = tc('demo', item.name); }; // l10n-dynamic
   name(plan);
-  for (const key of ['levels', 'rooms', 'lights', 'acs', 'boilers', 'cameras', 'vacuums', 'tvs', 'scenes']) if (Array.isArray(plan[key])) plan[key].forEach(name);
+  for (const key of ['levels', 'rooms', 'lights', 'acs', 'boilers', 'cameras', 'vacuums', 'tvs', 'objetos', 'scenes']) if (Array.isArray(plan[key])) plan[key].forEach(name);
   return plan;
 }
 
@@ -515,6 +515,19 @@ export function normalize(raw) {
     };
   });
 
+  // Objetos con datos en su sitio: una puerta, una ducha o un sensor del
+  // plano enlazados a su dispositivo real (`link`/`tuya`, como el resto).
+  // Sin enlace son solo el objeto 3D: no enseñan dato alguno, porque no
+  // hay capacidad real detrás. `type` es puerta|ducha|sensor.
+  const objetos = (raw.objetos || []).map((o) => {
+    unique(o.id, t('An object is missing an "id"'));
+    need(roomIds.has(o.room), t('Object "{id}" refers to unknown room "{room}"', { id: o.id, room: o.room }));
+    need(['puerta', 'ducha', 'sensor'].includes(o.type),
+      t('Object "{id}" has unknown type "{type}" (use puerta, ducha or sensor)', { id: o.id, type: o.type }));
+    need(isPoint(o.pos), t('Object "{id}" needs "pos": [x, z]', { id: o.id }));
+    return { ...o, name: o.name || o.id, rot: Number(o.rot) || 0, level: roomLevel.get(o.room) };
+  });
+
   const scenes = (raw.scenes || []).map((s) => {
     need(typeof s.id === 'string' && s.id, t('A scene is missing an "id"'));
     return { id: s.id, name: s.name || s.id, icon: s.icon || 'sun', lights: s.lights || {}, acs: s.acs || {}, tvs: s.tvs || {}, toggle: s.toggle === true };
@@ -567,6 +580,7 @@ export function normalize(raw) {
     cameras,
     vacuums,
     tvs,
+    objetos,
     scenes,
     bounds: all,
   };

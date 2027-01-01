@@ -16,6 +16,7 @@ import { createFestividad } from './festividades.js';
 import { createLucesCalle } from './luces-calle.js';
 import { VacuumUnit } from './vacuum.js';
 import { TVUnit } from './tv.js';
+import { ObjetoUnit } from './objetos.js';
 import { temaInterfaz, estiloCasa } from '../temas.js';
 
 export const STAGE_BG = '#0a0e1a';
@@ -151,6 +152,14 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   for (const cfg of config.tvs || []) {
     const unit = new TVUnit(cfg);
     tvs.set(cfg.id, unit);
+    floors.get(cfg.level).group.add(unit.group);
+  }
+  // Puertas, duchas y sensores enlazados a su dispositivo: al acercarse
+  // (foco) o seleccionarlos se ven su actual y su histórico en la hoja.
+  const objetos = new Map();
+  for (const cfg of config.objetos || []) {
+    const unit = new ObjetoUnit(cfg);
+    objetos.set(cfg.id, unit);
     floors.get(cfg.level).group.add(unit.group);
   }
   // Lo que se muestra a un aspirador: su estado, y si es uno real (cuya limpieza nunca termina aquí).
@@ -294,7 +303,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   // Las plantas sobre la que se muestra se retiran; las de bajo ella se quedan, sin iluminar, como su base.
   function showLevel() {
     for (const [id, { group }] of floors) group.visible = levelById.get(id).elevation <= level.elevation;
-    for (const unit of [...lights.values(), ...acs.values(), ...boilers.values(), ...cameras.values(), ...vacuums.values(), ...tvs.values()]) unit.group.visible = unit.cfg.level === level.id;
+    for (const unit of [...lights.values(), ...acs.values(), ...boilers.values(), ...cameras.values(), ...vacuums.values(), ...tvs.values(), ...objetos.values()]) unit.group.visible = unit.cfg.level === level.id;
     hitTargets = [
       ...[...tvs.values()].filter((u) => u.group.visible).map((u) => u.hit),
       ...[...vacuums.values()].filter((u) => u.group.visible).map((u) => u.hit),
@@ -302,6 +311,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       ...[...acs.values()].filter((u) => u.group.visible).map((u) => u.hit),
       ...[...boilers.values()].filter((u) => u.group.visible).map((u) => u.hit),
       ...[...cameras.values()].filter((u) => u.group.visible).map((u) => u.hit),
+      ...[...objetos.values()].filter((u) => u.group.visible).map((u) => u.hit),
       ...floors.get(level.id).house.floors,
     ];
     assignShadows();
@@ -469,6 +479,14 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       box = new THREE.Box3().setFromCenterAndSize(
         new THREE.Vector3(p.x + out.x * 1.3, y + 1.25, p.z + out.z * 1.3), new THREE.Vector3(3.6, 2.6, 3.6));
       fill = 0.92;
+    } else if (f?.kind === 'objeto') {
+      // El objeto y un poco de su habitación frente a él, como una caldera.
+      const unit = objetos.get(f.id);
+      const p = unit.group.getWorldPosition(new THREE.Vector3());
+      const out = new THREE.Vector3(0, 0, 1).applyQuaternion(unit.group.quaternion);
+      box = new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(p.x + out.x * 0.9, y + 1.05, p.z + out.z * 0.9), new THREE.Vector3(2.8, 2.4, 2.8));
+      fill = 0.9;
     } else {
       const b = level.bounds;
       // En planta alta se encuadra también un tramo del edificio bajo la vivienda, para que
@@ -509,7 +527,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
 
   // La persona movió la cámara: recuérdalo, para que siga ahí tras una habitación o un dispositivo.
   function userMoved() {
-    if (!['ac', 'boiler', 'camera', 'light', 'tv'].includes(rig.focus?.kind)) { home.az = rig.goal.az; home.el = rig.goal.el; }
+    if (!['ac', 'boiler', 'camera', 'light', 'tv', 'objeto'].includes(rig.focus?.kind)) { home.az = rig.goal.az; home.el = rig.goal.el; }
     if (!rig.focus) { home.zoom = rig.zoom; home.pan.copy(rig.pan); }
     reportView();
   }
@@ -574,6 +592,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     for (const [id, unit] of cameras) unit.apply(store.state.cameras[id], opts);
     for (const [id, unit] of vacuums) unit.apply(vacuumState(id), opts);
     for (const [id, unit] of tvs) unit.apply(store.state.tvs[id], opts);
+    for (const [id, unit] of objetos) unit.apply(store.datosEnSuSitio({ kind: 'objeto', id }));
     setFestive(store.state.festive);
     setNiebla(store.state.modos?.niebla === true);
     setFestividad(store.state.modos?.festividad || null);
@@ -619,7 +638,8 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
 
   function unitOf(t) {
     return t?.kind === 'light' ? lights.get(t.id) : t?.kind === 'ac' ? acs.get(t.id) : t?.kind === 'boiler' ? boilers.get(t.id) : t?.kind === 'camera' ? cameras.get(t.id)
-      : t?.kind === 'vacuum' ? vacuums.get(t.id) : t?.kind === 'tv' ? tvs.get(t.id) : null;
+      : t?.kind === 'vacuum' ? vacuums.get(t.id) : t?.kind === 'tv' ? tvs.get(t.id)
+        : t?.kind === 'objeto' ? objetos.get(t.id) : null;
   }
 
   function screenAnchor(t) {
@@ -817,6 +837,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     for (const unit of vacuums.values()) if (unit.group.visible) active = unit.update(dt) || active;
     // Una tele que se reproduce es ambiente, como un árbol que destella; una que aparece o desaparece es un cambio real.
     for (const unit of tvs.values()) if (unit.group.visible) active = (unit.update(dt) && !unit.animating) || active;
+    for (const unit of objetos.values()) if (unit.group.visible) active = unit.update(dt) || active;
     // Los árboles que destellan y la nieve que cae mantienen el escenario dibujando, pero a un ritmo más suave que
     // un cambio real: unos 30 fotogramas por segundo, que bastan para las luces y cuestan la mitad.
     let ambient = false;
@@ -907,7 +928,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     const show = (obj, on) => { shown.set(obj, obj.visible); obj.visible = on; };
     if (camLevel !== level) {
       for (const [lid, { group }] of floors) show(group, levelById.get(lid).elevation <= camLevel.elevation);
-      for (const u of [...lights.values(), ...acs.values(), ...boilers.values(), ...cameras.values(), ...vacuums.values(), ...tvs.values()]) show(u.group, u.cfg.level === camLevel.id);
+      for (const u of [...lights.values(), ...acs.values(), ...boilers.values(), ...cameras.values(), ...vacuums.values(), ...tvs.values(), ...objetos.values()]) show(u.group, u.cfg.level === camLevel.id);
     }
     for (const u of cameras.values()) show(u.cone, false);
     const before = renderer.getRenderTarget();
@@ -932,6 +953,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
     cameras,
     vacuums,
     tvs,
+    objetos,
     renderFeed,
     get debug() { return import.meta.env.DEV ? { renderer, composer, scene, camera, christmas } : null; },
 
@@ -962,8 +984,9 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
       if (next) rig.pan.set(0, 0, 0);
       else rig.pan.copy(home.pan);
       rig.goal.az = nearestAz(next?.kind === 'ac' ? acView(acs.get(next.id).cfg) : next?.kind === 'boiler' ? acView(boilers.get(next.id).cfg) : next?.kind === 'camera' ? acView(cameras.get(next.id).cfg)
-        : next?.kind === 'light' ? festiveView(lights.get(next.id)) : next?.kind === 'tv' ? tvView(tvs.get(next.id)) : home.az, rig.goal.az);
-      rig.goal.el = next?.kind === 'ac' || next?.kind === 'boiler' ? 30 : next?.kind === 'camera' ? 36 : next?.kind === 'light' ? 24 : next?.kind === 'tv' ? 22 : home.el;
+        : next?.kind === 'light' ? festiveView(lights.get(next.id)) : next?.kind === 'tv' ? tvView(tvs.get(next.id))
+          : next?.kind === 'objeto' ? (objetos.get(next.id).cfg.rot || 0) : home.az, rig.goal.az);
+      rig.goal.el = next?.kind === 'ac' || next?.kind === 'boiler' || next?.kind === 'objeto' ? 30 : next?.kind === 'camera' ? 36 : next?.kind === 'light' ? 24 : next?.kind === 'tv' ? 22 : home.el;
       for (const [id, unit] of cameras) unit.showCone(next?.kind === 'camera' && next.id === id);
       frameGoal();
       reportView();
@@ -1106,7 +1129,7 @@ export function createWorld(canvas, config, store, { onHover, onPick, onLevel = 
   // La planta en la que está una habitación, una lámpara o un aire.
   function levelOf(t) {
     if (t.kind === 'room') return config.rooms.find((r) => r.id === t.id)?.level;
-    return (t.kind === 'ac' ? acs : t.kind === 'boiler' ? boilers : t.kind === 'camera' ? cameras : t.kind === 'vacuum' ? vacuums : t.kind === 'tv' ? tvs : lights).get(t.id)?.cfg.level;
+    return (t.kind === 'ac' ? acs : t.kind === 'boiler' ? boilers : t.kind === 'camera' ? cameras : t.kind === 'vacuum' ? vacuums : t.kind === 'tv' ? tvs : t.kind === 'objeto' ? objetos : lights).get(t.id)?.cfg.level;
   }
 
   syncAll({ instant: true });

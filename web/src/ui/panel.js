@@ -9,7 +9,7 @@ import { lightColor } from '../three/lights.js';
 const OUTLET_ON = '#62f0a2';
 import { MODE_COLORS } from '../three/ac.js';
 import { AC_SWINGS, AC_TIMER_STEPS, PALETTE_COLORS } from '../store.js';
-import { FESTIVE_PALETTES, FESTIVE_EFFECTS } from '../config.js';
+import { FESTIVE_PALETTES, FESTIVE_EFFECTS, isLinked } from '../config.js';
 import { t, tc, tn, formatDuration, formatNumber } from '../i18n.js';
 import { haptic, isPhone, isNative, post } from '../bridge.js';
 import { createCameraFeeds, cameraSheet, cameraTile } from './camera.js';
@@ -606,6 +606,30 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     }));
   }
   for (const cfg of config.lights) tiles.set(cfg.id, lightTile(cfg));
+  // Puerta, ducha y sensor: su tarjeta enseña el actual solo si su
+  // dispositivo lo informó; sin dato, solo el nombre y la habitación.
+  const OBJETO_ICONO = { puerta: 'door', ducha: 'droplet', sensor: 'radar' };
+  for (const cfg of config.objetos || []) {
+    const sub = h('div.tile-sub');
+    const el = h('div.tile', {
+      role: 'button', tabindex: 0, 'aria-label': cfg.name,
+      onclick: () => openSheet({ kind: 'objeto', id: cfg.id }),
+    }, h('div.bubble', icon(OBJETO_ICONO[cfg.type] || 'radar', 19)),
+      h('div.tile-text', h('div.tile-name', cfg.name), sub));
+    el.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') openSheet({ kind: 'objeto', id: cfg.id });
+    });
+    tiles.set(cfg.id, {
+      el, cfg, kind: 'objeto',
+      update() {
+        const datos = store.datosEnSuSitio({ kind: 'objeto', id: cfg.id });
+        const actual = datos?.actual?.texto;
+        el.classList.toggle('on', datos?.actual?.activo === true);
+        sub.textContent = actual
+          || (ui.room === 'all' && !isPhone ? roomName.get(cfg.room) : '');
+      },
+    });
+  }
 
   function toggleLight(id) {
     haptic('light');
@@ -632,6 +656,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
         devices.filter((t) => t.kind === 'tv').forEach(add);
         devices.filter((t) => t.kind === 'vacuum').forEach(add);
         devices.filter((t) => t.kind === 'light').forEach(add);
+        devices.filter((t) => t.kind === 'objeto').forEach(add);
       }
       if (multiLevel && ui.room === 'all' && nodes.length > before) nodes.splice(before, 0, h('div.level-label', level.name));
     }
@@ -647,6 +672,26 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
   /* ---------- hojas ---------- */
 
   let sheetView = null;
+  let datosNodo = null;
+
+  // Hoja de una puerta, ducha o sensor: nombre y habitación, y debajo el
+  // bloque de datos en su sitio que openSheet añade si hay dato real.
+  // Sin enlace o sin dato se dice tal cual, sin rellenar con un estado.
+  function objetoSheet(id) {
+    const cfg = store.objetoCfg.get(id);
+    const sub = h('div.sheet-sub', roomName.get(cfg.room) || '');
+    const nota = h('div.sheet-note');
+    return {
+      nodes: [sheetHead(cfg.name, sub), nota],
+      update() {
+        const datos = store.datosEnSuSitio({ kind: 'objeto', id });
+        nota.textContent = datos ? ''
+          : isLinked(cfg) ? t('No data from its device yet')
+            : t('Not linked to a device yet');
+        nota.hidden = Boolean(datos);
+      },
+    };
+  }
 
   function openSheet(target) {
     sheetView?.dispose?.();
@@ -656,21 +701,16 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
       : target.kind === 'tv' ? tvSheet({ store, id: target.id, head: sheetHead, toast: (text) => api.toast(text) })
       : target.kind === 'vacuum' ? vacuumSheet({ store, id: target.id, head: sheetHead, clip, toast: (text) => api.toast(text) })
       : target.kind === 'camera' ? cameraSheet({ store, feeds, id: target.id, head: sheetHead, clip, roomName: roomName.get(store.cameraCfg.get(target.id).room), toast: (text) => api.toast(text) })
-        : store.lightCfg.get(target.id)?.festive ? festiveSheet(target.id) : lightSheet(target.id);
+        : target.kind === 'objeto' ? objetoSheet(target.id)
+          : store.lightCfg.get(target.id)?.festive ? festiveSheet(target.id) : lightSheet(target.id);
     sheet.classList.toggle('camera', target.kind === 'camera');
     sheet.classList.toggle('tv', target.kind === 'tv');
     sheet.replaceChildren(...sheetView.nodes);
     // Datos en su sitio: al seleccionar el objeto en 3D (o en la lista),
     // su actual e histórico de hoy viven en su hoja. Solo si una
     // capacidad real los informó con fecha; sin dato, ningún bloque.
-    const datosBloque = bloqueDatosEnSuSitio(store.datosEnSuSitio(target), {
-      hoy: t('Today'),
-      sinHistorico: t('No history yet'),
-      sinCierre: t('no closing recorded'),
-      activo: t('On'),
-      inactivo: t('Off'),
-    });
-    if (datosBloque) sheet.append(datosBloque);
+    datosNodo = bloqueDatosEnSuSitio(store.datosEnSuSitio(target), textosDatos());
+    if (datosNodo) sheet.append(datosNodo);
     sheetView.start?.();
     sheet.scrollTop = 0;
     panel.classList.add('hidden');
@@ -681,12 +721,32 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     hideTooltip();
     update();
     fitSheet();
-    onFocus(target.kind === 'ac' || target.kind === 'boiler' || target.kind === 'camera' || target.kind === 'vacuum' || target.kind === 'tv' || store.lightCfg.get(target.id)?.festive ? target : { kind: 'room', id: store.lightCfg.get(target.id).room });
+    onFocus(target.kind === 'ac' || target.kind === 'boiler' || target.kind === 'camera' || target.kind === 'vacuum' || target.kind === 'tv' || target.kind === 'objeto' || store.lightCfg.get(target.id)?.festive ? target : { kind: 'room', id: store.lightCfg.get(target.id).room });
+  }
+
+  const textosDatos = () => ({
+    hoy: t('Today'),
+    sinHistorico: t('No history yet'),
+    sinCierre: t('no closing recorded'),
+    activo: t('On'),
+    inactivo: t('Off'),
+  });
+
+  // Si llegan datos nuevos con la hoja abierta (el sondeo nativo), el
+  // bloque se repinta en su sitio; si dejan de llegar, se retira.
+  function refrescarDatos() {
+    if (!ui.sheet) return;
+    const nuevo = bloqueDatosEnSuSitio(store.datosEnSuSitio(ui.sheet), textosDatos());
+    if (datosNodo && nuevo) datosNodo.replaceWith(nuevo);
+    else if (nuevo) sheet.append(nuevo);
+    else datosNodo?.remove();
+    datosNodo = nuevo;
   }
 
   function closeSheet() {
     if (!ui.sheet) return false;
     ui.sheet = null;
+    datosNodo = null;
     sheetView?.dispose?.();
     sheetView = null;
     sheet.classList.add('hidden');
@@ -996,6 +1056,14 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
       const cfg = store.cameraCfg.get(hit.id);
       const s = state.cameras[hit.id];
       name = cfg.name; status = s.on ? (s.record ? t('Recording') : tc('camera', 'Live')) : t('Privacy mode'); on = s.on; color = s.record ? '#ff4157' : '#4fa8ff';
+    } else if (hit.kind === 'objeto') {
+      const cfg = store.objetoCfg.get(hit.id);
+      const datos = store.datosEnSuSitio(hit);
+      name = cfg.name;
+      // Al acercarse se ve el actual si consta; sin dato, la habitación.
+      status = datos?.actual?.texto || roomName.get(cfg.room) || '';
+      on = datos?.actual?.activo === true;
+      color = on ? '#f5a623' : '#8a93a7';
     } else if (hit.kind === 'light') {
       const cfg = store.lightCfg.get(hit.id);
       const s = state.lights[hit.id];
@@ -1093,7 +1161,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     card.style.setProperty('--mood', m);
   }
 
-  store.on(() => update());
+  store.on((change) => { update(); if (change.remote) refrescarDatos(); });
   window.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
     if (sheetView?.back?.()) return;

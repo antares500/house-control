@@ -37,7 +37,7 @@ public extension DeviceService {
 }
 
 public enum DeviceKind: String {
-    case light, ac, sensor, camera, vacuum, tv
+    case light, ac, sensor, camera, vacuum, tv, objeto
 
     /// Una lámpara que el panel muestra encendida, al darle un brillo o color nuevo, también se
     /// enciende: la real puede estar apagada (apagada en otro sitio desde la última lectura), y
@@ -122,12 +122,17 @@ public struct DeviceReading {
     public var tv: [String: Any]?
     /// Lo que puede hacer un televisor (ver `TVVocabulary.features`).
     public var tvFeatures: [String: Any]?
+    /// Datos en su sitio (ver ui/datos-en-su-sitio.js): actual e
+    /// histórico con fecha construidos desde capacidades unificadas,
+    /// nunca el proveedor en crudo. Nil sin dato real que enseñar.
+    public var datos: [String: Any]?
     public var online = true
 
     public init(light: [String: Any]? = nil, lightFeatures: [String: Any]? = nil, ac: [String: Any]? = nil, features: [String: Any]? = nil,
                 temperature: Double? = nil, camera: [String: Any]? = nil, cameraFeatures: [String: Any]? = nil,
                 vacuum: [String: Any]? = nil, vacuumFeatures: [String: Any]? = nil,
-                tv: [String: Any]? = nil, tvFeatures: [String: Any]? = nil, online: Bool = true) {
+                tv: [String: Any]? = nil, tvFeatures: [String: Any]? = nil,
+                datos: [String: Any]? = nil, online: Bool = true) {
         self.light = light
         self.lightFeatures = lightFeatures
         self.ac = ac
@@ -139,6 +144,7 @@ public struct DeviceReading {
         self.vacuumFeatures = vacuumFeatures
         self.tv = tv
         self.tvFeatures = tvFeatures
+        self.datos = datos
         self.online = online
     }
 }
