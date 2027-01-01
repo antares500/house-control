@@ -19,7 +19,7 @@ const LOOK = {
   homekit: { icon: 'home', tint: '#ffb340', blurb: t('HomeKit and Matter accessories, through your iPhone') },
 };
 const KIND_TITLES = {
-  light: t('Lights and plugs'), ac: t('Air conditioners'), boiler: t('Boilers'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'),
+  light: t('Lights and plugs'), ac: t('Air conditioners'), boiler: t('Boilers'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'), contact: t('Contact sensors'),
 };
 // Lo que puede hacer una lámpara, tal como lo nombra la nota tras vincular una.
 const CAPABILITY_LABEL = { brightness: t('brightness'), temp: t('white temperature'), color: t('colour') };
@@ -124,7 +124,12 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
         : t('Connected, but no lamps, air conditioners or temperature sensors were found.'));
     }
     const used = usedBy();
-    const groups = ['light', 'ac', 'boiler', 'camera', 'vacuum', 'tv', 'sensor'].map((kind) => [kind, list.filter((d) => d.kind === kind)]).filter(([, l]) => l.length);
+    // Un sensor de contacto (capacidad «contact», p. ej. el Secure de Hue) es sensor de
+    // solo lectura, no un termómetro: su grupo va aparte para no llamarlo de temperatura.
+    const esContacto = (d) => d.kind === 'sensor' && d.capabilities?.includes('contact');
+    const groups = ['light', 'ac', 'boiler', 'camera', 'vacuum', 'tv', 'sensor', 'contact']
+      .map((kind) => [kind, list.filter((d) => kind === 'contact' ? esContacto(d) : d.kind === kind && !esContacto(d))])
+      .filter(([, l]) => l.length);
     return h('div.devices-list', groups.map(([kind, items]) => [
       h('h3', `${KIND_TITLES[kind]} · ${items.length}`),
       items.map((d) => h('div.device',
@@ -766,7 +771,9 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     const link = linkOf(item);
     const current = item.sensor?.id ? `${item.sensor.service}|${item.sensor.id}`
       : item.tuya?.sensorId ? `smartlife|${item.tuya.sensorId}` : '';
-    const select = picker('sensor', current, (d) => d.service !== 'smartlife' || link?.service === 'smartlife');
+    // Un sensor de contacto no mide la habitación: fuera del selector de termómetro.
+    const select = picker('sensor', current, (d) => !d.capabilities?.includes('contact')
+      && (d.service !== 'smartlife' || link?.service === 'smartlife'));
     select.addEventListener('change', () => {
       snapshot();
       delete item.sensor;

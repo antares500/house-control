@@ -6,6 +6,9 @@ import Foundation
 /// las lámparas del plano; la temperatura que informan los sensores de movimiento Hue puede
 /// hacer de lectura de habitación de un aire, y su movimiento, luz ambiental y batería se
 /// enseñan como estado actual con la fecha del último informe del bridge cuando la trae.
+/// El sensor de contacto Secure se lista igual, en solo lectura: abierto o cerrado según
+/// el último informe del bridge, con su fecha y su batería, sin avisos ni centro de
+/// seguridad, que son de la cuenta Hue.
 /// El bridge no expone historial de sensor ni de enchufe: solo el estado actual. El stream de eventos del bridge avisa al concentrador al momento cuando una lámpara cambia en otro sitio.
 @MainActor
 public final class HueService: DeviceService {
@@ -150,10 +153,12 @@ public final class HueService: DeviceService {
         async let motions = try? get("/clip/v2/resource/motion")
         async let lightLevels = try? get("/clip/v2/resource/light_level")
         async let powers = try? get("/clip/v2/resource/device_power")
+        async let contacts = try? get("/clip/v2/resource/contact")
         let (lightList, roomList, sensorList, deviceList, linkList) = try await (lights, rooms, sensors, hardware, links)
         let motionList = await motions ?? []
         let lightLevelList = await lightLevels ?? []
         let powerList = await powers ?? []
+        let contactList = await contacts ?? []
 
         let roomOf = Self.roomIndex(roomList)
         let deviceName = Dictionary(deviceList.compactMap { d -> (String, String)? in
@@ -210,6 +215,25 @@ public final class HueService: DeviceService {
                 if let rid = resource?["id"] as? String { ids.insert(rid) }
             }
             if !ids.isEmpty { siblings[id] = ids }
+        }
+        // El sensor de contacto Secure no informa temperatura, así que no entra por el
+        // recurso anterior: es su propio recurso (`contact`), con el estado de su último
+        // informe (`contact_report`) y la batería de su dueño. Se lista como sensor en
+        // solo lectura, marcado con la capacidad «contact» para que ningún selector de
+        // termómetro lo ofrezca como si midiera la habitación; no se coloca en el plano
+        // ni avisa, eso es del centro de seguridad de la cuenta Hue.
+        for contact in contactList {
+            guard let id = contact["id"] as? String else { continue }
+            let owner = (contact["owner"] as? [String: Any])?["rid"] as? String ?? ""
+            var device = ServiceDevice(id: id, name: deviceName[owner] ?? "Sensor de contacto Hue", kind: .sensor, room: roomOf[owner])
+            device.capabilities = ["contact"]
+            var parts: [String] = []
+            if let text = Self.contactText(contact) { parts.append(text) }
+            if let power = powerOf[owner], let text = Self.batteryText(power) { parts.append(text) }
+            device.detail = parts.isEmpty ? "sensor de contacto sin lectura válida ahora mismo" : parts.joined(separator: " · ")
+            device.online = !offline.contains(owner)
+            out.append(device)
+            if let rid = powerOf[owner]?["id"] as? String { siblings[id] = [rid] }
         }
         sensorSiblings = siblings
         return out.sorted { ($0.kind.rawValue, $0.name) < ($1.kind.rawValue, $1.name) }
@@ -388,6 +412,20 @@ public final class HueService: DeviceService {
         let report = block?["motion_report"] as? [String: Any]
         guard let moving = report?["motion"] as? Bool ?? block?["motion"] as? Bool else { return nil }
         return withChanged(moving ? "movimiento" : "sin movimiento", report: report)
+    }
+
+    /// Abierto o cerrado según el último informe del bridge (`contact_report.state`:
+    /// «contact» es cerrado y «no_contact» abierto), con la fecha de ese informe cuando
+    /// la trae. Desactivado se dice tal cual; sin informe o con un estado desconocido no
+    /// se afirma ni abierto ni cerrado.
+    static func contactText(_ resource: [String: Any]) -> String? {
+        if resource["enabled"] as? Bool == false { return "sensor de contacto desactivado" }
+        let report = resource["contact_report"] as? [String: Any]
+        switch report?["state"] as? String {
+        case "contact": return withChanged("contacto · cerrado", report: report)
+        case "no_contact": return withChanged("contacto · abierto", report: report)
+        default: return nil
+        }
     }
 
     /// Lux desde el nivel logarítmico que declara Hue (`10000·log10(lux)+1`); el cero es

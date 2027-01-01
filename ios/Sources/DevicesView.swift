@@ -10,6 +10,7 @@ struct RealDevice: Identifiable, Hashable {
     var ref: PlanEditor.DeviceRef { .init(service: service, id: deviceId) }
     var name: String { raw["name"] as? String ?? deviceId }
     var kind: String { raw["kind"] as? String ?? "light" }
+    var capabilities: [String] { raw["capabilities"] as? [String] ?? [] }
     var online: Bool { raw["online"] as? Bool ?? true }
     var room: String? { (raw["room"] as? String).flatMap { $0.isEmpty ? nil : $0 } }
     var detail: String { [room, raw["detail"] as? String].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ") }
@@ -112,7 +113,9 @@ struct DevicesView: View {
         .sheet(item: $pickingSensor) { item in
             DevicePicker(title: String(localized: "\(item.name) · room temperature", comment: "Título del selector de termómetro de un aire acondicionado; el marcador es el nombre del aire acondicionado"), kind: "sensor", current: item.sensor,
                          used: editor?.usedDevices ?? [:], catalog: catalog,
-                         include: { $0.service != "smartlife" || item.link?.service == "smartlife" }) { device in
+                         // Un sensor de contacto no mide la habitación: fuera del termómetro.
+                         include: { !$0.capabilities.contains("contact")
+                             && ($0.service != "smartlife" || item.link?.service == "smartlife") }) { device in
                 model.editPlan { $0.setSensor(item.id, to: device?.raw) }
                 Haptics.shared.play("success")
             }
