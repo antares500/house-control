@@ -728,6 +728,15 @@ struct VistaFamiliaDispositivo: View {
     @ViewBuilder private var caldera: some View {
         if let caldera = perfil.caldera {
             seccion("Caldera") {
+                if caldera.sinMapaConfirmado {
+                    Text(verbatim: "Sin mapa de parámetros confirmado "
+                        + "de esta placa: solo lectura. No se ofrece "
+                        + "encendido ni ajustes hasta que la cuenta "
+                        + "declare qué significa cada valor; los "
+                        + "valores sin mapear se conservan abajo.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.muted)
+                }
                 if let encendida = caldera.encendida {
                     filaDato(titulo: "Encendido",
                              valor: encendida ? "encendida" : "apagada")
@@ -812,11 +821,18 @@ struct VistaFamiliaDispositivo: View {
                             valor: caldera.potenciaTexto
                                 ?? caldera.potenciaValor.map(formato)
                                 ?? "—")
-                        if caldera.potenciaEscribible {
+                        if caldera.potenciaRango == nil,
+                           caldera.potenciaValores.isEmpty {
                             Text(verbatim: "La cuenta no declara el "
                                 + "rango ni los niveles de potencia: "
                                 + "no se ofrece ajuste para no "
                                 + "inventarlo.")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.muted)
+                        } else if !caldera.potenciaEscribible {
+                            Text(verbatim: "Potencia en solo "
+                                + "lectura según lo que declara la "
+                                + "cuenta.")
                                 .font(.system(size: 13))
                                 .foregroundStyle(Theme.muted)
                         }

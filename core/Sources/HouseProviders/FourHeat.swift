@@ -700,8 +700,11 @@ public actor FourHeatProvider: DeviceProvider {
                         isOn: value.map { $0 != 0 }
                     ))
                 case "setpoint":
+                    // Rango solo si el filemap declara ambos extremos
+                    // coherentes; sin rango, consigna en solo lectura.
                     let range: ClosedRange<Double>? = if let min = register.minValue,
-                                                         let max = register.maxValue {
+                                                         let max = register.maxValue,
+                                                         min <= max {
                         min...max
                     } else { nil }
                     capabilities.append(.thermostat(
@@ -713,20 +716,33 @@ public actor FourHeatProvider: DeviceProvider {
                         availableModes: []
                     ))
                 case "powerLevel":
+                    // Código unificado por papel, no el id numérico del
+                    // registro: el perfil de caldera agrupa por código
+                    // conocido y `perform` resuelve el papel al registro
+                    // real. Rango solo si el filemap declara ambos
+                    // extremos; sin rango no se inventa 0...5 y la
+                    // potencia queda en solo lectura con aviso.
+                    let range: ClosedRange<Double>? =
+                        if let min = register.minValue,
+                           let max = register.maxValue, min <= max {
+                            min...max
+                        } else { nil }
                     capabilities.append(.genericNumber(
-                        code: register.id,
+                        code: "powerLevel",
                         value: value,
-                        range: (register.minValue ?? 0)...(register.maxValue ?? 5),
+                        range: range,
                         unit: register.unit,
-                        writable: register.writable
+                        writable: register.writable && range != nil
                     ))
                 case "temperature":
                     capabilities.append(.temperature(
                         code: register.id, value: value, unit: register.unit ?? "°C"
                     ))
                 case "alarm":
+                    // Código unificado por papel para que la alarma
+                    // entre en la sección Caldera; solo lectura siempre.
                     capabilities.append(.genericBool(
-                        code: register.id,
+                        code: "alarm",
                         value: value.map { $0 != 0 },
                         writable: false
                     ))
@@ -735,6 +751,15 @@ public actor FourHeatProvider: DeviceProvider {
                         code: register.id, value: value, unit: register.unit
                     ))
                 }
+            }
+            // Valores que el filemap no declara: desconocidos en solo
+            // lectura con aviso de capacidad extra, nunca descartados
+            // en silencio ni convertidos en comando.
+            let declared = Set(fileMap.registers.map(\.id))
+            for (id, value) in device.values.sorted(by: { $0.key < $1.key })
+            where !declared.contains(id) {
+                capabilities.append(.unknown(
+                    code: id, type: "sin mapear", value: value))
             }
         } else {
             // Sin mapa confirmado: valores crudos en solo lectura, etiquetados.

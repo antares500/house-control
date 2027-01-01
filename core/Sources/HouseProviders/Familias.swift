@@ -516,6 +516,11 @@ public struct PerfilDispositivo: Equatable, Sendable {
             estado.alarma = alarmaCaldera
             estado.alarmaTexto = alarmaTextoCaldera
             estado.circuitos = circuitos
+            // Sin filemap confirmado (4HEAT lo declara en `raw`): la
+            // sección Caldera avisa de la solo lectura en vez de
+            // enseñar valores crudos como si se pudieran manejar.
+            estado.sinMapaConfirmado =
+                dispositivo.raw["conFilemap"]?.boolValue == false
             estado.medidasTecnicas = sensores.map {
                 MedidaTecnicaCaldera(codigo: $0.0, valor: $0.1,
                                      unidad: $0.2)

@@ -509,6 +509,10 @@ public struct EstadoCaldera: Codable, Equatable, Sendable {
     public var circuitos: [ClimateCircuitState]
     /// Medidas técnicas declaradas (presión, humos, ACS/buffer…).
     public var medidasTecnicas: [MedidaTecnicaCaldera]
+    /// La cuenta no confirmó el mapa de parámetros de la placa
+    /// (filemap en 4HEAT): todo queda en solo lectura y no se ofrece
+    /// encendido ni ajuste alguno, aunque lleguen valores crudos.
+    public var sinMapaConfirmado: Bool
     public init(encendida: Bool? = nil, estado: String? = nil,
                 temperaturaActual: Double? = nil,
                 unidadTemperatura: String? = nil,
@@ -523,7 +527,8 @@ public struct EstadoCaldera: Codable, Equatable, Sendable {
                 potenciaEscribible: Bool = false,
                 alarma: Bool? = nil, alarmaTexto: String? = nil,
                 circuitos: [ClimateCircuitState] = [],
-                medidasTecnicas: [MedidaTecnicaCaldera] = []) {
+                medidasTecnicas: [MedidaTecnicaCaldera] = [],
+                sinMapaConfirmado: Bool = false) {
         self.encendida = encendida
         self.estado = estado
         self.temperaturaActual = temperaturaActual
@@ -542,6 +547,7 @@ public struct EstadoCaldera: Codable, Equatable, Sendable {
         self.alarmaTexto = alarmaTexto
         self.circuitos = circuitos
         self.medidasTecnicas = medidasTecnicas
+        self.sinMapaConfirmado = sinMapaConfirmado
     }
 
     /// Si hay algo que enseñar: una caldera sin ninguna capacidad
@@ -552,6 +558,6 @@ public struct EstadoCaldera: Codable, Equatable, Sendable {
             || consigna != nil || modo != nil || !modos.isEmpty
             || potenciaCodigo != nil || alarma != nil
             || alarmaTexto != nil || !circuitos.isEmpty
-            || !medidasTecnicas.isEmpty
+            || !medidasTecnicas.isEmpty || sinMapaConfirmado
     }
 }
