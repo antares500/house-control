@@ -925,6 +925,7 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                 // otra (`control_child` resuelve por id). Gana la
                 // primera declarada; la vacía o duplicada no entra.
                 var childIDsVistos: Set<String> = []
+                var hijosVigentes: Set<String> = []
                 for childValue in list {
                     guard case .object(let child) = childValue,
                           let childID = child["device_id"]?.stringValue,
@@ -953,8 +954,17 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                     )
                     childRecord.raw["alias"] = child["nickname"] ?? .null
                     records[childRecord.id] = childRecord
+                    hijosVigentes.insert(childRecord.id)
                     devices.append(providerDevice(from: childRecord))
                 }
+                // Lista legible: el hijo que ya no declara la
+                // regleta/pasarela se retira; si quedara en
+                // `records` seguiría visible en la caché y
+                // accionable por id aunque ya no exista. Si la
+                // llamada falla o no trae array no se sabe y no
+                // se retira nada.
+                retirarHijosNoDeclarados(
+                    padreID: record.id, vigentes: hijosVigentes)
             }
             // Medición completa del enchufe: get_energy_usage se pide
             // también cuando ya consta la potencia pero falta tensión,
@@ -1014,6 +1024,7 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                 // siguiente sin id en el índice 1) no comparte
                 // registro con otra toma; gana el primero.
                 var childIDsVistos: Set<String> = []
+                var hijosVigentes: Set<String> = []
                 for (index, childValue) in children.enumerated() {
                     guard case .object(let child) = childValue else { continue }
                     if let declarado = child["id"]?.stringValue,
@@ -1036,10 +1047,32 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                         childID: childID
                     )
                     records[childRecord.id] = childRecord
+                    hijosVigentes.insert(childRecord.id)
                     devices.append(providerDevice(from: childRecord))
                 }
+                // Igual que en SMART: `children` legible manda y
+                // la toma que ya no declara se retira de
+                // registros y caché, no queda accionable.
+                retirarHijosNoDeclarados(
+                    padreID: record.id, vigentes: hijosVigentes)
             }
             return devices
+        }
+    }
+
+    /// Retira los hijos conocidos de un padre que su lista legible
+    /// ya no declara: ni en `records` (accionables por id en
+    /// `perform`) ni en la caché del listado. Solo se llama con
+    /// lista legible; un fallo de lectura no borra conocidos.
+    private func retirarHijosNoDeclarados(
+        padreID: String,
+        vigentes: Set<String>
+    ) {
+        records = records.filter {
+            $0.value.parentID != padreID || vigentes.contains($0.key)
+        }
+        cachedList.removeAll {
+            $0.parentID == padreID && !vigentes.contains($0.id)
         }
     }
 
