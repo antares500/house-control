@@ -2027,8 +2027,18 @@ public actor XiaomiProvider: DeviceProvider {
                     )))
                 }
             }
+            // Las acciones de cámara con control propio no se
+            // duplican como botón genérico: calibrar y HLS ya
+            // tienen su sitio, y mover/parar PTZ necesitan la
+            // operación como argumento, que el botón genérico
+            // enviaría vacío y la cámara rechazaría.
+            let accionesCamaraPropias: Set<String> = [
+                "ptz-calibrate", "start-hls-stream", "ptz-move",
+                "ptz-control", "camera-move", "move", "ptz-stop",
+            ]
             for action in spec.actions
-            where action.name != "ptz-calibrate" && action.name != "start-hls-stream" {
+            where !(esCamara
+                && accionesCamaraPropias.contains(action.name)) {
                 capabilities.append(.genericText(
                     code: action.code, value: action.name, writable: true
                 ))

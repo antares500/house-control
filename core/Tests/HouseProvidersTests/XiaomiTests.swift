@@ -680,6 +680,61 @@ final class XiaomiTests: XCTestCase {
         }
     }
 
+    /// Las acciones PTZ declaradas tienen control propio con su
+    /// operación como argumento: no se duplican como botón
+    /// genérico que las enviaría sin argumentos. El resto de
+    /// acciones declaradas sí sigue como botón.
+    func testAccionesPTZNoSeDuplicanGenericas() async throws {
+        let spec = """
+        {"type":"urn:camara-ptz","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:camera-control:00007820","properties":[
+            {"iid":2,"type":"urn:miot-spec-v2:property:ptz-camera:00000007","format":"bool","access":["read","notify"]}
+          ],"actions":[
+            {"iid":1,"type":"urn:miot-spec-v2:action:ptz-move:00000001"},
+            {"iid":2,"type":"urn:miot-spec-v2:action:ptz-stop:00000002"},
+            {"iid":3,"type":"urn:miot-spec-v2:action:ptz-calibrate:00000003"},
+            {"iid":4,"type":"urn:miot-spec-v2:action:start-hls-stream:00000004"},
+            {"iid":5,"type":"urn:miot-spec-v2:action:play-alarm:00000005"}
+          ]}
+        ]}
+        """
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, #"{"result":{"list":[{"did":"cam-ptz","name":"PTZ","model":"ejemplo.camera.1","spec_urn":"urn:camara-ptz"}]}}"#)
+            case "/miot-spec-v2/instance":
+                return (200, spec)
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[{"did":"cam-ptz","siid":2,"piid":2,"value":true}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "42", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"),
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_000_000)))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 1)
+        let genericas = devices[0].capabilities.compactMap {
+            capacidad -> String? in
+            if case .genericText(let code, _, _) = capacidad {
+                return code
+            }
+            return nil
+        }
+        XCTAssertEqual(genericas, ["action:2:5:play-alarm"])
+        XCTAssertTrue(devices[0].capabilities.contains {
+            if case .cameraControl(let control) = $0 {
+                return control.ptz?.presets.map(\.id) == ["calibrar"]
+            }
+            return false
+        })
+    }
+
     /// Historial completo de lo ya declarado, por las mismas vías
     /// documentadas: tensión y corriente del enchufe por
     /// estadísticas (antes solo potencia y consumo, aunque la
