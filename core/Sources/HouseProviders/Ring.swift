@@ -713,6 +713,11 @@ public actor RingProvider: DeviceProvider {
         }
         try await ensureConnected()
         let response = try await query(method: "GET", path: "/clients_api/dings/active")
+        // Parsear antes de tocar el estado: una respuesta ilegible
+        // (200 con objeto de error o no-JSON) no es «sin eventos»,
+        // no borra los conocidos y no consume el intervalo mínimo,
+        // para que el reintento pueda volver a pedir.
+        let eventos = try parseEvents(response.body)
         lastEventPollAt = clock.now()
         // `dings/active` es la foto del momento, no un historial: la
         // lista sustituye a la anterior para que una llamada ya
@@ -720,7 +725,7 @@ public actor RingProvider: DeviceProvider {
         // solo hubiera llegado por push y ya no conste activo sale
         // también; si sigue activo, la cuenta lo lista aquí.
         var seen = Set<String>()
-        lastEvents = parseEvents(response.body).filter {
+        lastEvents = eventos.filter {
             seen.insert($0.id).inserted
         }
         return lastEvents
@@ -761,7 +766,7 @@ public actor RingProvider: DeviceProvider {
             method: "GET",
             path: "/clients_api/doorbots/\(record.id)/history?limit=\(max(1, limit))"
         )
-        return parseEvents(response.body)
+        return try parseEvents(response.body)
     }
 
     /// Eventos de visita para la pantalla de familia, desde el historial.
@@ -817,10 +822,13 @@ public actor RingProvider: DeviceProvider {
         return nil
     }
 
-    private func parseEvents(_ body: Data) -> [RingEvent] {
+    /// Lista de eventos tal como la declara la cuenta. Un array
+    /// vacío legítimo es «sin eventos»; cualquier otra cosa (objeto
+    /// de error, no-JSON) es respuesta inválida, nunca vacío fingido.
+    private func parseEvents(_ body: Data) throws -> [RingEvent] {
         guard let value = try? JSONDecoder().decode(JSONValue.self, from: body),
               case .array(let items) = value
-        else { return [] }
+        else { throw RingError.respuestaInvalida }
         return items.compactMap { item in
             guard case .object(let raw) = item else { return nil }
             let id = raw["id"]?.numberValue.map { String(Int($0)) }

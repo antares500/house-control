@@ -763,6 +763,63 @@ final class RingTests: XCTestCase {
         }
     }
 
+    /// Un 200 ilegible (objeto de error o no-JSON) no es «sin
+    /// eventos»: lanza, no borra los conocidos ni consume el
+    /// intervalo de sondeo. Un `[]` legítimo sigue siendo vacío.
+    func testEventosIlegiblesNoSonSinEventos() async throws {
+        let reloj = RelojFalso()
+        var cuerpoActivo = #"[{"id":9001,"doorbot_id":101,"kind":"ding"}]"#
+        var cuerpoHistorial = #"{"error":"ilegible"}"#
+        let transporte = TransporteFalso { [self] _, url in
+            switch true {
+            case url.contains("oauth.ring.com"):
+                return respuesta(200, tokenJSON(refresco: "refresco-1"))
+            case url.hasSuffix("/clients_api/session"):
+                return respuesta(200, #"{"profile":{"id":1}}"#)
+            case url.hasSuffix("/clients_api/ring_devices"):
+                return respuesta(200, listadoJSON)
+            case url.hasSuffix("/clients_api/dings/active"):
+                return respuesta(200, cuerpoActivo)
+            case url.contains("/history"):
+                return respuesta(200, cuerpoHistorial)
+            default:
+                return respuesta(200, "{}")
+            }
+        }
+        let proveedor = hacerProveedor(transporte, reloj: reloj)
+        try await proveedor.login(username: "persona@ejemplo.es", password: "secreta")
+        _ = try await proveedor.discoverDevices()
+        let activos = try await proveedor.pollEvents()
+        XCTAssertEqual(activos.map(\.id), ["9001"])
+
+        // Historial ilegible: error, no vacío.
+        do {
+            _ = try await proveedor.history(deviceID: "101")
+            XCTFail("Historial ilegible debe lanzar")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .respuestaInvalida)
+        }
+        cuerpoHistorial = "[]"
+        let historialVacio = try await proveedor.history(deviceID: "101")
+        XCTAssertTrue(historialVacio.isEmpty)
+
+        // Sondeo ilegible tras el intervalo: lanza y el reintento
+        // inmediato vuelve a pedir red en vez de devolver vacío.
+        reloj.avanzar(61)
+        cuerpoActivo = "<html>no json</html>"
+        do {
+            _ = try await proveedor.pollEvents()
+            XCTFail("Sondeo ilegible debe lanzar")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .respuestaInvalida)
+        }
+        cuerpoActivo = "[]"
+        let antes = transporte.peticiones.count
+        let reintento = try await proveedor.pollEvents()
+        XCTAssertTrue(reintento.isEmpty)
+        XCTAssertGreaterThan(transporte.peticiones.count, antes)
+    }
+
     // MARK: - 429 con backoff
 
     func test429BloqueaSinReintentar() async throws {
