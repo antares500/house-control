@@ -51,3 +51,34 @@ recicla.
 - Versión en la guía y en la respuesta de inicialización MCP.
 - Dirección pública estable en Mac cuando haya túnel con nombre;
   mientras sea efímera, decirlo en pantalla sin fingir estabilidad.
+
+## Aclaración de Andres: la IA no encuentra la red
+
+«La IA no encuentra la red y no se conecta a la app, entiendo que
+porque no permite conexiones entrantes en la app» (2027-01-02).
+
+Diagnóstico: hoy el MCP de iOS escucha en la red local
+(`LoopbackHTTPServer` + dirección Wi-Fi) y exige que la IA esté en la
+misma red y que la app siga en primer plano; en segundo plano iOS
+suspende la app y no acepta entrantes de forma fiable, así que la IA
+del móvil no descubre ni alcanza el servidor. En Mac sí hay túnel
+saliente (Cloudflare), pero con dirección efímera por inicio.
+
+Solución fijada, vía principal saliente:
+
+1. **Conexión saliente desde la app** hacia un relay/túnel estable:
+   la app marca hacia fuera y mantiene el canal; la IA del móvil se
+   conecta a la dirección estable del relay, sin entrantes al
+   teléfono y sin depender de la Wi-Fi ni del primer plano para
+   descubrirla. La red local queda como alternativa secundaria.
+2. **Prompt y acceso estables y de larga duración**: la dirección
+   MCP y el prompt de conexión/configuración no cambian entre
+   inicios; el usuario decide cuándo reciclar prompt y acceso, nada
+   automático (ver arriba).
+3. **Estado visible en la app**: conectado, esperando o reciclado
+   por el usuario, con la dirección vigente y desde cuándo; si el
+   canal saliente cae, se reconecta solo sin cambiar la dirección
+   ni el prompt.
+4. Sin secretos en chat ni repo y sin pedir al usuario más que la
+   app oficial: encender el acceso y pegar la dirección una vez en
+   su IA.
