@@ -1323,6 +1323,34 @@ public actor SmartThingsProvider: DeviceProvider {
         }
     }
 
+    /// Confirmación de un comando de cámara (`startStream`/`take`):
+    /// como en `perform`, solo un `COMPLETED`/`ACCEPTED` explícito
+    /// vale. Antes bastaba con que ningún resultado dijera `FAILED`,
+    /// así que una respuesta sin `results`, vacía o ilegible se daba
+    /// por buena y la URL o la foto anteriores se enseñaban como si
+    /// la cámara acabara de responder.
+    private static func confirmarComandoCamara(
+        _ json: [String: JSONValue],
+        alRechazar: SmartThingsError
+    ) throws {
+        var confirmado = false
+        for result in Self.array(json["results"]) ?? [] {
+            guard case .object(let fields) = result else { continue }
+            switch fields["status"]?.stringValue?.uppercased() {
+            case "COMPLETED", "ACCEPTED":
+                confirmado = true
+            case "FAILED":
+                throw alRechazar
+            default:
+                break
+            }
+        }
+        if !confirmado {
+            throw SmartThingsError.accionNoDisponible(
+                "sin confirmación de Samsung")
+        }
+    }
+
     public func videoURL(for deviceID: String) async throws -> URL? {
         try await ensureSession()
         if devices[deviceID] == nil {
@@ -1354,12 +1382,8 @@ public actor SmartThingsProvider: DeviceProvider {
         )
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let json = try await sendJSON(request, countQuota: true)
-        for result in Self.array(json["results"]) ?? [] {
-            if case .object(let fields) = result,
-               fields["status"]?.stringValue?.uppercased() == "FAILED" {
-                throw SmartThingsError.videoNoDisponible
-            }
-        }
+        try Self.confirmarComandoCamara(
+            json, alRechazar: .videoNoDisponible)
         try await loadStatus(into: &device)
         devices[deviceID] = device
         guard let url = device.videoURL else {
@@ -1403,14 +1427,10 @@ public actor SmartThingsProvider: DeviceProvider {
         )
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let json = try await sendJSON(request, countQuota: true)
-        for result in Self.array(json["results"]) ?? [] {
-            if case .object(let fields) = result,
-               fields["status"]?.stringValue?.uppercased() == "FAILED" {
-                throw SmartThingsError.accionNoDisponible(
-                    "la cámara rechazó la captura de instantánea"
-                )
-            }
-        }
+        try Self.confirmarComandoCamara(
+            json,
+            alRechazar: .accionNoDisponible(
+                "la cámara rechazó la captura de instantánea"))
         try await loadStatus(into: &device)
         devices[deviceID] = device
         // El atributo `image` declara su valor como URL; según el

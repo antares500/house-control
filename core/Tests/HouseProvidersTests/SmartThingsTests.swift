@@ -1221,4 +1221,82 @@ final class SmartThingsTests: XCTestCase {
         } catch SmartThingsError.accionNoDisponible {
         }
     }
+
+    /// Cámara sin confirmación: `startStream`/`take` con respuesta
+    /// sin `results`, vacía o desconocida no son éxito, aunque el
+    /// estado traiga una URL o una foto anteriores que enseñar.
+    func testCamaraSinConfirmacionNoEsExito() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = ["{\"items\":[]}"]
+        transporte.respuestas["GET /v1/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"camara-1","label":"Cámara",
+               "components":[{"id":"main","capabilities":[
+                 {"id":"videoStream"},{"id":"imageCapture"}]}]}
+            ]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/camara-1/status"] = [
+            // Descubrimiento: sin directo, con foto anterior.
+            """
+            {"components":{"main":{
+              "videoStream":{"stream":{"value":null}},
+              "imageCapture":{"image":{"value":
+                "https://ejemplo.invalid/anterior.jpg"}}
+            }}}
+            """,
+            // Tras `startStream` confirmado: directo declarado.
+            """
+            {"components":{"main":{
+              "videoStream":{"stream":{"value":
+                {"OutHomeURL":"https://ejemplo.invalid/directo.m3u8"}}},
+              "imageCapture":{"image":{"value":null}}
+            }}}
+            """,
+            // Tras `take` confirmado: sin imagen que descargar.
+            """
+            {"components":{"main":{
+              "videoStream":{"stream":{"value":null}},
+              "imageCapture":{"image":{"value":null}}
+            }}}
+            """
+        ]
+        transporte.respuestas["POST /v1/devices/camara-1/commands"] = [
+            "{}",
+            "{\"results\":[]}",
+            "{\"results\":[{\"status\":\"COMPLETED\"}]}",
+            "{\"results\":[{\"status\":\"DESCONOCIDO\"}]}",
+            "{\"results\":[{\"status\":\"COMPLETED\"}]}"
+        ]
+        let provider = proveedor(
+            transporte: transporte, sesion: sesion(expiraEn: 3600))
+        _ = try await provider.discoverDevices()
+        for _ in 0..<2 {
+            do {
+                _ = try await provider.videoURL(for: "camara-1")
+                XCTFail("debía lanzar sin confirmación de startStream")
+            } catch SmartThingsError.accionNoDisponible {
+            }
+        }
+        let directo = try await provider.videoURL(for: "camara-1")
+        XCTAssertEqual(
+            directo?.absoluteString,
+            "https://ejemplo.invalid/directo.m3u8")
+        do {
+            _ = try await provider.snapshotImage(deviceID: "camara-1")
+            XCTFail("debía lanzar sin confirmación de take")
+        } catch SmartThingsError.accionNoDisponible(let detalle) {
+            XCTAssertEqual(detalle, "sin confirmación de Samsung")
+        }
+        // Confirmado el `take`, el fallo ya es otro: no hay imagen.
+        do {
+            _ = try await provider.snapshotImage(deviceID: "camara-1")
+            XCTFail("debía lanzar sin instantánea descargable")
+        } catch SmartThingsError.accionNoDisponible(let detalle) {
+            XCTAssertEqual(
+                detalle,
+                "la cuenta no devolvió una instantánea descargable")
+        }
+    }
 }
