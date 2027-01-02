@@ -1179,4 +1179,37 @@ extension FamiliasTests {
         ])
         XCTAssertTrue(puerta.sensores.allSatisfy { $0.valor == nil })
     }
+
+    /// Dos contactos declarados (segundo endpoint Aqara): el
+    /// segundo no desaparece; queda visible como extra con su
+    /// código y su estado. Si el primero no trae estado y el
+    /// segundo sí, manda el que lo trae y el primero queda extra
+    /// «sin dato», igual que humedad y batería duplicadas.
+    func testSegundoContactoNoSePierde() {
+        let puerta = dispositivo(.aqara, nombre: "Puerta",
+                                 capacidades: [
+            .genericBool(code: "1:Contact:ContactSensorState",
+                         value: true, writable: false),
+            .genericBool(code: "2:Contact:ContactSensorState",
+                         value: false, writable: false),
+        ]).perfil
+        XCTAssertEqual(puerta.contactoAbierta, false)
+        XCTAssertEqual(puerta.contactosExtra.count, 1)
+        XCTAssertEqual(puerta.contactosExtra.first?.codigo,
+                       "2:Contact:ContactSensorState")
+        XCTAssertEqual(puerta.contactosExtra.first?.abierta, true)
+        XCTAssertTrue(puerta.genericos.isEmpty)
+
+        let sinDato = dispositivo(.aqara, nombre: "Ventana",
+                                  capacidades: [
+            .genericBool(code: "1:Contact:ContactSensorState",
+                         value: nil, writable: false),
+            .genericBool(code: "2:Contact:ContactSensorState",
+                         value: false, writable: false),
+        ]).perfil
+        XCTAssertEqual(sinDato.contactoAbierta, true)
+        XCTAssertEqual(sinDato.contactosExtra.first?.codigo,
+                       "1:Contact:ContactSensorState")
+        XCTAssertNil(sinDato.contactosExtra.first?.abierta ?? nil)
+    }
 }

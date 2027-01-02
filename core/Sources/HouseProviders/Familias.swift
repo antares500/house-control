@@ -513,6 +513,13 @@ public struct PerfilDispositivo: Equatable, Sendable {
     /// Abierta o cerrada según el contacto declarado; nil sin
     /// estado que conste. Nunca sale de un código sin polaridad.
     public let contactoAbierta: Bool?
+    /// Contactos de puerta/ventana declarados además del principal
+    /// (segundo endpoint Aqara, segundo componente SmartThings…):
+    /// quedan visibles con su código y su estado, no se pierden
+    /// por no ser el primero. El principal es el primero con
+    /// estado que conste; si el primero no trae estado y otro sí,
+    /// manda el que lo trae y el primero queda aquí «sin dato».
+    public let contactosExtra: [(codigo: String, abierta: Bool?)]
     /// Fecha de la última lectura si el proveedor la declara en
     /// `raw` (`ultimaLectura` en ISO 8601 o `ultima_lectura` en
     /// epoch en segundos, las dos claves que ya usan las vistas);
@@ -560,8 +567,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
         var genericos: [Capability] = []
         var historiales: [(String, String?)] = []
         var sensores: [(String, Double?, String?)] = []
-        var contactoDeclarado = false
-        var contactoAbierta: Bool?
+        var contactos: [(String, Bool?)] = []
         var capacidadesExtra: [CapacidadExtra] = []
         // Controles de cámara que llegan como genéricos con su
         // código declarado (grabación, patrulla, sensibilidades,
@@ -759,11 +765,13 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 // no como medida «1 contacto» entre los sensores.
                 if familiaDispositivo == .sensor,
                    ContactoPuertaVentana.esCodigo(codigo) {
-                    contactoDeclarado = true
-                    if contactoAbierta == nil, let valor {
-                        contactoAbierta = ContactoPuertaVentana.abierta(
-                            codigo: codigo, valorNumerico: valor)
-                    }
+                    // Todos los contactos declarados se conservan:
+                    // el principal y los extra se reparten al final,
+                    // sin que el segundo desaparezca.
+                    contactos.append((codigo, valor.flatMap {
+                        ContactoPuertaVentana.abierta(
+                            codigo: codigo, valorNumerico: $0)
+                    }))
                 } else {
                     sensores.append((codigo, valor, unidad))
                 }
@@ -936,11 +944,10 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 // SmartThings): estado del supercomponente, no un
                 // control más en «Más controles». Escribible no
                 // entra: eso ya no es un sensor que informa.
-                contactoDeclarado = true
-                if contactoAbierta == nil, let valor {
-                    contactoAbierta = ContactoPuertaVentana.abierta(
-                        codigo: codigo, valor: valor)
-                }
+                contactos.append((codigo, valor.flatMap {
+                    ContactoPuertaVentana.abierta(
+                        codigo: codigo, valor: $0)
+                }))
             case .genericNumber(let codigo, let valor, _, let unidad,
                                 let escribible)
                 where !escribible
@@ -1223,8 +1230,20 @@ public struct PerfilDispositivo: Equatable, Sendable {
         }
         self.sensores = sensores
         self.capacidadesExtra = capacidadesExtra
+        // Contacto principal: el primero con estado que conste; sin
+        // ninguno con estado, el primero declarado («sin dato»).
+        // El resto queda visible como extra con su código.
+        let indiceContactoPrincipal = contactos.firstIndex {
+            $0.1 != nil
+        } ?? (contactos.isEmpty ? nil : 0)
+        let contactoDeclarado = indiceContactoPrincipal != nil
         self.contactoDeclarado = contactoDeclarado
-        self.contactoAbierta = contactoAbierta
+        self.contactoAbierta = indiceContactoPrincipal.map {
+            contactos[$0].1
+        } ?? nil
+        self.contactosExtra = contactos.enumerated()
+            .filter { $0.offset != indiceContactoPrincipal }
+            .map { (codigo: $0.element.0, abierta: $0.element.1) }
         // Una sola lectura de la fecha declarada para todo el
         // perfil: la ficha, el actual en su sitio del 3D y las
         // secciones de cámara/caldera dicen la misma hora.

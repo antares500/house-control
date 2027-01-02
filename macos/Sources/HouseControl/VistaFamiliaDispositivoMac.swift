@@ -1929,6 +1929,18 @@ struct VistaFamiliaDispositivoMac: View {
                         valor: perfil.contactoAbierta.map {
                             $0 ? "abierta" : "cerrada"
                         } ?? "sin dato")
+                    // Contactos declarados además del principal
+                    // (segundo endpoint/componente): visibles con
+                    // su código, no se pierden por no ser el
+                    // primero.
+                    ForEach(Array(perfil.contactosExtra.enumerated()),
+                            id: \.offset) { _, contacto in
+                        filaDato(
+                            titulo: "Puerta / ventana (\(contacto.codigo))",
+                            valor: contacto.abierta.map {
+                                $0 ? "abierta" : "cerrada"
+                            } ?? "sin dato")
+                    }
                 }
                 // Sin repetir la temperatura que la sección Clima
                 // ya enseña en un aire sin termostato tipado.
