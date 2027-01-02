@@ -996,6 +996,90 @@ final class XiaomiTests: XCTestCase {
         }
     }
 
+
+    /// Ventilador suelto desde lo declarado: servicio `fan` con
+    /// `fan-level` numérico y rango entra como familia ventilador
+    /// con velocidad; enumerado o sin rango queda genérico, sin
+    /// velocidad inventada.
+    func testVentiladorDesdeEspecificacion() async throws {
+        let fanSpec = """
+        {"type":"urn:ventilador","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:fan:00007801","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:on:00000006","format":"bool","access":["read","write","notify"]},
+            {"iid":2,"type":"urn:miot-spec-v2:property:fan-level:00000021","format":"uint8","access":["read","write","notify"],"unit":"percentage","value-range":{"min":1,"max":100,"step":1}}
+          ],"actions":[]}
+        ]}
+        """
+        let fanEnumSpec = """
+        {"type":"urn:ventilador2","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:fan:00007801","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:on:00000006","format":"bool","access":["read","write","notify"]},
+            {"iid":2,"type":"urn:miot-spec-v2:property:fan-level:00000021","format":"uint8","access":["read","write","notify"],"value-list":[{"value":1,"description":"Low"},{"value":2,"description":"High"}]}
+          ],"actions":[]}
+        ]}
+        """
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, #"{"result":{"list":[{"did":"fan-1","name":"Ventilador salón","model":"ejemplo.fan.1","spec_urn":"urn:ventilador"},{"did":"fan-2","name":"Ventilador estudio","model":"ejemplo.fan.2","spec_urn":"urn:ventilador2"}]}}"#)
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                return (200, query.contains("ventilador2")
+                    ? fanEnumSpec : fanSpec)
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[{"did":"fan-1","siid":2,"piid":1,"value":true},{"did":"fan-1","siid":2,"piid":2,"value":40},{"did":"fan-2","siid":2,"piid":1,"value":false},{"did":"fan-2","siid":2,"piid":2,"value":2}]}"#)
+            case "/app/miotspec/prop/set":
+                return (200, #"{"result":[{"code":0}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "1", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"),
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_000_000)))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 2)
+        XCTAssertEqual(devices[0].familia, .ventilador)
+        XCTAssertTrue(devices[0].capabilities.contains {
+            $0 == .fan(isOn: true, speed: 40, speedRange: 1...100)
+        })
+        // Enumerado: sin capacidad ventilador numérica inventada.
+        XCTAssertFalse(devices[1].capabilities.contains {
+            if case .fan = $0 { return true }
+            return false
+        })
+        try await provider.perform(
+            .setFanSpeed(60), on: "de|fan-1")
+        try await provider.perform(
+            .setFanPower(isOn: false), on: "de|fan-1")
+        let cuerpos = transport.requests
+            .filter { $0.url?.path == "/app/miotspec/prop/set" }
+            .map {
+                ($0.httpBody.flatMap {
+                    String(data: $0, encoding: .utf8)
+                } ?? "").removingPercentEncoding ?? ""
+            }
+        XCTAssertEqual(cuerpos.count, 2)
+        XCTAssertTrue(cuerpos[0].contains("\"piid\":2"), cuerpos[0])
+        XCTAssertTrue(cuerpos[0].contains("\"value\":60"), cuerpos[0])
+        XCTAssertTrue(cuerpos[1].contains("\"piid\":1"), cuerpos[1])
+        // Fuera del rango declarado no se escribe.
+        do {
+            try await provider.perform(
+                .setFanSpeed(140), on: "de|fan-1")
+            XCTFail("fuera de rango no debe escribir")
+        } catch {
+            XCTAssertEqual(
+                transport.requests.filter {
+                    $0.url?.path == "/app/miotspec/prop/set"
+                }.count, 2)
+        }
+    }
+
     /// El refresco agrupa por región en lotes de 50 parámetros:
     /// 30 luces con 2 propiedades legibles son 60 parámetros y
     /// salen en 2 peticiones `prop/get`, no en 30. La respuesta

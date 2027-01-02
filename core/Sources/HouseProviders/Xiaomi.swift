@@ -1304,6 +1304,28 @@ public actor XiaomiProvider: DeviceProvider {
             }
             try await write(device: device, spec: spec,
                             code: property.code, value: .number(value))
+        case .setFanPower(let isOn):
+            guard let property = spec.properties.first(where: {
+                $0.name == "on" && $0.writable
+                    && Self.esServicioVentilador($0.servicio)
+            }) else {
+                throw XiaomiError.accionNoDisponible("on de ventilador")
+            }
+            try await write(device: device, spec: spec,
+                            code: property.code, value: .bool(isOn))
+        case .setFanSpeed(let value):
+            // Solo velocidad numérica declarada con rango; un
+            // `fan-level` enumerado se elige por su selector
+            // genérico, no por un número inventado.
+            guard let property = spec.properties.first(where: {
+                $0.name == "fan-level" && $0.writable
+                    && Self.esServicioVentilador($0.servicio)
+                    && $0.valueList.isEmpty
+            }) else {
+                throw XiaomiError.accionNoDisponible("fan-level")
+            }
+            try await write(device: device, spec: spec,
+                            code: property.code, value: .number(value))
         case .genericBool(let code, let value):
             try await write(device: device, spec: spec, code: code, value: .bool(value))
         case .genericNumber(let code, let value):
@@ -1917,6 +1939,7 @@ public actor XiaomiProvider: DeviceProvider {
             var consumidasCodigo: Set<String> = []
             var capacidadClima: Capability?
             var capacidadPersiana: Capability?
+            var capacidadVentilador: Capability?
             let consigna = spec.properties.first {
                 $0.name == "target-temperature"
                     && Self.esServicioClima($0.servicio)
@@ -1981,6 +2004,30 @@ public actor XiaomiProvider: DeviceProvider {
                     consumidasCodigo.insert(actualPersiana.code)
                 }
             }
+            // Ventilador suelto como tipo de familia: servicio
+            // `fan` con `fan-level` numérico y rango declarado.
+            // Si `fan-level` es enumerado (niveles con etiqueta,
+            // como el del aire acondicionado) no se convierte en
+            // velocidad numérica inventada: queda genérico con
+            // sus opciones. Sin rango tampoco hay deslizador.
+            if capacidadClima == nil,
+               let nivel = spec.properties.first(where: {
+                   $0.name == "fan-level"
+                       && Self.esServicioVentilador($0.servicio)
+                       && $0.valueList.isEmpty
+                       && $0.format != "bool" && $0.format != "string"
+               }), let minimo = nivel.minValue,
+               let maximo = nivel.maxValue, minimo < maximo {
+                let encendido = spec.properties.first {
+                    $0.name == "on"
+                        && Self.esServicioVentilador($0.servicio)
+                }?.value?.boolValue
+                capacidadVentilador = .fan(
+                    isOn: encendido,
+                    speed: nivel.value?.numberValue,
+                    speedRange: minimo...maximo)
+                consumidasCodigo.insert(nivel.code)
+            }
             for property in spec.properties
             where !consumidas.contains(property.name)
                 && !consumidasCodigo.contains(property.code) {
@@ -1989,6 +2036,9 @@ public actor XiaomiProvider: DeviceProvider {
             if let capacidadClima { capabilities.append(capacidadClima) }
             if let capacidadPersiana {
                 capabilities.append(capacidadPersiana)
+            }
+            if let capacidadVentilador {
+                capabilities.append(capacidadVentilador)
             }
             if esCamara {
                 func boolProp(_ nombre: String) -> Bool? {
@@ -2261,6 +2311,13 @@ public actor XiaomiProvider: DeviceProvider {
         servicio.contains("air-conditioner")
             || servicio.contains("thermostat")
             || servicio.contains("climate")
+    }
+
+    /// Servicio MIoT de ventilador suelto. El `fan-level` del
+    /// servicio de clima no entra: ese es el ventilador del aire
+    /// y lo agrupa el perfil en Clima.
+    static func esServicioVentilador(_ servicio: String) -> Bool {
+        servicio.contains("fan") && !esServicioClima(servicio)
     }
 
     /// Servicio MIoT de persiana/cortina, con el mismo criterio.
