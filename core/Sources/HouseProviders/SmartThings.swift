@@ -1688,16 +1688,23 @@ public actor SmartThingsProvider: DeviceProvider {
                         code: code("level"), range: 0...100, value: number("level")
                     ))
                 case "colorTemperature":
-                    capabilities.append(.colorTemperature(
-                        code: code("colorTemperature"),
-                        // Rango de la definición oficial si se pudo
-                        // pedir; el impuesto solo como respaldo.
-                        range: rangoDeclarado(
-                            "colorTemperature",
-                            atributo: "colorTemperature", en: comp)
-                            ?? 2200...6500,
-                        value: number("colorTemperature")
-                    ))
+                    // Solo con el rango de la definición oficial
+                    // si se pudo pedir; sin rango declarado no se
+                    // impone 2200...6500 y queda genérico sin
+                    // deslizador, en solo lectura.
+                    if let rango = rangoDeclarado(
+                        "colorTemperature",
+                        atributo: "colorTemperature", en: comp) {
+                        capabilities.append(.colorTemperature(
+                            code: code("colorTemperature"),
+                            range: rango,
+                            value: number("colorTemperature")))
+                    } else {
+                        capabilities.append(.genericNumber(
+                            code: code("colorTemperature"),
+                            value: number("colorTemperature"),
+                            range: nil, unit: nil, writable: false))
+                    }
                 case "colorControl":
                     // Valor unificado en #RRGGBB, como el resto de marcas,
                     // para que el selector arranque en el color actual.
@@ -1827,9 +1834,10 @@ public actor SmartThingsProvider: DeviceProvider {
                 case "fanSpeed":
                     capabilities.append(.fan(
                         isOn: nil, speed: number("fanSpeed"),
+                        // Sin rango declarado, sin deslizador:
+                        // no se impone 0...4.
                         speedRange: rangoDeclarado(
                             "fanSpeed", atributo: "fanSpeed", en: comp)
-                            ?? 0...4
                     ))
                 case "videoCamera", "videoStream", "imageCapture":
                     if !capabilities.contains(where: {
@@ -1867,8 +1875,7 @@ public actor SmartThingsProvider: DeviceProvider {
                                 atributo: "heatingSetpoint", en: comp)
                                 ?? rangoDeclarado(
                                     "thermostatCoolingSetpoint",
-                                    atributo: "coolingSetpoint", en: comp)
-                                ?? 5...35,
+                                    atributo: "coolingSetpoint", en: comp),
                             mode: text("thermostatMode")
                                 ?? device.status[comp.id]?["thermostatMode"]?[
                                     "thermostatMode"

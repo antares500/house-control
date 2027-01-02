@@ -152,17 +152,21 @@ public enum ProviderCapabilityMapper {
             case "switch", "switch_led", "switch_power":
                 result.append(.power(code: code, channel: nil, isOn: bool))
             case "bright_value", "bright_value_v2", "brightness":
-                result.append(.brightness(
-                    code: code,
-                    range: descriptor.scaledRange ?? 0...100,
-                    value: number
-                ))
+                // Sin rango declarado no se impone 0...100: queda
+                // genérico sin deslizador, dato legible tal cual.
+                if let rango = descriptor.scaledRange {
+                    result.append(.brightness(
+                        code: code, range: rango, value: number))
+                } else {
+                    result.append(genericCapability(for: descriptor))
+                }
             case "temp_value", "temp_value_v2", "colour_temp", "color_temp":
-                result.append(.colorTemperature(
-                    code: code,
-                    range: descriptor.scaledRange ?? 0...100,
-                    value: number
-                ))
+                if let rango = descriptor.scaledRange {
+                    result.append(.colorTemperature(
+                        code: code, range: rango, value: number))
+                } else {
+                    result.append(genericCapability(for: descriptor))
+                }
             case "colour_data", "colour_data_v2", "color_data":
                 result.append(.color(code: code, value: text))
             // Energía: la unidad es solo la declarada por el punto de
@@ -229,12 +233,13 @@ public enum ProviderCapabilityMapper {
                     code: code, isLocked: bool, writable: descriptor.writable
                 ))
             case "percent_control", "position", "curtain_position", "cover_position":
-                result.append(.cover(
-                    code: code,
-                    position: number,
-                    range: descriptor.scaledRange ?? 0...100,
-                    writable: descriptor.writable
-                ))
+                if let rango = descriptor.scaledRange {
+                    result.append(.cover(
+                        code: code, position: number, range: rango,
+                        writable: descriptor.writable))
+                } else {
+                    result.append(genericCapability(for: descriptor))
+                }
             case "switch_fan", "fan_power":
                 if fanIndex == nil { fanIndex = result.count }
                 fan.isOn = bool
