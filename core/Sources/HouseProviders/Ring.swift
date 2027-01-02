@@ -424,8 +424,7 @@ public actor RingProvider: DeviceProvider {
         var capabilities: [Capability] = []
 
         let isVideoFamily = ["doorbots", "authorized_doorbots", "stickup_cams"].contains(family)
-        let isIntercom = kind?.hasPrefix("intercom_handset") == true
-            || settings["intercom_settings"] != nil
+        let isIntercom = esIntercom(kind: kind, settings: settings)
         if isVideoFamily || kind == "intercom_handset_video" {
             capabilities.append(.camera(
                 privacy: nil,
@@ -1089,9 +1088,10 @@ public actor RingProvider: DeviceProvider {
     }
 
     private func openIntercom(record: RingDeviceRecord) async throws {
-        let isIntercom = record.kind?.hasPrefix("intercom_handset") == true
-            || objectValue(record.raw["settings"])["intercom_settings"] != nil
-        guard isIntercom else {
+        guard esIntercom(
+            kind: record.kind,
+            settings: objectValue(record.raw["settings"])
+        ) else {
             throw RingError.accionNoDisponible("este dispositivo no es un intercom que abra puerta")
         }
         let payload: [String: JSONValue] = [
@@ -1239,5 +1239,20 @@ public actor RingProvider: DeviceProvider {
     private func objectValue(_ value: JSONValue?) -> [String: JSONValue] {
         guard let value, case .object(let object) = value else { return [:] }
         return object
+    }
+
+    /// Intercom que abre puerta: lo declara el `kind` de
+    /// auricular o un `settings.intercom_settings` que sea un
+    /// objeto de ajustes. La clave presente sin objeto
+    /// (`null`, `false`, texto vacío) no declara nada: antes
+    /// bastaba su presencia para ofrecer «Abrir puerta» en
+    /// cualquier cámara y enviar `unlock_door` igual.
+    private func esIntercom(
+        kind: String?, settings: [String: JSONValue]
+    ) -> Bool {
+        if kind?.hasPrefix("intercom_handset") == true { return true }
+        guard let ajustes = settings["intercom_settings"],
+              case .object = ajustes else { return false }
+        return true
     }
 }

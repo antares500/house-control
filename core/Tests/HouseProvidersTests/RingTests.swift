@@ -817,4 +817,73 @@ final class RingTests: XCTestCase {
         XCTAssertEqual(actual?.hardwareID, "hardware-estable-de-prueba")
     }
 
+    /// `intercom_settings` presente sin objeto (`null`,
+    /// `false`, texto vacío) no declara un intercom: no se
+    /// ofrece abrir la puerta ni se envía `unlock_door`. Con
+    /// objeto de ajustes sí, como en el listado completo.
+    func testIntercomSinObjetoNoAbrePuerta() async throws {
+        let listado = """
+        {"stickup_cams": [
+          {"id": 201, "description": "Jardín", "kind": "hp_cam_v1",
+           "settings": {"motion_detection_enabled": true,
+                        "intercom_settings": null}},
+          {"id": 202, "description": "Garaje", "kind": "hp_cam_v1",
+           "settings": {"motion_detection_enabled": true,
+                        "intercom_settings": false}},
+          {"id": 203, "description": "Patio", "kind": "hp_cam_v1",
+           "settings": {"motion_detection_enabled": true,
+                        "intercom_settings": ""}},
+          {"id": 204, "description": "Portero", "kind": "hp_cam_v1",
+           "settings": {"motion_detection_enabled": true,
+                        "intercom_settings": {"config": "{}"}}}
+        ]}
+        """
+        let transporte = TransporteFalso { [self] _, url in
+            switch true {
+            case url.contains("oauth.ring.com"):
+                return respuesta(200, tokenJSON(refresco: "refresco-1"))
+            case url.hasSuffix("/clients_api/ring_devices"):
+                return respuesta(200, listado)
+            case url.contains("/device_rpc"):
+                return respuesta(200, #"{"result":{"code":0}}"#)
+            default:
+                return respuesta(200, "{}")
+            }
+        }
+        let proveedor = hacerProveedor(transporte)
+        try await proveedor.login(
+            username: "persona@ejemplo.es", password: "secreta")
+        let dispositivos = try await proveedor.discoverDevices()
+        for id in ["201", "202", "203"] {
+            let camara = try XCTUnwrap(
+                dispositivos.first { $0.id == id })
+            XCTAssertFalse(camara.capabilities.contains {
+                $0.code == "ring_intercom_open"
+            }, "Sin objeto no hay apertura en \(id)")
+            do {
+                try await proveedor.perform(
+                    .setLock(isLocked: false), on: id)
+                XCTFail("Debía rechazar la apertura en \(id)")
+            } catch let error as RingError {
+                guard case .accionNoDisponible = error else {
+                    return XCTFail("Error inesperado: \(error)")
+                }
+            }
+        }
+        XCTAssertFalse(transporte.peticiones.contains {
+            $0.url.contains("/device_rpc")
+        })
+        // Con objeto declarado sigue ofreciéndose y abriendo.
+        let portero = try XCTUnwrap(
+            dispositivos.first { $0.id == "204" })
+        XCTAssertTrue(portero.capabilities.contains(
+            .lock(code: "ring_intercom_open",
+                  isLocked: nil, writable: true)))
+        try await proveedor.perform(.setLock(isLocked: false), on: "204")
+        XCTAssertTrue(transporte.peticiones.contains {
+            $0.url.contains("/commands/v1/devices/204/device_rpc")
+                && $0.cuerpo.contains("unlock_door")
+        })
+    }
+
 }
