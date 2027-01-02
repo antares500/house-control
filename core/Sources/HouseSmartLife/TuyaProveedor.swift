@@ -573,13 +573,20 @@ public final class ProveedorTuya: DeviceProvider {
         return porCodigo.values.sorted { $0.code < $1.code }
     }
 
+    /// Códigos semánticos estándar escribibles sin especificación
+    /// (proyecto cloud): solo booleanos y códigos cuyo valor no hay
+    /// que inventar. Las sensibilidades de cámara
+    /// (`motion_sensitivity`, `decibel_sensitivity`) no entran: son
+    /// enumerados y sin valores declarados quedan en solo lectura
+    /// legible, sin ofrecer un rango supuesto.
     private static let codigosEscribiblesConocidos: Set<String> = [
         "switch", "switch_led", "switch_power", "bright_value",
         "bright_value_v2", "temp_value", "temp_value_v2", "colour_data",
         "colour_data_v2", "work_mode", "temp_set", "mode",
         "fan_speed_enum", "windspeed", "switch_fan", "basic_private",
         "basic_nightvision", "motion_switch", "record_switch",
-        "basic_flip", "basic_indicator", "ptz_control", "ptz_stop",
+        "basic_flip", "basic_indicator", "decibel_switch",
+        "ptz_control", "ptz_stop",
         "ptz_calibration", "cruise_switch", "motion_tracking",
         "zoom_control", "zoom_stop", "ptz_preset",
         "percent_control", "position", "switch_lock", "power_go",

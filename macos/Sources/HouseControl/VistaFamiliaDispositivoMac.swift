@@ -1954,6 +1954,14 @@ struct VistaFamiliaDispositivoMac: View {
             || codigo == "basic_flip" || codigo == "basic_indicator" {
             return true
         }
+        // Detección de la cámara (sonido y sensibilidades de
+        // movimiento y sonido): cambiarla decide qué avisos llegan,
+        // así que confirma como el resto de interruptores de cámara.
+        if codigo == "decibel_switch"
+            || codigo == "motion_sensitivity"
+            || codigo == "decibel_sensitivity" {
+            return true
+        }
         // Qué hace el enchufe al volver la corriente decide si algo
         // se enciende solo tras un corte: confirma antes de cambiarlo.
         if codigo == "relay_status" { return true }
@@ -2019,6 +2027,12 @@ struct VistaFamiliaDispositivoMac: View {
         case "cruise_switch": return "Patrulla de la cámara"
         case "basic_flip": return "Girar la imagen de la cámara"
         case "basic_indicator": return "LED de estado de la cámara"
+        case "decibel_switch":
+            return "Detección de sonido de la cámara"
+        case "motion_sensitivity":
+            return "Sensibilidad de detección de movimiento"
+        case "decibel_sensitivity":
+            return "Sensibilidad de detección de sonido"
         case "relay_status": return "Al volver la corriente"
         // Cámara y enchufe Xiaomi (MIoT): títulos legibles de lo
         // declarado que queda genérico; el código enviado y las
@@ -2104,6 +2118,11 @@ struct VistaFamiliaDispositivoMac: View {
     /// `on`/`off`/`memory`— y solo se ofrecen los valores que cada
     /// dispositivo declara: sin declaración escribible queda en
     /// solo lectura con su estado legible, sin inventar el resto.
+    /// Las sensibilidades de cámara Tuya declaran sus valores como
+    /// «0»/«1»/«2» (movimiento: baja/media/alta) y «0»/«1» (sonido:
+    /// baja/alta) en el conjunto estándar de cámara; solo se ofrecen
+    /// los que cada dispositivo declara y un valor no conocido se
+    /// enseña tal cual, sin traducir el que se envía.
     private func etiquetaValorGenerico(
         codigo: String, valor: String
     ) -> String {
@@ -2111,6 +2130,21 @@ struct VistaFamiliaDispositivoMac: View {
             switch valor {
             case "ding": return "Sonido de timbre"
             case "motion": return "Sonido de movimiento"
+            default: return valor
+            }
+        }
+        if codigo == "motion_sensitivity" {
+            switch valor {
+            case "0": return "Baja"
+            case "1": return "Media"
+            case "2": return "Alta"
+            default: return valor
+            }
+        }
+        if codigo == "decibel_sensitivity" {
+            switch valor {
+            case "0": return "Baja"
+            case "1": return "Alta"
             default: return valor
             }
         }

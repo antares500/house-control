@@ -189,4 +189,65 @@ final class TuyaProveedorTests: XCTestCase {
         XCTAssertEqual(
             descriptores.first { $0.code == "switch_1" }?.writable, true)
     }
+
+    /// Detección de cámara: sonido escribible como código semántico
+    /// conocido; sensibilidades solo con valores declarados, sin
+    /// rango supuesto cuando no hay especificación.
+    func testDeteccionCamara() throws {
+        let listado: [[String: Any]] = [[
+            "id": "camara-1", "name": "Cámara", "category": "sp",
+            "online": true,
+            "status": [
+                punto("motion_switch", true),
+                punto("motion_sensitivity", "1"),
+                punto("decibel_switch", false),
+                punto("decibel_sensitivity", "0"),
+            ],
+        ]]
+        let camara = ProveedorTuya.dispositivos(
+            desde: listado, estados: [:])[0]
+        XCTAssertTrue(camara.capabilities.contains {
+            if case .genericBool(let codigo, let valor, let escribible) = $0 {
+                return codigo == "decibel_switch" && valor == false
+                    && escribible
+            }
+            return false
+        })
+        // Sin especificación no se inventan los valores del
+        // enumerado: quedan en solo lectura con su valor actual.
+        for codigo in ["motion_sensitivity", "decibel_sensitivity"] {
+            XCTAssertTrue(camara.capabilities.contains {
+                if case .genericText(let c, _, let escribible) = $0 {
+                    return c == codigo && !escribible
+                }
+                return false
+            }, codigo)
+        }
+
+        // Con valores declarados escribibles se envía el declarado,
+        // sin traducir; fuera del enumerado no se envía nada.
+        let sensibilidad = ProviderFunctionDescriptor(
+            code: "motion_sensitivity", type: .enumeration,
+            writable: true, values: ["0", "1", "2"])
+        let comando = try ProveedorTuya.comandos(
+            accion: .genericEnum(code: "motion_sensitivity", value: "2"),
+            codigoCanal: nil, codigos: ["motion_sensitivity"],
+            descriptores: [sensibilidad])
+        XCTAssertEqual(comando.first?["code"] as? String,
+                       "motion_sensitivity")
+        XCTAssertEqual(comando.first?["value"] as? String, "2")
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .genericEnum(code: "motion_sensitivity", value: "5"),
+            codigoCanal: nil, codigos: ["motion_sensitivity"],
+            descriptores: [sensibilidad]))
+
+        // Si la especificación lo declara de solo lectura, manda
+        // ella aunque el código sea semántico conocido.
+        let sonidoSoloLectura = ProviderFunctionDescriptor(
+            code: "decibel_switch", type: .boolean, writable: false)
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .genericBool(code: "decibel_switch", value: true),
+            codigoCanal: nil, codigos: ["decibel_switch"],
+            descriptores: [sonidoSoloLectura]))
+    }
 }
