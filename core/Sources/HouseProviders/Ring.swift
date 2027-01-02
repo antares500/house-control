@@ -449,9 +449,24 @@ public actor RingProvider: DeviceProvider {
         return devices.filter { deviceIDs.contains($0.id) }
     }
 
+    /// Identificador tal como lo declara la cuenta: texto no vacío o
+    /// entero exacto positivo. Un número fraccionario truncado con
+    /// `Int(...)` apuntaría a otro dispositivo u evento, uno enorme
+    /// tumbaría la app en la conversión y un texto vacío no
+    /// identifica nada: ninguno de los tres es un identificador.
+    static func identificador(_ valor: JSONValue?) -> String? {
+        if let numero = valor?.numberValue {
+            guard let entero = Int(exactly: numero), entero > 0
+            else { return nil }
+            return String(entero)
+        }
+        guard let texto = valor?.stringValue else { return nil }
+        let limpio = texto.trimmingCharacters(in: .whitespaces)
+        return limpio.isEmpty ? nil : limpio
+    }
+
     private func makeRecord(family: String, raw: [String: JSONValue]) -> RingDeviceRecord? {
-        guard let id = raw["id"]?.numberValue.map({ String(Int($0)) })
-            ?? raw["id"]?.stringValue
+        guard let id = Self.identificador(raw["id"])
         else { return nil }
         let kind = raw["kind"]?.stringValue
         let name = raw["description"]?.stringValue
@@ -873,13 +888,10 @@ public actor RingProvider: DeviceProvider {
         else { throw RingError.respuestaInvalida }
         let eventos: [RingEvent] = items.compactMap { item in
             guard case .object(let raw) = item else { return nil }
-            let id = raw["id"]?.numberValue.map { String(Int($0)) }
-                ?? raw["id"]?.stringValue
-            guard let id else { return nil }
+            guard let id = Self.identificador(raw["id"]) else { return nil }
             return RingEvent(
                 id: id,
-                deviceID: raw["doorbot_id"]?.numberValue.map { String(Int($0)) }
-                    ?? raw["doorbot_id"]?.stringValue,
+                deviceID: Self.identificador(raw["doorbot_id"]),
                 kind: raw["kind"]?.stringValue ?? "desconocido",
                 raw: raw
             )

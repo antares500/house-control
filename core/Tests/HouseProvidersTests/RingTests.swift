@@ -860,6 +860,21 @@ final class RingTests: XCTestCase {
         } catch let error as RingError {
             XCTAssertEqual(error, .respuestaInvalida)
         }
+        // Identificador de evento no entero o vacío: tampoco es un
+        // evento legible (truncarlo apuntaría a otro evento).
+        cuerpoHistorial = #"[{"id":9001.5,"kind":"ding"},{"id":"","kind":"ding"}]"#
+        do {
+            _ = try await proveedor.history(deviceID: "101")
+            XCTFail("Historial con identificadores ilegibles debe lanzar")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .respuestaInvalida)
+        }
+        // `doorbot_id` no entero no se trunca al dispositivo 101:
+        // el evento entra sin dispositivo atribuido.
+        cuerpoHistorial = #"[{"id":9002,"doorbot_id":101.5,"kind":"ding"}]"#
+        let sinDispositivo = try await proveedor.history(deviceID: "101")
+        XCTAssertEqual(sinDispositivo.map(\.id), ["9002"])
+        XCTAssertNil(sinDispositivo.first?.deviceID)
         cuerpoHistorial = "[]"
         let historialVacio = try await proveedor.history(deviceID: "101")
         XCTAssertTrue(historialVacio.isEmpty)
@@ -955,7 +970,11 @@ final class RingTests: XCTestCase {
         // También: categorías con entradas y ninguna legible
         // (sin identificador o no-objetos) no borran conocidos.
         for ilegible in [#"{"error":"ilegible"}"#, #"{"doorbots":{}}"#,
-                         #"{"doorbots":[{"description":"sin id"},"ilegible",42],"stickup_cams":[null]}"#] {
+                         #"{"doorbots":[{"description":"sin id"},"ilegible",42],"stickup_cams":[null]}"#,
+                         // Identificador no entero, enorme o vacío: no
+                         // identifica a ningún dispositivo (truncarlo
+                         // apuntaría a otro y el enorme tumbaría la app).
+                         #"{"doorbots":[{"id":101.5},{"id":1e30},{"id":0},{"id":"  "}]}"#] {
             cuerpoListado = ilegible
             do {
                 _ = try await proveedor.discoverDevices()
