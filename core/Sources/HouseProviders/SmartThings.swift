@@ -28,7 +28,11 @@ import Foundation
 // aunque no en la referencia pública de la API: se usa solo para lo que el
 // dispositivo declara (energía de enchufe y movimiento/botón de cámara),
 // sin agregaciones ni fechas inventadas, y sin verificar con cuenta ni
-// plan reales que el ámbito concedido lo permita.
+// plan reales que el ámbito concedido lo permita. La instantánea de
+// cámara usa la capacidad declarada `imageCapture` (definición oficial
+// v1, estado «live»: atributo `image` con la URL de la captura,
+// `captureTime` y comando `take` con argumentos opcionales); solo se
+// ofrece si el dispositivo la declara.
 
 /// Identidad de aplicación inyectada desde fuera del repositorio, como en
 /// Tapo y Xiaomi: puede ser la aplicación de acceso propia de la persona
@@ -1175,6 +1179,94 @@ public actor SmartThingsProvider: DeviceProvider {
         return url
     }
 
+    /// Instantánea de la cámara que declara `imageCapture`: se pide
+    /// una captura con su comando `take` (argumentos opcionales, no
+    /// se manda ninguno) y se relee el estado una vez para leer la
+    /// URL del atributo `image`. Puede ser la última guardada por la
+    /// cuenta si la cámara aún no ha publicado la nueva: la interfaz
+    /// ya lo dice y enseña la hora de carga, sin fingir que es de
+    /// este instante. Sin `imageCapture` declarado no hay
+    /// instantánea que pedir y se devuelve nil, sin inventarla desde
+    /// el directo. La URL puede caducar y contener credenciales: no
+    /// se guarda ni se registra, y al descargarla no se envía el
+    /// token de la cuenta (es un destino declarado por el
+    /// dispositivo, no la API de Samsung). Solo HTTPS y solo
+    /// JPEG/PNG reconocibles por su cabecera, con tope de tamaño:
+    /// cualquier otra cosa se rechaza en vez de enseñarla como foto.
+    public func snapshotImage(deviceID: String) async throws -> Data? {
+        try await ensureSession()
+        if devices[deviceID] == nil {
+            _ = try await discoverDevices()
+        }
+        guard var device = devices[deviceID],
+              let comp = device.components.first(where: {
+                  $0.capabilities.contains("imageCapture")
+              })
+        else {
+            return nil
+        }
+        let body: [String: Any] = ["commands": [[
+            "component": comp.id, "capability": "imageCapture",
+            "command": "take", "arguments": [Any]()
+        ]]]
+        var request = apiRequest(
+            path: "devices/\(deviceID)/commands", method: "POST"
+        )
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let json = try await sendJSON(request, countQuota: true)
+        for result in Self.array(json["results"]) ?? [] {
+            if case .object(let fields) = result,
+               fields["status"]?.stringValue?.uppercased() == "FAILED" {
+                throw SmartThingsError.accionNoDisponible(
+                    "la cámara rechazó la captura de instantánea"
+                )
+            }
+        }
+        try await loadStatus(into: &device)
+        devices[deviceID] = device
+        // El atributo `image` declara su valor como URL; según el
+        // modelo llega como texto o como objeto con esa URL en
+        // `value`. Se aceptan ambas formas declaradas y ninguna otra.
+        let valor = device.status[comp.id]?["imageCapture"]?["image"]
+        let texto: String?
+        if let directo = valor?.stringValue {
+            texto = directo
+        } else if case .object(let objeto) = valor ?? .null {
+            texto = objeto["value"]?.stringValue
+        } else {
+            texto = nil
+        }
+        guard let texto, texto.hasPrefix("https://"),
+              let url = URL(string: texto), url.host != nil
+        else {
+            throw SmartThingsError.accionNoDisponible(
+                "la cuenta no devolvió una instantánea descargable"
+            )
+        }
+        var descarga = URLRequest(url: url)
+        descarga.setValue("image/jpeg, image/png",
+                          forHTTPHeaderField: "Accept")
+        let (data, response) = try await transport.send(descarga)
+        guard (200..<300).contains(response.statusCode),
+              !data.isEmpty, data.count <= 10_000_000,
+              Self.esJPEGOPNG(data)
+        else {
+            throw SmartThingsError.accionNoDisponible(
+                "la instantánea devuelta no es una imagen válida"
+            )
+        }
+        return data
+    }
+
+    /// Cabecera JPEG (FF D8 FF) o PNG (89 50 4E 47), nada más: el
+    /// tipo que declare el servidor no basta para enseñar bytes como
+    /// foto de la cámara.
+    private static func esJPEGOPNG(_ data: Data) -> Bool {
+        let cabecera = [UInt8](data.prefix(4))
+        return cabecera.starts(with: [0xFF, 0xD8, 0xFF] as [UInt8])
+            || cabecera == [0x89, 0x50, 0x4E, 0x47]
+    }
+
     // MARK: - Histórico y eventos
 
     /// Un evento del histórico tal como lo declara el SDK oficial:
@@ -1825,26 +1917,35 @@ public actor SmartThingsProvider: DeviceProvider {
                 )))
             }
         }
-        // Eventos de cámara solo si declara cámara y una señal de evento
-        // (movimiento o botón) y se conoce la ubicación. Va después de
-        // `.camera` para que una cámara normal siga siendo cámara y no
-        // mirilla; el timbre se reconoce por su nombre/categoría como
-        // hasta ahora. Sin instantánea ni grabación por evento: no
-        // constan, y `hasSnapshot`/`hasActiveEvents` quedan a falso.
+        // Instantánea y eventos de cámara, cada uno solo si se declara:
+        // la instantánea si algún componente declara `imageCapture`
+        // (su comando `take` y su atributo `image`), y los eventos si
+        // declara una señal de evento (movimiento o botón) y se conoce
+        // la ubicación que el histórico exige. Va después de `.camera`
+        // para que una cámara normal siga siendo cámara y no mirilla
+        // (la familia se deduce en orden de capacidades); el timbre se
+        // reconoce por su nombre/categoría como hasta ahora. Sin
+        // grabación por evento ni eventos activos: no constan, y
+        // `hasActiveEvents` queda a falso.
         let declaraCamara = device.components.contains {
             $0.capabilities.contains("videoStream")
                 || $0.capabilities.contains("videoCamera")
                 || $0.capabilities.contains("imageCapture")
         }
+        let declaraInstantanea = device.components.contains {
+            $0.capabilities.contains("imageCapture")
+        }
         let declaraEventoCamara = device.components.contains {
             $0.capabilities.contains("motionSensor")
                 || $0.capabilities.contains("button")
         }
-        if device.locationID != nil, declaraCamara, declaraEventoCamara {
+        let hayHistorialEventos = device.locationID != nil
+            && declaraEventoCamara
+        if declaraCamara, declaraInstantanea || hayHistorialEventos {
             capabilities.append(.doorViewer(DoorViewerState(
                 code: nil, canChime: false, intercom: nil,
-                recentEvents: [], hasEventHistory: true,
-                hasSnapshot: false, hasActiveEvents: false
+                recentEvents: [], hasEventHistory: hayHistorialEventos,
+                hasSnapshot: declaraInstantanea, hasActiveEvents: false
             )))
         }
         if capabilities.isEmpty {
