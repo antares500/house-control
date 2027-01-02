@@ -113,8 +113,9 @@ struct DevicesView: View {
         .sheet(item: $pickingSensor) { item in
             DevicePicker(title: String(localized: "\(item.name) · room temperature", comment: "Título del selector de termómetro de un aire acondicionado; el marcador es el nombre del aire acondicionado"), kind: "sensor", current: item.sensor,
                          used: editor?.usedDevices ?? [:], catalog: catalog,
-                         // Un sensor de contacto no mide la habitación: fuera del termómetro.
+                         // Un sensor de contacto ni un interruptor miden la habitación: fuera del termómetro.
                          include: { !$0.capabilities.contains("contact")
+                             && !$0.capabilities.contains("button")
                              && ($0.service != "smartlife" || item.link?.service == "smartlife") }) { device in
                 model.editPlan { $0.setSensor(item.id, to: device?.raw) }
                 Haptics.shared.play("success")

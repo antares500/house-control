@@ -71,6 +71,7 @@ struct VistaFamiliaDispositivo: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     encendido
+                    enchufe
                     caldera
                     luz
                     camara
@@ -115,10 +116,13 @@ struct VistaFamiliaDispositivo: View {
     private var cabecera: some View {
         Card(padding: 16) {
             HStack(spacing: 14) {
-                IconBadge(symbol: perfil.familia.simbolo,
-                          tint: AspectoMarca.tinte(marca))
+                IconBadge(
+                    symbol: perfil.subtipoSensor?.simbolo
+                        ?? perfil.familia.simbolo,
+                    tint: AspectoMarca.tinte(marca))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: perfil.familia.nombre)
+                    Text(verbatim: perfil.subtipoSensor?.nombre
+                        ?? perfil.familia.nombre)
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Theme.text)
                     Text(verbatim: detalle)
@@ -383,7 +387,10 @@ struct VistaFamiliaDispositivo: View {
                                     // Grabación de este evento, solo
                                     // si la cuenta declara que el
                                     // dispositivo graba.
-                                    if perfil.camara?.grabacion == true {
+                                    if perfil.estadoCamara?.grabacion == true
+                                        || perfil.estadoCamara?
+                                            .control(.grabacion)?
+                                            .valorBool == true {
                                         Button {
                                             cargarGrabacion(evento: evento)
                                         } label: {
@@ -402,7 +409,10 @@ struct VistaFamiliaDispositivo: View {
                     // Reproductor común: la grabación elegida del
                     // historial o la última, solo si la cuenta
                     // declara que este dispositivo graba.
-                    if perfil.camara?.grabacion == true {
+                    if perfil.estadoCamara?.grabacion == true
+                                        || perfil.estadoCamara?
+                                            .control(.grabacion)?
+                                            .valorBool == true {
                         if let reproductorGrabacion {
                             VideoPlayer(player: reproductorGrabacion)
                                 .frame(height: 220)
@@ -469,7 +479,7 @@ struct VistaFamiliaDispositivo: View {
     @ViewBuilder private var historialCamaraTapo: some View {
         if marca == .tapo, perfil.mirilla == nil,
            perfil.familia == .camara || perfil.familia == .mirilla
-            || perfil.camara != nil {
+            || perfil.estadoCamara != nil {
             seccion("Eventos y grabaciones") {
                 filaDato(titulo: "Eventos", valor: "sin dato")
                 filaDato(titulo: "Grabaciones", valor: "sin dato")
@@ -482,30 +492,6 @@ struct VistaFamiliaDispositivo: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-    }
-
-    /// Enchufe/regleta Tapo o dispositivo Tapo que ya declara
-    /// alguna magnitud de consumo: sus filas fijas salen con
-    /// valor o «sin dato», nunca omitidas en silencio.
-    private var esEnchufeTapo: Bool {
-        marca == .tapo && (perfil.familia == .enchufe
-            || perfil.familia == .regleta
-            || perfil.energia.contains {
-                [.power, .todayConsumption, .monthConsumption,
-                 .totalConsumption].contains($0.magnitud)
-            })
-    }
-
-    private func textoEnergiaTapo(_ magnitud: EnergyKind) -> String {
-        guard let energia = perfil.energia.first(
-                where: { $0.magnitud == magnitud }),
-              let valor = energia.valor
-        else { return "sin dato" }
-        // kWh con tres decimales: con uno, 40 Wh saldría «0 kWh».
-        let decimales = magnitud == .power ? 1 : 3
-        let numero = valor.formatted(
-            .number.precision(.fractionLength(0...decimales)))
-        return "\(numero) \(energia.unidad ?? "")"
     }
 
     private func cargarInstantanea() {
@@ -616,13 +602,7 @@ struct VistaFamiliaDispositivo: View {
     /// Tipo de evento en español; lo no conocido no enseña el código
     /// crudo de la marca.
     private func nombreEvento(_ tipo: String) -> String {
-        switch tipo.lowercased() {
-        case "ding": return "Han llamado al timbre"
-        case "motion": return "Movimiento detectado"
-        case "button": return "Botón pulsado"
-        case "intercom_unlock": return "Apertura de puerta"
-        default: return "Otro evento"
-        }
+        EstadoCamara.textoEvento(tipo)
     }
 
     /// Qué es y sus datos, tal como los declara su cuenta.
@@ -703,6 +683,73 @@ struct VistaFamiliaDispositivo: View {
         }
     }
 
+    /// Enchufe/regleta como tipo completo, sea de la marca que
+    /// sea: canales, potencia ahora, consumos e histórico solo
+    /// con datos declarados y cuenta atrás por canal solo si la
+    /// cuenta la declara. Las filas fijas de la familia (potencia
+    /// ahora, consumo total e historial por periodo) salen con
+    /// valor o «sin dato», nunca omitidas ni con un cero fingido;
+    /// hoy/mes, tensión y corriente solo si se declaran. El
+    /// encendido por canal va en «Encendido», como el resto de
+    /// familias, y el histórico declarado se consulta en
+    /// «Historial de energía».
+    @ViewBuilder private var enchufe: some View {
+        if let enchufe = perfil.enchufe {
+            seccion(perfil.familia.nombre) {
+                if enchufe.canales.count > 1 {
+                    filaDato(
+                        titulo: "Canales",
+                        valor: enchufe.canalesConDato > 0
+                            ? "\(enchufe.canales.count) · "
+                                + "\(enchufe.canalesEncendidos) encendidos"
+                            : "\(enchufe.canales.count) · sin dato")
+                }
+                filaDato(titulo: "Potencia ahora",
+                         valor: textoMedidaEnchufe(enchufe.potenciaAhora))
+                ForEach(Array(enchufe.consumos.enumerated()),
+                        id: \.offset) { _, consumo in
+                    filaDato(titulo: consumo.nombre,
+                             valor: textoMedidaEnchufe(consumo))
+                }
+                if enchufe.medida(.totalConsumption) == nil {
+                    filaDato(titulo: "Consumo total", valor: "sin dato")
+                }
+                ForEach(Array(enchufe.medidas.filter {
+                    $0.magnitud == .voltage || $0.magnitud == .current
+                }.enumerated()), id: \.offset) { _, medida in
+                    filaDato(titulo: medida.nombre,
+                             valor: textoMedidaEnchufe(medida))
+                }
+                if enchufe.historial.isEmpty {
+                    filaDato(titulo: "Historial por periodo",
+                             valor: "sin dato")
+                }
+                ForEach(Array(enchufe.cuentasAtras.enumerated()),
+                        id: \.offset) { _, cuenta in
+                    filaCuentaAtras(
+                        codigo: cuenta.codigo, valor: cuenta.valor,
+                        rango: cuenta.rango, unidad: cuenta.unidad,
+                        escribible: cuenta.escribible)
+                }
+            }
+        }
+    }
+
+    /// Medida de enchufe en palabras: sin declaración o sin valor
+    /// es «sin dato», nunca cero; el consumo va con tres decimales
+    /// para que 40 Wh en kWh no salga «0 kWh».
+    private func textoMedidaEnchufe(_ medida: MedidaEnchufe?) -> String {
+        guard let medida, let valor = medida.valor
+        else { return "sin dato" }
+        switch medida.magnitud {
+        case .todayConsumption, .monthConsumption, .totalConsumption:
+            return EstadoEnchufe.numeroConsumo(
+                valor, unidad: medida.unidad)
+        case .power, .voltage, .current:
+            return EstadoEnchufe.numero(valor, unidad: medida.unidad)
+        }
+    }
+
     @ViewBuilder private var luz: some View {
         if perfil.brillo != nil || perfil.temperaturaColor != nil
             || perfil.admiteColor {
@@ -748,31 +795,98 @@ struct VistaFamiliaDispositivo: View {
         }
     }
 
+    /// Cámara/mirilla como tipo completo: la misma sección sea la
+    /// marca que sea, solo con las capacidades presentes en
+    /// `estadoCamara` y con su rango o valores declarados. Lo que
+    /// una marca no declara no aparece; lo declarado sin valor es
+    /// «sin dato», nunca un interruptor apagado inventado.
     @ViewBuilder private var camara: some View {
-        if let camara = perfil.camara {
-            seccion("Cámara") {
-                // Declarada sin valor: «sin dato», no desaparece ni
-                // se finge un interruptor apagado.
-                if perfil.privacidadCamaraDeclarada {
+        if let estado = perfil.estadoCamara {
+            seccion(perfil.familia.nombre) {
+                filaDato(titulo: "Ahora",
+                         valor: estado.resumenActual ?? "sin dato")
+                if let ultimo = estado.ultimoEvento {
+                    filaDato(
+                        titulo: "Último evento",
+                        valor: EstadoCamara.textoEvento(ultimo.kind)
+                            + " · " + ultimo.date.formatted(
+                                date: .abbreviated, time: .shortened))
+                }
+                if estado.privacidadDeclarada {
                     filaInterruptor(titulo: "Privacidad",
-                                    encendido: camara.privacidad) {
+                                    encendido: estado.privacidad) {
                         pedir(.setCameraPrivacy($0), sensible: true)
                     }
                 }
-                if let nocturna = camara.visionNocturna {
+                if let control = estado.control(.visionNocturna),
+                   !control.valores.isEmpty {
+                    // Modo enumerado declarado (auto/on/off): se
+                    // elige entre sus valores, con su código.
+                    Picker("Visión nocturna", selection: Binding(
+                        get: { control.valorTexto ?? "" },
+                        set: {
+                            pedir(.genericEnum(
+                                code: control.codigo, value: $0),
+                                sensible: true)
+                        })) {
+                        ForEach(control.valores, id: \.self) {
+                            Text(verbatim: etiquetaValorGenerico(
+                                codigo: control.codigo,
+                                valor: $0)).tag($0)
+                        }
+                    }
+                    .disabled(!control.escribible || ocupado)
+                } else if let nocturna = estado.visionNocturna {
                     filaInterruptor(titulo: "Visión nocturna",
                                     encendido: nocturna) {
                         pedir(.setCameraNightVision($0), sensible: true)
                     }
                 }
-                if let movimiento = camara.movimiento {
+                if let movimiento = estado.deteccionMovimiento {
                     filaInterruptor(titulo: "Detección de movimiento",
                                     encendido: movimiento) {
-                        pedir(.setCameraMotionDetection($0), sensible: true)
+                        pedir(.setCameraMotionDetection($0),
+                              sensible: true)
                     }
                 }
-                // PTZ por ejes declarados: una cámara solo horizontal
-                // no enseña botones verticales que fallarían.
+                if let control = estado.control(.grabacion) {
+                    filaControlCamara(control)
+                } else if let grabacion = estado.grabacion {
+                    filaDato(titulo: "Grabación",
+                             valor: grabacion ? "grabando" : "no graba")
+                }
+                if let seguimiento = estado.seguimiento {
+                    filaInterruptor(titulo: "Seguimiento",
+                                    encendido: seguimiento) {
+                        pedir(.setCameraTracking($0), sensible: true)
+                    }
+                }
+                // Resto de controles agrupados por papel (patrulla,
+                // imagen invertida, LED, sonido, sensibilidades
+                // con su rango o valores, almacenamiento…), ya
+                // fuera de «Más controles».
+                ForEach(Array(estado.controles.filter {
+                    ![.privacidad, .visionNocturna,
+                      .deteccionMovimiento, .grabacion,
+                      .seguimiento].contains($0.papel)
+                }.enumerated()), id: \.offset) { _, control in
+                    filaControlCamara(control)
+                }
+                if !estado.detecciones.isEmpty {
+                    filaDato(titulo: "Detecta",
+                             valor: estado.detecciones
+                                .joined(separator: ", "))
+                }
+                ForEach(estado.automatizaciones, id: \.id) { auto in
+                    filaDato(
+                        titulo: auto.name ?? "Automatización",
+                        valor: auto.enabled.map {
+                            $0 ? "activada" : "desactivada"
+                        } ?? "sin dato")
+                }
+                // PTZ por ejes declarados: una cámara solo
+                // horizontal no enseña botones verticales que
+                // fallarían; los rangos solo si se declaran.
                 if let ptz = dispositivo.variantesCamara.ptz {
                     HStack(spacing: 10) {
                         if ptz.canPan {
@@ -784,9 +898,14 @@ struct VistaFamiliaDispositivo: View {
                             botonPTZ("chevron.down", pan: 0, tilt: -1)
                         }
                         if ptz.canZoom {
-                            botonPTZ("minus.magnifyingglass", pan: 0, tilt: 0, zoom: -1)
-                            botonPTZ("plus.magnifyingglass", pan: 0, tilt: 0, zoom: 1)
+                            botonPTZ("minus.magnifyingglass",
+                                     pan: 0, tilt: 0, zoom: -1)
+                            botonPTZ("plus.magnifyingglass",
+                                     pan: 0, tilt: 0, zoom: 1)
                         }
+                    }
+                    if let rangos = textoRangosPTZ(estado.ptz) {
+                        filaDato(titulo: "Recorrido", valor: rangos)
                     }
                     ForEach(ptz.presets, id: \.id) { preset in
                         Button(preset.name ?? preset.id) {
@@ -802,27 +921,105 @@ struct VistaFamiliaDispositivo: View {
                         valor: dispositivo.variantesCamara
                             .formatoVideo.nombre)
                 }
-                if dispositivo.variantesCamara.almacenamiento != .desconocido {
+                if estado.control(.almacenamiento) == nil,
+                   dispositivo.variantesCamara.almacenamiento
+                    != .desconocido {
                     filaDato(
-                        titulo: "Grabación",
+                        titulo: "Grabación en",
                         valor: textoAlmacenamiento(
                             dispositivo.variantesCamara.almacenamiento))
                 }
-                if dispositivo.variantesCamara.intercomunicacion != .desconocida {
+                if dispositivo.variantesCamara.intercomunicacion
+                    != .desconocida {
                     filaDato(
                         titulo: "Intercomunicación",
                         valor: textoIntercom(
-                            dispositivo.variantesCamara.intercomunicacion))
-                }
-                if let control = perfil.controlCamara,
-                   let seguimiento = control.tracking {
-                    filaInterruptor(titulo: "Seguimiento",
-                                    encendido: seguimiento) {
-                        pedir(.setCameraTracking($0), sensible: true)
-                    }
+                            dispositivo.variantesCamara
+                                .intercomunicacion))
                 }
             }
         }
+    }
+
+    /// Un control de cámara agrupado por papel: interruptor,
+    /// deslizador con su rango declarado o selector entre sus
+    /// valores declarados; sin rango/valores o sin escritura,
+    /// dato legible. Escribe con el código de la marca y confirma,
+    /// como el resto de interruptores de cámara.
+    @ViewBuilder private func filaControlCamara(
+        _ control: ControlCamara
+    ) -> some View {
+        if control.valorBool != nil || control.valores.isEmpty
+            && control.valorNumero == nil
+            && control.valorTexto == nil {
+            if control.escribible {
+                filaInterruptor(titulo: control.papel.titulo,
+                                encendido: control.valorBool) {
+                    pedir(.genericBool(
+                        code: control.codigo, value: $0),
+                        sensible: true)
+                }
+            } else {
+                filaDato(titulo: control.papel.titulo,
+                         valor: control.valorBool.map {
+                             $0 ? "sí" : "no"
+                         } ?? "sin dato")
+            }
+        } else if control.valorNumero != nil || control.rango != nil {
+            if control.escribible, let rango = control.rango {
+                filaDeslizador(titulo: control.papel.titulo,
+                               valor: control.valorNumero,
+                               rango: rango,
+                               unidad: control.unidad) {
+                    pedir(.genericNumber(
+                        code: control.codigo, value: $0),
+                        sensible: true)
+                }
+            } else {
+                filaDato(titulo: control.papel.titulo,
+                         valor: textoNumero(control.valorNumero,
+                                            unidad: control.unidad))
+            }
+        } else if !control.valores.isEmpty {
+            Picker(control.papel.titulo, selection: Binding(
+                get: { control.valorTexto ?? "" },
+                set: {
+                    pedir(.genericEnum(
+                        code: control.codigo, value: $0),
+                        sensible: true)
+                })) {
+                ForEach(control.valores, id: \.self) {
+                    Text(verbatim: etiquetaValorGenerico(
+                        codigo: control.codigo, valor: $0)).tag($0)
+                }
+            }
+            .disabled(!control.escribible || ocupado)
+        } else {
+            filaDato(titulo: control.papel.titulo,
+                     valor: control.valorTexto.map {
+                         etiquetaValorGenerico(
+                             codigo: control.codigo, valor: $0)
+                     } ?? "sin dato")
+        }
+    }
+
+    /// Rangos PTZ declarados en grados, solo los que constan.
+    private func textoRangosPTZ(_ ptz: PTZState?) -> String? {
+        guard let ptz else { return nil }
+        var partes: [String] = []
+        func grados(_ rango: ClosedRange<Double>) -> String {
+            "\(formato(rango.lowerBound))°…\(formato(rango.upperBound))°"
+        }
+        if let rango = ptz.panRange {
+            partes.append("giro " + grados(rango))
+        }
+        if let rango = ptz.tiltRange {
+            partes.append("inclinación " + grados(rango))
+        }
+        if let rango = ptz.zoomRange {
+            partes.append("zoom " + grados(rango))
+        }
+        return partes.isEmpty ? nil : partes.joined(separator: " · ")
     }
 
     private func botonPTZ(_ simbolo: String, pan: Double,
@@ -869,11 +1066,63 @@ struct VistaFamiliaDispositivo: View {
                     Picker("Modo", selection: Binding(
                         get: { termostato.modo ?? "" },
                         set: { ejecutar(.setThermostatMode($0)) })) {
-                        ForEach(termostato.modos, id: \.self) {
-                            Text(verbatim: $0).tag($0)
+                        ForEach(termostato.modos, id: \.self) { modo in
+                            Text(verbatim: EstadoClima.nombreModo(modo))
+                                .tag(modo)
                         }
                     }
                     .disabled(ocupado)
+                }
+            }
+        }
+        if perfil.caldera == nil, let clima = perfil.clima,
+           perfil.termostato == nil || perfil.termostato?.modos.isEmpty == true {
+            // Aire sin termostato tipado (o sin modos en él): modo
+            // y ventilador agrupados en Clima, no genéricos crudos
+            // en «Más controles». Solo valores declarados; el
+            // enviado no se traduce.
+            seccion("Clima") {
+                if perfil.termostato == nil,
+                   let temperatura = perfil.temperatura,
+                   let valor = temperatura.valor {
+                    filaDato(titulo: tituloTemperaturaActual,
+                             valor: textoNumero(
+                                valor, unidad: temperatura.unidad))
+                }
+                if let codigo = clima.codigoModo,
+                   clima.modoEscribible, clima.modos.count > 1 {
+                    Picker("Modo", selection: Binding(
+                        get: { clima.modo ?? "" },
+                        set: {
+                            ejecutar(.genericEnum(code: codigo, value: $0))
+                        })) {
+                        ForEach(clima.modos, id: \.self) { modo in
+                            Text(verbatim: EstadoClima.nombreModo(modo))
+                                .tag(modo)
+                        }
+                    }
+                    .disabled(ocupado)
+                } else if let modo = clima.modo {
+                    filaDato(titulo: "Modo",
+                             valor: EstadoClima.nombreModo(modo))
+                }
+                if let codigo = clima.codigoModoVentilador,
+                   clima.modoVentiladorEscribible,
+                   clima.modosVentilador.count > 1 {
+                    Picker("Ventilador", selection: Binding(
+                        get: { clima.modoVentilador ?? "" },
+                        set: {
+                            ejecutar(.genericEnum(code: codigo, value: $0))
+                        })) {
+                        ForEach(clima.modosVentilador, id: \.self) { modo in
+                            Text(verbatim: EstadoClima.nombreModo(modo))
+                                .tag(modo)
+                        }
+                    }
+                    .disabled(ocupado)
+                } else if let modo = clima.modoVentilador {
+                    filaDato(titulo: "Ventilador",
+                             valor: EstadoClima.nombreModo(modo))
                 }
             }
         }
@@ -1171,7 +1420,11 @@ struct VistaFamiliaDispositivo: View {
                     .font(.system(size: 13)).foregroundStyle(Theme.muted)
                 ForEach(Array(perfil.capacidadesExtra.enumerated()),
                         id: \.offset) { _, extra in
-                    filaDato(titulo: extra.codigo, valor: extra.tipo)
+                    filaDato(
+                        titulo: tituloGenerico(extra.codigo),
+                        valor: extra.valor.map {
+                            "\($0) · \(extra.tipo)"
+                        } ?? extra.tipo)
                 }
             }
         }
@@ -1248,15 +1501,92 @@ struct VistaFamiliaDispositivo: View {
             }
         }
         if let reproductor = perfil.reproductor {
-            seccion("Reproductor") {
+            // Televisión o altavoz como tipo completo, venga de la
+            // marca que venga: fuente, canal, reproducción, pista,
+            // volumen y silencio, solo lo que la cuenta declara y
+            // escribible solo si lo declara así. Sin mando completo
+            // inventado: teclas que la cuenta no declara no salen.
+            seccion(perfil.familia == .television
+                    || perfil.familia == .altavoz
+                    ? perfil.familia.nombre : "Reproductor") {
+                if let codigo = reproductor.codigoFuente,
+                   reproductor.fuenteEscribible,
+                   reproductor.fuentes.count > 1 {
+                    Picker("Fuente", selection: Binding(
+                        get: { reproductor.fuente ?? "" },
+                        set: {
+                            ejecutar(.genericEnum(code: codigo, value: $0))
+                        })) {
+                        ForEach(reproductor.fuentes, id: \.self) { fuente in
+                            Text(verbatim: fuente == "digitalTv"
+                                 ? "TV digital" : fuente).tag(fuente)
+                        }
+                    }
+                    .disabled(ocupado)
+                } else if let fuente = reproductor.textoFuente {
+                    filaDato(titulo: "Fuente", valor: fuente)
+                }
+                if let canal = reproductor.canal {
+                    filaDato(titulo: "Canal", valor: canal)
+                }
+                if let codigo = reproductor.codigoCanal {
+                    HStack(spacing: 10) {
+                        Button("Canal −") {
+                            ejecutar(.genericEnum(
+                                code: codigo, value: "down"))
+                        }
+                        Button("Canal +") {
+                            ejecutar(.genericEnum(
+                                code: codigo, value: "up"))
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(ocupado)
+                }
+                if let estado = reproductor.textoReproduccion {
+                    filaDato(titulo: "Reproducción", valor: estado)
+                }
+                if let codigo = reproductor.codigoReproduccion,
+                   !reproductor.reproducciones.isEmpty {
+                    HStack(spacing: 10) {
+                        ForEach(reproductor.reproducciones,
+                                id: \.self) { accion in
+                            Button(botonReproduccion(accion)) {
+                                ejecutar(.genericEnum(
+                                    code: codigo, value: accion))
+                            }
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(ocupado)
+                }
+                if let codigo = reproductor.codigoPista {
+                    HStack(spacing: 10) {
+                        Button("Pista anterior") {
+                            ejecutar(.genericEnum(
+                                code: codigo, value: "previous"))
+                        }
+                        Button("Pista siguiente") {
+                            ejecutar(.genericEnum(
+                                code: codigo, value: "next"))
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(ocupado)
+                }
                 if let codigo = reproductor.codigoVolumen {
                     if let rango = reproductor.rangoVolumen {
-                        filaDeslizador(titulo: "Volumen",
-                                       valor: reproductor.volumen,
-                                       rango: rango) {
+                        filaDeslizador(
+                            titulo: "Volumen",
+                            valor: reproductor.volumen,
+                            rango: rango,
+                            unidad: rango == 0...100 ? "%" : nil) {
                             ejecutar(.genericNumber(code: codigo, value: $0))
                         }
+                        .disabled(!reproductor.volumenEscribible)
                     } else {
+                        // Sin rango declarado no se inventa un
+                        // deslizador: valor en solo lectura.
                         filaDato(titulo: "Volumen",
                                  valor: textoNumero(reproductor.volumen,
                                                     unidad: nil))
@@ -1267,19 +1597,7 @@ struct VistaFamiliaDispositivo: View {
                                     encendido: reproductor.silencio) {
                         ejecutar(.genericBool(code: codigo, value: $0))
                     }
-                }
-                if let codigo = reproductor.codigoFuente,
-                   !reproductor.fuentes.isEmpty {
-                    Picker("Fuente", selection: Binding(
-                        get: { reproductor.fuente ?? "" },
-                        set: {
-                            ejecutar(.genericEnum(code: codigo, value: $0))
-                        })) {
-                        ForEach(reproductor.fuentes, id: \.self) {
-                            Text(verbatim: $0).tag($0)
-                        }
-                    }
-                    .disabled(ocupado)
+                    .disabled(!reproductor.silencioEscribible)
                 }
             }
         }
@@ -1440,11 +1758,14 @@ struct VistaFamiliaDispositivo: View {
     @ViewBuilder private var resto: some View {
         if perfil.cerradura != nil || perfil.persiana != nil
             || perfil.ventilador != nil || perfil.volumen != nil
-            || !perfil.energia.isEmpty || esEnchufeTapo
-            || perfil.temperatura != nil
+            || (perfil.enchufe == nil && !perfil.energia.isEmpty)
+            || perfil.temperatura != nil || perfil.contactoDeclarado
             || perfil.humedad != nil || perfil.electrodomestico != nil
             || perfil.presencia != nil || !perfil.sensores.isEmpty {
-            seccion(perfil.familia.nombre) {
+            // Termómetro y/o contacto: su identidad manda en el
+            // título, sea de la marca que sea; el resto, su familia.
+            seccion(perfil.subtipoSensor?.nombre
+                ?? perfil.familia.nombre) {
                 if let cerradura = perfil.cerradura {
                     if cerradura.cerrada == nil {
                         // Sin estado declarado (p. ej. el intercom
@@ -1468,12 +1789,31 @@ struct VistaFamiliaDispositivo: View {
                     }
                 }
                 if let persiana = perfil.persiana {
+                    if let texto = perfil.textoPersiana {
+                        filaDato(titulo: "Estado", valor: texto)
+                    }
                     filaDeslizador(titulo: "Posición",
                                    valor: persiana.posicion,
-                                   rango: persiana.rango) {
+                                   rango: persiana.rango,
+                                   unidad: persiana.rango == 0...100
+                                       ? "%" : nil) {
                         ejecutar(.setCoverPosition($0))
                     }
                     .disabled(!persiana.escribible)
+                    if persiana.escribible {
+                        HStack(spacing: 10) {
+                            Button("Cerrar") {
+                                ejecutar(.setCoverPosition(
+                                    persiana.rango.lowerBound))
+                            }
+                            Button("Abrir") {
+                                ejecutar(.setCoverPosition(
+                                    persiana.rango.upperBound))
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(ocupado)
+                    }
                 }
                 if let ventilador = perfil.ventilador {
                     if let encendido = ventilador.encendido {
@@ -1508,18 +1848,35 @@ struct VistaFamiliaDispositivo: View {
                                                     unidad: nil))
                     }
                 }
-                ForEach(Array(perfil.energia.enumerated()), id: \.offset) {
-                    _, energia in
-                    if let valor = energia.valor {
-                        filaDato(titulo: nombreEnergia(energia.magnitud),
-                                 valor: textoNumero(valor, unidad: energia.unidad))
+                if perfil.enchufe == nil {
+                    ForEach(Array(perfil.energia.enumerated()),
+                            id: \.offset) { _, energia in
+                        if let valor = energia.valor {
+                            filaDato(
+                                titulo: nombreEnergia(energia.magnitud),
+                                valor: textoNumero(
+                                    valor, unidad: energia.unidad))
+                        }
                     }
                 }
+                if perfil.contactoDeclarado {
+                    filaDato(
+                        titulo: "Puerta / ventana",
+                        valor: perfil.contactoAbierta.map {
+                            $0 ? "abierta" : "cerrada"
+                        } ?? "sin dato")
+                }
+                // Sin repetir la temperatura que la sección Clima
+                // ya enseña en un aire sin termostato tipado.
                 if perfil.caldera == nil,
-                   let temperatura = perfil.temperatura,
-                   let valor = temperatura.valor {
+                   !(perfil.clima != nil && perfil.termostato == nil),
+                   let temperatura = perfil.temperatura {
+                    // Declarada sin valor: «sin dato», no ocultar la
+                    // medida del termómetro como si no existiera.
                     filaDato(titulo: tituloTemperaturaSensor,
-                             valor: "\(formato(valor)) \(temperatura.unidad ?? "°C")")
+                             valor: temperatura.valor.map {
+                                 "\(formato($0)) \(temperatura.unidad ?? "°C")"
+                             } ?? "sin dato")
                 }
                 if perfil.humedadDeclarada {
                     filaDato(titulo: "Humedad",
@@ -1538,26 +1895,62 @@ struct VistaFamiliaDispositivo: View {
                     if let programa = aparato.program {
                         filaDato(titulo: "Programa", valor: programa)
                     }
-                    if let fase = aparato.phase {
-                        filaDato(titulo: "Fase", valor: fase)
+                    if let estado = aparato.textoEstado {
+                        filaDato(titulo: "Estado", valor: estado)
                     }
-                    if let restante = aparato.remainingSeconds {
+                    if let restante = aparato.textoRestante {
                         filaDato(titulo: "Tiempo restante",
-                                 valor: "\(Int(restante / 60)) min")
+                                 valor: restante)
+                    }
+                    if let puerta = aparato.doorOpen {
+                        filaDato(titulo: "Puerta",
+                                 valor: puerta ? "abierta" : "cerrada")
                     }
                     ForEach(aparato.compartments, id: \.id) { compartimento in
                         if let actual = compartimento.current {
-                            filaDato(titulo: compartimento.name ?? compartimento.id,
-                                     valor: "\(formato(actual)) °C")
+                            filaDato(
+                                titulo: compartimento.name
+                                    ?? compartimento.id,
+                                valor: textoNumero(
+                                    actual,
+                                    unidad: compartimento.unit))
+                        }
+                        if let consigna = compartimento.target {
+                            // Consigna declarada en solo lectura: no
+                            // consta acción común para escribirla y
+                            // no se ofrece un ajuste que fallaría.
+                            filaDato(
+                                titulo: (compartimento.name
+                                    ?? compartimento.id) + " · consigna",
+                                valor: textoNumero(
+                                    consigna,
+                                    unidad: compartimento.unit))
                         }
                     }
-                    if aparato.canPause {
-                        Button("Pausar") { ejecutar(.pauseAppliance) }
-                            .disabled(ocupado)
+                    if let consumo = aparato.consumption {
+                        filaDato(titulo: "Consumo",
+                                 valor: textoNumero(
+                                    consumo,
+                                    unidad: aparato.consumptionUnit))
                     }
-                    if aparato.canResume {
-                        Button("Reanudar") { ejecutar(.resumeAppliance) }
-                            .disabled(ocupado)
+                    if aparato.canPause || aparato.canResume {
+                        HStack(spacing: 10) {
+                            if aparato.canPause {
+                                Button("Pausar") {
+                                    ejecutar(.pauseAppliance)
+                                }
+                            }
+                            if aparato.canResume {
+                                Button("Reanudar") {
+                                    // Reanudar pone la máquina en
+                                    // marcha: se confirma antes.
+                                    pedir(.resumeAppliance,
+                                          sensible: true)
+                                }
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(ocupado)
                     }
                 }
                 ForEach(Array((perfil.caldera == nil
@@ -1575,16 +1968,16 @@ struct VistaFamiliaDispositivo: View {
     }
 
 
-    /// Historial de las magnitudes que la marca declara con serie
-    /// (energía del enchufe, temperatura/humedad del termómetro,
-    /// contacto de la puerta). Se pide al tocar, últimos 30 días;
-    /// si la cuenta no devuelve serie es «sin dato», sin gráfica
-    /// de relleno. En el modelo 3D estos mismos datos van en su
-    /// sitio (la puerta, la habitación del termómetro) al
-    /// acercarse; aquí se enseñan en la ficha del dispositivo.
+    /// Gráfico del día de las magnitudes que la marca declara con
+    /// serie (temperatura/humedad del termómetro, contacto de la
+    /// puerta/ventana). Se pide al tocar, desde la medianoche de
+    /// hoy; si la cuenta no devuelve serie es «sin dato», sin
+    /// gráfica de relleno ni muestras inventadas. En el modelo 3D
+    /// estos mismos datos van en su sitio (la puerta, la ventana,
+    /// el termómetro) al acercarse; aquí, en la ficha.
     @ViewBuilder private var historial: some View {
         if !perfil.historiales.isEmpty {
-            seccion("Historial") {
+            seccion("Hoy") {
                 ForEach(Array(perfil.historiales.enumerated()),
                         id: \.offset) { _, magnitud in
                     VStack(alignment: .leading, spacing: 8) {
@@ -1599,7 +1992,7 @@ struct VistaFamiliaDispositivo: View {
                                 seriesHistorial[magnitud.codigo] == nil
                                     && !sinDatoHistorial
                                         .contains(magnitud.codigo)
-                                    ? "Ver 30 días" : "Actualizar"
+                                    ? "Ver hoy" : "Actualizar"
                             ) {
                                 cargarHistorial(magnitud.codigo)
                             }
@@ -1613,22 +2006,26 @@ struct VistaFamiliaDispositivo: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         } else if sinDatoHistorial.contains(magnitud.codigo) {
                             Text(verbatim: "Sin dato: la cuenta no ha "
-                                + "devuelto historial de los últimos "
-                                + "30 días para esta magnitud.")
+                                + "devuelto historial de hoy "
+                                + "para esta magnitud.")
                                 .font(.system(size: 13.5))
                                 .foregroundStyle(Theme.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else if let serie = seriesHistorial[magnitud.codigo] {
-                            if magnitud.codigo.hasSuffix(":contact-state") {
+                            graficoDia(serie: serie,
+                                       codigo: magnitud.codigo)
+                            if ContactoPuertaVentana
+                                .esCodigo(magnitud.codigo) {
                                 // Apertura y cierre emparejados como
-                                // inicio y fin de la misma línea; un
+                                // inicio y fin de la misma línea, con
+                                // la polaridad de su código; un
                                 // extremo sin fecha es «sin dato».
-                                let intervalos = IntervaloApertura
-                                    .intervalos(desde: serie.samples)
+                                let intervalos = intervalosContacto(
+                                    serie: serie,
+                                    codigo: magnitud.codigo)
                                 if intervalos.isEmpty {
                                     Text(verbatim: "Sin dato de "
-                                        + "aperturas en los últimos "
-                                        + "30 días.")
+                                        + "aperturas hoy.")
                                         .font(.system(size: 13.5))
                                         .foregroundStyle(Theme.muted)
                                 }
@@ -1641,7 +2038,7 @@ struct VistaFamiliaDispositivo: View {
                                 }
                             } else {
                                 filaDato(
-                                    titulo: "Últimos 30 días",
+                                    titulo: "Hoy",
                                     valor: serie.textoResumen)
                                 ForEach(Array(serie.samples.suffix(5)
                                     .enumerated()), id: \.offset) {
@@ -1670,6 +2067,134 @@ struct VistaFamiliaDispositivo: View {
         return "\(apertura) → \(cierre)"
     }
 
+    /// Intervalos apertura-cierre de hoy desde la serie del
+    /// contacto, sea de la marca que sea: cada muestra se pasa a
+    /// la forma común (1 = cerrada, 0 = abierta) con la polaridad
+    /// de su código antes de emparejar. Una muestra que no es 0/1
+    /// no es un estado y se descarta, no se redondea a apertura.
+    private func intervalosContacto(
+        serie: HistorySeries, codigo: String
+    ) -> [IntervaloApertura] {
+        let muestras = serie.samples.compactMap {
+            muestra -> HistorySample? in
+            guard let abierta = ContactoPuertaVentana.abierta(
+                codigo: codigo, valorNumerico: muestra.value)
+            else { return nil }
+            return HistorySample(
+                date: muestra.date, value: abierta ? 0 : 1)
+        }
+        return IntervaloApertura.intervalos(desde: muestras)
+    }
+
+    /// Gráfico del día (0–24 h): la serie real del termómetro como
+    /// línea entre sus muestras, o los intervalos apertura-cierre
+    /// del contacto como trazos. Solo se dibuja lo que la cuenta
+    /// devolvió con fecha de hoy; un intervalo sin cierre llega
+    /// hasta ahora en discontinuo, sin fingir el cierre, y uno que
+    /// ya venía abierto se recorta a la medianoche en el dibujo
+    /// (su texto sigue diciendo «sin dato» de apertura).
+    @ViewBuilder private func graficoDia(
+        serie: HistorySeries, codigo: String
+    ) -> some View {
+        let inicioDia = Calendar.current.startOfDay(for: Date())
+        let finDia = Calendar.current.date(
+            byAdding: .day, value: 1, to: inicioDia) ?? inicioDia
+        let duracion = max(finDia.timeIntervalSince(inicioDia), 1)
+        let esContacto = ContactoPuertaVentana.esCodigo(codigo)
+        let intervalos = esContacto
+            ? intervalosContacto(serie: serie, codigo: codigo) : []
+        let muestras = serie.samples
+            .filter { $0.date >= inicioDia && $0.date < finDia }
+            .sorted { $0.date < $1.date }
+        if esContacto ? !intervalos.isEmpty : !muestras.isEmpty {
+            VStack(spacing: 2) {
+                Canvas { contexto, tamano in
+                    func x(_ fecha: Date) -> CGFloat {
+                        tamano.width * CGFloat(min(max(
+                            fecha.timeIntervalSince(inicioDia)
+                                / duracion, 0), 1))
+                    }
+                    for hora in [0, 6, 12, 18, 24] {
+                        let fecha = inicioDia.addingTimeInterval(
+                            duracion * Double(hora) / 24)
+                        var eje = Path()
+                        eje.move(to: CGPoint(x: x(fecha), y: 0))
+                        eje.addLine(to: CGPoint(
+                            x: x(fecha), y: tamano.height))
+                        contexto.stroke(
+                            eje, with: .color(.secondary.opacity(0.25)),
+                            lineWidth: 1)
+                    }
+                    if esContacto {
+                        let y = tamano.height / 2
+                        for intervalo in intervalos {
+                            let desde = intervalo.apertura ?? inicioDia
+                            let hasta = intervalo.cierre ?? Date()
+                            var trazo = Path()
+                            trazo.move(to: CGPoint(x: x(desde), y: y))
+                            trazo.addLine(to: CGPoint(
+                                x: max(x(hasta), x(desde) + 2), y: y))
+                            contexto.stroke(
+                                trazo, with: .color(.accentColor),
+                                style: StrokeStyle(
+                                    lineWidth: 6, lineCap: .round,
+                                    dash: intervalo.cierre == nil
+                                        ? [2, 4] : []))
+                        }
+                    } else {
+                        let valores = muestras.map(\.value)
+                        let minimo = valores.min() ?? 0
+                        let maximo = valores.max() ?? 0
+                        func punto(_ muestra: HistorySample)
+                            -> CGPoint {
+                            // Serie plana o de una muestra: centrada,
+                            // sin escala inventada.
+                            let fraccion = maximo == minimo ? 0.5
+                                : 1 - (muestra.value - minimo)
+                                    / (maximo - minimo)
+                            return CGPoint(
+                                x: x(muestra.date),
+                                y: 4 + CGFloat(fraccion)
+                                    * (tamano.height - 8))
+                        }
+                        if muestras.count > 1 {
+                            var linea = Path()
+                            linea.move(to: punto(muestras[0]))
+                            for muestra in muestras.dropFirst() {
+                                linea.addLine(to: punto(muestra))
+                            }
+                            contexto.stroke(
+                                linea, with: .color(.accentColor),
+                                lineWidth: 2)
+                        }
+                        for muestra in muestras {
+                            let centro = punto(muestra)
+                            contexto.fill(
+                                Path(ellipseIn: CGRect(
+                                    x: centro.x - 2.5,
+                                    y: centro.y - 2.5,
+                                    width: 5, height: 5)),
+                                with: .color(.accentColor))
+                        }
+                    }
+                }
+                .frame(height: 64)
+                HStack {
+                    ForEach([0, 6, 12, 18, 24], id: \.self) { hora in
+                        Text(verbatim: "\(hora) h")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                        if hora < 24 { Spacer() }
+                    }
+                }
+            }
+            .accessibilityLabel(
+                esContacto
+                    ? "Intervalos de apertura de hoy"
+                    : "Gráfico de hoy")
+        }
+    }
+
     private func cargarHistorial(_ codigo: String) {
         cargandoHistorial.insert(codigo)
         problemaHistorial[codigo] = nil
@@ -1681,8 +2206,8 @@ struct VistaFamiliaDispositivo: View {
                     marca: marca, dispositivoID: dispositivo.id,
                     codigo: codigo,
                     consulta: HistoryQuery(
-                        from: hasta.addingTimeInterval(-30 * 86_400),
-                        to: hasta, resolution: .day))
+                        from: Calendar.current.startOfDay(for: hasta),
+                        to: hasta, resolution: .minute))
                 if let serie, !serie.samples.isEmpty {
                     seriesHistorial[codigo] = serie
                     sinDatoHistorial.remove(codigo)
@@ -1789,6 +2314,20 @@ struct VistaFamiliaDispositivo: View {
     }
 
     // MARK: - Piezas
+
+
+    /// Botón de reproducción con el nombre de la acción declarada;
+    /// el valor enviado sigue siendo el declarado por la cuenta.
+    private func botonReproduccion(_ accion: String) -> String {
+        switch accion.lowercased() {
+        case "playing", "play": return "Reproducir"
+        case "paused", "pause": return "Pausar"
+        case "stopped", "stop": return "Detener"
+        case "fast forwarding", "fastforward": return "Avance rápido"
+        case "rewinding", "rewind": return "Retroceso"
+        default: return accion
+        }
+    }
 
     private func seccion<Contenido: View>(
         _ titulo: String, @ViewBuilder contenido: () -> Contenido
@@ -2061,7 +2600,8 @@ struct VistaFamiliaDispositivo: View {
         // el código que se envía no cambia.
         switch texto.split(separator: ":").last.map(String.init) ?? texto {
         case "RemoteUnlock": return "Desbloquear a distancia"
-        case "ContactSensorState", "contact-state":
+        case "ContactSensorState", "contact-state", "contact",
+             "doorcontact_state", "door_state", "contact_state":
             return "Puerta / ventana"
         case "battery-level": return "Batería"
         case "electric-power": return "Potencia ahora"
@@ -2151,6 +2691,13 @@ struct VistaFamiliaDispositivo: View {
         case "boostOn": return "Boost"
         case "antiLeg": return "Antilegionela"
         case "avShw": return "Duchas disponibles"
+        // Códigos Ariston leídos sin enumerado constatado: el
+        // título traduce el nombre del código y dice que el valor
+        // va sin interpretar; no se afirma qué significa cada número.
+        case "DhwMode":
+            return "Modo de agua caliente (código sin interpretar)"
+        case "Holiday":
+            return "Vacaciones (código sin interpretar)"
 
         default: break
         }
@@ -2197,6 +2744,21 @@ struct VistaFamiliaDispositivo: View {
             default: return valor
             }
         }
+        if codigo == "nightvision_mode" {
+            switch valor {
+            case "auto": return "Automática"
+            case "on": return "Encendida"
+            case "off": return "Apagada"
+            default: return valor
+            }
+        }
+        if codigo == "record_storage" {
+            switch valor {
+            case "sd": return "Tarjeta SD"
+            case "cloud": return "Nube"
+            default: return valor
+            }
+        }
         if codigo == "motion_sensitivity" {
             switch valor {
             case "0": return "Baja"
@@ -2228,7 +2790,7 @@ struct VistaFamiliaDispositivo: View {
         guard let valor else { return "sin dato" }
         switch codigo.split(separator: ":").last.map(String.init) ?? codigo {
         case "ContactSensorState":
-            return valor ? "con contacto" : "sin contacto"
+            return valor ? "cerrada" : "abierta"
         case "contact-state":
             // MIoT `magnet-sensor`: hay contacto = puerta cerrada.
             return valor ? "cerrado" : "abierto"

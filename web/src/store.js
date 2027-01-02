@@ -103,13 +103,16 @@ function defaultBoiler() {
 
 // Una cámara: `on` en false es modo privado (la lente está tapada / la cámara está apagada); `night` es
 // su visión nocturna (auto, on u off); `motion`, `record`, `flip` y `led` son sus interruptores.
-// `pan` y `tiltBy` son hacia dónde se ha girado una cámara de demostración (una real se gira sola y
-// no lo informa). Nada de esto se envía para una cámara de demostración: se dibuja desde el modelo.
+// `tracking` y `battery` solo constan si la cuenta los declara (null sin dato). `leido` dice si una
+// cámara vinculada ya informó de algo: antes de eso sus valores por defecto no se enseñan como
+// «en directo/grabando». `pan` y `tiltBy` son hacia dónde se ha girado una cámara de demostración
+// (una real se gira sola y no lo informa). Nada de esto se envía para una cámara de demostración:
+// se dibuja desde el modelo.
 export const CAMERA_NIGHT = ['auto', 'on', 'off'];
 export const CAMERA_PTZ = ['up', 'down', 'left', 'right'];
 const CAMERA_FIELDS = ['on', 'night', 'motion', 'record', 'flip', 'led'];
 function defaultCamera() {
-  return { on: true, night: 'auto', motion: true, record: true, flip: false, led: true, online: true, pan: 0, tiltBy: 0 };
+  return { on: true, night: 'auto', motion: true, record: true, flip: false, led: true, online: true, pan: 0, tiltBy: 0, tracking: null, battery: null, leido: false };
 }
 // Lo que puede hacer una cámara de demostración: todo. Una real informa de lo suyo (applyRemote).
 const DEMO_CAMERA = { privacy: true, night: true, motion: true, record: true, flip: true, led: true, ptz: true, snapshot: true };
@@ -175,7 +178,13 @@ export function createStore(config, { timers = true } = {}) {
       for (const [id, s] of Object.entries(saved.lights || {})) if (state.lights[id]) Object.assign(state.lights[id], s);
       for (const [id, s] of Object.entries(saved.acs || {})) if (state.acs[id]) Object.assign(state.acs[id], s);
       for (const [id, f] of Object.entries(saved.features || {})) if (state.acs[id]) features[id] = f;
-      for (const [id, s] of Object.entries(saved.cameras || {})) if (state.cameras[id]) Object.assign(state.cameras[id], s);
+      for (const [id, s] of Object.entries(saved.cameras || {})) if (state.cameras[id]) {
+        Object.assign(state.cameras[id], s);
+        // Lo guardado es de la sesión anterior: una cámara vinculada
+        // aún no ha informado en esta y no se enseña como en directo.
+        const cfg = cameraCfg.get(id);
+        if (cfg?.link?.id || cfg?.tuya?.deviceId) state.cameras[id].leido = false;
+      }
       for (const [id, f] of Object.entries(saved.cameraFeatures || {})) if (state.cameras[id]) cameraFeatures[id] = f;
       for (const [id, s] of Object.entries(saved.vacuums || {})) if (state.vacuums[id]) Object.assign(state.vacuums[id], s);
       for (const [id, f] of Object.entries(saved.vacuumFeatures || {})) if (state.vacuums[id]) vacuumFeatures[id] = f;
@@ -373,6 +382,11 @@ export function createStore(config, { timers = true } = {}) {
     const clean = {};
     for (const key of ['on', 'motion', 'record', 'flip', 'led', 'online']) if (key in patch) clean[key] = Boolean(patch[key]);
     if ('night' in patch && CAMERA_NIGHT.includes(patch.night)) clean.night = patch.night;
+    if ('tracking' in patch) clean.tracking = typeof patch.tracking === 'boolean' ? patch.tracking : null;
+    if ('battery' in patch) clean.battery = Number.isFinite(patch.battery) ? clamp(patch.battery, 0, 100) : null;
+    // Informó la plataforma (o la persona la tocó en demostración):
+    // a partir de aquí su estado ya consta, no es el de por defecto.
+    if (Object.keys(clean).length) clean.leido = true;
     if ('pan' in patch) clean.pan = clamp(Number(patch.pan) || 0, -60, 60);
     if ('tiltBy' in patch) clean.tiltBy = clamp(Number(patch.tiltBy) || 0, -20, 30);
     const diff = Object.fromEntries(Object.entries(clean).filter(([k, v]) => cur[k] !== v));
@@ -603,6 +617,12 @@ export function createStore(config, { timers = true } = {}) {
 
     objetoCfg,
 
+    /** Identidad declarada de una cámara vinculada (nombre en su cuenta, marca, habitación), o null. */
+    cameraIdentity(id) {
+      const identidad = cameraFeatures[id]?.identity;
+      return identidad && typeof identidad === 'object' ? identidad : null;
+    },
+
     /** True para una cámara que no está vinculada a nada: filma el modelo 3D. */
     isDemoCamera(id) {
       const cfg = cameraCfg.get(id);
@@ -617,6 +637,13 @@ export function createStore(config, { timers = true } = {}) {
     ptz(id, direction) {
       if (!CAMERA_PTZ.includes(direction) || !state.cameras[id]) return;
       if (cameraCommands(id)) {
+        // Solo por el eje declarado: sin PTZ declarado no se envía
+        // un giro que la marca rechazaría (la hoja ya no lo ofrece,
+        // esto cubre atajos y estado viejo guardado).
+        const f = store.cameraFeatures(id);
+        if (!f.ptz) return;
+        if (direction === 'left' || direction === 'right') { if (f.ptzPan === false) return; }
+        if (direction === 'up' || direction === 'down') { if (f.ptzTilt === false) return; }
         if (isNative) call('command', { kind: 'camera', id, patch: { ptz: direction }, state: { ...state.cameras[id] } })
           .catch((error) => store.onDeviceError?.(id, error.message));
         return;

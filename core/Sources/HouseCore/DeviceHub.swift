@@ -263,7 +263,11 @@ public final class DeviceHub {
                 continue
             }
             if link.kind == .camera, let reading = readings[link.service]?[link.id] {
-                cameras[id] = reading.camera ?? ["online": reading.online]
+                // Como tele y aspirador: `online` viaja siempre,
+                // también cuando hay estado; sin él el objeto 3D
+                // enseñaba «en directo» de una cámara sin conexión.
+                cameras[id] = (reading.camera ?? [:])
+                    .merging(["online": reading.online]) { a, _ in a }
                 if let known = reading.cameraFeatures { cameraFeatures[id] = known }
                 continue
             }

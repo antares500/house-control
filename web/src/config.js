@@ -515,15 +515,18 @@ export function normalize(raw) {
     };
   });
 
-  // Objetos con datos en su sitio: una puerta, una ducha o un sensor del
-  // plano enlazados a su dispositivo real (`link`/`tuya`, como el resto).
-  // Sin enlace son solo el objeto 3D: no enseñan dato alguno, porque no
-  // hay capacidad real detrás. `type` es puerta|ducha|sensor.
+  // Objetos con datos en su sitio: una puerta, una ventana, un
+  // termómetro, una ducha, un sensor, un altavoz, una persiana o una
+  // lavadora del plano enlazados a su dispositivo real (`link`/`tuya`,
+  // como el resto): la identidad de su familia en el objeto 3D, sin
+  // importar la marca. Sin enlace son solo el objeto 3D: no enseñan
+  // dato alguno, porque no hay capacidad real detrás.
+  // `type` es puerta|ventana|termometro|ducha|sensor|altavoz|persiana|lavadora.
   const objetos = (raw.objetos || []).map((o) => {
     unique(o.id, t('An object is missing an "id"'));
     need(roomIds.has(o.room), t('Object "{id}" refers to unknown room "{room}"', { id: o.id, room: o.room }));
-    need(['puerta', 'ducha', 'sensor'].includes(o.type),
-      t('Object "{id}" has unknown type "{type}" (use puerta, ducha or sensor)', { id: o.id, type: o.type }));
+    need(['puerta', 'ventana', 'termometro', 'ducha', 'sensor', 'altavoz', 'persiana', 'lavadora'].includes(o.type),
+      t('Object "{id}" has unknown type "{type}" (use puerta, ventana, termometro, ducha, sensor, altavoz, persiana or lavadora)', { id: o.id, type: o.type }));
     need(isPoint(o.pos), t('Object "{id}" needs "pos": [x, z]', { id: o.id }));
     return { ...o, name: o.name || o.id, rot: Number(o.rot) || 0, level: roomLevel.get(o.room) };
   });

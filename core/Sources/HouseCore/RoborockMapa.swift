@@ -320,6 +320,15 @@ public struct RoborockMapa: Equatable {
     /// abiertos citados en la cabecera: milímetros del robot a celdas de 50 mm
     /// restando la posición de la imagen (`izquierda`/`arriba`). El bloque 6
     /// (zona que se está limpiando) no es una restricción y no se enseña aquí.
+    ///
+    /// Y la posición del robot (bloque 8) y de la base (bloque 1), que el
+    /// analizador ya leía y nadie enseñaba, con la misma conversión: es dónde
+    /// estaban al pedir el mapa, no una posición en vivo (el mapa se pide bajo
+    /// demanda y no se sondea). La orientación del robot no se emite: su
+    /// referencia angular no consta probada y un rumbo girado sería un dato
+    /// falso. Cada segmento lleva además su superficie de suelo segmentado en
+    /// metros cuadrados (`areas`, por id de segmento): es el suelo que el
+    /// robot ha segmentado, no la superficie real de la estancia.
     public func paraPanel(maxLado: Int = 160) -> [String: Any] {
         let alfabeto = Array("0123456789abcdefghijklmnopqrstu")
         let factor = max(1, Int(ceil(Double(max(ancho, alto)) / Double(max(1, maxLado)))))
@@ -344,16 +353,26 @@ public struct RoborockMapa: Equatable {
             filas.append(texto)
             fila += factor
         }
+        func enRejilla(_ punto: Punto) -> [Double] {
+            [redondea((Double(punto.x) / 50 - Double(izquierda)) / Double(factor)),
+             redondea((Double(punto.y) / 50 - Double(arriba)) / Double(factor))]
+        }
         let restricciones: [[String: Any]] = zonas
             .filter { [9, 10, 12, 19].contains($0.tipo) }
             .map { zona in
                 ["type": zona.tipo,
-                 "points": zona.puntos.map { punto in
-                     [redondea((Double(punto.x) / 50 - Double(izquierda)) / Double(factor)),
-                      redondea((Double(punto.y) / 50 - Double(arriba)) / Double(factor))]
-                 }]
+                 "points": zona.puntos.map(enRejilla)]
             }
-        return ["rows": filas, "segments": String(alfabeto), "zones": restricciones]
+        var panel: [String: Any] = [
+            "rows": filas, "segments": String(alfabeto),
+            "zones": restricciones,
+            "areas": Dictionary(uniqueKeysWithValues: segmentos.map {
+                (String($0.id), redondea($0.area))
+            }),
+        ]
+        if let robot { panel["robot"] = enRejilla(robot) }
+        if let base { panel["dock"] = enRejilla(base) }
+        return panel
     }
 
     /// Geometría simple de una estancia desde el contorno del lidar.

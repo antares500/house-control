@@ -126,6 +126,13 @@ struct FilaDispositivoProveedorMac: View {
     /// consigna con unidad solo declarada y potencia): el resumen
     /// genérico le impondría «°C» y duplicaría temperatura y consigna.
     static func resumenCapacidades(_ dispositivo: ProviderDevice) -> [String] {
+        // Enchufe/regleta resume por su perfil propio (canales,
+        // potencia ahora, consumo y cuenta atrás activa, solo con
+        // datos declarados): el resumen genérico no conoce la
+        // cuenta atrás ni distingue hoy de total.
+        if let enchufe = dispositivo.perfil.enchufe {
+            return enchufe.resumenListado
+        }
         if dispositivo.familia == .caldera,
            let caldera = dispositivo.perfil.caldera {
             var partes = caldera.resumenListado
@@ -136,6 +143,22 @@ struct FilaDispositivoProveedorMac: View {
                 partes.insert(textoAlarma, at: 0)
             }
             return partes
+        }
+        // Cámara/mirilla resume por su tipo (actual narrativo,
+        // batería y último evento con fecha): el resumen genérico
+        // solo enseñaría batería/presencia sueltas.
+        if let camara = dispositivo.perfil.estadoCamara {
+            return camara.resumenListado
+        }
+        // TV, altavoz, luz, persiana, clima y electrodoméstico
+        // resumen por su tipo completo en el núcleo (fuente/canal,
+        // brillo, posición, consigna/modo, programa), con energía
+        // y batería declaradas; el resumen genérico duplicaría
+        // temperatura y consigna y no diría lo propio del tipo.
+        if [.television, .altavoz, .luz, .persiana, .clima,
+            .electrodomestico].contains(dispositivo.familia) {
+            let resumen = dispositivo.perfil.resumenListado
+            if !resumen.isEmpty { return resumen }
         }
         var partes: [String] = []
         for capacidad in dispositivo.capabilities {
@@ -148,6 +171,8 @@ struct FilaDispositivoProveedorMac: View {
                     case .voltage: nombre = "tensión"
                     case .current: nombre = "corriente"
                     case .totalConsumption: nombre = "consumo"
+                    case .todayConsumption: nombre = "consumo de hoy"
+                    case .monthConsumption: nombre = "consumo del mes"
                     }
                     partes.append("\(nombre) \(formato(valor)) \(unidad ?? "")")
                 }
@@ -203,6 +228,9 @@ struct VistaMarcaProveedoraMac: View {
     @State private var buscarTodasXiaomi = false
     @State private var encendidoPorConfirmar: ProviderDevice?
     @State private var dispositivoAbierto: ProviderDevice?
+    @State private var escenas: [GestorProveedoresDirectos.EscenaDeMarca]?
+    @State private var problemaEscenas: String?
+    @State private var escenaEnCurso: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -210,7 +238,7 @@ struct VistaMarcaProveedoraMac: View {
                 VStack(alignment: .leading, spacing: 18) {
                     estado
                     if let paso { pasoGuiado(paso) }
-                    if gestor.estaConectada(marca) { dispositivos; hojaDispositivo }
+                    if gestor.estaConectada(marca) { dispositivos; seccionEscenas; hojaDispositivo }
                     formulario
                     notaHonesta
                     if gestor.estaConectada(marca) || gestor.estaConfigurada(marca) {
@@ -332,6 +360,106 @@ struct VistaMarcaProveedoraMac: View {
                 .font(.callout).foregroundStyle(AspectoMac.textoSecundario)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
+        }
+    }
+
+    /// Escenas de la cuenta, solo donde la vía constatada las
+    /// expone (hoy SmartThings): se crean y se editan en la app
+    /// oficial y aquí se ejecutan con un toque.
+    @ViewBuilder private var seccionEscenas: some View {
+        if gestor.escenasDisponibles(marca) {
+            VStack(alignment: .leading, spacing: 8) {
+                TituloSeccionMac("Escenas de tu cuenta")
+                TarjetaMac {
+                    if let problemaEscenas {
+                        Text(verbatim: problemaEscenas)
+                            .foregroundStyle(AspectoMac.rojo)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if let escenas {
+                        if escenas.isEmpty {
+                            Text(verbatim: "Tu cuenta no ha devuelto "
+                                + "escenas. Se crean en la app oficial "
+                                + "de SmartThings, como rutinas "
+                                + "manuales, y aparecerán aquí.")
+                                .foregroundStyle(
+                                    AspectoMac.textoSecundario)
+                                .fixedSize(horizontal: false,
+                                           vertical: true)
+                        } else {
+                            ForEach(Array(escenas.enumerated()),
+                                    id: \.element.id) { indice, escena in
+                                if indice > 0 { SeparadorMac() }
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading,
+                                           spacing: 2) {
+                                        Text(verbatim: escena.nombre)
+                                            .fontWeight(.semibold)
+                                        if let casa = escena.casa,
+                                           !casa.isEmpty {
+                                            Text(verbatim: casa)
+                                                .font(.callout)
+                                                .foregroundStyle(
+                                                    AspectoMac
+                                                        .textoSecundario)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                    if escenaEnCurso == escena.id {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                    } else {
+                                        Button("Ejecutar") {
+                                            ejecutarEscena(escena)
+                                        }
+                                        .buttonStyle(BotonTranquiloMac())
+                                        .disabled(escenaEnCurso != nil)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        HStack(spacing: 10) {
+                            ProgressView().controlSize(.small)
+                            Text(verbatim: "Preguntando a tu cuenta…")
+                                .foregroundStyle(
+                                    AspectoMac.textoSecundario)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+                Text(verbatim: "Las escenas se crean y se editan en "
+                    + "la app oficial de SmartThings; aquí solo se "
+                    + "ejecutan.")
+                    .font(.callout)
+                    .foregroundStyle(AspectoMac.textoSecundario)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+            }
+            .task { await cargarEscenas() }
+        }
+    }
+
+    private func cargarEscenas() async {
+        guard escenas == nil, problemaEscenas == nil else { return }
+        do {
+            escenas = try await gestor.escenas(de: marca)
+        } catch {
+            problemaEscenas = error.localizedDescription
+        }
+    }
+
+    private func ejecutarEscena(
+        _ escena: GestorProveedoresDirectos.EscenaDeMarca
+    ) {
+        escenaEnCurso = escena.id
+        problemaEscenas = nil
+        Task { @MainActor in
+            defer { escenaEnCurso = nil }
+            do {
+                try await gestor.ejecutarEscena(escena)
+            } catch {
+                problemaEscenas = error.localizedDescription
+            }
         }
     }
 

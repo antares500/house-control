@@ -80,9 +80,17 @@ public struct IdentidadTapoGuardada: Codable, Equatable, Sendable {
         let nbuValida = nbu.isEmpty
             || (URL(string: nbu)?.scheme?.lowercased() == "https"
                 && URL(string: nbu)?.host != nil)
+        // La base principal recibe la contraseña y el token: como
+        // la NBU, solo vale https con host. Una URL relativa o en
+        // claro no es una identidad completa y no se guarda como
+        // si lo fuera.
+        let base = urlBase.trimmingCharacters(in: .whitespaces)
+        let baseValida = URL(string: base)?.scheme?.lowercased()
+                == "https"
+            && URL(string: base)?.host != nil
         return ![claveAcceso, claveSecreta, tipoApp, urlBase]
             .contains { $0.trimmingCharacters(in: .whitespaces).isEmpty }
-            && URL(string: urlBase) != nil
+            && baseValida
             && nbuValida
     }
 

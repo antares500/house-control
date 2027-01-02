@@ -88,6 +88,9 @@ struct VistaMarcaProveedora: View {
     @State private var buscarTodasXiaomi = true
     @State private var encendidoPorConfirmar: ProviderDevice?
     @State private var dispositivoAbierto: ProviderDevice?
+    @State private var escenas: [GestorProveedoresDirectos.EscenaDeMarca]?
+    @State private var problemaEscenas: String?
+    @State private var escenaEnCurso: String?
     @FocusState private var foco: String?
 
     var body: some View {
@@ -100,6 +103,7 @@ struct VistaMarcaProveedora: View {
                     // sus dispositivos, no el formulario de acceso.
                     SeccionEnlazarCasasMarca(gestor: gestor, marca: marca)
                     dispositivos
+                    seccionEscenas
                     DisclosureGroup {
                         formulario
                     } label: {
@@ -256,6 +260,109 @@ struct VistaMarcaProveedora: View {
             Footnote(text: "Toca un dispositivo para ver qué es y sus "
                 + "datos. Los canales de una regleta y los hijos de una "
                 + "pasarela aparecen como dispositivos propios.")
+        }
+    }
+
+    /// Escenas de la cuenta, solo donde la vía constatada las
+    /// expone (hoy SmartThings): se crean y se editan en la app
+    /// oficial y aquí se ejecutan con un toque. Si la cuenta no
+    /// devuelve ninguna, se dice; si falla, el error de la marca.
+    @ViewBuilder private var seccionEscenas: some View {
+        if gestor.escenasDisponibles(marca) {
+            VStack(spacing: 18) {
+                SectionTitle(verbatim: "Escenas de tu cuenta")
+                if let problemaEscenas {
+                    ProblemLabel(text: problemaEscenas)
+                } else if let escenas {
+                    if escenas.isEmpty {
+                        Card {
+                            Text(verbatim: "Tu cuenta no ha devuelto "
+                                + "escenas. Se crean en la app oficial "
+                                + "de SmartThings, como rutinas "
+                                + "manuales, y aparecerán aquí.")
+                                .font(.system(size: 15))
+                                .foregroundStyle(Theme.muted)
+                                .frame(maxWidth: .infinity,
+                                       alignment: .leading)
+                                .padding(16)
+                        }
+                    } else {
+                        Card {
+                            ForEach(Array(escenas.enumerated()),
+                                    id: \.element.id) { indice, escena in
+                                if indice > 0 { RowDivider() }
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading,
+                                           spacing: 2) {
+                                        Text(verbatim: escena.nombre)
+                                            .font(.system(
+                                                size: 15,
+                                                weight: .semibold))
+                                            .foregroundStyle(Theme.text)
+                                        if let casa = escena.casa,
+                                           !casa.isEmpty {
+                                            Text(verbatim: casa)
+                                                .font(.system(size: 13))
+                                                .foregroundStyle(Theme.muted)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                    if escenaEnCurso == escena.id {
+                                        ProgressView()
+                                    } else {
+                                        Button("Ejecutar") {
+                                            ejecutarEscena(escena)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .disabled(escenaEnCurso != nil)
+                                    }
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                            }
+                        }
+                    }
+                } else {
+                    Card {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text(verbatim: "Preguntando a tu cuenta…")
+                                .font(.system(size: 15))
+                                .foregroundStyle(Theme.muted)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(16)
+                    }
+                }
+                Footnote(text: "Las escenas se crean y se editan en "
+                    + "la app oficial de SmartThings; aquí solo se "
+                    + "ejecutan.")
+            }
+            .task { await cargarEscenas() }
+        }
+    }
+
+    private func cargarEscenas() async {
+        guard escenas == nil, problemaEscenas == nil else { return }
+        do {
+            escenas = try await gestor.escenas(de: marca)
+        } catch {
+            problemaEscenas = error.localizedDescription
+        }
+    }
+
+    private func ejecutarEscena(
+        _ escena: GestorProveedoresDirectos.EscenaDeMarca
+    ) {
+        escenaEnCurso = escena.id
+        problemaEscenas = nil
+        Task { @MainActor in
+            defer { escenaEnCurso = nil }
+            do {
+                try await gestor.ejecutarEscena(escena)
+            } catch {
+                problemaEscenas = error.localizedDescription
+            }
         }
     }
 
@@ -1069,6 +1176,13 @@ struct FilaDispositivoProveedor: View {
     /// consigna con unidad solo declarada y potencia): el resumen
     /// genérico le impondría «°C» y duplicaría temperatura y consigna.
     static func resumenCapacidades(_ dispositivo: ProviderDevice) -> [String] {
+        // Enchufe/regleta resume por su perfil propio (canales,
+        // potencia ahora, consumo y cuenta atrás activa, solo con
+        // datos declarados): el resumen genérico no conoce la
+        // cuenta atrás ni distingue hoy de total.
+        if let enchufe = dispositivo.perfil.enchufe {
+            return enchufe.resumenListado
+        }
         if dispositivo.familia == .caldera,
            let caldera = dispositivo.perfil.caldera {
             var partes = caldera.resumenListado
@@ -1079,6 +1193,22 @@ struct FilaDispositivoProveedor: View {
                 partes.insert(textoAlarma, at: 0)
             }
             return partes
+        }
+        // Cámara/mirilla resume por su tipo (actual narrativo,
+        // batería y último evento con fecha): el resumen genérico
+        // solo enseñaría batería/presencia sueltas.
+        if let camara = dispositivo.perfil.estadoCamara {
+            return camara.resumenListado
+        }
+        // TV, altavoz, luz, persiana, clima y electrodoméstico
+        // resumen por su tipo completo en el núcleo (fuente/canal,
+        // brillo, posición, consigna/modo, programa), con energía
+        // y batería declaradas; el resumen genérico duplicaría
+        // temperatura y consigna y no diría lo propio del tipo.
+        if [.television, .altavoz, .luz, .persiana, .clima,
+            .electrodomestico].contains(dispositivo.familia) {
+            let resumen = dispositivo.perfil.resumenListado
+            if !resumen.isEmpty { return resumen }
         }
         var partes: [String] = []
         for capacidad in dispositivo.capabilities {
@@ -1091,6 +1221,8 @@ struct FilaDispositivoProveedor: View {
                     case .voltage: nombre = "tensión"
                     case .current: nombre = "corriente"
                     case .totalConsumption: nombre = "consumo"
+                    case .todayConsumption: nombre = "consumo de hoy"
+                    case .monthConsumption: nombre = "consumo del mes"
                     }
                     partes.append("\(nombre) \(formato(valor)) \(unidad ?? "")")
                 }

@@ -19,7 +19,7 @@ const LOOK = {
   homekit: { icon: 'home', tint: '#ffb340', blurb: t('HomeKit and Matter accessories, through your iPhone') },
 };
 const KIND_TITLES = {
-  light: t('Lights and plugs'), ac: t('Air conditioners'), boiler: t('Boilers'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'), contact: t('Contact sensors'),
+  light: t('Lights and plugs'), ac: t('Air conditioners'), boiler: t('Boilers'), camera: t('Cameras'), vacuum: t('Robot vacuums'), tv: t('TVs'), sensor: t('Temperature sensors'), contact: t('Contact sensors'), button: t('Switches and buttons'),
 };
 // Lo que puede hacer una lámpara, tal como lo nombra la nota tras vincular una.
 const CAPABILITY_LABEL = { brightness: t('brightness'), temp: t('white temperature'), color: t('colour') };
@@ -126,9 +126,14 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     const used = usedBy();
     // Un sensor de contacto (capacidad «contact», p. ej. el Secure de Hue) es sensor de
     // solo lectura, no un termómetro: su grupo va aparte para no llamarlo de temperatura.
+    // Igual un interruptor/botón/dial (capacidad «button», p. ej. Hue): dato en solo
+    // lectura con su último evento y batería, grupo propio y fuera del termómetro.
     const esContacto = (d) => d.kind === 'sensor' && d.capabilities?.includes('contact');
-    const groups = ['light', 'ac', 'boiler', 'camera', 'vacuum', 'tv', 'sensor', 'contact']
-      .map((kind) => [kind, list.filter((d) => kind === 'contact' ? esContacto(d) : d.kind === kind && !esContacto(d))])
+    const esBoton = (d) => d.kind === 'sensor' && d.capabilities?.includes('button') && !esContacto(d);
+    const groups = ['light', 'ac', 'boiler', 'camera', 'vacuum', 'tv', 'sensor', 'contact', 'button']
+      .map((kind) => [kind, list.filter((d) => kind === 'contact' ? esContacto(d)
+        : kind === 'button' ? esBoton(d)
+        : d.kind === kind && !esContacto(d) && !esBoton(d))])
       .filter(([, l]) => l.length);
     return h('div.devices-list', groups.map(([kind, items]) => [
       h('h3', `${KIND_TITLES[kind]} · ${items.length}`),
@@ -631,13 +636,18 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
       }
       let note = null;
       if (device && kind === 'light' && device.capabilities) {
-        // Un enchufe declarado por su plataforma (arquetipo «plug» de Hue) se muestra
-        // como enchufe y solo enciende/apaga, se llame como se llame.
+        // Un enchufe declarado por su plataforma (arquetipo «plug» de Hue o familia
+        // enchufe/regleta de un proveedor directo) se muestra como enchufe y solo
+        // enciende/apaga, se llame como se llame: su identidad en el objeto 3D es
+        // la de enchufe, no la de lámpara. Un objeto creado a mano como enchufe
+        // conserva esa identidad aunque se enlace a otra cosa.
         if (device.outlet === true) item.outlet = true;
         item.capabilities = device.outlet === true ? [] : [...device.capabilities];
-        note = device.capabilities.length
-          ? t('Matched what it can do: {capabilities}', { capabilities: device.capabilities.map((c) => CAPABILITY_LABEL[c] || c).join(', ') })
-          : t('Matched: an on/off switch');
+        note = device.outlet === true
+          ? t('Matched: an outlet — on/off only, shown as an outlet on the plan')
+          : device.capabilities.length
+            ? t('Matched what it can do: {capabilities}', { capabilities: device.capabilities.map((c) => CAPABILITY_LABEL[c] || c).join(', ') })
+            : t('Matched: an on/off switch');
       }
       if (device && (kind === 'ac' || kind === 'boiler') && device.min != null) { item.min = Math.round(device.min); item.max = Math.round(device.max); }
       changed(note);
@@ -771,8 +781,9 @@ export function createConnections({ rerender, toast, usedBy, onOpen }) {
     const link = linkOf(item);
     const current = item.sensor?.id ? `${item.sensor.service}|${item.sensor.id}`
       : item.tuya?.sensorId ? `smartlife|${item.tuya.sensorId}` : '';
-    // Un sensor de contacto no mide la habitación: fuera del selector de termómetro.
+    // Un sensor de contacto ni un interruptor miden la habitación: fuera del termómetro.
     const select = picker('sensor', current, (d) => !d.capabilities?.includes('contact')
+      && !d.capabilities?.includes('button')
       && (d.service !== 'smartlife' || link?.service === 'smartlife'));
     select.addEventListener('change', () => {
       snapshot();

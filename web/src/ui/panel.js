@@ -606,9 +606,16 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     }));
   }
   for (const cfg of config.lights) tiles.set(cfg.id, lightTile(cfg));
-  // Puerta, ducha y sensor: su tarjeta enseña el actual solo si su
-  // dispositivo lo informó; sin dato, solo el nombre y la habitación.
-  const OBJETO_ICONO = { puerta: 'door', ducha: 'droplet', sensor: 'radar' };
+  // Puerta, ventana, termómetro, ducha, sensor, altavoz, persiana y
+  // lavadora: su tarjeta enseña el actual solo si su dispositivo lo
+  // informó (abierta/cerrada, la medida del termómetro…); sin dato,
+  // solo el nombre y la habitación. Iconos ya existentes en el panel:
+  // no se inventan nombres nuevos.
+  const OBJETO_ICONO = {
+    puerta: 'door', ventana: 'door', termometro: 'radar',
+    ducha: 'droplet', sensor: 'radar', altavoz: 'speaker',
+    persiana: 'blinds', lavadora: 'washer',
+  };
   for (const cfg of config.objetos || []) {
     const sub = h('div.tile-sub');
     const el = h('div.tile', {
@@ -674,7 +681,8 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
   let sheetView = null;
   let datosNodo = null;
 
-  // Hoja de una puerta, ducha o sensor: nombre y habitación, y debajo el
+  // Hoja de una puerta, ventana, termómetro, ducha o sensor: nombre y
+  // habitación, y debajo el
   // bloque de datos en su sitio que openSheet añade si hay dato real.
   // Sin enlace o sin dato se dice tal cual, sin rellenar con un estado.
   function objetoSheet(id) {
@@ -730,6 +738,12 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     sinCierre: t('no closing recorded'),
     activo: t('On'),
     inactivo: t('Off'),
+    unSuceso: t('1 event today'),
+    sucesosHoy: t('events today'),
+    intervalosHoy: t('Openings today'),
+    totalAbierta: t('open in total'),
+    minimoHoy: t('low'),
+    maximoHoy: t('high'),
   });
 
   // Si llegan datos nuevos con la hoja abierta (el sondeo nativo), el
@@ -1055,7 +1069,22 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     } else if (hit.kind === 'camera') {
       const cfg = store.cameraCfg.get(hit.id);
       const s = state.cameras[hit.id];
-      name = cfg.name; status = s.on ? (s.record ? t('Recording') : tc('camera', 'Live')) : t('Privacy mode'); on = s.on; color = s.record ? '#ff4157' : '#4fa8ff';
+      // Identidad en su sitio: nombre del plano y, si la cuenta lo
+      // declara, marca y habitación de origen; el estado solo si
+      // ya se leyó (sin leer no es «en directo» por defecto) y
+      // sin conexión manda sobre cualquier estado guardado.
+      const identidad = store.cameraIdentity?.(hit.id);
+      const datos = store.datosEnSuSitio(hit);
+      name = cfg.name;
+      const origen = [identidad?.brand, identidad?.room].filter(Boolean).join(' · ');
+      const estado = s.online === false ? t('Camera offline')
+        : !s.leido && !store.isDemoCamera(hit.id) ? t('No data yet')
+          : datos?.actual?.texto
+            || (s.on ? (s.record ? t('Recording') : tc('camera', 'Live')) : t('Privacy mode'));
+      status = origen ? `${origen} · ${estado}` : estado;
+      on = s.online !== false && s.leido && s.on;
+      color = s.online === false || !s.leido && !store.isDemoCamera(hit.id) ? '#8a93a7'
+        : s.record && s.on ? '#ff4157' : '#4fa8ff';
     } else if (hit.kind === 'objeto') {
       const cfg = store.objetoCfg.get(hit.id);
       const datos = store.datosEnSuSitio(hit);

@@ -131,6 +131,15 @@ final class TuyaProveedorTests: XCTestCase {
             }
             return false
         })
+        // El contacto declara histórico local: gráfico del día con
+        // intervalos apertura-cierre desde las muestras observadas.
+        XCTAssertTrue(sensor.capabilities.contains {
+            if case .sensorHistory(let estado) = $0 {
+                return estado.code == "doorcontact_state"
+                    && estado.kind == "contacto"
+            }
+            return false
+        })
     }
 
     /// Comandos: canal hijo, brillo en rango declarado y genérico seguro.
@@ -241,6 +250,25 @@ final class TuyaProveedorTests: XCTestCase {
             codigoCanal: nil, codigos: ["motion_sensitivity"],
             descriptores: [sensibilidad]))
 
+        // Visión nocturna automática (0) no se enseña como
+        // encendida: el modelo común solo sabe encendida/apagada y
+        // la automática queda sin valor, no con un estado supuesto.
+        for (valor, esperado) in [("0", nil), ("1", false),
+                                  ("2", true), ("9", nil)]
+            as [(String, Bool?)] {
+            let descriptores = ProveedorTuya.descriptoresConValor(
+                estado: [punto("basic_nightvision", valor)],
+                especificacion: [], rangos: [:], enums: [:])
+            let actual = descriptores.first {
+                $0.code == "basic_nightvision"
+            }?.currentValue
+            if let esperado {
+                XCTAssertEqual(actual, .bool(esperado), valor)
+            } else {
+                XCTAssertNil(actual, valor)
+            }
+        }
+
         // Si la especificación lo declara de solo lectura, manda
         // ella aunque el código sea semántico conocido.
         let sonidoSoloLectura = ProviderFunctionDescriptor(
@@ -250,4 +278,5 @@ final class TuyaProveedorTests: XCTestCase {
             codigoCanal: nil, codigos: ["decibel_switch"],
             descriptores: [sonidoSoloLectura]))
     }
+
 }

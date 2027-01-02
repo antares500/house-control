@@ -155,7 +155,9 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
     mapButton.textContent = map ? t('Update the map') : t('Show the map');
     mapCanvas.hidden = mapLegend.hidden = !map;
     if (!map) return;
-    const key = JSON.stringify(map.rows) + JSON.stringify(map.zones || []) + JSON.stringify(feats.rooms);
+    const key = JSON.stringify(map.rows) + JSON.stringify(map.zones || [])
+      + JSON.stringify(map.robot || null) + JSON.stringify(map.dock || null)
+      + JSON.stringify(map.areas || {}) + JSON.stringify(feats.rooms);
     if (key === mapKey) return;
     mapKey = key;
     const rows = map.rows;
@@ -197,6 +199,33 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
         ctx.stroke();
       }
     }
+    // Robot y base tal como venían en el mapa pedido (no es una posición en
+    // vivo: el mapa se pide al tocar el botón y no se sondea).
+    const marker = (point, draw) => {
+      if (!Array.isArray(point) || point.length < 2) return false;
+      draw(point[0] * 4, point[1] * 4);
+      return true;
+    };
+    const hasDock = marker(map.dock, (x, y) => {
+      ctx.fillStyle = '#111827';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(x - 4, y - 4, 8, 8);
+      ctx.strokeRect(x - 4, y - 4, 8, 8);
+    });
+    const hasRobot = marker(map.robot, (x, y) => {
+      ctx.beginPath();
+      ctx.arc(x, y, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = '#111827';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, 2, 0, Math.PI * 2);
+      ctx.fillStyle = '#111827';
+      ctx.fill();
+    });
     const names = new Map(feats.rooms.map((r) => [String(r.id), r.name]));
     const seen = [...new Set(rows.join(''))].filter((ch) => ch !== '.');
     const legendItem = (color, label) => {
@@ -205,9 +234,21 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
       return h('span.vac-map-room', dot, label);
     };
     const zoneTypes = [...new Set(zones.map((z) => z.type))];
+    // Superficie de suelo segmentado por estancia, si el mapa la trae: es lo
+    // que el robot ha segmentado, no la superficie real de la habitación.
+    const roomLabel = (ch) => {
+      const id = String((map.segments || '').indexOf(ch));
+      const name = names.get(id) || id;
+      const area = map.areas?.[id];
+      return typeof area === 'number' && area > 0
+        ? t('{name} · {area} m² segmented', { name, area: formatNumber(area, area < 10 ? 1 : 0) })
+        : name;
+    };
     mapLegend.replaceChildren(
-      ...seen.map((ch) => legendItem(colorOf(ch), names.get(String((map.segments || '').indexOf(ch))) || String((map.segments || '').indexOf(ch)))),
+      ...seen.map((ch) => legendItem(colorOf(ch), roomLabel(ch))),
       ...zoneTypes.map((type) => legendItem(ZONE_STYLES[type].color, ZONE_STYLES[type].label)),
+      ...(hasRobot ? [legendItem('#ffffff', t('Robot when the map was requested'))] : []),
+      ...(hasDock ? [legendItem('#111827', t('Charging dock'))] : []),
     );
   };
 

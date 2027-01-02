@@ -8,14 +8,17 @@
   "Boiler \"{id}\" refers to unknown room \"{room}\"": "La caldera «{id}» hace referencia a una habitación desconocida: «{room}»",
   "Boiler {temp}°": "Caldera {temp}°",
   "Boilers": "Calderas",
+  "Charging dock": "Base de carga",
   "Dragging the boiler on the plan snaps it to the nearest wall of its room. Switching it on always asks first.": "Al arrastrar la caldera en el plano se ajusta a la pared más cercana de su habitación. Encenderla siempre pregunta antes.",
   "Heating to {temp}°C. Tap power to switch it off.": "Calentando a {temp} °C. Toca el botón de encendido para apagarla.",
   "Heating · {temp}°": "Calentando · {temp}°",
   "Off. Switching a boiler on asks first: tap power twice to confirm.": "Apagada. Encender una caldera pregunta antes: toca el botón de encendido dos veces para confirmar.",
+  "Robot when the map was requested": "Robot al pedir el mapa",
   "Simulated. Connect your boiler account (4HEAT) or Home Assistant to control the real boiler.": "Simulada. Conecta tu cuenta de caldera (4HEAT) o Home Assistant para controlar la caldera real.",
   "Switch {name} on? Tap again to confirm": "¿Encender {name}? Toca de nuevo para confirmar",
   "Tap again to switch the boiler on": "Toca de nuevo para encender la caldera",
   "The boiler reports an alarm. Check it before switching it on again.": "La caldera informa de una alarma. Revísala antes de volver a encenderla.",
+  "{name} · {area} m² segmented": "{name} · {area} m² segmentados",
   "{n} boilers": {
     "one": "{n} caldera",
     "other": "{n} calderas"
@@ -225,6 +228,7 @@
   "Connecting…": "Conectando…",
   "Connections": "Conexiones",
   "Contact sensors": "Sensores de contacto",
+  "Switches and buttons": "Interruptores y botones",
   "Cooler": "Más frío",
   "Copied": "Copiado",
   "Copy": "Copiar",
@@ -424,6 +428,7 @@
   "Make a new link; the current one stops working": "Crear un enlace nuevo; el actual dejará de funcionar",
   "Matched what it can do: {capabilities}": "Funciones detectadas: {capabilities}",
   "Matched: an on/off switch": "Detectado: un interruptor de encendido/apagado",
+  "Matched: an outlet — on/off only, shown as an outlet on the plan": "Detectado: un enchufe, solo encendido/apagado, mostrado como enchufe en el plano",
   "Min / max °C": "Mín. / máx. °C",
   "Mode": "Modo",
   "Mounted on wall": "Montado en la pared",
@@ -1014,5 +1019,13 @@
   "8M mode": "Modo 8M",
   "Today": "Hoy",
   "No history yet": "Sin histórico todavía",
-  "no closing recorded": "sin cierre registrado"
+  "No data yet": "Sin dato todavía",
+  "1 event today": "1 evento hoy",
+  "events today": "eventos hoy",
+  "no closing recorded": "sin cierre registrado",
+  "Object \"{id}\" has unknown type \"{type}\" (use puerta, ventana, termometro, ducha, sensor, altavoz, persiana or lavadora)": "El objeto \"{id}\" tiene un tipo desconocido, \"{type}\" (usa puerta, ventana, termometro, ducha, sensor, altavoz, persiana o lavadora)",
+  "Openings today": "aperturas hoy",
+  "open in total": "abierta en total",
+  "low": "mínimo",
+  "high": "máximo"
 }

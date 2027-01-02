@@ -20,6 +20,9 @@
 //     // Cambios de estado con fecha (contacto puerta, presencia, ducha…):
 //     // activo=true abre el intervalo y activo=false lo cierra.
 //     eventos: [{ at, activo }],
+//     // Sucesos puntuales con fecha (timbre, movimiento, persona de
+//     // una cámara/mirilla): no abren ni cierran intervalo alguno.
+//     sucesos: [{ at, texto }],
 //     etiquetaActivo: 'Abierta', etiquetaInactivo: 'Cerrada',
 //   }
 // `at` admite ms epoch o fecha ISO; cualquier otra cosa se descarta.
@@ -70,6 +73,25 @@ export function emparejarIntervalos(eventos) {
   return { intervalos, sueltos };
 }
 
+/** Sucesos puntuales limpios y ordenados: sin fecha o sin texto, fuera. */
+export function normalizarSucesos(sucesos) {
+  if (!Array.isArray(sucesos)) return [];
+  const limpios = [];
+  const vistos = new Set();
+  for (const suceso of sucesos) {
+    const at = fechaValida(suceso?.at);
+    const texto = typeof suceso?.texto === 'string'
+      ? suceso.texto.trim() : '';
+    if (at == null || !texto) continue;
+    const clave = `${at}|${texto}`;
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+    limpios.push({ at, texto });
+  }
+  limpios.sort((a, b) => a.at - b.at);
+  return limpios;
+}
+
 /** Muestras limpias y ordenadas: sin fecha o sin número finito, fuera. */
 export function normalizarSerie(muestras) {
   if (!Array.isArray(muestras)) return [];
@@ -91,12 +113,17 @@ export function normalizarSerie(muestras) {
  * Un intervalo sin cierre llega solo hasta `ahora` (o el fin del día
  * si el día ya pasó) y se marca `sinCierre`: no se finge el cierre.
  */
-export function geometriaDia({ intervalos = [], sueltos = [], serie = [], dia, ahora }) {
+export function geometriaDia({ intervalos = [], sueltos = [], serie = [], sucesos = [], dia, ahora }) {
   const inicioDia = new Date(dia);
   inicioDia.setHours(0, 0, 0, 0);
   const desde = inicioDia.getTime();
-  const hasta = desde + 86_400_000;
-  const fraccion = (at) => Math.min(1, Math.max(0, (at - desde) / 86_400_000));
+  // Fin del día real: en cambio de hora el día tiene 23 o 25 h y
+  // sumar 24 h fijas desplazaría todo el gráfico.
+  const finDia = new Date(inicioDia);
+  finDia.setDate(finDia.getDate() + 1);
+  const hasta = finDia.getTime();
+  const fraccion = (at) => Math.min(1, Math.max(0,
+    (at - desde) / (hasta - desde)));
 
   const lineas = [];
   for (const intervalo of intervalos) {
@@ -117,6 +144,10 @@ export function geometriaDia({ intervalos = [], sueltos = [], serie = [], dia, a
     .filter((evento) => evento.at >= desde && evento.at < hasta)
     .map((evento) => ({ x: fraccion(evento.at), at: evento.at, activo: evento.activo }));
 
+  const puntosSucesos = sucesos
+    .filter((suceso) => suceso.at >= desde && suceso.at < hasta)
+    .map((suceso) => ({ x: fraccion(suceso.at), at: suceso.at, texto: suceso.texto }));
+
   const muestrasDia = serie.filter((m) => m.at >= desde && m.at < hasta);
   let puntos = [];
   if (muestrasDia.length) {
@@ -131,7 +162,7 @@ export function geometriaDia({ intervalos = [], sueltos = [], serie = [], dia, a
       valor: m.valor,
     }));
   }
-  return { desde, hasta, lineas, puntosSueltos, puntos };
+  return { desde, hasta, lineas, puntosSueltos, puntos, puntosSucesos };
 }
 
 const hora = (at) => new Date(at).toLocaleTimeString([], {
@@ -161,11 +192,12 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
   if (!datos || typeof datos !== 'object') return null;
   const { intervalos, sueltos } = emparejarIntervalos(datos.eventos);
   const serie = normalizarSerie(datos.serie?.muestras);
-  const geo = geometriaDia({ intervalos, sueltos, serie, dia: ahora, ahora });
+  const sucesos = normalizarSucesos(datos.sucesos);
+  const geo = geometriaDia({ intervalos, sueltos, serie, sucesos, dia: ahora, ahora });
   const actualAt = fechaValida(datos.actual?.at);
   const hayActual = typeof datos.actual?.texto === 'string' && datos.actual.texto;
   const hayHistorico = geo.lineas.length > 0 || geo.puntosSueltos.length > 0
-    || geo.puntos.length > 0;
+    || geo.puntos.length > 0 || geo.puntosSucesos.length > 0;
   if (!hayActual && !hayHistorico) return null;
 
   const bloque = elemento('div', 'datos-en-su-sitio');
@@ -228,6 +260,16 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
     punto.append(titulo);
     grafico.append(punto);
   }
+  for (const suceso of geo.puntosSucesos) {
+    const titulo = svg('title', {});
+    titulo.textContent = `${hora(suceso.at)} · ${suceso.texto}`;
+    const punto = svg('circle', {
+      cx: suceso.x * ancho, cy: yIntervalos, r: 3.5,
+      fill: 'currentColor',
+    });
+    punto.append(titulo);
+    grafico.append(punto);
+  }
   if (geo.puntos.length) {
     const altoSerie = geo.lineas.length ? alto - 44 : alto - 22;
     const coords = geo.puntos.map((p) => [p.x * ancho, 4 + p.y * altoSerie]);
@@ -249,19 +291,49 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
   }
   bloque.append(grafico);
 
-  // La última línea en palabras: horas reales de apertura y cierre.
-  const ultima = geo.lineas[geo.lineas.length - 1];
-  if (ultima) {
+  // Los intervalos de hoy en palabras: cada apertura con su cierre
+  // real, y el total solo de los intervalos cerrados que constan
+  // (uno sin cierre no suma un tiempo fingido).
+  if (geo.lineas.length) {
     const activo = datos.etiquetaActivo || textos.activo || 'Activo';
     const inactivo = datos.etiquetaInactivo || textos.inactivo || 'Inactivo';
-    // La duración sale de las dos fechas reales del intervalo, no de
-    // una estimación: ducha de 12 min o puerta abierta 3 min.
-    const minutos = ultima.sinCierre ? null
-      : Math.round((ultima.fin - ultima.inicio) / 60000);
-    bloque.append(elemento('div', 'sheet-note', ultima.sinCierre
-      ? `${activo} ${hora(ultima.inicio)} · ${textos.sinCierre || 'sin cierre registrado'}`
-      : `${activo} ${hora(ultima.inicio)} · ${inactivo} ${hora(ultima.fin)}`
-        + (minutos != null && minutos > 0 ? ` · ${minutos} min` : '')));
+    let totalMin = 0;
+    let hayCerrados = false;
+    for (const linea of geo.lineas) {
+      const minutos = linea.sinCierre ? null
+        : Math.round((linea.fin - linea.inicio) / 60000);
+      if (minutos != null) { totalMin += minutos; hayCerrados = true; }
+      bloque.append(elemento('div', 'sheet-note', linea.sinCierre
+        ? `${activo} ${hora(linea.inicio)} · ${textos.sinCierre || 'sin cierre registrado'}`
+        : `${activo} ${hora(linea.inicio)} · ${inactivo} ${hora(linea.fin)}`
+          + (minutos > 0 ? ` · ${minutos} min` : '')));
+    }
+    if (geo.lineas.length > 1 && hayCerrados && totalMin > 0) {
+      bloque.append(elemento('div', 'sheet-note',
+        `${geo.lineas.length} ${textos.intervalosHoy || 'intervalos hoy'}`
+        + ` · ${totalMin} min ${textos.totalAbierta || 'en total'}`));
+    }
+  }
+  // Termómetro: mínimo y máximo de hoy salen de las muestras reales
+  // del día, con su unidad declarada; sin muestras no se enseña.
+  if (geo.puntos.length) {
+    const valores = geo.puntos.map((p) => p.valor);
+    const unidad = datos.serie?.unidad ? ` ${datos.serie.unidad}` : '';
+    bloque.append(elemento('div', 'sheet-note',
+      `${textos.minimoHoy || 'mínimo'} ${Math.min(...valores)}${unidad}`
+      + ` · ${textos.maximoHoy || 'máximo'} ${Math.max(...valores)}${unidad}`));
+  }
+  // Sucesos de hoy en palabras: cuántos y el último con su hora
+  // real. Sin sucesos de hoy no se afirma «sin eventos»: puede
+  // que la cuenta no guarde historial o aún no se haya leído.
+  const sucesosHoy = geo.puntosSucesos;
+  if (sucesosHoy.length) {
+    const ultimo = sucesosHoy[sucesosHoy.length - 1];
+    const cuantos = sucesosHoy.length === 1
+      ? (textos.unSuceso || '1 evento hoy')
+      : `${sucesosHoy.length} ${textos.sucesosHoy || 'eventos hoy'}`;
+    bloque.append(elemento('div', 'sheet-note',
+      `${cuantos} · ${ultimo.texto} ${hora(ultimo.at)}`));
   }
   return bloque;
 }

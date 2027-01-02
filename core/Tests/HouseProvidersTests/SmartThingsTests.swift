@@ -311,21 +311,46 @@ final class SmartThingsTests: XCTestCase {
         XCTAssertTrue(transporte.peticiones.isEmpty)
     }
 
-    /// Escenas: listado y ejecución.
+    /// Escenas: listado con casa declarada y ejecución. Sin ámbito
+    /// de lectura de escenas la cuenta no las enseñaría: la
+    /// configuración por defecto lo pide junto al de ejecución.
     func testEscenas() async throws {
+        XCTAssertTrue(configuracion().scopes.contains("r:scenes:*"))
+        XCTAssertTrue(configuracion().scopes.contains("x:scenes:*"))
         let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = [
+            "{\"items\":[{\"locationId\":\"casa-1\",\"name\":\"Casa\"}]}"
+        ]
+        transporte.respuestas["GET /v1/locations/casa-1/rooms"] = [
+            "{\"items\":[]}"
+        ]
         transporte.respuestas["GET /v1/scenes"] = [
             """
             {"items":[{"sceneId":"escena-1","sceneName":"Buenas noches",
-                        "locationId":"casa-1"}]}
+                        "locationId":"casa-1"},
+                       {"sceneId":"escena-2","locationId":"otra"}]}
             """
         ]
         transporte.respuestas["POST /v1/scenes/escena-1/execute"] = ["{}"]
         let provider = proveedor(transporte: transporte, sesion: sesion(expiraEn: 3600))
         let scenes = try await provider.listarEscenas()
         XCTAssertEqual(scenes.first?.name, "Buenas noches")
+        XCTAssertEqual(scenes.first?.locationName, "Casa")
+        // Sin nombre ni casa declarados no se inventa ninguno: el
+        // identificador no se enseña como si fuera la casa.
+        XCTAssertEqual(scenes.last?.name, "Escena sin nombre")
+        XCTAssertNil(scenes.last?.locationName)
         try await provider.ejecutarEscena(id: "escena-1")
         XCTAssertEqual(transporte.peticiones.last, "POST /v1/scenes/escena-1/execute")
+        // Un identificador vacío no sale a la red ni gasta cuota.
+        let peticiones = transporte.peticiones.count
+        do {
+            try await provider.ejecutarEscena(id: "  ")
+            XCTFail("debía lanzar accionNoDisponible")
+        } catch SmartThingsError.accionNoDisponible {
+            // Esperado.
+        }
+        XCTAssertEqual(transporte.peticiones.count, peticiones)
     }
 
     /// Histórico de energía y eventos de cámara desde
@@ -451,5 +476,111 @@ final class SmartThingsTests: XCTestCase {
         XCTAssertEqual(eventos.map(\.kind), ["button", "motion"])
         XCTAssertEqual(
             eventos.first?.date, fecha.addingTimeInterval(-900))
+    }
+
+    /// TV Samsung como tipo completo: volumen, silencio, fuente,
+    /// reproducción, canal y pista llegan en capacidades separadas
+    /// y salen como un solo reproductor tipado en familia
+    /// televisión; la escritura usa los comandos constatados de
+    /// cada capacidad y la fuente solo entre las declaradas.
+    func testTelevisionTipoCompleto() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = ["{\"items\":[]}"]
+        transporte.respuestas["GET /v1/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"tv-1","label":"TV salón",
+               "components":[{"id":"main",
+                 "categories":[{"name":"Television"}],
+                 "capabilities":[{"id":"switch"},{"id":"audioVolume"},
+                   {"id":"audioMute"},{"id":"mediaInputSource"},
+                   {"id":"mediaPlayback"},{"id":"mediaTrackControl"},
+                   {"id":"tvChannel"}]}]}
+            ]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/tv-1/status"] = [
+            """
+            {"components":{"main":{
+              "switch":{"switch":{"value":"on"}},
+              "audioVolume":{"volume":{"value":18,"unit":"%"}},
+              "audioMute":{"mute":{"value":"muted"}},
+              "mediaInputSource":{
+                "inputSource":{"value":"HDMI1"},
+                "supportedInputSources":{"value":["HDMI1","digitalTv"]}},
+              "mediaPlayback":{"playbackStatus":{"value":"paused"}},
+              "tvChannel":{"tvChannel":{"value":"7"}}
+            }}}
+            """,
+            // Relectura tras cambiar la fuente: ya refleja digitalTv.
+            """
+            {"components":{"main":{
+              "switch":{"switch":{"value":"on"}},
+              "mediaInputSource":{"inputSource":{"value":"digitalTv"}}
+            }}}
+            """
+        ]
+        transporte.respuestas["POST /v1/devices/tv-1/commands"] = [
+            "{\"results\":[{\"status\":\"ACCEPTED\"}]}"
+        ]
+        let provider = proveedor(
+            transporte: transporte, sesion: sesion(expiraEn: 3600))
+        let devices = try await provider.discoverDevices()
+        let tv = try XCTUnwrap(devices.first { $0.id == "tv-1" })
+        XCTAssertEqual(tv.familia, .television)
+        let reproductor = try XCTUnwrap(tv.perfil.reproductor)
+        XCTAssertEqual(reproductor.volumen, 18)
+        XCTAssertEqual(reproductor.silencio, true)
+        XCTAssertEqual(reproductor.fuente, "HDMI1")
+        XCTAssertEqual(reproductor.fuentes, ["HDMI1", "digitalTv"])
+        XCTAssertEqual(reproductor.canal, "7")
+        XCTAssertEqual(reproductor.textoReproduccion, "en pausa")
+        XCTAssertNotNil(reproductor.codigoPista)
+        XCTAssertTrue(tv.perfil.genericos.isEmpty)
+        XCTAssertEqual(tv.perfil.resumenListado,
+                       ["HDMI1", "canal 7", "en pausa", "silencio"])
+        // Sin definiciones pedidas: todo el tipo está mapeado a mano.
+        XCTAssertFalse(transporte.peticiones.contains {
+            $0.contains("/capabilities/")
+        })
+
+        // Cambiar fuente: comando constatado y confirmación por
+        // relectura, sin quedar pendiente.
+        try await provider.perform(
+            .genericEnum(
+                code: "main:mediaInputSource:inputSource",
+                value: "digitalTv"),
+            on: "tv-1")
+        let cuerpo = try XCTUnwrap(transporte.cuerpos.last {
+            $0.contains("setInputSource")
+        })
+        XCTAssertTrue(cuerpo.contains("digitalTv"))
+        let pendiente = await provider.accionPendiente(deviceID: "tv-1")
+        XCTAssertFalse(pendiente)
+
+        // Reproducción y canal: valores de estado a su comando.
+        try await provider.perform(
+            .genericEnum(code: "main:mediaPlayback:playbackStatus",
+                         value: "playing"),
+            on: "tv-1")
+        XCTAssertTrue(transporte.cuerpos.contains {
+            $0.contains("\"play\"")
+        })
+        try await provider.perform(
+            .genericEnum(code: "main:tvChannel:tvChannel", value: "up"),
+            on: "tv-1")
+        XCTAssertTrue(transporte.cuerpos.contains {
+            $0.contains("channelUp")
+        })
+        // Valor de reproducción no constatado: se rechaza sin enviar.
+        do {
+            try await provider.perform(
+                .genericEnum(code: "main:mediaPlayback:playbackStatus",
+                             value: "inventado"),
+                on: "tv-1")
+            XCTFail("debió rechazar el valor inventado")
+        } catch {
+            // Esperado: sin comando inventado.
+        }
     }
 }

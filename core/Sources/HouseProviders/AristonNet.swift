@@ -740,6 +740,20 @@ public actor AristonNetProvider: DeviceProvider {
         if let pressure = item("HeatingCircuitPressure")?["value"]?.numero {
             capabilities.append(.sensor(code: "HeatingCircuitPressure", value: pressure, unit: "bar"))
         }
+        // DhwMode y Holiday ya se pedían en cada lectura y se
+        // descartaban. Su enumerado no consta sin cuenta real, así
+        // que no se traducen a un modo ni a un sí/no inventados:
+        // quedan como capacidad extra en solo lectura con el
+        // código tal cual, para ver el valor que declara la planta
+        // y poder constatar su significado con la cuenta real.
+        for code in ["DhwMode", "Holiday"] {
+            if let value = item(code)?["value"]?.numero {
+                capabilities.append(.unknown(
+                    code: code,
+                    type: "código leído sin interpretar",
+                    value: .number(value)))
+            }
+        }
         // Qué es cada temperatura actual, para que la vista no enseñe
         // dos «Temperatura» sin decir cuál es el acumulador y cuál la
         // exterior (el perfil unificado no conserva el código).
@@ -839,6 +853,10 @@ public actor AristonNetProvider: DeviceProvider {
                 capabilities.append(.genericBool(code: code, value: value, writable: false))
             }
         }
+        capabilities += Self.capacidadesExtra(data, yaEnsenados: [
+            "dhwComfTemp", "dhwTemp", "dhwMode", "dhwReduTemp",
+            "outTemp", "flame", "hpOn", "zones",
+        ])
         var titulos: [String: JSONValue] = [:]
         if dhwComfort != nil || data["dhwTemp"] != nil {
             titulos["temperaturaActualTitulo"] =
@@ -877,6 +895,10 @@ public actor AristonNetProvider: DeviceProvider {
                     unit: "°C", writable: false
                 ))
             }
+            zoneCapabilities += Self.capacidadesExtra(
+                zoneData, yaEnsenados: [
+                    "chComfTemp", "roomTemp", "mode", "chRedTemp",
+                ])
             devices.append(ProviderDevice(
                 provider: .aristonNet,
                 id: "\(plant.gw)#zona-\(zone)",
@@ -940,6 +962,15 @@ public actor AristonNetProvider: DeviceProvider {
         if let showers = data["avShw"]?.numero {
             capabilities.append(.sensor(code: "avShw", value: showers, unit: "duchas"))
         }
+        var yaEnsenados: Set<String> = [
+            "on", kind.campoModo, kind.campoActual, "reducedTemp",
+            "eco", "boostOn", "antiLeg", "avShw",
+        ]
+        if let consigna = kind.campoConsigna {
+            yaEnsenados.insert(consigna)
+        }
+        capabilities += Self.capacidadesExtra(
+            data, yaEnsenados: yaEnsenados)
         return [baseDevice(
             plant, capabilities: capabilities,
             rawExtra: [
@@ -947,6 +978,24 @@ public actor AristonNetProvider: DeviceProvider {
                 "temperaturaActualTitulo":
                     .string("Temperatura del agua del termo"),
             ])]
+    }
+
+    /// Campos del estado que esta familia aún no sabe interpretar:
+    /// capacidad extra en solo lectura con su valor tal cual, en
+    /// vez de ignorarlos en silencio (lo nuevo dentro de una
+    /// familia conocida era el hueco ORM de la marca). Sin comando
+    /// ni significado inventado; el resto ya enseñado se excluye
+    /// por su código para no duplicarlo.
+    private static func capacidadesExtra(
+        _ data: [String: JSONValue], yaEnsenados: Set<String>
+    ) -> [Capability] {
+        data.sorted(by: { $0.key < $1.key })
+            .filter { !yaEnsenados.contains($0.key) }
+            .map { code, value in
+                .unknown(code: code,
+                         type: "valor leído sin interpretar",
+                         value: value)
+            }
     }
 
     /// Planta desconocida: campos escalares como genéricos de solo lectura.

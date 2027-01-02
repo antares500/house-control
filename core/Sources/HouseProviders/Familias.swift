@@ -80,6 +80,83 @@ public enum FamiliaDispositivo: String, Codable, CaseIterable, Equatable, Sendab
     }
 }
 
+/// Qué sensor es, sin importar la marca: termómetro (temperatura
+/// y/o humedad declaradas), contacto de puerta/ventana, o ambos en
+/// el mismo aparato. Se deduce solo de las capacidades declaradas;
+/// un sensor de otra magnitud (humo, fuga, presencia…) no entra
+/// aquí y sigue como «Sensor» genérico, sin identidad inventada.
+public enum SubtipoSensor: String, Codable, Equatable, Sendable {
+    case termometro
+    case contacto
+    case termometroYContacto
+
+    public var nombre: String {
+        switch self {
+        case .termometro: return "Termómetro"
+        case .contacto: return "Sensor de puerta / ventana"
+        case .termometroYContacto:
+            return "Termómetro y sensor de puerta / ventana"
+        }
+    }
+
+    public var simbolo: String {
+        switch self {
+        case .termometro, .termometroYContacto:
+            return "thermometer.medium"
+        case .contacto:
+            return "sensor.fill"
+        }
+    }
+}
+
+/// Contacto de puerta/ventana en el vocabulario común, sea de la
+/// marca que sea. La polaridad solo se interpreta en códigos cuyo
+/// significado consta en su mapeador; otro código de contacto sin
+/// polaridad declarada devuelve nil y no se finge abierta/cerrada:
+///
+/// - MIoT `contact-state` (servicio `magnet-sensor`) y trait Aqara
+///   `ContactSensorState`: verdadero = hay contacto = cerrada.
+/// - SmartThings `contactSensor.contact`: el mapeador ya convierte
+///   «open» en verdadero, así que verdadero = abierta.
+/// - Tuya `doorcontact_state`/`door_state`/`contact_state`: su
+///   mapeador convierte «open»/verdadero en 1, así que 1 = abierta.
+public enum ContactoPuertaVentana {
+    private static func tramo(_ codigo: String) -> String {
+        codigo.split(separator: ":").last.map(String.init) ?? codigo
+    }
+
+    /// El código es un contacto con polaridad conocida.
+    public static func esCodigo(_ codigo: String) -> Bool {
+        abierta(codigo: codigo, valor: true) != nil
+    }
+
+    /// Abierta según el booleano declarado; nil si el código no es
+    /// un contacto de polaridad conocida.
+    public static func abierta(codigo: String, valor: Bool) -> Bool? {
+        if codigo.contains(":contactSensor:contact") { return valor }
+        switch tramo(codigo) {
+        case "contact-state", "ContactSensorState":
+            return !valor
+        case "doorcontact_state", "door_state", "contact_state":
+            return valor
+        default:
+            return nil
+        }
+    }
+
+    /// Abierta según la muestra numérica de una serie histórica.
+    /// Solo 0 y 1 son estados; cualquier otro número no se
+    /// interpreta como apertura ni cierre.
+    public static func abierta(
+        codigo: String, valorNumerico: Double
+    ) -> Bool? {
+        guard valorNumerico == 0 || valorNumerico == 1 else {
+            return nil
+        }
+        return abierta(codigo: codigo, valor: valorNumerico == 1)
+    }
+}
+
 extension ProviderDevice {
     /// Familia canónica deducida de categoría, modelo, códigos y
     /// capacidades. El orden importa: lo específico (mirilla, caldera,
@@ -147,7 +224,7 @@ extension ProviderDevice {
         }
         if contiene(["lock", "cerradura", "deadbolt"]) { return .cerradura }
         if contiene(["curtain", "blind", "persiana", "cortina", "shade",
-                     "roller"]) {
+                     "roller", "shutter", "estores", "toldo"]) {
             return .persiana
         }
         if contiene(["washer", "dryer", "dishwasher", "oven", "fridge",
@@ -155,8 +232,16 @@ extension ProviderDevice {
                      "horno", "frigorífico", "frigorifico", "nevera"]) {
             return .electrodomestico
         }
-        if contiene(["tv", "television", "televisión", "televisiones"]) {
+        if contiene(["tv", "television", "televisión", "televisiones",
+                     "smarttv", "androidtv"]) {
             return .television
+        }
+        // Clima antes que ventilador: un aire acondicionado con
+        // «fan» en el modelo es clima, no un ventilador suelto.
+        if contiene(["thermostat", "termostato", "aircondition",
+                     "aire acondicionado", "heatpump", "aerotermia",
+                     "aircon"]) {
+            return .clima
         }
         if contiene(["fan", "ventilador"]) { return .ventilador }
         if contiene(["hub", "gateway", "concentrador", "bridge", "pasarela"]) {
@@ -172,10 +257,6 @@ extension ProviderDevice {
         if contiene(["light", "bulb", "lamp", "luz", "bombilla", "lámpara",
                      "lampara", "yeelink", "strip"]) {
             return .luz
-        }
-        if contiene(["thermostat", "termostato", "airconditioner",
-                     "aire acondicionado", "heatpump", "aerotermia"]) {
-            return .clima
         }
         if contiene(["sensor", "detector", "contact", "magnet", "motion", "presence",
                      "humidity", "temperature"]) {
@@ -195,6 +276,13 @@ extension ProviderDevice {
             case .thermostat: return .clima
             case .fan: return .ventilador
             case .brightness, .color, .colorTemperature: return .luz
+            case .mediaPlayer(let estado):
+                // Reproductor tipado sin pista de nombre: con canal
+                // o fuente es televisión; solo volumen/reproducción
+                // es altavoz. No se afirma TV sin papel de TV.
+                return estado.canal != nil || estado.codigoCanal != nil
+                    || estado.codigoFuente != nil
+                    ? .television : .altavoz
             default: break
             }
         }
@@ -221,9 +309,10 @@ extension ProviderDevice {
                  .sensorHistory, .battery:
                 return true
             case .genericBool(let codigo, _, _):
-                // Sensor de puerta Xiaomi: código `siid:piid:contact-state`
-                // sin batería porcentual que lo delate como sensor.
-                return codigo.hasSuffix(":contact-state")
+                // Contacto de puerta/ventana de cualquier marca
+                // (Xiaomi, Aqara, SmartThings) sin batería ni
+                // nombre que lo delate como sensor.
+                return ContactoPuertaVentana.esCodigo(codigo)
             default:
                 return false
             }
@@ -292,6 +381,15 @@ public struct PerfilDispositivo: Equatable, Sendable {
     public let privacidadCamaraDeclarada: Bool
     public let controlCamara: CameraControlState?
     public let mirilla: DoorViewerState?
+    /// Cámara/mirilla como tipo completo (privacidad, nocturna,
+    /// movimiento, grabación, PTZ con rangos, seguimiento,
+    /// intercomunicación, detecciones, instantánea e historial
+    /// declarados, eventos recientes con fecha, presencia, batería
+    /// y controles agrupados por papel con su rango o valores),
+    /// derivada de las capacidades presentes solo si la familia es
+    /// cámara o mirilla. Nil en cualquier otra familia y también
+    /// si la cámara no declara ninguna capacidad que enseñar.
+    public let estadoCamara: EstadoCamara?
     public let termostato: (actual: Double?, consigna: Double?,
                             rango: ClosedRange<Double>?, modo: String?,
                             modos: [String])?
@@ -302,6 +400,13 @@ public struct PerfilDispositivo: Equatable, Sendable {
     /// cualquier otra familia y también si la caldera no declara
     /// ninguna capacidad que enseñar.
     public let caldera: EstadoCaldera?
+    /// Enchufe/regleta como tipo completo (canales, potencia ahora,
+    /// consumos, histórico declarado y cuenta atrás por canal),
+    /// derivado de las capacidades presentes solo si la familia es
+    /// enchufe o regleta. Nil en cualquier otra familia; en la suya
+    /// existe aunque solo conste el tipo, para que las filas fijas
+    /// salgan con valor o «sin dato», nunca omitidas en silencio.
+    public let enchufe: EstadoEnchufe?
     /// Capacidades declaradas que aún no se saben interpretar: se
     /// conservan y se avisan en pantalla, no se descartan en silencio.
     public let capacidadesExtra: [CapacidadExtra]
@@ -313,7 +418,18 @@ public struct PerfilDispositivo: Equatable, Sendable {
     public let electrodomestico: ApplianceState?
     public let aspirador: VacuumState?
     public let alarma: AlarmState?
+    /// Televisión/altavoz como tipo completo: el reproductor
+    /// tipado si la marca lo declara, o derivado de los papeles
+    /// genéricos conocidos (volumen, silencio, fuente, canal,
+    /// reproducción) solo en esas familias, para que una TV o un
+    /// altavoz de cualquier marca comparta la misma sección y no
+    /// deje el silencio crudo en «Más controles». En otra familia
+    /// (timbre con volumen) el volumen sigue en `volumen`.
     public let reproductor: MediaPlayerState?
+    /// Clima sin termostato tipado: modo de aire y velocidad de
+    /// ventilador agrupados desde sus genéricos declarados, solo
+    /// en familia clima. Nil si la cuenta no declara esos papeles.
+    public let clima: EstadoClima?
     public let sirena: SirenState?
     public let presencia: PresenceState?
     /// Volumen de altavoz/timbre si la cuenta lo declara (genérico
@@ -324,6 +440,16 @@ public struct PerfilDispositivo: Equatable, Sendable {
     public let genericos: [Capability]
     /// Sensores de solo lectura con nombre, valor y unidad.
     public let sensores: [(codigo: String, valor: Double?, unidad: String?)]
+    /// Identidad del sensor (termómetro, contacto o ambos) si la
+    /// familia es sensor y las capacidades lo dicen; nil en el
+    /// resto de familias y en sensores de otra magnitud.
+    public let subtipoSensor: SubtipoSensor?
+    /// Hay contacto de puerta/ventana declarado (aunque su estado
+    /// aún no conste): la vista enseña «sin dato», no lo oculta.
+    public let contactoDeclarado: Bool
+    /// Abierta o cerrada según el contacto declarado; nil sin
+    /// estado que conste. Nunca sale de un código sin polaridad.
+    public let contactoAbierta: Bool?
 
     public init(dispositivo: ProviderDevice) {
         let familiaDispositivo = dispositivo.familia
@@ -334,6 +460,8 @@ public struct PerfilDispositivo: Equatable, Sendable {
         var color: String?
         var admiteColor = false
         var energia: [(EnergyKind, Double?, String?)] = []
+        var medidasEnchufe: [MedidaEnchufe] = []
+        var cuentasAtras: [CuentaAtrasEnchufe] = []
         var energiaPorCodigo: [String: (EnergyKind, String?)] = [:]
         var codigosHistorialEnergia: [String] = []
         var temperatura: (Double?, String?)?
@@ -348,6 +476,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
         var circuitos: [ClimateCircuitState] = []
         var cerradura: (Bool?, Bool)?
         var persiana: (Double?, ClosedRange<Double>, Bool)?
+        var persianaCodigo: String?
         var ventilador: (Bool?, Double?, ClosedRange<Double>?)?
         var electrodomestico: ApplianceState?
         var aspirador: VacuumState?
@@ -359,7 +488,20 @@ public struct PerfilDispositivo: Equatable, Sendable {
         var genericos: [Capability] = []
         var historiales: [(String, String?)] = []
         var sensores: [(String, Double?, String?)] = []
+        var contactoDeclarado = false
+        var contactoAbierta: Bool?
         var capacidadesExtra: [CapacidadExtra] = []
+        // Controles de cámara que llegan como genéricos con su
+        // código declarado (grabación, patrulla, sensibilidades,
+        // imagen invertida…): se agrupan por papel en la
+        // especificación de cámara en vez de quedar crudos en
+        // «Más controles». Solo en familia cámara/mirilla y con
+        // código exacto conocido; el resto sigue genérico.
+        var controlesCamara: [ControlCamara] = []
+        func esFamiliaCamara() -> Bool {
+            familiaDispositivo == .camara
+                || familiaDispositivo == .mirilla
+        }
         // Papeles de caldera que llegan como genéricos con su código
         // declarado (en 4HEAT, los papeles del filemap: `powerLevel` y
         // `alarm`): se agrupan en la especificación de caldera en vez
@@ -401,6 +543,9 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 admiteColor = true
             case .energy(let codigo, let magnitud, let valor, let unidad):
                 energia.append((magnitud, valor, unidad))
+                medidasEnchufe.append(MedidaEnchufe(
+                    codigo: codigo, magnitud: magnitud,
+                    valor: valor, unidad: unidad))
                 // Código → magnitud/unidad para casar el histórico
                 // declarado con su magnitud: sin esto
                 // `historialEnergia` quedaba siempre vacío y ninguna
@@ -439,32 +584,99 @@ public struct PerfilDispositivo: Equatable, Sendable {
             case .thermostat(let actual, let consigna, let rango,
                              let modo, let modos):
                 // La primera consigna declarada manda; otra
-                // posterior no la sustituye sin decirlo.
+                // posterior no la sustituye sin decirlo ni se
+                // descarta: queda como circuito adicional en solo
+                // lectura (en una hydro 4HEAT pueden convivir la
+                // consigna de ambiente y la de agua/ACS, y perder
+                // la segunda era perder un dato declarado). Solo
+                // lectura porque escribirla exigiría saber a qué
+                // circuito de la marca corresponde, y eso no consta
+                // en la capacidad; el identificador es interno y
+                // nunca se envía.
                 if termostato == nil {
                     termostato = (actual, consigna, rango, modo, modos)
+                } else {
+                    var numero = circuitos.count + 1
+                    while circuitos.contains(where: {
+                        $0.id == "consigna-extra-\(numero)"
+                    }) { numero += 1 }
+                    circuitos.append(ClimateCircuitState(
+                        id: "consigna-extra-\(numero)",
+                        name: "Otra consigna declarada",
+                        currentTemperature: actual,
+                        targetTemperature: consigna,
+                        targetRange: rango,
+                        mode: modo,
+                        availableModes: modos,
+                        writable: false))
                 }
             case .climateCircuit(let estado):
                 circuitos.append(estado)
             case .lock(_, let cerrada, let escribible):
                 cerradura = (cerrada, escribible)
-            case .cover(_, let posicion, let rango, let escribible):
-                persiana = (posicion, rango, escribible)
+            case .cover(let codigo, let posicion, let rango,
+                        let escribible):
+                // Dos capacidades de persiana (Aqara declara
+                // objetivo y actual como traits separados): manda
+                // la de objetivo, que es la escribible; la actual
+                // no la pisa por llegar después.
+                let esObjetivo = codigo.lowercased()
+                    .contains("target")
+                if persiana == nil
+                    || (esObjetivo
+                        && !(persianaCodigo?.lowercased()
+                            .contains("target") ?? false)) {
+                    persiana = (posicion, rango, escribible)
+                    persianaCodigo = codigo
+                }
             case .fan(let encendido, let velocidad, let rango):
                 ventilador = (encendido, velocidad, rango)
             case .appliance(let estado):
-                electrodomestico = estado
+                // Fragmentos en capacidades separadas (Xiaomi):
+                // se fusionan, no se pisan.
+                electrodomestico = electrodomestico?
+                    .fusionado(con: estado) ?? estado
             case .vacuum(let estado):
                 aspirador = estado
             case .alarm(let estado):
                 alarma = estado
             case .mediaPlayer(let estado):
-                reproductor = estado
+                reproductor = reproductor?
+                    .fusionado(con: estado) ?? estado
             case .siren(let estado):
                 sirena = estado
             case .presence(let estado):
                 presencia = estado
             case .sensor(let codigo, let valor, let unidad):
-                sensores.append((codigo, valor, unidad))
+                // Contacto de puerta/ventana (Tuya lo mapea como
+                // sensor 0/1): va a su sitio en el supercomponente,
+                // no como medida «1 contacto» entre los sensores.
+                if familiaDispositivo == .sensor,
+                   ContactoPuertaVentana.esCodigo(codigo) {
+                    contactoDeclarado = true
+                    if contactoAbierta == nil, let valor {
+                        contactoAbierta = ContactoPuertaVentana.abierta(
+                            codigo: codigo, valorNumerico: valor)
+                    }
+                } else {
+                    sensores.append((codigo, valor, unidad))
+                }
+            case .genericNumber(let codigo, let valor, let rango,
+                                let unidad, let escribible)
+                where (familiaDispositivo == .enchufe
+                    || familiaDispositivo == .regleta)
+                    && CuentaAtrasEnchufe.canal(deCodigo: codigo) != nil:
+                // Cuenta atrás del canal: la agrupa la especificación
+                // de enchufe con su canal, rango y unidad declarados,
+                // en vez de quedar como control crudo en «Más
+                // controles». En una luz sigue genérica, como hasta
+                // ahora, y sin código `countdown_<n>` declarado no
+                // se inventa temporizador alguno.
+                cuentasAtras.append(CuentaAtrasEnchufe(
+                    codigo: codigo,
+                    canal: CuentaAtrasEnchufe.canal(deCodigo: codigo),
+                    valor: valor, unidad: unidad, rango: rango,
+                    escribible: escribible))
             case .genericNumber(let codigo, let valor, let rango,
                                 _, let escribible)
                 where codigo.lowercased().contains("volume")
@@ -519,11 +731,82 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 if estadoCalderaTexto == nil {
                     estadoCalderaTexto = valor
                 }
+            case .genericNumber(let codigo, let valor, _, _,
+                                let escribible)
+                where familiaDispositivo == .caldera && !escribible
+                    && esCodigoAlarma(codigo):
+                // Alarma como código numérico de la placa: se
+                // conserva tal cual («código N») sin afirmar
+                // bloqueo, porque sin el filemap real no consta
+                // qué código es alarma y cuál un estado neutro.
+                // Escribible no entra: podría ser el desbloqueo.
+                if alarmaTextoCaldera == nil, let valor {
+                    alarmaTextoCaldera = "código "
+                        + Self.textoCodigo(valor)
+                }
+            case .genericNumber(let codigo, let valor, _, _,
+                                let escribible)
+                where familiaDispositivo == .caldera && !escribible
+                    && esCodigoEstado(codigo):
+                if estadoCalderaTexto == nil, let valor {
+                    estadoCalderaTexto = "código "
+                        + Self.textoCodigo(valor)
+                }
+            case .genericText(let codigo, let valor, let escribible)
+                where familiaDispositivo == .caldera
+                    && esCodigoPotencia(codigo)
+                    && potenciaCodigo == nil:
+                potenciaCodigo = codigo
+                potenciaTexto = valor
+                potenciaEscribible = escribible
+            case .genericBool(let codigo, let valor, let escribible)
+                where esFamiliaCamara()
+                    && ControlCamara.Papel.de(codigo: codigo) != nil:
+                controlesCamara.append(ControlCamara(
+                    papel: ControlCamara.Papel.de(codigo: codigo)!,
+                    codigo: codigo, valorBool: valor,
+                    escribible: escribible))
+            case .genericNumber(let codigo, let valor, let rango,
+                                let unidad, let escribible)
+                where esFamiliaCamara()
+                    && ControlCamara.Papel.de(codigo: codigo) != nil:
+                controlesCamara.append(ControlCamara(
+                    papel: ControlCamara.Papel.de(codigo: codigo)!,
+                    codigo: codigo, valorNumero: valor, rango: rango,
+                    unidad: unidad, escribible: escribible))
+            case .genericEnum(let codigo, let valor, let valores,
+                              let escribible)
+                where esFamiliaCamara()
+                    && ControlCamara.Papel.de(codigo: codigo) != nil:
+                controlesCamara.append(ControlCamara(
+                    papel: ControlCamara.Papel.de(codigo: codigo)!,
+                    codigo: codigo, valorTexto: valor,
+                    valores: valores, escribible: escribible))
+            case .genericText(let codigo, let valor, let escribible)
+                where esFamiliaCamara()
+                    && ControlCamara.Papel.de(codigo: codigo) != nil:
+                controlesCamara.append(ControlCamara(
+                    papel: ControlCamara.Papel.de(codigo: codigo)!,
+                    codigo: codigo, valorTexto: valor,
+                    escribible: escribible))
+            case .genericBool(let codigo, let valor, let escribible)
+                where familiaDispositivo == .sensor && !escribible
+                    && ContactoPuertaVentana.esCodigo(codigo):
+                // Contacto solo lectura (Xiaomi, Aqara,
+                // SmartThings): estado del supercomponente, no un
+                // control más en «Más controles». Escribible no
+                // entra: eso ya no es un sensor que informa.
+                contactoDeclarado = true
+                if contactoAbierta == nil, let valor {
+                    contactoAbierta = ContactoPuertaVentana.abierta(
+                        codigo: codigo, valor: valor)
+                }
             case .genericBool, .genericNumber, .genericEnum, .genericText:
                 genericos.append(capacidad)
-            case .unknown(let codigo, let tipo, _):
-                capacidadesExtra.append(
-                    CapacidadExtra(codigo: codigo, tipo: tipo))
+            case .unknown(let codigo, let tipo, let valor):
+                capacidadesExtra.append(CapacidadExtra(
+                    codigo: codigo, tipo: tipo,
+                    valor: Self.textoValorExtra(valor)))
             case .energyHistory(let estado):
                 if let codigo = estado.code {
                     if !codigosHistorialEnergia.contains(codigo) {
@@ -537,6 +820,154 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 }
             }
         }
+        // Papeles de televisión/altavoz y de clima que llegan como
+        // genéricos con código conocido: se agrupan en su tipo
+        // completo y salen de «Más controles». Solo código exacto
+        // (último tramo tras «:») y solo en su familia; cualquier
+        // otro genérico sigue crudo, sin nombre inventado. El
+        // código enviado no cambia: la escritura va por la acción
+        // genérica de siempre con ese código declarado.
+        var climaAgrupado: EstadoClima?
+        func papel(_ codigo: String) -> String {
+            (codigo.split(separator: ":").last.map(String.init)
+                ?? codigo).lowercased()
+        }
+        if familiaDispositivo == .television
+            || familiaDispositivo == .altavoz {
+            var derivado = MediaPlayerState()
+            if let volumen {
+                derivado.volumen = volumen.1
+                derivado.rangoVolumen = volumen.2
+                derivado.codigoVolumen = volumen.0
+                derivado.volumenEscribible = volumen.3
+            }
+            var resto: [Capability] = []
+            for capacidad in genericos {
+                var agrupada = false
+                switch capacidad {
+                case .genericBool(let codigo, let valor, let escribible)
+                    where ["mute", "silencio", "muted"].contains(
+                        papel(codigo)) && derivado.codigoSilencio == nil:
+                    derivado.silencio = valor
+                    derivado.codigoSilencio = codigo
+                    derivado.silencioEscribible = escribible
+                    agrupada = true
+                case .genericEnum(let codigo, let valor, let valores,
+                                  let escribible)
+                    where ["mute", "silencio"].contains(papel(codigo))
+                        && derivado.codigoSilencio == nil:
+                    // Dialecto SmartThings: «muted»/«unmuted». Otro
+                    // valor no se convierte en sí/no: queda genérico.
+                    if let valor, ["muted", "unmuted"].contains(
+                        valor.lowercased()) {
+                        derivado.silencio =
+                            valor.lowercased() == "muted"
+                        derivado.codigoSilencio = codigo
+                        derivado.silencioEscribible = escribible
+                        agrupada = true
+                    }
+                case .genericEnum(let codigo, let valor, let valores,
+                                  let escribible)
+                    where ["inputsource", "source", "input", "fuente",
+                           "entrada"].contains(papel(codigo))
+                        && derivado.codigoFuente == nil:
+                    derivado.fuente = valor
+                    derivado.fuentes = valores
+                    derivado.codigoFuente = codigo
+                    derivado.fuenteEscribible = escribible
+                    agrupada = true
+                case .genericEnum(let codigo, let valor, let valores,
+                                  let escribible)
+                    where ["playbackstatus", "playback", "reproduccion",
+                           "reproducción"].contains(papel(codigo))
+                        && derivado.codigoReproduccion == nil:
+                    derivado.estadoReproduccion = valor
+                    derivado.codigoReproduccion = codigo
+                    derivado.reproducciones = escribible ? valores : []
+                    derivado.reproduciendo = valor.flatMap {
+                        switch $0.lowercased() {
+                        case "playing", "play": return true
+                        case "paused", "pause", "stopped", "stop":
+                            return false
+                        default: return nil
+                        }
+                    }
+                    agrupada = true
+                case .genericText(let codigo, let valor, _)
+                    where ["tvchannel", "channel", "canal"].contains(
+                        papel(codigo)) && derivado.codigoCanal == nil:
+                    derivado.canal = valor
+                    derivado.codigoCanal = codigo
+                    agrupada = true
+                case .genericNumber(let codigo, let valor, _, _, _)
+                    where ["tvchannel", "channel", "canal"].contains(
+                        papel(codigo)) && derivado.codigoCanal == nil:
+                    derivado.canal = valor.map {
+                        $0.formatted(
+                            .number.precision(.fractionLength(0...0)))
+                    }
+                    derivado.codigoCanal = codigo
+                    agrupada = true
+                default:
+                    break
+                }
+                if !agrupada { resto.append(capacidad) }
+            }
+            if derivado.tieneContenido {
+                genericos = resto
+                // El volumen ya vive en el reproductor: no se
+                // repite como fila suelta en «resto».
+                volumen = nil
+                reproductor = reproductor?
+                    .fusionado(con: derivado) ?? derivado
+            }
+        }
+        if familiaDispositivo == .clima {
+            var estado = EstadoClima()
+            var resto: [Capability] = []
+            for capacidad in genericos {
+                var agrupada = false
+                if case .genericEnum(let codigo, let valor, let valores,
+                                     let escribible) = capacidad {
+                    switch papel(codigo) {
+                    case "airconditionermode", "thermostatmode"
+                        where estado.codigoModo == nil:
+                        estado.modo = valor
+                        estado.modos = valores
+                        estado.codigoModo = codigo
+                        estado.modoEscribible = escribible
+                        agrupada = true
+                    case "mode" where estado.codigoModo == nil
+                        && termostato == nil:
+                        // «mode» a secas (aire Tuya) solo es modo de
+                        // clima si no hay termostato tipado que ya
+                        // lo represente; con termostato queda
+                        // genérico para no duplicar el selector.
+                        estado.modo = valor
+                        estado.modos = valores
+                        estado.codigoModo = codigo
+                        estado.modoEscribible = escribible
+                        agrupada = true
+                    case "fanmode", "thermostatfanmode",
+                         "fan_speed_enum", "windspeed"
+                        where estado.codigoModoVentilador == nil:
+                        estado.modoVentilador = valor
+                        estado.modosVentilador = valores
+                        estado.codigoModoVentilador = codigo
+                        estado.modoVentiladorEscribible = escribible
+                        agrupada = true
+                    default:
+                        break
+                    }
+                }
+                if !agrupada { resto.append(capacidad) }
+            }
+            if estado.tieneContenido {
+                genericos = resto
+                climaAgrupado = estado
+            }
+        }
+        self.clima = climaAgrupado
         self.brillo = brillo
         self.temperaturaColor = temperaturaColor
         self.color = color
@@ -594,6 +1025,73 @@ public struct PerfilDispositivo: Equatable, Sendable {
         }
         self.sensores = sensores
         self.capacidadesExtra = capacidadesExtra
+        self.contactoDeclarado = contactoDeclarado
+        self.contactoAbierta = contactoAbierta
+        // Termómetro es temperatura o humedad declaradas, haya o
+        // no valor ahora; sin ninguna de las dos ni contacto, el
+        // sensor no gana una identidad que no declara.
+        let esTermometro = familiaDispositivo == .sensor
+            && (temperatura != nil || humedadDeclarada)
+        self.subtipoSensor = switch (esTermometro, contactoDeclarado) {
+        case (true, true): .termometroYContacto
+        case (true, false): .termometro
+        case (false, true): .contacto
+        case (false, false): nil
+        }
+        if familiaDispositivo == .camara
+            || familiaDispositivo == .mirilla {
+            var estado = EstadoCamara(
+                esMirilla: familiaDispositivo == .mirilla)
+            estado.privacidadDeclarada =
+                dispositivo.raw["privacidadCamaraDeclarada"]?.boolValue
+                    == true || camara?.0 != nil
+                || controlesCamara.contains { $0.papel == .privacidad }
+            estado.privacidad = camara?.0
+                ?? controlesCamara.first { $0.papel == .privacidad }?
+                    .valorBool
+            estado.visionNocturna = camara?.1
+            estado.deteccionMovimiento = camara?.2
+                ?? controlesCamara.first {
+                    $0.papel == .deteccionMovimiento
+                }?.valorBool
+            estado.grabacion = camara?.3
+            estado.seguimiento = controlCamara?.tracking
+                ?? controlesCamara.first { $0.papel == .seguimiento }?
+                    .valorBool
+            estado.giroDeclarado = camara?.4 == true
+                || controlCamara?.ptz != nil
+            estado.ptz = controlCamara?.ptz
+            estado.intercom = controlCamara?.intercom
+                ?? mirilla?.intercom
+            estado.detecciones = controlCamara?.detections ?? []
+            estado.automatizaciones =
+                controlCamara?.automations ?? []
+            estado.instantanea = mirilla?.hasSnapshot == true
+            estado.historialEventos = mirilla?.hasEventHistory == true
+            estado.eventosActivos = mirilla?.hasActiveEvents == true
+            estado.timbre = mirilla?.canChime == true
+            estado.eventosRecientes = mirilla?.recentEvents ?? []
+            estado.presencia = presencia
+            estado.bateria = bateria
+            estado.bateriaDeclarada = bateriaDeclarada
+            estado.controles = controlesCamara
+            // Fecha de la última lectura con éxito si el proveedor
+            // la declara (ISO 8601 o epoch en segundos, las dos
+            // claves que ya usan las vistas); otra cosa no se
+            // interpreta como fecha del dato.
+            if let texto = dispositivo.raw["ultimaLectura"]?
+                .stringValue {
+                estado.fechaLectura =
+                    ISO8601DateFormatter().date(from: texto)
+            } else if let epoch = dispositivo.raw["ultima_lectura"]?
+                .numberValue, epoch > 0 {
+                estado.fechaLectura =
+                    Date(timeIntervalSince1970: epoch)
+            }
+            self.estadoCamara = estado.tieneContenido ? estado : nil
+        } else {
+            self.estadoCamara = nil
+        }
         if familiaDispositivo == .caldera {
             var estado = EstadoCaldera()
             estado.encendida =
@@ -647,6 +1145,182 @@ public struct PerfilDispositivo: Equatable, Sendable {
         } else {
             self.caldera = nil
         }
+        if familiaDispositivo == .enchufe
+            || familiaDispositivo == .regleta {
+            // Cada cuenta atrás va con su canal declarado; una cuyo
+            // canal no conste entre los de encendido (hijo de canal
+            // sin encendido leído, p. ej.) no se pierde: entra como
+            // canal propio con encendido sin dato.
+            var canalesEnchufe = dispositivo.canalesEncendido.map {
+                canal in
+                CanalEnchufe(
+                    canal: canal.canal, encendido: canal.encendido,
+                    cuentaAtras: cuentasAtras.first {
+                        $0.canal == canal.canal
+                            || (canal.canal == nil
+                                && dispositivo.canalesEncendido.count == 1)
+                    })
+            }
+            for cuenta in cuentasAtras
+            where !canalesEnchufe.contains(where: {
+                $0.cuentaAtras?.codigo == cuenta.codigo
+            }) {
+                canalesEnchufe.append(CanalEnchufe(
+                    canal: cuenta.canal, encendido: nil,
+                    cuentaAtras: cuenta))
+            }
+            self.enchufe = EstadoEnchufe(
+                esRegleta: familiaDispositivo == .regleta,
+                canales: canalesEnchufe,
+                medidas: medidasEnchufe,
+                historial: historialEnergia.map {
+                    HistorialEnchufe(codigo: $0.codigo,
+                                     magnitud: $0.magnitud,
+                                     unidad: $0.unidad)
+                })
+        } else {
+            self.enchufe = nil
+        }
+    }
+
+    /// Código numérico tal cual, sin decimales inventados: entero
+    /// si lo es y con su fracción si la trae.
+    private static func textoCodigo(_ valor: Double) -> String {
+        valor == valor.rounded() && abs(valor) < 1e15
+            ? String(Int(valor)) : String(valor)
+    }
+
+    /// Valor escalar de una capacidad extra, tal como lo declara la
+    /// cuenta y sin interpretarlo. Compuesto o nulo: nil.
+    private static func textoValorExtra(_ valor: JSONValue?) -> String? {
+        switch valor {
+        case .number(let numero): return textoCodigo(numero)
+        case .bool(let bool): return bool ? "sí" : "no"
+        case .string(let texto): return texto.isEmpty ? nil : texto
+        case .null, .array, .object, nil: return nil
+        }
+    }
+
+    /// Posición de persiana en palabras, solo con lo declarado:
+    /// extremos del rango declarado son cerrada/abierta, un rango
+    /// 0–100 se lee en porcentaje y otro rango va como valor en su
+    /// rango, sin convertirlo a porcentaje supuesto. Sin posición
+    /// declarada, «sin dato»: no se finge cerrada.
+    public var textoPersiana: String? {
+        guard let persiana else { return nil }
+        guard let posicion = persiana.posicion else { return "sin dato" }
+        if posicion <= persiana.rango.lowerBound { return "cerrada" }
+        if posicion >= persiana.rango.upperBound { return "abierta" }
+        let numero = posicion.formatted(
+            .number.precision(.fractionLength(0...0)))
+        return persiana.rango == 0...100
+            ? "abierta al \(numero) %"
+            : "posición \(numero)"
+    }
+
+    /// Resumen de la fila del listado por familia, una sola vez en
+    /// el núcleo para iPhone y Mac: lo propio del tipo (fuente y
+    /// canal de la TV, brillo de la luz, posición de la persiana,
+    /// consigna y modo del clima, programa del electrodoméstico)
+    /// más energía y batería declaradas. La caldera resume por su
+    /// tipo propio y no entra aquí. Vacío si la familia no declara
+    /// nada resumible: la fila enseña solo familia y marca.
+    public var resumenListado: [String] {
+        var partes: [String] = []
+        switch familia {
+        case .television, .altavoz:
+            partes += reproductor?.resumenListado ?? []
+        case .luz:
+            if let brillo, let valor = brillo.valor {
+                // Porcentaje solo si el rango declarado es 0–100;
+                // con otro rango (Tuya 10–1000) va el valor a secas.
+                let numero = valor.formatted(
+                    .number.precision(.fractionLength(0...0)))
+                partes.append(brillo.rango == 0...100
+                    ? "brillo \(numero) %" : "brillo \(numero)")
+            }
+            if let temperaturaColor, let valor = temperaturaColor.valor {
+                partes.append(
+                    "\(valor.formatted(.number.precision(.fractionLength(0...0)))) K")
+            }
+            if admiteColor, let color, !color.isEmpty {
+                partes.append("color \(color)")
+            }
+        case .persiana:
+            if let textoPersiana { partes.append(textoPersiana) }
+        case .clima:
+            if let termostato {
+                if let actual = termostato.actual {
+                    partes.append(
+                        "\(actual.formatted(.number.precision(.fractionLength(0...1)))) °C")
+                }
+                if let consigna = termostato.consigna {
+                    partes.append("consigna "
+                        + consigna.formatted(
+                            .number.precision(.fractionLength(0...1)))
+                        + " °C")
+                }
+                if let modo = termostato.modo, !modo.isEmpty {
+                    partes.append(EstadoClima.nombreModo(modo))
+                }
+            }
+            if let clima {
+                if termostato?.modo == nil, let modo = clima.modo,
+                   !modo.isEmpty {
+                    partes.append(EstadoClima.nombreModo(modo))
+                }
+                if let ventilador = clima.modoVentilador,
+                   !ventilador.isEmpty {
+                    partes.append(
+                        "ventilador \(EstadoClima.nombreModo(ventilador))")
+                }
+            }
+            if termostato == nil, let temperatura,
+               let valor = temperatura.valor {
+                let numero = valor.formatted(
+                    .number.precision(.fractionLength(0...1)))
+                partes.append(temperatura.unidad.map {
+                    "\(numero) \($0)"
+                } ?? numero)
+            }
+            if let humedad {
+                partes.append("humedad "
+                    + humedad.formatted(
+                        .number.precision(.fractionLength(0...0)))
+                    + " %")
+            }
+        case .electrodomestico:
+            partes += electrodomestico?.resumenListado ?? []
+        default:
+            break
+        }
+        // Energía y batería declaradas, como en el resumen
+        // genérico de siempre, sin duplicar la temperatura que el
+        // tipo ya resume.
+        for magnitud in energia {
+            guard let valor = magnitud.valor else { continue }
+            let nombre: String
+            switch magnitud.magnitud {
+            case .power: nombre = "potencia"
+            case .voltage: nombre = "tensión"
+            case .current: nombre = "corriente"
+            case .totalConsumption: nombre = "consumo"
+            case .todayConsumption: nombre = "consumo de hoy"
+            case .monthConsumption: nombre = "consumo del mes"
+            }
+            let numero = valor.formatted(
+                .number.precision(.fractionLength(0...1)))
+            partes.append(magnitud.unidad.map {
+                "\(nombre) \(numero) \($0)"
+            } ?? "\(nombre) \(numero)")
+        }
+        if let bateria {
+            partes.append("batería "
+                + bateria.formatted(
+                    .number.precision(.fractionLength(0...0)))
+                + " %")
+        }
+        return partes
     }
 
     public static func == (a: PerfilDispositivo, b: PerfilDispositivo) -> Bool {
@@ -655,6 +1329,11 @@ public struct PerfilDispositivo: Equatable, Sendable {
             && a.genericos == b.genericos
             && a.circuitos == b.circuitos
             && a.caldera == b.caldera
+            && a.estadoCamara == b.estadoCamara
+            && a.enchufe == b.enchufe
+            && a.reproductor == b.reproductor
+            && a.clima == b.clima
+            && a.electrodomestico == b.electrodomestico
             && a.capacidadesExtra == b.capacidadesExtra
     }
 }

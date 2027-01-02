@@ -8,7 +8,9 @@ import Foundation
 /// enseñan como estado actual con la fecha del último informe del bridge cuando la trae.
 /// El sensor de contacto Secure se lista igual, en solo lectura: abierto o cerrado según
 /// el último informe del bridge, con su fecha y su batería, sin avisos ni centro de
-/// seguridad, que son de la cuenta Hue.
+/// seguridad, que son de la cuenta Hue. Los interruptores, botones y el dial se listan
+/// también como dato en solo lectura (qué botón, su último evento con fecha si el bridge
+/// la da y su batería): qué hace cada pulsación se configura en la app oficial.
 /// El bridge no expone historial de sensor ni de enchufe: solo el estado actual. El stream de eventos del bridge avisa al concentrador al momento cuando una lámpara cambia en otro sitio.
 @MainActor
 public final class HueService: DeviceService {
@@ -154,11 +156,15 @@ public final class HueService: DeviceService {
         async let lightLevels = try? get("/clip/v2/resource/light_level")
         async let powers = try? get("/clip/v2/resource/device_power")
         async let contacts = try? get("/clip/v2/resource/contact")
+        async let buttons = try? get("/clip/v2/resource/button")
+        async let rotaries = try? get("/clip/v2/resource/relative_rotary")
         let (lightList, roomList, sensorList, deviceList, linkList) = try await (lights, rooms, sensors, hardware, links)
         let motionList = await motions ?? []
         let lightLevelList = await lightLevels ?? []
         let powerList = await powers ?? []
         let contactList = await contacts ?? []
+        let buttonList = await buttons ?? []
+        let rotaryList = await rotaries ?? []
 
         let roomOf = Self.roomIndex(roomList)
         let deviceName = Dictionary(deviceList.compactMap { d -> (String, String)? in
@@ -235,6 +241,74 @@ public final class HueService: DeviceService {
             out.append(device)
             if let rid = powerOf[owner]?["id"] as? String { siblings[id] = [rid] }
         }
+        // Interruptores, botones y dial: un recurso por botón físico
+        // (`button`, con su `metadata.control_id`) y uno por dial
+        // (`relative_rotary`), unidos por el dueño igual que los
+        // sensores. Se listan como dato en solo lectura con la
+        // capacidad «button» para que ningún selector de termómetro
+        // los ofrezca como si midieran la habitación y el editor los
+        // agrupe aparte; configurar qué hace cada pulsación es de la
+        // app oficial y aquí no se promete. Un dueño que ya salió
+        // como sensor de temperatura/contacto no se duplica: sus
+        // botones se añaden a ese mismo dispositivo.
+        var controlesPorDueno: [String: [String]] = [:]
+        var idsControlPorDueno: [String: Set<String>] = [:]
+        var ordenDuenos: [String] = []
+        func anadirControl(_ dueno: String, _ texto: String) {
+            if controlesPorDueno[dueno] == nil { ordenDuenos.append(dueno) }
+            controlesPorDueno[dueno, default: []].append(texto)
+        }
+        let botonesOrdenados = buttonList.sorted {
+            (Self.controlID($0) ?? Int.max) < (Self.controlID($1) ?? Int.max)
+        }
+        for boton in botonesOrdenados {
+            guard boton["id"] as? String != nil else { continue }
+            let owner = (boton["owner"] as? [String: Any])?["rid"] as? String ?? ""
+            anadirControl(owner, Self.buttonText(boton))
+            if let rid = boton["id"] as? String {
+                idsControlPorDueno[owner, default: []].insert(rid)
+            }
+        }
+        for dial in rotaryList {
+            guard dial["id"] as? String != nil else { continue }
+            let owner = (dial["owner"] as? [String: Any])?["rid"] as? String ?? ""
+            anadirControl(owner, Self.rotaryText(dial))
+            if let rid = dial["id"] as? String {
+                idsControlPorDueno[owner, default: []].insert(rid)
+            }
+        }
+        for owner in ordenDuenos where !owner.isEmpty {
+            let textos = controlesPorDueno[owner] ?? []
+            // El dispositivo ya listado de ese dueño se reconoce por
+            // su recurso de temperatura/contacto; si no lo hay, el
+            // interruptor nace como dispositivo propio.
+            let yaListado = (sensorList + contactList).first {
+                (($0["owner"] as? [String: Any])?["rid"] as? String) == owner
+            }?["id"] as? String
+            if let yaListado,
+               let indice = out.firstIndex(where: { $0.id == yaListado }) {
+                // Sin capacidad «button» aquí: ese dispositivo ya
+                // mide temperatura o contacto y debe seguir en su
+                // grupo y, si mide, en el selector de termómetro.
+                out[indice].detail += " · " + textos.joined(separator: " · ")
+                siblings[yaListado, default: []]
+                    .formUnion(idsControlPorDueno[owner] ?? [])
+                continue
+            }
+            var device = ServiceDevice(
+                id: owner,
+                name: deviceName[owner] ?? "Interruptor Hue",
+                kind: .sensor, room: roomOf[owner])
+            device.capabilities = ["button"]
+            var parts = textos
+            if let power = powerOf[owner],
+               let text = Self.batteryText(power) { parts.append(text) }
+            device.detail = parts.joined(separator: " · ")
+            device.online = !offline.contains(owner)
+            out.append(device)
+            siblings[owner, default: []]
+                .formUnion(idsControlPorDueno[owner] ?? [])
+        }
         sensorSiblings = siblings
         return out.sorted { ($0.kind.rawValue, $0.name) < ($1.kind.rawValue, $1.name) }
     }
@@ -243,8 +317,10 @@ public final class HueService: DeviceService {
         guard !ids.isEmpty else { return [:] }
         async let lights = get("/clip/v2/resource/light")
         async let sensors = get("/clip/v2/resource/temperature")
+        async let contacts = try? get("/clip/v2/resource/contact")
         async let links = try? get("/clip/v2/resource/zigbee_connectivity")
         let (lightList, sensorList) = try await (lights, sensors)
+        let contactList = await contacts ?? []
         let linkList = await links ?? []
         // Sin conexión Zigbee declarada, la lectura no se da por actual: el concentrador
         // no aplica la luz ni usa la temperatura como si fuera de ahora.
@@ -267,7 +343,48 @@ public final class HueService: DeviceService {
         for sensor in sensorList {
             guard let id = sensor["id"] as? String, ids.contains(id) else { continue }
             let owner = (sensor["owner"] as? [String: Any])?["rid"] as? String ?? ""
-            out[id] = DeviceReading(temperature: Self.temperature(sensor), online: !offline.contains(owner))
+            // El termómetro también va en su sitio: su medida actual
+            // en la hoja del objeto 3D, sin fecha fingida (el bridge
+            // no da historial de sensor; solo el estado actual).
+            var datos: [String: Any]?
+            if let temperatura = Self.temperature(sensor) {
+                datos = [
+                    "actual": ["texto": "\(Self.decimalText(temperatura)) °C"],
+                    "etiquetaActivo": "Activo",
+                    "etiquetaInactivo": "Inactivo",
+                ]
+            }
+            out[id] = DeviceReading(temperature: Self.temperature(sensor),
+                                    datos: datos,
+                                    online: !offline.contains(owner))
+        }
+        // Sensor de contacto Secure: abierta/cerrada en su sitio
+        // (la hoja de la puerta/ventana gira con este dato). Sin
+        // informe válido no hay dato: no se finge un estado. El
+        // bridge no expone historial, así que no hay intervalos
+        // del día que enseñar, solo el actual con su fecha si el
+        // informe la trae.
+        for contact in contactList {
+            guard let id = contact["id"] as? String, ids.contains(id),
+                  let abierta = Self.contactAbierta(contact) else {
+                continue
+            }
+            let owner = (contact["owner"] as? [String: Any])?["rid"] as? String ?? ""
+            var actual: [String: Any] = [
+                "texto": abierta ? "Abierta" : "Cerrada",
+                "activo": abierta,
+            ]
+            if let fecha = Self.changedDate(
+                contact["contact_report"] as? [String: Any]) {
+                actual["at"] = fecha.timeIntervalSince1970 * 1000
+            }
+            out[id] = DeviceReading(
+                datos: [
+                    "actual": actual,
+                    "etiquetaActivo": "Abierta",
+                    "etiquetaInactivo": "Cerrada",
+                ],
+                online: !offline.contains(owner))
         }
         return out
     }
@@ -418,6 +535,30 @@ public final class HueService: DeviceService {
     /// «contact» es cerrado y «no_contact» abierto), con la fecha de ese informe cuando
     /// la trae. Desactivado se dice tal cual; sin informe o con un estado desconocido no
     /// se afirma ni abierto ni cerrado.
+    /// Abierta según el último informe; nil si está desactivado o
+    /// el estado no consta (no se afirma ni abierta ni cerrada).
+    static func contactAbierta(_ resource: [String: Any]) -> Bool? {
+        if resource["enabled"] as? Bool == false { return nil }
+        let report = resource["contact_report"] as? [String: Any]
+        switch report?["state"] as? String {
+        case "contact": return false
+        case "no_contact": return true
+        default: return nil
+        }
+    }
+
+    /// Fecha del último informe (`changed`, ISO 8601) tal como la
+    /// da el bridge; nil si no viene o no se entiende.
+    static func changedDate(_ report: [String: Any]?) -> Date? {
+        guard let raw = report?["changed"] as? String,
+              !raw.isEmpty else { return nil }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime,
+                                .withFractionalSeconds]
+        return parser.date(from: raw)
+            ?? ISO8601DateFormatter().date(from: raw)
+    }
+
     static func contactText(_ resource: [String: Any]) -> String? {
         if resource["enabled"] as? Bool == false { return "sensor de contacto desactivado" }
         let report = resource["contact_report"] as? [String: Any]
@@ -426,6 +567,87 @@ public final class HueService: DeviceService {
         case "no_contact": return withChanged("contacto · abierto", report: report)
         default: return nil
         }
+    }
+
+    /// Número de botón dentro de su interruptor, si el bridge lo
+    /// declara en `metadata.control_id`; sin declaración, nil y no
+    /// se numera por orden de llegada como si constara.
+    static func controlID(_ resource: [String: Any]) -> Int? {
+        guard let value = (resource["metadata"] as? [String: Any])?
+            .double("control_id"), value >= 0 else { return nil }
+        return Int(value)
+    }
+
+    /// Fecha de un informe de botón/dial (`updated`, ISO 8601) en
+    /// hora local; la fecha cero que el bridge pone en un botón
+    /// nunca pulsado no es una fecha y no se enseña.
+    static func updatedText(_ report: [String: Any]?) -> String? {
+        guard let raw = report?["updated"] as? String, !raw.isEmpty
+        else { return nil }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = parser.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
+        guard let date, date.timeIntervalSince1970 > 0 else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "es_ES")
+        formatter.dateFormat = "dd/MM/yyyy HH:mm"
+        return formatter.string(from: date)
+    }
+
+    /// Último evento de un botón tal como lo declara el bridge
+    /// (`button.button_report.event`, o `button_report` a secas en
+    /// puentes que lo dan así): pulsación, pulsación larga,
+    /// repetición o suelta, con la fecha del informe cuando viene.
+    /// Sin informe o con un evento desconocido no se afirma que se
+    /// haya pulsado: se dice que no consta.
+    static func buttonText(_ resource: [String: Any]) -> String {
+        let nombre = controlID(resource).map { "botón \($0)" } ?? "botón"
+        if resource["enabled"] as? Bool == false {
+            return "\(nombre) desactivado"
+        }
+        let report = ((resource["button"] as? [String: Any])?
+            ["button_report"] as? [String: Any])
+            ?? (resource["button_report"] as? [String: Any])
+        let evento: String?
+        switch report?["event"] as? String {
+        case "initial_press": evento = "pulsación"
+        case "long_press": evento = "pulsación larga"
+        case "repeat": evento = "manteniendo"
+        case "short_release": evento = "suelta corta"
+        case "long_release": evento = "suelta larga"
+        default: evento = nil
+        }
+        guard let evento else { return "\(nombre): sin pulsación registrada" }
+        if let fecha = updatedText(report) {
+            return "\(nombre): \(evento) (\(fecha))"
+        }
+        return "\(nombre): \(evento)"
+    }
+
+    /// Último giro de un dial (`relative_rotary.rotary_report`):
+    /// sentido y acción solo si el bridge los declara, con fecha
+    /// cuando la trae. Sin informe no se inventa un giro.
+    static func rotaryText(_ resource: [String: Any]) -> String {
+        if resource["enabled"] as? Bool == false {
+            return "dial desactivado"
+        }
+        let bloque = resource["relative_rotary"] as? [String: Any]
+        let report = (bloque?["rotary_report"] as? [String: Any])
+            ?? (resource["rotary_report"] as? [String: Any])
+        let direccion = (report?["rotation"] as? [String: Any])?
+            ["direction"] as? String
+        let sentido: String?
+        switch direccion {
+        case "clock_wise": sentido = "a la derecha"
+        case "counter_clock_wise": sentido = "a la izquierda"
+        default: sentido = nil
+        }
+        guard report?["action"] as? String != nil || sentido != nil
+        else { return "dial: sin giro registrado" }
+        var texto = "dial: giro"
+        if let sentido { texto += " \(sentido)" }
+        if let fecha = updatedText(report) { texto += " (\(fecha))" }
+        return texto
     }
 
     /// Lux desde el nivel logarítmico que declara Hue (`10000·log10(lux)+1`); el cero es

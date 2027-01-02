@@ -81,7 +81,11 @@ public struct SmartThingsConfiguration: Sendable {
         clientSecret: String,
         redirectURI: String,
         scopes: [String] = [
-            "r:devices:*", "x:devices:*", "r:locations:*", "x:scenes:*"
+            "r:devices:*", "x:devices:*", "r:locations:*",
+            // Listar escenas exige su ámbito de lectura y ejecutarlas
+            // el de ejecución: sin `r:scenes:*` la cuenta puede
+            // ejecutar una escena que esta app no puede ni enseñar.
+            "r:scenes:*", "x:scenes:*"
         ],
         baseURL: URL = URL(string: "https://api.smartthings.com/v1")!,
         quotaLimit: Int = 100_000,
@@ -159,16 +163,24 @@ public struct SmartThingsQuota: Equatable, Sendable {
     }
 }
 
-/// Escena de la cuenta, ejecutable desde la app.
+/// Escena de la cuenta, ejecutable desde la app. Se crea y se edita
+/// en la app oficial de SmartThings (rutina manual); aquí solo se
+/// lista y se ejecuta, que es lo que la API de escenas permite.
 public struct SmartThingsScene: Codable, Equatable, Sendable {
     public var id: String
     public var name: String
     public var locationID: String?
+    /// Nombre de la casa de la escena si la cuenta lo declara en el
+    /// listado de ubicaciones; sin declaración, nil y no se enseña
+    /// el identificador como si fuera un nombre.
+    public var locationName: String?
 
-    public init(id: String, name: String, locationID: String?) {
+    public init(id: String, name: String, locationID: String?,
+                locationName: String? = nil) {
         self.id = id
         self.name = name
         self.locationID = locationID
+        self.locationName = locationName
     }
 }
 
@@ -649,6 +661,8 @@ public actor SmartThingsProvider: DeviceProvider {
         "custom.dryerCycle", "refrigerator", "custom.refrigerator",
         "motionSensor", "contactSensor", "waterSensor", "smokeDetector",
         "carbonMonoxideDetector", "audioVolume", "audioMute",
+        "mediaInputSource", "samsungvd.mediaInputSource",
+        "mediaPlayback", "mediaTrackControl", "tvChannel",
         "thermostatFanMode", "airConditionerMode",
         "airConditionerFanMode", "healthCheck", "refresh",
         "configuration", "ocf", "execute", "custom.error"
@@ -798,6 +812,10 @@ public actor SmartThingsProvider: DeviceProvider {
 
     public func listarEscenas() async throws -> [SmartThingsScene] {
         try await ensureSession()
+        // Los nombres de casa salen del mismo listado de ubicaciones
+        // que el de dispositivos; si aún no se ha pedido, se pide
+        // ahora de mejor esfuerzo y sin él la escena va sin casa.
+        if locationNames.isEmpty { await loadLocations() }
         var scenes: [SmartThingsScene] = []
         var nextPath: String? = "scenes"
         while let path = nextPath {
@@ -805,10 +823,18 @@ public actor SmartThingsProvider: DeviceProvider {
             for item in Self.array(page["items"]) ?? [] {
                 guard case .object(let fields) = item,
                       let id = fields["sceneId"]?.stringValue else { continue }
+                let locationID = fields["locationId"]?.stringValue
                 scenes.append(SmartThingsScene(
                     id: id,
-                    name: fields["sceneName"]?.stringValue ?? "Escena",
-                    locationID: fields["locationId"]?.stringValue
+                    // Sin nombre declarado no se inventa uno que
+                    // parezca de la cuenta: se dice que no lo trae.
+                    name: fields["sceneName"]?.stringValue
+                        .flatMap { $0.isEmpty ? nil : $0 }
+                        ?? "Escena sin nombre",
+                    locationID: locationID,
+                    locationName: locationID.flatMap {
+                        locationNames[$0]
+                    }
                 ))
             }
             nextPath = Self.nextLink(page, baseURL: configuration.baseURL)
@@ -817,6 +843,10 @@ public actor SmartThingsProvider: DeviceProvider {
     }
 
     public func ejecutarEscena(id: String) async throws {
+        guard !id.trimmingCharacters(in: .whitespaces).isEmpty else {
+            throw SmartThingsError.accionNoDisponible(
+                "escena sin identificador")
+        }
         try await ensureSession()
         _ = try await sendJSON(
             apiRequest(path: "scenes/\(id)/execute", method: "POST"),
@@ -1010,6 +1040,31 @@ public actor SmartThingsProvider: DeviceProvider {
             throw SmartThingsError.accionNoDisponible(
                 "ajustes de cámara no expuestos por la cuenta"
             )
+        case .pauseAppliance, .resumeAppliance:
+            // Pausar/reanudar con `setMachineState` de la capacidad
+            // de estado que el dispositivo declara; sin ella se
+            // rechaza, sin inventar el comando en otra capacidad.
+            // Reanudar es «run»: la interfaz lo confirma antes.
+            let capacidad = ["washerOperatingState",
+                             "dryerOperatingState",
+                             "dishwasherOperatingState",
+                             "ovenOperatingState"].first { nombre in
+                device.components.contains {
+                    $0.capabilities.contains(nombre)
+                }
+            }
+            guard let capacidad else {
+                throw SmartThingsError.accionNoDisponible(
+                    "sin estado de máquina declarado")
+            }
+            let estadoMaquina: String
+            if case .pauseAppliance = action {
+                estadoMaquina = "pause"
+            } else {
+                estadoMaquina = "run"
+            }
+            return try command(
+                capacidad, "setMachineState", [estadoMaquina])
         case .genericBool(let code, _),
              .genericNumber(let code, _),
              .genericEnum(let code, _),
@@ -1051,6 +1106,51 @@ public actor SmartThingsProvider: DeviceProvider {
             return make("setVolume", [Int(min(100, max(0, value)))])
         case ("audioMute", "mute", .genericEnum(_, let value)):
             return make(value == "muted" ? "mute" : "unmute", [])
+        case ("audioMute", "mute", .genericBool(_, let value)):
+            // El supercomponente de TV/altavoz manda el silencio
+            // tipado como booleano; el comando es el mismo.
+            return make(value ? "mute" : "unmute", [])
+        case ("mediaInputSource", "inputSource",
+              .genericEnum(_, let value)),
+             ("samsungvd.mediaInputSource", "inputSource",
+              .genericEnum(_, let value)):
+            // Solo valores que la cuenta declaró en su lista de
+            // fuentes: el selector ya solo ofrece esos y aquí se
+            // rechaza cualquier otro sin enviarlo.
+            return make("setInputSource", [value])
+        case ("mediaPlayback", "playbackStatus",
+              .genericEnum(_, let value)):
+            // Valor de estado elegido → comando que declara la
+            // definición de `mediaPlayback`. Otro valor se
+            // rechaza, sin inventar comando.
+            let comando: String
+            switch value.lowercased() {
+            case "playing", "play": comando = "play"
+            case "paused", "pause": comando = "pause"
+            case "stopped", "stop": comando = "stop"
+            case "fast forwarding", "fastforward":
+                comando = "fastForward"
+            case "rewinding", "rewind": comando = "rewind"
+            default:
+                throw SmartThingsError.accionNoDisponible(code)
+            }
+            return make(comando, [])
+        case ("mediaTrackControl", "track",
+              .genericEnum(_, let value)):
+            switch value.lowercased() {
+            case "next", "siguiente": return make("nextTrack", [])
+            case "previous", "anterior":
+                return make("previousTrack", [])
+            default:
+                throw SmartThingsError.accionNoDisponible(code)
+            }
+        case ("tvChannel", "tvChannel", .genericEnum(_, let value)):
+            switch value.lowercased() {
+            case "up", "subir": return make("channelUp", [])
+            case "down", "bajar": return make("channelDown", [])
+            default:
+                throw SmartThingsError.accionNoDisponible(code)
+            }
         case ("thermostatFanMode", "thermostatFanMode", .genericEnum(_, let value)):
             return make("setThermostatFanMode", [value])
         case ("airConditionerMode", "airConditionerMode", .genericEnum(_, let value)):
@@ -1122,6 +1222,30 @@ public actor SmartThingsProvider: DeviceProvider {
         case .setLock(let isLocked):
             return value("lock", "lock")?.stringValue
                 == (isLocked ? "locked" : "unlocked")
+        case .genericNumber(let code, let target)
+            where code.hasSuffix(":audioVolume:volume"):
+            guard let current = value("audioVolume", "volume")?
+                .numberValue else { return false }
+            return abs(current - target) < 1
+        case .genericBool(let code, let silencio)
+            where code.hasSuffix(":audioMute:mute"):
+            return value("audioMute", "mute")?.stringValue
+                == (silencio ? "muted" : "unmuted")
+        case .genericEnum(let code, let valor)
+            where code.hasSuffix(":audioMute:mute"):
+            return value("audioMute", "mute")?.stringValue == valor
+        case .genericEnum(let code, let valor)
+            where code.hasSuffix("mediaInputSource:inputSource"):
+            // La variante samsungvd comparte sufijo de atributo
+            // pero su capacidad lleva el prefijo: se relee de la
+            // capacidad que el código declara.
+            let capacidad = code.contains("samsungvd.")
+                ? "samsungvd.mediaInputSource" : "mediaInputSource"
+            return value(capacidad, "inputSource")?.stringValue == valor
+        case .genericEnum(let code, let valor)
+            where code.hasSuffix(":mediaPlayback:playbackStatus"):
+            return value("mediaPlayback", "playbackStatus")?
+                .stringValue == valor
         case .setCoverPosition(let target):
             // La posición vive en `windowShadeLevel.shadeLevel`; leerla de
             // `windowShade` dejaba el comando sin confirmar nunca.
@@ -1480,6 +1604,14 @@ public actor SmartThingsProvider: DeviceProvider {
         var appliance = ApplianceState()
         var hasAppliance = false
         var presence: PresenceState?
+        // Televisión/altavoz como un solo reproductor tipado: los
+        // papeles llegan en capacidades separadas (volumen,
+        // silencio, fuente, reproducción, canal) y se fusionan en
+        // una capacidad, en vez de genéricos crudos sueltos.
+        var reproductor: MediaPlayerState?
+        func fusionarReproductor(_ papel: MediaPlayerState) {
+            reproductor = reproductor?.fusionado(con: papel) ?? papel
+        }
         for comp in device.components {
             for capability in comp.capabilities {
                 let attributes = device.status[comp.id]?[capability] ?? [:]
@@ -1714,18 +1846,39 @@ public actor SmartThingsProvider: DeviceProvider {
                     )
                 case "washerOperatingState", "dryerOperatingState",
                      "dishwasherOperatingState", "ovenOperatingState":
+                    // `machineState` (run/pause/stop) dice si marcha;
+                    // la fase del ciclo va en `*JobState` si la
+                    // cuenta la declara. Pausar solo en marcha y
+                    // reanudar solo en pausa, con el comando
+                    // `setMachineState` de esta capacidad: antes
+                    // ambos botones salían siempre y la acción no
+                    // estaba mapeada, así que fallaban siempre.
                     hasAppliance = true
-                    appliance.phase = text("machineState")
+                    let maquina = text("machineState")
                         ?? text("operatingState")
-                    appliance.isRunning = appliance.phase.map {
-                        !["stop", "finished", "idle"].contains($0.lowercased())
+                    appliance.phase = text("washerJobState")
+                        ?? text("dryerJobState")
+                        ?? text("dishwasherJobState")
+                        ?? text("ovenJobState")
+                        ?? maquina
+                    appliance.isRunning = maquina.map {
+                        $0.lowercased() == "run"
                     }
-                    appliance.isPaused = appliance.phase?.lowercased()
-                        .contains("pause")
-                    appliance.canPause = true
-                    appliance.canResume = true
-                    if let remaining = text("completionTime") {
-                        appliance.phase = appliance.phase ?? remaining
+                    appliance.isPaused = maquina.map {
+                        $0.lowercased() == "pause"
+                    }
+                    appliance.canPause = appliance.isRunning == true
+                    appliance.canResume = appliance.isPaused == true
+                    // `completionTime` es la hora de fin declarada:
+                    // el restante sale de ella y de la hora de
+                    // lectura, no se enseña la fecha como fase.
+                    if let fin = text("completionTime"),
+                       let fechaFin = ISO8601DateFormatter()
+                           .date(from: fin) {
+                        let restante = fechaFin.timeIntervalSince(
+                            clock.now())
+                        appliance.remainingSeconds =
+                            restante > 0 ? restante : nil
                     }
                 case "washerMode", "dryerMode", "dishwasherMode",
                      "ovenMode", "custom.washerCycle", "custom.dryerCycle":
@@ -1751,15 +1904,104 @@ public actor SmartThingsProvider: DeviceProvider {
                         ))
                     }
                 case "audioVolume":
-                    capabilities.append(.genericNumber(
-                        code: code("volume"), value: number("volume"),
-                        range: 0...100, unit: "%", writable: true
-                    ))
+                    // Volumen 0–100 según su definición oficial;
+                    // escritura `setVolume` en `genericCommand`.
+                    fusionarReproductor(MediaPlayerState(
+                        volumen: number("volume"),
+                        rangoVolumen: 0...100,
+                        codigoVolumen: code("volume"),
+                        volumenEscribible: true))
                 case "audioMute":
-                    capabilities.append(.genericEnum(
-                        code: code("mute"), value: text("mute"),
-                        values: ["muted", "unmuted"], writable: true
-                    ))
+                    // «muted»/«unmuted» tipado a silencio sí/no; otro
+                    // valor no se convierte y queda sin dato.
+                    fusionarReproductor(MediaPlayerState(
+                        silencio: text("mute").flatMap {
+                            switch $0.lowercased() {
+                            case "muted": return true
+                            case "unmuted": return false
+                            default: return nil
+                            }
+                        },
+                        codigoSilencio: code("mute"),
+                        silencioEscribible: true))
+                case "mediaInputSource":
+                    // Fuente/entrada: solo se ofrecen las que la
+                    // cuenta declara en `supportedInputSources`;
+                    // sin esa lista, la fuente actual en solo
+                    // lectura y ningún selector inventado.
+                    // Escritura `setInputSource` con el valor
+                    // declarado elegido.
+                    let fuentes = Self.stringList(
+                        attr("supportedInputSources"))
+                    fusionarReproductor(MediaPlayerState(
+                        fuente: text("inputSource"),
+                        fuentes: fuentes,
+                        codigoFuente: code("inputSource"),
+                        fuenteEscribible: fuentes.count > 1))
+                case "samsungvd.mediaInputSource":
+                    // Variante Samsung de la fuente: las entradas
+                    // reales van en `supportedInputSourcesMap`
+                    // (mapas con `id`). Solo rellena si la estándar
+                    // no declaró fuente, para no duplicar el
+                    // selector con dos listas distintas.
+                    if reproductor?.codigoFuente == nil {
+                        var fuentes: [String] = []
+                        if case .array(let mapas) =
+                            attr("supportedInputSourcesMap") ?? .null {
+                            for mapa in mapas {
+                                if case .object(let campos) = mapa,
+                                   let id = campos["id"]?.stringValue,
+                                   !fuentes.contains(id) {
+                                    fuentes.append(id)
+                                }
+                            }
+                        }
+                        fusionarReproductor(MediaPlayerState(
+                            fuente: text("inputSource"),
+                            fuentes: fuentes,
+                            codigoFuente: code("inputSource"),
+                            fuenteEscribible: fuentes.count > 1))
+                    }
+                case "mediaPlayback":
+                    // Estado de reproducción declarado y acciones
+                    // que su definición constata (play/pause/stop/
+                    // fastForward/rewind): se ofrecen como valores
+                    // de estado y `genericCommand` los traduce a
+                    // su comando; sin estado leído no se afirma
+                    // reproduciendo ni en pausa.
+                    let estado = text("playbackStatus")
+                    fusionarReproductor(MediaPlayerState(
+                        reproduciendo: estado.flatMap {
+                            switch $0.lowercased() {
+                            case "playing": return true
+                            case "paused", "stopped": return false
+                            default: return nil
+                            }
+                        },
+                        estadoReproduccion: estado,
+                        codigoReproduccion: code("playbackStatus"),
+                        reproducciones: ["playing", "paused",
+                                         "stopped",
+                                         "fast forwarding",
+                                         "rewinding"]))
+                case "mediaTrackControl":
+                    // Pista anterior/siguiente: la capacidad
+                    // declarada es el control; no trae atributo de
+                    // estado que enseñar.
+                    fusionarReproductor(MediaPlayerState(
+                        codigoPista: code("track")))
+                case "tvChannel":
+                    // Canal actual tal como lo declara (texto o
+                    // número) y subir/bajar canal por código; no
+                    // se ofrece teclear un número sin rango ni
+                    // lista de canales declarados.
+                    fusionarReproductor(MediaPlayerState(
+                        canal: text("tvChannel") ?? number("tvChannel")
+                            .map {
+                                $0.formatted(.number.precision(
+                                    .fractionLength(0...0)))
+                            },
+                        codigoCanal: code("tvChannel")))
                 case "thermostatFanMode":
                     capabilities.append(.genericEnum(
                         code: code("thermostatFanMode"),
@@ -1881,6 +2123,9 @@ public actor SmartThingsProvider: DeviceProvider {
         }
         if let presence {
             capabilities.append(.presence(presence))
+        }
+        if let reproductor, reproductor.tieneContenido {
+            capabilities.append(.mediaPlayer(reproductor))
         }
         // Histórico de energía solo si el dispositivo declara medición
         // y se conoce su ubicación, que el endpoint de histórico exige.

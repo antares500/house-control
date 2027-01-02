@@ -107,9 +107,14 @@ public struct DeviceReading {
     /// La lectura de un sensor de temperatura en °C.
     public var temperature: Double?
     /// Los interruptores de una cámara en los términos del panel: `on` (false es modo privado),
-    /// `motion`, `record`, `night` («auto», «on», «off»), `flip`, `led`.
+    /// `motion`, `record`, `night` («auto», «on», «off»), `flip`, `led`, y si la cuenta los
+    /// declara `tracking` y `battery` (0…100). Solo viaja lo conocido: sin dato no hay clave.
     public var camera: [String: Any]?
-    /// Lo que puede hacer una cámara: `privacy`, `motion`, `record`, `night`, `flip`, `led`, `ptz`, `snapshot`.
+    /// Lo que puede hacer una cámara, solo lo declarado presente: `privacy`, `motion`, `record`,
+    /// `night`, `flip`, `led`, `ptz` (con `ptzPan`/`ptzTilt`/`ptzZoom`, rangos en grados
+    /// `panRange`/`tiltRange`/`zoomRange` y `presets` si se declaran), `snapshot`, `tracking`,
+    /// `eventHistory`, `activeEvents`, `doorbell`, `detections` e `identity`
+    /// ({`name`, `brand`, `room`, `home`}) para que su objeto 3D conserve quién es.
     public var cameraFeatures: [String: Any]?
     /// Una aspiradora robot en los términos del panel (ver `VacuumVocabulary`): `status`,
     /// `battery` 0…100, `fan`, `mop`, `area` (m² de la limpieza actual o la última), `time` (sus minutos), `error`.

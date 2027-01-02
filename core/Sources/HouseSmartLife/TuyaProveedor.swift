@@ -173,13 +173,22 @@ public final class ProveedorTuya: DeviceProvider {
     public func history(
         deviceID: String, code: String?, query: HistoryQuery
     ) async throws -> HistorySeries? {
-        let padre = Self.padreDeCanal(deviceID).padre
+        // El histórico local es del dispositivo entero (la energía
+        // de una regleta es el total, no la de cada salida): pedirlo
+        // desde un hijo de canal no atribuye el total a ese canal.
+        guard Self.padreDeCanal(deviceID).codigoCanal == nil
+        else { return nil }
+        let padre = deviceID
         let codigo = code ?? codigoHistoricoPredeterminado(padre)
         guard let codigo else { return nil }
         let clave = "\(padre)|\(codigo)"
         let dentro = (muestras[clave] ?? []).filter {
             $0.date >= query.from && $0.date <= query.to
         }
+        // Sin muestras en el periodo no hay serie que enseñar:
+        // nil es «sin dato», no una gráfica vacía con la resolución
+        // pedida como si la cuenta la hubiera dado.
+        guard !dentro.isEmpty else { return nil }
         return HistorySeries(
             code: codigo, unit: unidadesHistorico[clave],
             resolution: query.resolution, samples: dentro)
@@ -526,6 +535,17 @@ public final class ProveedorTuya: DeviceProvider {
                 salida.append(.sensorHistory(SensorHistoryState(
                     code: codigo, kind: "humedad", unit: nil,
                     resolutions: [])))
+            case .sensor(let codigo, _, _)
+                where ContactoPuertaVentana.esCodigo(codigo):
+                // Contacto de puerta/ventana: sus muestras locales
+                // (registradas al descubrir/sondear, con la hora de
+                // observación) ya se guardan como las demás; sin
+                // declarar el histórico no había gráfico del día
+                // con intervalos apertura-cierre. 1 = abierta, que
+                // es como lo mapea `capacidadesExtra`.
+                salida.append(.sensorHistory(SensorHistoryState(
+                    code: codigo, kind: "contacto", unit: nil,
+                    resolutions: [])))
             default:
                 break
             }
@@ -663,8 +683,16 @@ public final class ProveedorTuya: DeviceProvider {
         if codigo == "basic_nightvision" {
             let texto = (valor as? String)
                 ?? (valor as? NSNumber)?.stringValue ?? ""
-            // 0 auto, 1 apagada, 2 encendida.
-            return .bool(texto != "1")
+            // 0 automática, 1 apagada, 2 encendida. El modelo común
+            // solo sabe encendida/apagada: la automática no se
+            // enseña como encendida, queda sin valor («sin dato»)
+            // y el modo se cambia en la app oficial; un valor no
+            // conocido tampoco se traduce a un estado supuesto.
+            switch texto {
+            case "2": return .bool(true)
+            case "1": return .bool(false)
+            default: return nil
+            }
         }
         if let booleano = booleanoReal(valor) { return .bool(booleano) }
         if let numero = valor as? NSNumber {

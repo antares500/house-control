@@ -753,6 +753,80 @@ public final class GestorProveedoresDirectos: ObservableObject {
             deviceID: dispositivoID, code: codigo, query: consulta)
     }
 
+    /// Escena de una cuenta, en el modelo común: lo que la marca
+    /// declara (nombre y casa si la declara) y nada más. Se crea y
+    /// se edita en la aplicación oficial de cada marca; aquí solo
+    /// se lista y se ejecuta donde la vía constatada lo permite.
+    public struct EscenaDeMarca: Identifiable, Equatable, Sendable {
+        public var marca: ProviderID
+        public var id: String
+        public var nombre: String
+        public var casa: String?
+        public init(marca: ProviderID, id: String, nombre: String,
+                    casa: String? = nil) {
+            self.marca = marca
+            self.id = id
+            self.nombre = nombre
+            self.casa = casa
+        }
+    }
+
+    /// Marcas cuyas escenas de cuenta se pueden listar y ejecutar
+    /// aquí con vía constatada. SmartThings sí (API oficial de
+    /// escenas); Tuya las lee solo por la vía QR secundaria y el
+    /// proveedor común no las expone, y en Tapo no consta vía: en
+    /// ambas se dice claro en vez de enseñar una lista vacía que
+    /// parezca «no tienes escenas».
+    public func escenasDisponibles(_ marca: ProviderID) -> Bool {
+        marca == .smartThings
+    }
+
+    /// Escenas de la cuenta de una marca, por casa y nombre.
+    /// Vacío si la marca no está conectada; error claro si su vía
+    /// no expone escenas a este cliente.
+    public func escenas(
+        de marca: ProviderID
+    ) async throws -> [EscenaDeMarca] {
+        guard escenasDisponibles(marca) else {
+            throw ProveedorNoConfigurado.faltaSesion(
+                marca: marca,
+                detalle: "Las escenas de \(marca.displayName) se "
+                    + "crean y se ejecutan en su aplicación oficial; "
+                    + "su cuenta no las expone a House Control "
+                    + "todavía.")
+        }
+        guard let proveedor = await coordinador.proveedor(marca: marca)
+                as? SmartThingsProvider else {
+            throw ProveedorNoConfigurado.faltaSesion(
+                marca: marca,
+                detalle: "Conecta tu cuenta de SmartThings para ver "
+                    + "sus escenas.")
+        }
+        return try await proveedor.listarEscenas().map {
+            EscenaDeMarca(marca: marca, id: $0.id, nombre: $0.name,
+                          casa: $0.locationName)
+        }.sorted {
+            ($0.casa ?? "", $0.nombre.localizedLowercase)
+                < ($1.casa ?? "", $1.nombre.localizedLowercase)
+        }
+    }
+
+    /// Ejecuta una escena de la cuenta y refresca la marca, para
+    /// que el estado que dejó se vea sin esperar al sondeo. Una
+    /// ejecución no se reintenta sola.
+    public func ejecutarEscena(_ escena: EscenaDeMarca) async throws {
+        guard escenasDisponibles(escena.marca),
+              let proveedor = await coordinador.proveedor(
+                marca: escena.marca) as? SmartThingsProvider else {
+            throw ProveedorNoConfigurado.faltaSesion(
+                marca: escena.marca,
+                detalle: "Esa escena se ejecuta en la aplicación "
+                    + "oficial de \(escena.marca.displayName).")
+        }
+        try await proveedor.ejecutarEscena(id: escena.id)
+        try await refrescar(marca: escena.marca)
+    }
+
     /// Desconecta una marca y borra sus secretos guardados. La organización
     /// de casas se conserva: al volver a conectar, cada dispositivo
     /// recupera su casa y habitación.
@@ -939,11 +1013,26 @@ public final class GestorProveedoresDirectos: ObservableObject {
         if let identidad, identidad.estaCompleta {
             identidades[nubeIdentidad.rawValue] = identidad
         }
+        // Correo y contraseña vacíos conservan los guardados, como
+        // ya hacía la contraseña: reconectar para aportar solo la
+        // identidad no puede borrar la cuenta guardada. Sin correo
+        // ni contraseña de ninguna parte no se guarda nada ni se
+        // llama a TP-Link, que bloquea por intentos.
+        let correoLimpio = correo.trimmingCharacters(in: .whitespaces)
         let credenciales = CredencialesTapo(
-            correo: correo.trimmingCharacters(in: .whitespaces),
+            correo: correoLimpio.isEmpty
+                ? (anteriores?.correo ?? "") : correoLimpio,
             contrasena: contrasena.isEmpty
                 ? (anteriores?.contrasena ?? "") : contrasena,
             identidades: identidades)
+        guard !credenciales.correo.isEmpty,
+              !credenciales.contrasena.isEmpty else {
+            await marcarEstado(.necesitaClaves, marca: .tapo)
+            return .necesitaClaves(detalle:
+                "Introduce tu correo y contraseña de TP-Link, como "
+                + "en la app Tapo. Las altas de dispositivos se "
+                + "hacen en la app oficial.")
+        }
         try almacen.guardarCodable(
             credenciales, marca: .tapo, nombre: GuardadoProveedor.credenciales)
         let proveedor: TapoProvider
@@ -970,6 +1059,15 @@ public final class GestorProveedoresDirectos: ObservableObject {
 
     /// Tapo, paso MFA: confirma el código del correo.
     public func confirmarCodigoTapo(_ codigo: String) async throws -> PasoConexion {
+        // Un código vacío no sale a la red: TP-Link bloquea la
+        // cuenta por intentos y un envío vacío gastaría uno.
+        guard !codigo.trimmingCharacters(in: .whitespaces).isEmpty
+        else {
+            throw ProveedorNoConfigurado.faltaSesion(
+                marca: .tapo,
+                detalle: "Introduce el código de verificación que "
+                    + "TP-Link envió a tu correo.")
+        }
         guard let proveedor = proveedoresEnCurso[.tapo] as? TapoProvider,
               let nube = nubeMFAEnCurso else {
             throw ProveedorNoConfigurado.faltaSesion(
