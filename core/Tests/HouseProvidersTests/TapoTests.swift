@@ -1045,6 +1045,106 @@ final class TapoTests: XCTestCase {
         }, "a la cámara no se le pide medición de enchufe")
     }
 
+    /// Un listado ilegible no es «sin dispositivos»: sin conocidos
+    /// lanza, con conocidos los conserva y no cachea el parcial como
+    /// completo; una nube válida vacía sí retira los suyos y el array
+    /// vacío en ambas es cuenta sin dispositivos de verdad.
+    func testListadoIlegibleNoEsSinDispositivosNiBorraConocidos() async throws {
+        let fase = TapoFaseListado()
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                switch fase.valor {
+                case 0:
+                    return Self.json("""
+                    {"error_code":0,"result":{"deviceList":[
+                      {"deviceId":"enchufe-kasa","alias":"RW5jaHVmZQ==","deviceType":"IOT.SMARTPLUGSWITCH","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                    ]}}
+                    """)
+                case 1:
+                    return Self.json(#"{"error_code":0,"result":{"error":"ilegible"}}"#)
+                default:
+                    return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+                }
+            }
+            if url.path.contains("getDeviceListByPage") {
+                switch fase.valor {
+                case 0:
+                    return Self.json("""
+                    {"error_code":0,"result":{"total":1,"deviceList":[
+                      {"deviceId":"camara-tapo","alias":"Q2FtYXJh","deviceType":"SMART.IPCAMERA","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                    ]}}
+                    """)
+                case 1:
+                    return Self.json(#"{"error_code":0,"result":{"deviceList":{}}}"#)
+                case 2:
+                    return Self.json(#"{"error_code":0,"result":{"total":1,"deviceList":[{"sinId":true}]}}"#)
+                default:
+                    return Self.json(#"{"error_code":0,"result":{"total":0,"deviceList":[]}}"#)
+                }
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let clock = TapoFakeClock()
+        let provider = provider(transport: transport, clock: clock)
+        let conocidos = try await provider.discoverDevices()
+        XCTAssertEqual(Set(conocidos.map(\.id)), ["enchufe-kasa", "camara-tapo"])
+
+        // Ambas nubes ilegibles: los conocidos no se borran y el
+        // parcial no queda cacheado como completo (se reintenta).
+        clock.advance(seconds: 1801)
+        fase.valor = 1
+        let conservados = try await provider.discoverDevices()
+        XCTAssertEqual(Set(conservados.map(\.id)), ["enchufe-kasa", "camara-tapo"])
+        let peticiones = transport.requests(containing: "getDeviceList").count
+        _ = try await provider.discoverDevices()
+        XCTAssertGreaterThan(
+            transport.requests(containing: "getDeviceList").count, peticiones)
+
+        // Kasa válida vacía retira los suyos; Tapo ilegible (array sin
+        // ningún registro legible) conserva los suyos.
+        fase.valor = 2
+        let parcial = try await provider.discoverDevices()
+        XCTAssertEqual(parcial.map(\.id), ["camara-tapo"])
+
+        // Array vacío en ambas: sin dispositivos de verdad.
+        fase.valor = 3
+        let vacio = try await provider.discoverDevices()
+        XCTAssertTrue(vacio.isEmpty)
+
+        // Sin conocidos, ilegible en ambas lanza en vez de fingir vacío.
+        let transporteIlegible = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            return Self.json(#"{"error_code":0,"result":{"error":"ilegible"}}"#)
+        }
+        do {
+            _ = try await provider(transport: transporteIlegible)
+                .discoverDevices()
+            XCTFail("Listado ilegible sin conocidos debe lanzar")
+        } catch let error as TapoError {
+            XCTAssertEqual(error, .respuestaInvalida)
+        }
+    }
+
+}
+
+/// Fase mutable segura para cambiar las respuestas del transporte falso.
+final class TapoFaseListado: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fase = 0
+
+    var valor: Int {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return fase
+        }
+        set {
+            lock.lock()
+            fase = newValue
+            lock.unlock()
+        }
+    }
 }
 
 /// Contador seguro para el transporte falso.

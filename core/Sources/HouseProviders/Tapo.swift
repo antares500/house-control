@@ -588,6 +588,7 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
         }
         var merged: [String: TapoDeviceRecord] = [:]
         var lastError: Error?
+        var nubesFallidas: [TapoCloud] = []
         for cloud in TapoCloud.allCases where sessions[cloud] != nil {
             do {
                 let devices = try await listDevices(cloud: cloud)
@@ -608,6 +609,21 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                 }
             } catch {
                 lastError = error
+                nubesFallidas.append(cloud)
+            }
+        }
+        // Una nube caída o ilegible no tumba la otra ni borra sus
+        // dispositivos conocidos: se conservan los de esa nube y el
+        // listado parcial no se cachea como completo, para reintentar
+        // en la siguiente petición en vez de darlo por bueno media hora.
+        for cloud in nubesFallidas {
+            for (id, conocido) in records where conocido.clouds.contains(cloud) {
+                if var existente = merged[id] {
+                    existente.clouds.formUnion(conocido.clouds)
+                    merged[id] = existente
+                } else {
+                    merged[id] = conocido
+                }
             }
         }
         if merged.isEmpty, let lastError {
@@ -619,7 +635,7 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             .sorted { $0.id < $1.id }
             .map { providerDevice(from: $0) }
         cachedList = devices
-        cachedListAt = clock.now()
+        cachedListAt = nubesFallidas.isEmpty ? clock.now() : nil
         return devices
     }
 
@@ -631,10 +647,11 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                 method: "getDeviceList",
                 params: [:]
             )
-            return parseDeviceList(result, cloud: cloud)
+            return try parseDeviceList(result, cloud: cloud)
         case .tapo:
             var all: [TapoDeviceRecord] = []
             var page = 1
+            var totalDeclarado: Int?
             while page <= 20 {
                 let result = try await signedRequest(
                     cloud: cloud,
@@ -645,14 +662,34 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                     ],
                     useToken: true
                 )
-                let batch = parseDeviceList(result, cloud: cloud)
+                let batch = try parseDeviceList(result, cloud: cloud)
                 all.append(contentsOf: batch)
-                let total = result["total"]?.numberValue
-                    ?? result["totalCount"]?.numberValue
-                if batch.isEmpty || (total != nil && Double(all.count) >= total!) {
+                // Solo un total entero no negativo manda; otro valor se
+                // ignora y se pagina hasta la página vacía, sin fingir
+                // un total que la nube no declaró bien.
+                if let total = result["total"]?.numberValue
+                    ?? result["totalCount"]?.numberValue,
+                   total >= 0, total == total.rounded(),
+                   total <= Double(Int.max) {
+                    totalDeclarado = Int(total)
+                }
+                if batch.isEmpty {
+                    // Página vacía debiendo dispositivos según el total
+                    // declarado: falta una página, no es el final.
+                    if let totalDeclarado, all.count < totalDeclarado {
+                        throw TapoError.respuestaInvalida
+                    }
+                    break
+                }
+                if let totalDeclarado, all.count >= totalDeclarado {
                     break
                 }
                 page += 1
+            }
+            // Agotadas las páginas debiendo dispositivos: listado
+            // parcial, no completo.
+            if let totalDeclarado, all.count < totalDeclarado {
+                throw TapoError.respuestaInvalida
             }
             return all
         }
@@ -661,15 +698,19 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
     private func parseDeviceList(
         _ result: [String: JSONValue],
         cloud: TapoCloud
-    ) -> [TapoDeviceRecord] {
-        var list: [JSONValue] = []
+    ) throws -> [TapoDeviceRecord] {
+        // Sin ninguna clave con array no hay listado que leer: un 200
+        // con objeto de error o claves no-array no es «sin
+        // dispositivos». Un array vacío sí es cuenta sin dispositivos.
+        var list: [JSONValue]?
         for key in ["deviceList", "list", "devices"] {
             if case .array(let array) = result[key] ?? .null {
                 list = array
                 break
             }
         }
-        return list.compactMap { item in
+        guard let list else { throw TapoError.respuestaInvalida }
+        let records = list.compactMap { item -> TapoDeviceRecord? in
             guard case .object(let raw) = item,
                   let id = raw["deviceId"]?.stringValue
                     ?? raw["device_id"]?.stringValue,
@@ -693,6 +734,12 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                 raw: raw
             )
         }
+        // Array con entradas y ninguna legible tampoco es cuenta
+        // vacía: algo vino y no se supo leer.
+        if !list.isEmpty, records.isEmpty {
+            throw TapoError.respuestaInvalida
+        }
+        return records
     }
 
     /// Casas y habitaciones del app-server NBU, si la identidad lo trae.
