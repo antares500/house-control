@@ -650,6 +650,7 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             return try parseDeviceList(result, cloud: cloud)
         case .tapo:
             var all: [TapoDeviceRecord] = []
+            var vistos: Set<String> = []
             var page = 1
             var totalDeclarado: Int?
             while page <= 20 {
@@ -663,7 +664,15 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                     useToken: true
                 )
                 let batch = try parseDeviceList(result, cloud: cloud)
-                all.append(contentsOf: batch)
+                // Solo los identificadores nuevos cuentan hacia el
+                // total: una página solapada o repetida no puede dar
+                // el listado por completo dejando dispositivos fuera
+                // y cacheándolo como bueno.
+                var nuevos = 0
+                for device in batch where vistos.insert(device.id).inserted {
+                    all.append(device)
+                    nuevos += 1
+                }
                 // Solo un total entero no negativo manda; otro valor se
                 // ignora y se pagina hasta la página vacía, sin fingir
                 // un total que la nube no declaró bien.
@@ -682,6 +691,13 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                     break
                 }
                 if let totalDeclarado, all.count >= totalDeclarado {
+                    break
+                }
+                // Página sin ningún dispositivo nuevo y sin total que
+                // deba: la nube repite página o ya no hay más que
+                // leer; con total debido se sigue paginando y, si
+                // nunca llegan, el control final lo declara parcial.
+                if nuevos == 0, totalDeclarado == nil {
                     break
                 }
                 page += 1

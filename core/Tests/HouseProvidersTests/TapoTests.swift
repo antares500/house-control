@@ -1126,6 +1126,52 @@ final class TapoTests: XCTestCase {
         }
     }
 
+    /// Los duplicados no cuentan hacia el total declarado: una
+    /// página solapada no corta el listado dejando dispositivos
+    /// fuera, y páginas repetidas que nunca completan el total son
+    /// listado parcial, no completo cacheable.
+    func testPaginacionDuplicadosNoCuentanHaciaElTotal() async throws {
+        func pagina(_ ids: [String]) -> TapoHTTPResponse {
+            let lista = ids.map {
+                "{\"deviceId\":\"\($0)\",\"deviceType\":\"SMART.IPCAMERA\",\"status\":1,\"appServerUrl\":\"https://eu-wap.tplinkcloud.com\"}"
+            }.joined(separator: ",")
+            return Self.json(
+                "{\"error_code\":0,\"result\":{\"total\":3,\"deviceList\":[\(lista)]}}")
+        }
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                if body.contains(#""page":1"#) { return pagina(["cam-a", "cam-b"]) }
+                if body.contains(#""page":2"#) { return pagina(["cam-b", "cam-b"]) }
+                return pagina(["cam-c"])
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let devices = try await provider(transport: transport).discoverDevices()
+        XCTAssertEqual(Set(devices.map(\.id)), ["cam-a", "cam-b", "cam-c"])
+
+        // Repetida para siempre debiendo uno: parcial, lanza.
+        let repetido = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return pagina(["cam-a", "cam-b"])
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        do {
+            _ = try await provider(transport: repetido).discoverDevices()
+            XCTFail("Páginas repetidas sin completar el total deben lanzar")
+        } catch let error as TapoError {
+            XCTAssertEqual(error, .respuestaInvalida)
+        }
+    }
+
 }
 
 /// Fase mutable segura para cambiar las respuestas del transporte falso.
