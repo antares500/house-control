@@ -1006,10 +1006,12 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
         }
         if let on = state["device_on"]?.boolValue {
             capabilities.append(.power(code: "device_on", channel: nil, isOn: on))
-        } else if let relay = state["relay_state"]?.numberValue {
-            capabilities.append(.power(code: "relay_state", channel: nil, isOn: relay != 0))
-        } else if let stateValue = state["state"]?.numberValue, record.parentID != nil {
-            capabilities.append(.power(code: "state", channel: nil, isOn: stateValue != 0))
+        } else if let relay = state["relay_state"]?.numberValue,
+                  Self.esReleValido(relay) {
+            capabilities.append(.power(code: "relay_state", channel: nil, isOn: relay == 1))
+        } else if let stateValue = state["state"]?.numberValue, record.parentID != nil,
+                  Self.esReleValido(stateValue) {
+            capabilities.append(.power(code: "state", channel: nil, isOn: stateValue == 1))
         }
         // Encendido declarado sin valor válido (null, texto u otro
         // tipo): los tres campos están en «consumidos» y antes
@@ -1023,13 +1025,15 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             capabilities.append(.genericBool(
                 code: "device_on", value: nil, writable: false))
         }
+        // Un número fuera de {0, 1} tampoco es encendido válido:
+        // antes cualquier distinto de cero se pintaba encendido.
         if state["relay_state"] != nil
-            && state["relay_state"]?.numberValue == nil {
+            && !(state["relay_state"]?.numberValue.map(Self.esReleValido) ?? false) {
             capabilities.append(.genericBool(
                 code: "relay_state", value: nil, writable: false))
         }
         if record.parentID != nil, state["state"] != nil,
-           state["state"]?.numberValue == nil {
+           !(state["state"]?.numberValue.map(Self.esReleValido) ?? false) {
             capabilities.append(.genericBool(
                 code: "state", value: nil, writable: false))
         }
@@ -1347,19 +1351,19 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
         let inner: [String: JSONValue]
         switch action {
         case .setPower(_, let isOn):
-            // Igual que en SMART: relé declarado sin número (o
-            // «state» de hijo sin número) consta «sin dato» en
+            // Igual que en SMART: relé declarado sin 0/1 válido (o
+            // «state» de hijo sin 0/1 válido) consta «sin dato» en
             // solo lectura y no se escribe set_relay_state.
             if record.state["relay_state"] != nil,
-               record.state["relay_state"]?.numberValue == nil {
+               !(record.state["relay_state"]?.numberValue.map(Self.esReleValido) ?? false) {
                 throw TapoError.accionNoDisponible(
-                    "relay_state no declarado como número")
+                    "relay_state no declarado como 0 o 1")
             }
             if record.parentID != nil,
                record.state["state"] != nil,
-               record.state["state"]?.numberValue == nil {
+               !(record.state["state"]?.numberValue.map(Self.esReleValido) ?? false) {
                 throw TapoError.accionNoDisponible(
-                    "state no declarado como número")
+                    "state no declarado como 0 o 1")
             }
             var relay: [String: JSONValue] = ["state": .number(isOn ? 1 : 0)]
             if let childID = record.childID {
@@ -1398,6 +1402,13 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             throw TapoError.accionNoDisponible("acción no soportada en dispositivos IOT")
         }
         _ = try await passthrough(record: parent, inner: inner)
+    }
+
+    /// El relé IOT solo declara dos estados: 0 apagado y 1
+    /// encendido. Cualquier otro número (2, -1, 0,5) no es un
+    /// encendido que se pueda enseñar ni escribir encima.
+    static func esReleValido(_ valor: Double) -> Bool {
+        valor == 0 || valor == 1
     }
 
     /// Color #RRGGBB desde el tono (0-360) y la saturación (0-100)

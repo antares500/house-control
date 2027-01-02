@@ -639,6 +639,55 @@ final class TapoTests: XCTestCase {
         })
     }
 
+    /// Relé IOT numérico fuera de {0, 1} no se pinta encendido
+    /// ni se escribe: `relay_state: 2` queda «sin dato» en solo
+    /// lectura y `setPower` se rechaza sin `set_relay_state`.
+    func testReleFueraDeCeroUnoNoSeEscribe() async throws {
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[{"deviceId":"enchufe-iot","alias":"Enchufe Kasa","deviceType":"IOT.SMARTPLUGSWITCH","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json(#"{"error_code":0,"result":{"total":0,"deviceList":[]}}"#)
+            }
+            if body.contains("passthrough") {
+                if body.contains("get_child_device_list")
+                    || body.contains("get_energy_usage") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{}}"}}"#)
+                }
+                if body.contains("get_sysinfo") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"system\":{\"get_sysinfo\":{\"relay_state\":2,\"err_code\":0}}}"}}"#)
+                }
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        _ = try await provider.discoverDevices()
+        let refreshed = try await provider.refresh(deviceIDs: [])
+        let enchufe = refreshed.first { $0.id == "enchufe-iot" }
+        XCTAssertTrue(enchufe?.capabilities.contains {
+            if case .genericBool(let code, let value, let writable) = $0 {
+                return code == "relay_state" && value == nil && !writable
+            }
+            return false
+        } ?? false, "relay_state 2 debe constar sin dato")
+        XCTAssertFalse(enchufe?.capabilities.contains {
+            if case .power = $0 { return true }
+            return false
+        } ?? true, "relay_state 2 no debe ofrecer interruptor")
+        do {
+            try await provider.perform(
+                .setPower(channel: nil, isOn: true), on: "enchufe-iot")
+            XCTFail("Debía rechazar setPower con relay_state 2")
+        } catch TapoError.accionNoDisponible {
+            // Esperado: «sin dato» en solo lectura.
+        }
+        XCTAssertFalse(transport.requests.contains {
+            $0.body.contains("set_relay_state")
+        })
+    }
+
     /// Tensión/corriente declaradas sin número no desaparecen ni
     /// bloquean completar la medición: `voltage_mv` nulo y
     /// `current_ma` de texto disparan `get_energy_usage`, que
