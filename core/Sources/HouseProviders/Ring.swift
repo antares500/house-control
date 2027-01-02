@@ -390,16 +390,26 @@ public actor RingProvider: DeviceProvider {
             throw RingError.respuestaInvalida
         }
         var found: [String: RingDeviceRecord] = [:]
+        var entradas = 0
         // Familia por categoría del listado; cualquier categoría nueva entra
         // igual como genérica, sin lista cerrada.
         for (family, value) in root {
             guard case .array(let items) = value else { continue }
+            entradas += items.count
             for item in items {
                 guard case .object(let raw) = item,
                       let record = makeRecord(family: family, raw: raw)
                 else { continue }
                 found[record.id] = record
             }
+        }
+        // Categorías con entradas y ninguna legible (no-objetos o
+        // sin identificador) tampoco son «sin dispositivos»:
+        // lanzar antes de borrar los conocidos ni marcar el
+        // descubrimiento como hecho. Si alguna entrada se lee,
+        // el listado parcial legible se acepta como hasta ahora.
+        if entradas > 0, found.isEmpty {
+            throw RingError.respuestaInvalida
         }
         records = found
         lastDiscoveryAt = clock.now()
@@ -839,11 +849,14 @@ public actor RingProvider: DeviceProvider {
     /// Lista de eventos tal como la declara la cuenta. Un array
     /// vacío legítimo es «sin eventos»; cualquier otra cosa (objeto
     /// de error, no-JSON) es respuesta inválida, nunca vacío fingido.
+    /// Un array con entradas y ninguna legible (no-objetos o sin
+    /// identificador) tampoco es «sin eventos»: si no, el sondeo
+    /// borraría los activos conocidos y consumiría el intervalo.
     private func parseEvents(_ body: Data) throws -> [RingEvent] {
         guard let value = try? JSONDecoder().decode(JSONValue.self, from: body),
               case .array(let items) = value
         else { throw RingError.respuestaInvalida }
-        return items.compactMap { item in
+        let eventos: [RingEvent] = items.compactMap { item in
             guard case .object(let raw) = item else { return nil }
             let id = raw["id"]?.numberValue.map { String(Int($0)) }
                 ?? raw["id"]?.stringValue
@@ -856,6 +869,10 @@ public actor RingProvider: DeviceProvider {
                 raw: raw
             )
         }
+        if !items.isEmpty, eventos.isEmpty {
+            throw RingError.respuestaInvalida
+        }
+        return eventos
     }
 
     private func mergeEvents(_ old: [RingEvent], _ new: [RingEvent]) -> [RingEvent] {

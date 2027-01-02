@@ -799,6 +799,14 @@ final class RingTests: XCTestCase {
         } catch let error as RingError {
             XCTAssertEqual(error, .respuestaInvalida)
         }
+        // Historial con entradas y ninguna legible: tampoco vacío.
+        cuerpoHistorial = #"[{"kind":"ding"},"ilegible",42]"#
+        do {
+            _ = try await proveedor.history(deviceID: "101")
+            XCTFail("Historial con entradas ilegibles debe lanzar")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .respuestaInvalida)
+        }
         cuerpoHistorial = "[]"
         let historialVacio = try await proveedor.history(deviceID: "101")
         XCTAssertTrue(historialVacio.isEmpty)
@@ -810,6 +818,15 @@ final class RingTests: XCTestCase {
         do {
             _ = try await proveedor.pollEvents()
             XCTFail("Sondeo ilegible debe lanzar")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .respuestaInvalida)
+        }
+        // Sondeo con entradas y ninguna legible: lanza igual y
+        // no consume el intervalo ni borra los activos conocidos.
+        cuerpoActivo = #"[{"kind":"ding"},null]"#
+        do {
+            _ = try await proveedor.pollEvents()
+            XCTFail("Sondeo con entradas ilegibles debe lanzar")
         } catch let error as RingError {
             XCTAssertEqual(error, .respuestaInvalida)
         }
@@ -882,7 +899,10 @@ final class RingTests: XCTestCase {
         let conocidos = try await proveedor.discoverDevices()
         XCTAssertFalse(conocidos.isEmpty)
 
-        for ilegible in [#"{"error":"ilegible"}"#, #"{"doorbots":{}}"#] {
+        // También: categorías con entradas y ninguna legible
+        // (sin identificador o no-objetos) no borran conocidos.
+        for ilegible in [#"{"error":"ilegible"}"#, #"{"doorbots":{}}"#,
+                         #"{"doorbots":[{"description":"sin id"},"ilegible",42],"stickup_cams":[null]}"#] {
             cuerpoListado = ilegible
             do {
                 _ = try await proveedor.discoverDevices()
