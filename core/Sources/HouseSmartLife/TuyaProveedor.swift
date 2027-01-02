@@ -432,9 +432,18 @@ public final class ProveedorTuya: DeviceProvider {
             guard let codigo = punto["code"] as? String else { continue }
             // Grabación y patrulla pueden constar como código de la
             // capacidad agregada de cámara sin tener interruptor: no se
-            // descartan por «ya mapeados».
+            // descartan por «ya mapeados». Tampoco los interruptores
+            // de cámara agregados (privacidad, nocturna, movimiento y
+            // seguimiento): si la especificación los declara de solo
+            // lectura hay que rescatarlos como dato, porque el
+            // mapeador común conserva solo el valor y pierde el
+            // `writable` declarado.
             if yaCodigos.contains(codigo),
-               codigo != "record_switch", codigo != "cruise_switch" {
+               codigo != "record_switch", codigo != "cruise_switch",
+               codigo != "basic_private",
+               codigo != "basic_nightvision",
+               codigo != "motion_switch",
+               codigo != "motion_tracking" {
                 continue
             }
             let valor = punto["value"]
@@ -445,15 +454,37 @@ public final class ProveedorTuya: DeviceProvider {
                 // «sin dato» perdiendo el modo declarado. Se
                 // conserva como dato de solo lectura con su valor
                 // tal cual (la vista lo nombra); 1/2 ya van como
-                // interruptor y no se duplican. Si el mapeador ya
-                // lo emitió con este código, el guard de arriba lo
-                // ha descartado.
+                // interruptor y no se duplican, salvo que la
+                // especificación declare el punto de solo lectura:
+                // entonces también 1/2 quedan como dato nombrado
+                // («Apagada»/«Encendida»), no como interruptor que
+                // al tocarlo escribiría contra lo declarado.
                 let texto = (valor as? String)
                     ?? (valor as? NSNumber)?.stringValue
-                if let texto, texto != "1", texto != "2" {
+                let soloLecturaDeclarada = descriptores.first {
+                    $0.code == codigo
+                }?.writable == false
+                if let texto,
+                   (texto != "1" && texto != "2")
+                       || soloLecturaDeclarada {
                     salida.append(.genericEnum(
                         code: codigo, value: texto,
                         values: [], writable: false))
+                }
+            case "basic_private", "motion_switch", "motion_tracking":
+                // Interruptor agregado en la capacidad de cámara:
+                // solo se rescata si la especificación lo declara
+                // de solo lectura, como dato legible con su papel.
+                // Escribible o sin especificación (descriptor
+                // inferido de código semántico conocido) sigue
+                // como interruptor, sin duplicar.
+                if descriptores.first(where: {
+                    $0.code == codigo
+                })?.writable == false {
+                    salida.append(.genericBool(
+                        code: codigo,
+                        value: booleanoReal(valor),
+                        writable: false))
                 }
             case "record_switch", "cruise_switch":
                 let descriptor = descriptores.first {
@@ -788,6 +819,12 @@ public final class ProveedorTuya: DeviceProvider {
         func descriptor(_ codigo: String) -> ProviderFunctionDescriptor? {
             descriptores.first { $0.code == codigo }
         }
+        // Solo bloquea lo que la especificación declara de solo
+        // lectura: sin descriptor (proyecto cloud) el código
+        // semántico conocido se sigue escribiendo como hasta ahora.
+        func declaradoSoloLectura(_ codigo: String) -> Bool {
+            descriptor(codigo)?.writable == false
+        }
         func numeroCrudo(_ codigo: String, _ valor: Double) -> Int {
             let escala = descriptor(codigo)?.scale ?? 0
             return Int((valor * pow(10.0, Double(escala))).rounded())
@@ -909,21 +946,24 @@ public final class ProveedorTuya: DeviceProvider {
             }
             return [comando(codigo, numeroCrudo(codigo, valor))]
         case .setCameraPrivacy(let privacidad):
-            guard codigos.contains("basic_private") else {
+            guard codigos.contains("basic_private"),
+                  !declaradoSoloLectura("basic_private") else {
                 throw ErrorProveedorTuya.accionNoDisponible(
-                    "no declara privacidad de cámara")
+                    "no declara privacidad de cámara escribible")
             }
             return [comando("basic_private", privacidad)]
         case .setCameraNightVision(let encendida):
-            guard codigos.contains("basic_nightvision") else {
+            guard codigos.contains("basic_nightvision"),
+                  !declaradoSoloLectura("basic_nightvision") else {
                 throw ErrorProveedorTuya.accionNoDisponible(
-                    "no declara visión nocturna")
+                    "no declara visión nocturna escribible")
             }
             return [comando("basic_nightvision", encendida ? "2" : "1")]
         case .setCameraMotionDetection(let activa):
-            guard codigos.contains("motion_switch") else {
+            guard codigos.contains("motion_switch"),
+                  !declaradoSoloLectura("motion_switch") else {
                 throw ErrorProveedorTuya.accionNoDisponible(
-                    "no declara detección de movimiento")
+                    "no declara detección de movimiento escribible")
             }
             return [comando("motion_switch", activa)]
         case .ptzMove(let pan, let tilt, let zoom):
@@ -960,11 +1000,16 @@ public final class ProveedorTuya: DeviceProvider {
             }
             return [comando(codigo, id)]
         case .setCameraTracking(let activa):
-            guard let codigo = primero([
+            // El primer código de seguimiento presente que no esté
+            // declarado de solo lectura: si el primero lo está y
+            // otro alias consta escribible, se escribe ese.
+            guard let codigo = [
                 "motion_tracking", "human_tracking", "tracking_switch",
-            ]) else {
+            ].first(where: {
+                codigos.contains($0) && !declaradoSoloLectura($0)
+            }) else {
                 throw ErrorProveedorTuya.accionNoDisponible(
-                    "no declara seguimiento")
+                    "no declara seguimiento escribible")
             }
             return [comando(codigo, activa)]
         case .ptzStop:

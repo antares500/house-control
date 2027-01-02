@@ -300,4 +300,90 @@ final class TuyaProveedorTests: XCTestCase {
             }, esperado, valor)
         }
     }
+
+    /// Interruptores de cámara declarados de solo lectura en la
+    /// especificación: se enseñan como dato con su papel y no se
+    /// escriben, aunque el código sea semántico conocido. Sin
+    /// especificación (proyecto cloud) se siguen escribiendo como
+    /// hasta ahora, sin duplicar genéricos.
+    func testCamaraSoloLecturaDeclarada() throws {
+        // motion_tracking primero: consta como código de la
+        // capacidad agregada de control de cámara y aun así el
+        // rescate de solo lectura no debe descartarse.
+        let estado = [
+            punto("motion_tracking", true),
+            punto("basic_private", false),
+            punto("motion_switch", true),
+            punto("basic_nightvision", "2"),
+        ]
+        let listado: [[String: Any]] = [[
+            "id": "camara-1", "name": "Cámara", "category": "sp",
+            "online": true, "status": estado,
+        ]]
+        let soloLectura = [
+            ProviderFunctionDescriptor(
+                code: "motion_tracking", type: .boolean,
+                writable: false),
+            ProviderFunctionDescriptor(
+                code: "basic_private", type: .boolean,
+                writable: false),
+            ProviderFunctionDescriptor(
+                code: "motion_switch", type: .boolean,
+                writable: false),
+            ProviderFunctionDescriptor(
+                code: "basic_nightvision", type: .enumeration,
+                writable: false, values: ["0", "1", "2"]),
+        ]
+        let camara = ProveedorTuya.dispositivos(
+            desde: listado, estados: [:],
+            descriptores: ["camara-1": soloLectura])[0]
+        for (codigo, esperado) in [
+            ("motion_tracking", true), ("basic_private", false),
+            ("motion_switch", true),
+        ] {
+            XCTAssertTrue(camara.capabilities.contains {
+                if case .genericBool(let c, let valor, let esc) = $0 {
+                    return c == codigo && valor == esperado && !esc
+                }
+                return false
+            }, codigo)
+        }
+        XCTAssertTrue(camara.capabilities.contains {
+            if case .genericEnum(let codigo, let valor, _, let esc) = $0 {
+                return codigo == "basic_nightvision"
+                    && valor == "2" && !esc
+            }
+            return false
+        })
+
+        let codigos: Set<String> = [
+            "motion_tracking", "basic_private", "motion_switch",
+            "basic_nightvision",
+        ]
+        for accion in [
+            DeviceAction.setCameraPrivacy(true),
+            .setCameraNightVision(false),
+            .setCameraMotionDetection(false),
+            .setCameraTracking(false),
+        ] {
+            XCTAssertThrowsError(try ProveedorTuya.comandos(
+                accion: accion, codigoCanal: nil, codigos: codigos,
+                descriptores: soloLectura))
+            // Sin especificación no se bloquea lo que hoy se
+            // escribe por código semántico conocido.
+            XCTAssertNoThrow(try ProveedorTuya.comandos(
+                accion: accion, codigoCanal: nil, codigos: codigos))
+        }
+
+        // Sin especificación tampoco nacen genéricos de solo
+        // lectura que dupliquen los interruptores.
+        let sinEspecificacion = ProveedorTuya.dispositivos(
+            desde: listado, estados: [:])[0]
+        XCTAssertFalse(sinEspecificacion.capabilities.contains {
+            if case .genericBool(let codigo, _, let esc) = $0 {
+                return codigos.contains(codigo) && !esc
+            }
+            return false
+        })
+    }
 }

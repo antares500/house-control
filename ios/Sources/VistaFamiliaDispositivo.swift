@@ -836,9 +836,21 @@ struct VistaFamiliaDispositivo: View {
                             date: .abbreviated, time: .shortened))
                 }
                 if estado.privacidadDeclarada {
-                    filaInterruptor(titulo: "Privacidad",
-                                    encendido: estado.privacidad) {
-                        pedir(.setCameraPrivacy($0), sensible: true)
+                    if let control = estado.control(.privacidad),
+                       !control.escribible {
+                        // Declarada de solo lectura: dato legible,
+                        // no un interruptor que escribiría contra
+                        // lo que la cuenta declara.
+                        filaDato(
+                            titulo: "Privacidad",
+                            valor: estado.privacidad.map {
+                                $0 ? "sí" : "no"
+                            } ?? "sin dato")
+                    } else {
+                        filaInterruptor(titulo: "Privacidad",
+                                        encendido: estado.privacidad) {
+                            pedir(.setCameraPrivacy($0), sensible: true)
+                        }
                     }
                 }
                 if let control = estado.control(.visionNocturna),
@@ -893,7 +905,14 @@ struct VistaFamiliaDispositivo: View {
                         pedir(.setCameraNightVision($0), sensible: true)
                     }
                 }
-                if let movimiento = estado.deteccionMovimiento {
+                if let control = estado.control(.deteccionMovimiento),
+                   !control.escribible {
+                    filaDato(
+                        titulo: "Detección de movimiento",
+                        valor: estado.deteccionMovimiento.map {
+                            $0 ? "sí" : "no"
+                        } ?? "sin dato")
+                } else if let movimiento = estado.deteccionMovimiento {
                     filaInterruptor(titulo: "Detección de movimiento",
                                     encendido: movimiento) {
                         pedir(.setCameraMotionDetection($0),
@@ -906,7 +925,14 @@ struct VistaFamiliaDispositivo: View {
                     filaDato(titulo: "Grabación",
                              valor: grabacion ? "grabando" : "no graba")
                 }
-                if let seguimiento = estado.seguimiento {
+                if let control = estado.control(.seguimiento),
+                   !control.escribible {
+                    filaDato(
+                        titulo: "Seguimiento",
+                        valor: estado.seguimiento.map {
+                            $0 ? "sí" : "no"
+                        } ?? "sin dato")
+                } else if let seguimiento = estado.seguimiento {
                     filaInterruptor(titulo: "Seguimiento",
                                     encendido: seguimiento) {
                         pedir(.setCameraTracking($0), sensible: true)
