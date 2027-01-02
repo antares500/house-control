@@ -527,6 +527,71 @@ final class AqaraTests: XCTestCase {
         })
     }
 
+    /// Un `OnOff` declarado de solo lectura es un dato, no un
+    /// interruptor: no entra como encendido común (que la vista
+    /// pinta escribible) y escribirlo se rechaza sin petición.
+    func testOnOffSoloLecturaNoEsInterruptor() async throws {
+        let reloj = AqaraRelojFalso(Date(timeIntervalSince1970: 1_700_000_000))
+        let transporte = AqaraTransporteFalso()
+        transporte.respuestas["query.device.info"] = [
+            """
+            {"code":0,"message":"Success","result":{"totalCount":1,"data":[
+              {"did":"rele.1","parentDid":"","positionId":"casa.1","model":"lumi.relay.agl001","modelType":3,"state":1,"firmwareVersion":"1.0","deviceName":"Relé"}
+            ]}}
+            """
+        ]
+        transporte.respuestas["spec.query.qlinkmodel.config"] = [
+            """
+            {"code":0,"message":"Success","result":{"data":{
+              "lumi.relay.agl001":{"model":"lumi.relay.agl001","deviceTypesList":["Switch"],"endpoints":[
+                {"endpointId":1,"deviceType":"Switch","functions":[{"functionCode":"Output","traits":[
+                  {"traitCode":"OnOff","parameter":{"readable":true,"writable":false,"type":"Bool"}}
+                ]}]}
+              ]}
+            }}}
+            """
+        ]
+        transporte.respuestas["spec.query.trait"] = [
+            """
+            {"code":0,"message":"Success","result":{"data":[
+              {"deviceId":"rele.1","endpointId":1,"functionCode":"Output","traitCode":"OnOff","value":true}
+            ]}}
+            """
+        ]
+        let proveedor = AqaraProvider(
+            configuration: configuracion(),
+            session: sesion(expiraEn: 30 * 86_400, desde: reloj.fecha),
+            transport: transporte,
+            clock: reloj,
+            makeNonce: { "nonce-fijo" }
+        )
+        let dispositivos = try await proveedor.discoverDevices()
+        let rele = try XCTUnwrap(dispositivos.first { $0.id == "rele.1" })
+        XCTAssertFalse(rele.capabilities.contains {
+            if case .power = $0 { return true }
+            return false
+        })
+        XCTAssertTrue(rele.capabilities.contains {
+            if case .genericBool(let code, let value, let writable) = $0 {
+                return code.hasSuffix("OnOff") && value == true && !writable
+            }
+            return false
+        })
+        let escriturasAntes = transporte.intents.filter {
+            $0 == "spec.write.trait"
+        }.count
+        do {
+            try await proveedor.perform(
+                .setPower(channel: nil, isOn: false), on: "rele.1")
+            XCTFail("escribir un OnOff de solo lectura debe fallar")
+        } catch {
+            // Rechazado antes de enviar nada.
+        }
+        XCTAssertEqual(
+            transporte.intents.filter { $0 == "spec.write.trait" }.count,
+            escriturasAntes)
+    }
+
     func testCuotaDegradaIntervaloYSeExpone() async throws {
         let reloj = AqaraRelojFalso(Date(timeIntervalSince1970: 1_700_000_000))
         let transporte = AqaraTransporteFalso()

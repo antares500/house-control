@@ -1106,11 +1106,19 @@ public actor AqaraProvider: DeviceProvider {
                 (0...100).contains($0) ? $0 : nil
             }
             switch trait.traitCode {
-            case "OnOff":
+            case "OnOff" where trait.writable:
                 capabilities.append(.power(
                     code: trait.code,
                     channel: onOffCount > 1 ? trait.endpointId : nil,
                     isOn: bool
+                ))
+            case "OnOff":
+                // Solo lectura: dato legible, no interruptor. La
+                // capacidad común de encendido no lleva «writable» y
+                // la vista la pinta como interruptor que luego falla
+                // al escribir; el estado real se conserva genérico.
+                capabilities.append(.genericBool(
+                    code: trait.code, value: bool, writable: false
                 ))
             case "CurrentLevel":
                 // Sin rango declarado no se inventa 0–100: dato
