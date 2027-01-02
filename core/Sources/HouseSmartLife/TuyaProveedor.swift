@@ -427,6 +427,17 @@ public final class ProveedorTuya: DeviceProvider {
         descriptores: [ProviderFunctionDescriptor] = []
     ) -> [Capability] {
         let yaCodigos = Set(yaMapeadas.compactMap(\.code))
+        // Seguimiento por alias: si un alias consta escribible, el
+        // interruptor agregado manda y un alias de solo lectura del
+        // mismo seguimiento no lo tapa como dato; solo se rescata
+        // cuando ninguno consta escribible.
+        let codigosSeguimiento: Set<String> = [
+            "motion_tracking", "human_tracking", "tracking_switch",
+            "auto_tracking",
+        ]
+        let haySeguimientoEscribible = descriptores.contains {
+            codigosSeguimiento.contains($0.code) && $0.writable
+        }
         var salida: [Capability] = []
         for punto in estado {
             guard let codigo = punto["code"] as? String else { continue }
@@ -443,7 +454,10 @@ public final class ProveedorTuya: DeviceProvider {
                codigo != "basic_private",
                codigo != "basic_nightvision",
                codigo != "motion_switch",
-               codigo != "motion_tracking" {
+               codigo != "motion_tracking",
+               codigo != "human_tracking",
+               codigo != "tracking_switch",
+               codigo != "auto_tracking" {
                 continue
             }
             let valor = punto["value"]
@@ -471,7 +485,7 @@ public final class ProveedorTuya: DeviceProvider {
                         code: codigo, value: texto,
                         values: [], writable: false))
                 }
-            case "basic_private", "motion_switch", "motion_tracking":
+            case "basic_private", "motion_switch":
                 // Interruptor agregado en la capacidad de cámara:
                 // solo se rescata si la especificación lo declara
                 // de solo lectura, como dato legible con su papel.
@@ -481,6 +495,24 @@ public final class ProveedorTuya: DeviceProvider {
                 if descriptores.first(where: {
                     $0.code == codigo
                 })?.writable == false {
+                    salida.append(.genericBool(
+                        code: codigo,
+                        value: booleanoReal(valor),
+                        writable: false))
+                }
+            case "motion_tracking", "human_tracking",
+                 "tracking_switch", "auto_tracking":
+                // Seguimiento agregado, con el código que declare
+                // cada cámara: los alias de solo lectura se
+                // rescatan igual que `motion_tracking`, como dato
+                // con papel «Seguimiento», no como interruptor que
+                // `comandos` rechazaría siempre. Si otro alias del
+                // mismo seguimiento consta escribible, manda el
+                // interruptor y no se rescata ninguno.
+                if !haySeguimientoEscribible,
+                   descriptores.first(where: {
+                       $0.code == codigo
+                   })?.writable == false {
                     salida.append(.genericBool(
                         code: codigo,
                         value: booleanoReal(valor),
@@ -655,6 +687,7 @@ public final class ProveedorTuya: DeviceProvider {
         "basic_flip", "basic_indicator", "decibel_switch",
         "ptz_control", "ptz_stop",
         "ptz_calibration", "cruise_switch", "motion_tracking",
+        "human_tracking", "tracking_switch", "auto_tracking",
         "zoom_control", "zoom_stop", "ptz_preset",
         "percent_control", "position", "switch_lock", "power_go",
         "suction", "seek", "switch_charge", "sleep", "eco",
@@ -1050,6 +1083,7 @@ public final class ProveedorTuya: DeviceProvider {
             // otro alias consta escribible, se escribe ese.
             guard let codigo = [
                 "motion_tracking", "human_tracking", "tracking_switch",
+                "auto_tracking",
             ].first(where: {
                 codigos.contains($0) && !declaradoSoloLectura($0)
             }) else {

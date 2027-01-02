@@ -387,6 +387,83 @@ final class TuyaProveedorTests: XCTestCase {
         })
     }
 
+    /// Seguimiento declarado por alias (`human_tracking`,
+    /// `tracking_switch`, `auto_tracking`) de solo lectura: dato
+    /// legible con su papel, no interruptor que siempre falla.
+    /// Sin especificación sigue escribible por código semántico
+    /// conocido, y un alias escribible no queda tapado por otro
+    /// de solo lectura del mismo seguimiento.
+    func testSeguimientoAliasSoloLectura() throws {
+        func camara(
+            _ estado: [[String: Any]],
+            _ descriptores: [ProviderFunctionDescriptor] = []
+        ) -> ProviderDevice {
+            ProveedorTuya.dispositivos(
+                desde: [[
+                    "id": "camara-1", "name": "Cámara",
+                    "category": "sp", "online": true,
+                    "status": estado,
+                ]], estados: [:],
+                descriptores: ["camara-1": descriptores])[0]
+        }
+        func genericoSoloLectura(
+            _ dispositivo: ProviderDevice, _ codigo: String
+        ) -> Bool {
+            dispositivo.capabilities.contains {
+                if case .genericBool(let c, let valor, let esc) = $0 {
+                    return c == codigo && valor == true && !esc
+                }
+                return false
+            }
+        }
+        for alias in ["human_tracking", "tracking_switch",
+                      "auto_tracking"] {
+            let soloLectura = [ProviderFunctionDescriptor(
+                code: alias, type: .boolean, writable: false)]
+            XCTAssertTrue(
+                genericoSoloLectura(
+                    camara([punto(alias, true)], soloLectura), alias),
+                alias)
+            XCTAssertThrowsError(try ProveedorTuya.comandos(
+                accion: .setCameraTracking(false), codigoCanal: nil,
+                codigos: [alias], descriptores: soloLectura), alias)
+            // Sin especificación: interruptor escribible como
+            // `motion_tracking`, sin genérico que lo duplique.
+            XCTAssertFalse(
+                genericoSoloLectura(
+                    camara([punto(alias, true)]), alias), alias)
+            XCTAssertNoThrow(try ProveedorTuya.comandos(
+                accion: .setCameraTracking(false), codigoCanal: nil,
+                codigos: [alias]), alias)
+        }
+
+        // Alias de solo lectura junto a otro escribible: manda el
+        // interruptor y se escribe el escribible, en ambos órdenes.
+        for (soloLectura, escribible) in [
+            ("human_tracking", "motion_tracking"),
+            ("motion_tracking", "human_tracking"),
+        ] {
+            let descriptores = [
+                ProviderFunctionDescriptor(
+                    code: soloLectura, type: .boolean, writable: false),
+                ProviderFunctionDescriptor(
+                    code: escribible, type: .boolean, writable: true),
+            ]
+            let dispositivo = camara(
+                [punto(soloLectura, true), punto(escribible, true)],
+                descriptores)
+            XCTAssertFalse(
+                genericoSoloLectura(dispositivo, soloLectura),
+                soloLectura)
+            let comandos = try ProveedorTuya.comandos(
+                accion: .setCameraTracking(false), codigoCanal: nil,
+                codigos: [soloLectura, escribible],
+                descriptores: descriptores)
+            XCTAssertEqual(comandos.first?["code"] as? String,
+                           escribible)
+        }
+    }
+
     /// PTZ por ejes declarados: el enumerado de direcciones manda
     /// (solo 2/6 = solo horizontal), el zoom no inventa giro, la
     /// patrulla no inventa ejes y lo declarado de solo lectura no

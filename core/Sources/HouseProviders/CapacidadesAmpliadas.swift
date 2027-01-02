@@ -470,7 +470,8 @@ public struct ControlCamara: Codable, Equatable, Sendable {
                 return .grabacionesDisponibles
             case "recording-mode": return .modoGrabacion
             case "motion_tracking", "human_tracking",
-                 "tracking_switch", "human-tracking", "motion-tracking":
+                 "tracking_switch", "auto_tracking",
+                 "human-tracking", "motion-tracking":
                 return .seguimiento
             case "cruise_switch": return .patrulla
             case "basic_flip", "image-rollover": return .imagenInvertida
