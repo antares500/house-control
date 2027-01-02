@@ -1223,11 +1223,26 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             params["saturation"] = .number(Double(hsv.saturation))
             params["color_temp"] = .number(0)
         case .setCameraPrivacy(let on):
+            // Solo se escribe el campo que el estado declara como
+            // booleano: declarado sin booleano consta «sin dato»
+            // en solo lectura (capabilities) y sin declarar no
+            // hay interruptor; la acción tipada no lo escribe
+            // igual por detrás.
+            guard record.state["privacy_mode"]?.boolValue != nil else {
+                throw TapoError.accionNoDisponible(
+                    "privacy_mode no declarado como booleano")
+            }
             params["privacy_mode"] = .bool(on)
         case .setCameraMotionDetection(let on):
             // Mismo campo booleano que declara el estado, por la
             // escritura set_device_info ya existente: no se
-            // inventa método ni forma de payload nuevos.
+            // inventa método ni forma de payload nuevos. Sin
+            // booleano declarado se rechaza sin enviar nada,
+            // igual que privacidad.
+            guard record.state["motion_detection"]?.boolValue != nil else {
+                throw TapoError.accionNoDisponible(
+                    "motion_detection no declarado como booleano")
+            }
             params["motion_detection"] = .bool(on)
         case .genericBool, .genericNumber, .genericEnum, .genericText:
             // Todo genérico Tapo nace en solo lectura (capabilities

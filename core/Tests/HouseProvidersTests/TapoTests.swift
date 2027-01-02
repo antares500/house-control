@@ -483,6 +483,48 @@ final class TapoTests: XCTestCase {
         } ?? true)
     }
 
+    /// Privacidad/detección «sin dato» en solo lectura tampoco se
+    /// escriben por la acción tipada: sin booleano declarado en
+    /// el estado se rechazan sin enviar set_device_info.
+    func testCamaraSinBooleanoNoSeEscribe() async throws {
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(
+                    #"{"error_code":0,"result":{"deviceList":[]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json("""
+                {"error_code":0,"result":{"total":1,"deviceList":[
+                  {"deviceId":"camara-smart","alias":"Q2FtYXJh","deviceType":"SMART.IPCAMERA","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if body.contains("passthrough") {
+                if body.contains("get_child_device_list") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{}}"}}"#)
+                }
+                return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"privacy_mode\":null,\"motion_detection\":1,\"model\":\"C200\"}}"}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        _ = try await provider.discoverDevices()
+        _ = try await provider.refresh(deviceIDs: [])
+        for accion in [DeviceAction.setCameraPrivacy(true),
+                       .setCameraMotionDetection(false)] {
+            do {
+                try await provider.perform(accion, on: "camara-smart")
+                XCTFail("Debía rechazar \(accion) sin booleano")
+            } catch TapoError.accionNoDisponible {
+                // Esperado: «sin dato» en solo lectura.
+            }
+        }
+        XCTAssertFalse(transport.requests.contains {
+            $0.body.contains("set_device_info")
+        })
+    }
+
     /// Los genéricos SMART constan en solo lectura y el proveedor
     /// no los escribe: una acción genérica con cualquier código se
     /// rechaza sin enviar set_device_info, en vez de escribir un
