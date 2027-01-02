@@ -546,26 +546,37 @@ public final class ProveedorTuya: DeviceProvider {
             case "doorcontact_state", "door_state", "contact_state":
                 salida.append(.sensor(
                     code: codigo,
-                    value: valorSensor(valor, verdaderos: [
-                        "true", "open", "opened", "1"]),
+                    value: valorSensor(
+                        valor,
+                        verdaderos: ["true", "open", "opened", "1"],
+                        falsos: ["false", "closed", "close", "0"]),
                     unit: "contacto"))
             case "smoke_sensor_state", "smoke_state":
                 salida.append(.sensor(
                     code: codigo,
-                    value: valorSensor(valor, verdaderos: [
-                        "alarm", "smoke", "true", "1"]),
+                    value: valorSensor(
+                        valor,
+                        verdaderos: ["alarm", "smoke", "true", "1"],
+                        falsos: ["false", "normal", "none",
+                                 "no_alarm", "clear", "0"]),
                     unit: "humo"))
             case "gas_sensor_state", "gas_state":
                 salida.append(.sensor(
                     code: codigo,
-                    value: valorSensor(valor, verdaderos: [
-                        "alarm", "gas", "true", "1"]),
+                    value: valorSensor(
+                        valor,
+                        verdaderos: ["alarm", "gas", "true", "1"],
+                        falsos: ["false", "normal", "none",
+                                 "no_alarm", "clear", "0"]),
                     unit: "gas"))
             case "water_sensor_state", "watersensor_state", "water_state":
                 salida.append(.sensor(
                     code: codigo,
-                    value: valorSensor(valor, verdaderos: [
-                        "alarm", "water", "true", "1"]),
+                    value: valorSensor(
+                        valor,
+                        verdaderos: ["alarm", "water", "true", "1"],
+                        falsos: ["false", "normal", "none",
+                                 "no_alarm", "clear", "0"]),
                     unit: "agua"))
             case "motion_state", "pir_state", "human_state":
                 // pir/pir_state ya los mapea el común como presencia;
@@ -573,8 +584,12 @@ public final class ProveedorTuya: DeviceProvider {
                 if codigo != "pir_state" {
                     salida.append(.presence(PresenceState(
                         code: codigo,
-                        occupied: valorSensor(valor, verdaderos: [
-                            "pir", "motion", "present", "true", "1"])
+                        occupied: valorSensor(
+                            valor,
+                            verdaderos: ["pir", "motion", "present",
+                                         "true", "1"],
+                            falsos: ["false", "none", "normal",
+                                     "absent", "absence", "0"])
                             .map { $0 > 0 },
                         hasHistory: true)))
                 }
@@ -595,13 +610,24 @@ public final class ProveedorTuya: DeviceProvider {
         return objeto as? Bool
     }
 
+    /// Solo los valores conocidos dicen algo: un texto no
+    /// reconocido («unknown», un error, un enum nuevo) o un número
+    /// fuera de 0/1 no es «cerrada/sin alarma/sin nadie», es sin
+    /// dato. Antes todo lo no verdadero caía a 0 y fingía el
+    /// estado seguro.
     private static func valorSensor(
-        _ valor: Any?, verdaderos: [String]
+        _ valor: Any?, verdaderos: [String], falsos: [String]
     ) -> Double? {
         if let booleano = booleanoReal(valor) { return booleano ? 1 : 0 }
-        if let numero = valor as? NSNumber { return numero.doubleValue }
+        if let numero = valor as? NSNumber {
+            if numero.doubleValue == 1 { return 1 }
+            if numero.doubleValue == 0 { return 0 }
+            return nil
+        }
         if let texto = valor as? String {
-            return verdaderos.contains(texto.lowercased()) ? 1 : 0
+            let clave = texto.lowercased()
+            if verdaderos.contains(clave) { return 1 }
+            if falsos.contains(clave) { return 0 }
         }
         return nil
     }

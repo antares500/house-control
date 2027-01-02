@@ -142,6 +142,68 @@ final class TuyaProveedorTests: XCTestCase {
         })
     }
 
+    /// Un texto de sensor no reconocido no es el estado seguro:
+    /// «unknown» no es puerta cerrada, sin humo ni sin nadie, y un
+    /// número fuera de 0/1 tampoco. Los valores conocidos de cada
+    /// lado siguen diciendo lo suyo.
+    func testSensorTextoDesconocidoNoEsEstadoSeguro() {
+        func sensor(_ codigo: String, _ valor: Any) -> Double?? {
+            let dispositivos = ProveedorTuya.dispositivos(
+                desde: [["id": "s-1", "name": "Sensor",
+                         "category": "mcs", "online": true,
+                         "status": [punto(codigo, valor)]]],
+                estados: [:])
+            for capacidad in dispositivos.first?.capabilities ?? [] {
+                if case .sensor(let c, let v, _) = capacidad,
+                   c == codigo {
+                    return .some(v)
+                }
+            }
+            return nil
+        }
+        func presencia(_ codigo: String, _ valor: Any) -> Bool?? {
+            let dispositivos = ProveedorTuya.dispositivos(
+                desde: [["id": "s-1", "name": "Sensor",
+                         "category": "pir", "online": true,
+                         "status": [punto(codigo, valor)]]],
+                estados: [:])
+            for capacidad in dispositivos.first?.capabilities ?? [] {
+                if case .presence(let estado) = capacidad,
+                   estado.code == codigo {
+                    return .some(estado.occupied)
+                }
+            }
+            return nil
+        }
+        // Desconocido: sin dato, no 0.
+        XCTAssertEqual(sensor("doorcontact_state", "unknown"),
+                       .some(nil))
+        XCTAssertEqual(sensor("smoke_sensor_state", "unknown"),
+                       .some(nil))
+        XCTAssertEqual(sensor("gas_sensor_state", "error"),
+                       .some(nil))
+        XCTAssertEqual(sensor("water_sensor_state", 2), .some(nil))
+        XCTAssertEqual(presencia("motion_state", "unknown"),
+                       .some(nil))
+        XCTAssertEqual(presencia("pir_state", "unknown"),
+                       .some(nil))
+        // Conocidos de cada lado, como antes.
+        XCTAssertEqual(sensor("doorcontact_state", "open"), .some(1))
+        XCTAssertEqual(sensor("doorcontact_state", "closed"),
+                       .some(0))
+        XCTAssertEqual(sensor("smoke_sensor_state", "alarm"),
+                       .some(1))
+        XCTAssertEqual(sensor("smoke_sensor_state", "normal"),
+                       .some(0))
+        XCTAssertEqual(sensor("water_sensor_state", "normal"),
+                       .some(0))
+        XCTAssertEqual(presencia("motion_state", "pir"), .some(true))
+        XCTAssertEqual(presencia("motion_state", "none"),
+                       .some(false))
+        XCTAssertEqual(presencia("pir_state", "pir"), .some(true))
+        XCTAssertEqual(presencia("pir_state", "none"), .some(false))
+    }
+
     /// Comandos: canal hijo, brillo en rango declarado y genérico seguro.
     func testComandos() throws {
         let canal = try ProveedorTuya.comandos(

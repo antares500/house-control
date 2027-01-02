@@ -419,12 +419,25 @@ public enum ProviderCapabilityMapper {
                 )
             case "presence", "presence_state", "occupancy", "human_presence",
                  "pir", "pir_state":
+                // Solo valores conocidos: un texto no reconocido
+                // («unknown», un enum nuevo) no es «sin nadie»,
+                // es sin dato; «pir»/«motion» sí es presencia
+                // (así lo declara Tuya) y antes caía a ausente.
+                let ocupadoTexto: Bool? = text.flatMap { texto in
+                    switch texto.lowercased() {
+                    case "present", "occupied", "detected", "active",
+                         "pir", "motion", "true", "1":
+                        return true
+                    case "none", "absent", "absence", "unoccupied",
+                         "inactive", "normal", "false", "0":
+                        return false
+                    default:
+                        return nil
+                    }
+                }
                 result.append(.presence(PresenceState(
                     code: code,
-                    occupied: bool ?? text.map {
-                        ["present", "occupied", "detected", "active"]
-                            .contains($0.lowercased())
-                    }
+                    occupied: bool ?? ocupadoTexto
                 )))
             case "power_go", "clean_start", "start_clean", "vacuum_start":
                 markVacuum(code)
