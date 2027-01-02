@@ -980,16 +980,28 @@ public final class ProveedorTuya: DeviceProvider {
             }
             return [comando("motion_switch", activa)]
         case .ptzMove(let pan, let tilt, let zoom):
-            // Zoom óptico si lo declara; si no, giro en 8 direcciones
-            // Tuya: 0 arriba, 1 arriba-derecha, 2 derecha, 3 abajo-
-            // derecha, 4 abajo, 5 abajo-izquierda, 6 izquierda,
-            // 7 arriba-izquierda.
-            if zoom != 0, codigos.contains("zoom_control") {
+            // Zoom óptico si lo declara escribible; si no, giro en
+            // 8 direcciones Tuya: 0 arriba, 1 arriba-derecha,
+            // 2 derecha, 3 abajo-derecha, 4 abajo, 5 abajo-
+            // izquierda, 6 izquierda, 7 arriba-izquierda. Lo
+            // declarado de solo lectura no se escribe aunque el
+            // código sea semántico conocido.
+            if zoom != 0 {
+                guard codigos.contains("zoom_control"),
+                      !declaradoSoloLectura("zoom_control") else {
+                    throw ErrorProveedorTuya.accionNoDisponible(
+                        "no declara zoom escribible")
+                }
                 return [comando("zoom_control", zoom > 0 ? "1" : "0")]
             }
-            guard codigos.contains("ptz_control") else {
+            guard pan != 0 || tilt != 0 else {
                 throw ErrorProveedorTuya.accionNoDisponible(
-                    "no declara PTZ")
+                    "sin dirección PTZ")
+            }
+            guard codigos.contains("ptz_control"),
+                  !declaradoSoloLectura("ptz_control") else {
+                throw ErrorProveedorTuya.accionNoDisponible(
+                    "no declara PTZ escribible")
             }
             let direccion: String
             if pan != 0 && tilt != 0 {
@@ -1000,16 +1012,36 @@ public final class ProveedorTuya: DeviceProvider {
             } else {
                 direccion = tilt >= 0 ? "0" : "4"
             }
+            // Dirección fuera del enumerado declarado (p. ej.
+            // inclinación en una cámara solo horizontal) no se
+            // envía: la especificación manda sobre el código.
+            if let valores = descriptor("ptz_control")?.values,
+               !valores.isEmpty, !valores.contains(direccion) {
+                throw ErrorProveedorTuya.accionNoDisponible(
+                    "dirección PTZ no declarada")
+            }
             return [comando("ptz_control", direccion)]
         case .ptzGoToPreset(let id):
-            if id == "calibrar", codigos.contains("ptz_calibration") {
+            if id == "calibrar" {
+                guard codigos.contains("ptz_calibration"),
+                      !declaradoSoloLectura("ptz_calibration") else {
+                    throw ErrorProveedorTuya.accionNoDisponible(
+                        "no declara calibración PTZ escribible")
+                }
                 return [comando("ptz_calibration", true)]
             }
-            guard let codigo = primero([
+            guard let codigo = [
                 "ptz_preset", "preset_position", "cruise_point",
-            ]) else {
+            ].first(where: {
+                codigos.contains($0) && !declaradoSoloLectura($0)
+            }) else {
                 throw ErrorProveedorTuya.accionNoDisponible(
-                    "no declara posiciones PTZ")
+                    "no declara posiciones PTZ escribibles")
+            }
+            if let valores = descriptor(codigo)?.values,
+               !valores.isEmpty, !valores.contains(id) {
+                throw ErrorProveedorTuya.accionNoDisponible(
+                    "posición PTZ no declarada")
             }
             return [comando(codigo, id)]
         case .setCameraTracking(let activa):
@@ -1026,13 +1058,21 @@ public final class ProveedorTuya: DeviceProvider {
             }
             return [comando(codigo, activa)]
         case .ptzStop:
-            guard codigos.contains("ptz_stop") else {
-                throw ErrorProveedorTuya.accionNoDisponible(
-                    "no declara parada PTZ")
+            // Parada de giro y de zoom, cada una solo si consta y
+            // no está declarada de solo lectura; una cámara solo
+            // con zoom para con `zoom_stop` a secas.
+            var comandos: [[String: Any]] = []
+            if codigos.contains("ptz_stop"),
+               !declaradoSoloLectura("ptz_stop") {
+                comandos.append(comando("ptz_stop", true))
             }
-            var comandos = [comando("ptz_stop", true)]
-            if codigos.contains("zoom_stop") {
+            if codigos.contains("zoom_stop"),
+               !declaradoSoloLectura("zoom_stop") {
                 comandos.append(comando("zoom_stop", true))
+            }
+            guard !comandos.isEmpty else {
+                throw ErrorProveedorTuya.accionNoDisponible(
+                    "no declara parada PTZ escribible")
             }
             return comandos
         case .setCoverPosition(let valor):

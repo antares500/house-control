@@ -2808,6 +2808,16 @@ struct VistaFamiliaDispositivoMac: View {
         case "P2PCaptureEnabled": return "Captura de la cámara"
         case "record_switch": return "Grabación de la cámara"
         case "cruise_switch": return "Patrulla de la cámara"
+        // PTZ declarado de solo lectura: dato legible en «Más
+        // controles», sin botones que escribirían contra lo
+        // declarado; el código no cambia.
+        case "ptz_control": return "Giro e inclinación"
+        case "zoom_control": return "Zoom de la cámara"
+        case "ptz_preset", "preset_position", "cruise_point":
+            return "Posición de la cámara"
+        case "ptz_calibration": return "Calibración PTZ"
+        case "ptz_stop": return "Parada PTZ"
+        case "zoom_stop": return "Parada del zoom"
         case "basic_flip": return "Girar la imagen de la cámara"
         case "basic_indicator": return "LED de estado de la cámara"
         case "decibel_switch":

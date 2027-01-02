@@ -387,6 +387,142 @@ final class TuyaProveedorTests: XCTestCase {
         })
     }
 
+    /// PTZ por ejes declarados: el enumerado de direcciones manda
+    /// (solo 2/6 = solo horizontal), el zoom no inventa giro, la
+    /// patrulla no inventa ejes y lo declarado de solo lectura no
+    /// se ofrece ni se escribe. Sin especificación se mantiene el
+    /// código semántico conocido de 8 direcciones.
+    func testPTZPorEjesDeclaradosYSoloLectura() throws {
+        func camara(
+            _ estado: [[String: Any]],
+            _ descriptores: [ProviderFunctionDescriptor]
+        ) -> ProviderDevice {
+            ProveedorTuya.dispositivos(
+                desde: [[
+                    "id": "camara-ptz", "name": "Cámara",
+                    "category": "sp", "online": true,
+                    "status": estado,
+                ]], estados: [:],
+                descriptores: ["camara-ptz": descriptores])[0]
+        }
+        func ptzDe(_ dispositivo: ProviderDevice) -> PTZState? {
+            for capacidad in dispositivo.capabilities {
+                if case .cameraControl(let estado) = capacidad {
+                    return estado.ptz
+                }
+            }
+            return nil
+        }
+
+        // Solo horizontal declarada: sin inclinación ni zoom.
+        let horizontal = camara(
+            [punto("ptz_control", "2")],
+            [ProviderFunctionDescriptor(
+                code: "ptz_control", type: .enumeration,
+                writable: true, values: ["2", "6"])])
+        XCTAssertEqual(ptzDe(horizontal)?.canPan, true)
+        XCTAssertEqual(ptzDe(horizontal)?.canTilt, false)
+        XCTAssertEqual(ptzDe(horizontal)?.canZoom, false)
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .ptzMove(pan: 0, tilt: 1, zoom: 0),
+            codigoCanal: nil, codigos: ["ptz_control"],
+            descriptores: [ProviderFunctionDescriptor(
+                code: "ptz_control", type: .enumeration,
+                writable: true, values: ["2", "6"])]))
+        XCTAssertNoThrow(try ProveedorTuya.comandos(
+            accion: .ptzMove(pan: 1, tilt: 0, zoom: 0),
+            codigoCanal: nil, codigos: ["ptz_control"],
+            descriptores: [ProviderFunctionDescriptor(
+                code: "ptz_control", type: .enumeration,
+                writable: true, values: ["2", "6"])]))
+
+        // Zoom a secas: zoom sí, giro e inclinación no. Y pedir
+        // zoom sin `zoom_control` no gira a la derecha.
+        let soloZoom = camara(
+            [punto("zoom_control", "1")],
+            [ProviderFunctionDescriptor(
+                code: "zoom_control", type: .enumeration,
+                writable: true, values: ["0", "1"])])
+        XCTAssertEqual(ptzDe(soloZoom)?.canZoom, true)
+        XCTAssertEqual(ptzDe(soloZoom)?.canPan, false)
+        XCTAssertEqual(ptzDe(soloZoom)?.canTilt, false)
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .ptzMove(pan: 0, tilt: 0, zoom: 1),
+            codigoCanal: nil, codigos: ["ptz_control"]))
+
+        // Patrulla a secas: interruptor propio, sin ejes PTZ.
+        let patrulla = camara(
+            [punto("cruise_switch", true)],
+            [ProviderFunctionDescriptor(
+                code: "cruise_switch", type: .boolean,
+                writable: true)])
+        XCTAssertNil(ptzDe(patrulla))
+        XCTAssertTrue(patrulla.capabilities.contains {
+            if case .genericBool(let codigo, _, let esc) = $0 {
+                return codigo == "cruise_switch" && esc
+            }
+            return false
+        })
+
+        // Todo PTZ de solo lectura: dato genérico, sin botones y
+        // `comandos` rechaza mover, posición, calibrar y parar.
+        let soloLectura = [
+            ProviderFunctionDescriptor(
+                code: "ptz_control", type: .enumeration,
+                writable: false, values: ["0", "2", "4", "6"]),
+            ProviderFunctionDescriptor(
+                code: "zoom_control", type: .enumeration,
+                writable: false, values: ["0", "1"]),
+            ProviderFunctionDescriptor(
+                code: "ptz_preset", type: .enumeration,
+                writable: false, values: ["1"]),
+            ProviderFunctionDescriptor(
+                code: "ptz_calibration", type: .boolean,
+                writable: false),
+            ProviderFunctionDescriptor(
+                code: "ptz_stop", type: .boolean, writable: false),
+        ]
+        let declarada = camara(
+            [punto("ptz_control", "2"), punto("ptz_stop", false)],
+            soloLectura)
+        XCTAssertNil(ptzDe(declarada))
+        XCTAssertTrue(declarada.capabilities.contains {
+            if case .genericEnum(let codigo, _, _, let esc) = $0 {
+                return codigo == "ptz_control" && !esc
+            }
+            return false
+        })
+        let codigos: Set<String> = [
+            "ptz_control", "zoom_control", "ptz_preset",
+            "ptz_calibration", "ptz_stop",
+        ]
+        for accion in [
+            DeviceAction.ptzMove(pan: 1, tilt: 0, zoom: 0),
+            .ptzMove(pan: 0, tilt: 0, zoom: 1),
+            .ptzGoToPreset("1"),
+            .ptzGoToPreset("calibrar"),
+            .ptzStop,
+        ] {
+            XCTAssertThrowsError(try ProveedorTuya.comandos(
+                accion: accion, codigoCanal: nil,
+                codigos: codigos, descriptores: soloLectura))
+            // Sin especificación no se bloquea lo que hoy se
+            // escribe por código semántico conocido.
+            XCTAssertNoThrow(try ProveedorTuya.comandos(
+                accion: accion, codigoCanal: nil, codigos: codigos))
+        }
+
+        // Sin especificación: 8 direcciones como hasta ahora.
+        let sinEspecificacion = ProveedorTuya.dispositivos(
+            desde: [[
+                "id": "camara-ptz", "name": "Cámara",
+                "category": "sp", "online": true,
+                "status": [punto("ptz_control", "2")],
+            ]], estados: [:])[0]
+        XCTAssertEqual(ptzDe(sinEspecificacion)?.canPan, true)
+        XCTAssertEqual(ptzDe(sinEspecificacion)?.canTilt, true)
+    }
+
     /// Interruptor de enchufe/regleta declarado de solo lectura en
     /// la especificación: se enseña como dato «Encendido» y no se
     /// ofrece ni se escribe como control, aunque el código sea

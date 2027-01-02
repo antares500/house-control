@@ -141,6 +141,18 @@ public enum ProviderCapabilityMapper {
             if cameraControlIndex == nil { cameraControlIndex = result.count }
             if cameraControl.code == nil { cameraControl.code = code }
         }
+        // PTZ nace sin ejes: cada eje se enciende solo si un código
+        // escribible lo declara. El `PTZState()` por defecto trae
+        // giro e inclinación, y darlos por hechos enseñaba botones
+        // verticales en cámaras solo horizontales y botones en
+        // cámaras que solo declaran zoom, patrulla o calibración.
+        func asegurarPTZ(_ code: String) {
+            markCameraControl(code)
+            if cameraControl.ptz == nil {
+                cameraControl.ptz = PTZState(
+                    canPan: false, canTilt: false)
+            }
+        }
 
         for descriptor in descriptors {
             let code = descriptor.code
@@ -311,34 +323,90 @@ public enum ProviderCapabilityMapper {
                 }
                 appliance.compartments.removeAll { $0.id == id }
                 appliance.compartments.append(compartment)
-            case "zoom_control", "zoom_stop":
-                markCameraControl(code)
-                if cameraControl.ptz == nil { cameraControl.ptz = PTZState() }
-                cameraControl.ptz?.canZoom = true
-                camera.panTilt = true
-            case "ptz_calibration":
-                markCameraControl(code)
-                if cameraControl.ptz == nil { cameraControl.ptz = PTZState() }
-                if cameraControl.ptz?.presets.contains(where: { $0.id == "calibrar" }) != true {
-                    cameraControl.ptz?.presets.append(
-                        PTZPreset(id: "calibrar", name: "Calibrar"))
+            case "zoom_control":
+                // Solo el control de zoom escribible declara el
+                // eje; `zoom_stop` a secas no dice que se pueda
+                // acercar ni alejar, y el zoom no implica giro.
+                if descriptor.writable {
+                    asegurarPTZ(code)
+                    cameraControl.ptz?.canZoom = true
+                } else {
+                    result.append(genericCapability(for: descriptor))
                 }
-                camera.panTilt = true
+            case "zoom_stop", "ptz_stop":
+                // Parar no declara ningún eje: sin control que
+                // mover no nacen botones. De solo lectura queda
+                // como dato; escribible lo usa `comandos` al parar.
+                if !descriptor.writable {
+                    result.append(genericCapability(for: descriptor))
+                }
+            case "ptz_calibration":
+                if descriptor.writable {
+                    asegurarPTZ(code)
+                    if cameraControl.ptz?.presets.contains(
+                        where: { $0.id == "calibrar" }) != true {
+                        cameraControl.ptz?.presets.append(
+                            PTZPreset(id: "calibrar", name: "Calibrar"))
+                    }
+                } else {
+                    result.append(genericCapability(for: descriptor))
+                }
             case "cruise_switch":
-                markCameraControl(code)
-                if cameraControl.ptz == nil { cameraControl.ptz = PTZState() }
-                camera.panTilt = true
-            case "ptz_control", "ptz_stop":
-                // Ya marcaba panTilt en camera; además, control PTZ propio.
-                markCameraControl(code)
-                if cameraControl.ptz == nil { cameraControl.ptz = PTZState() }
-                if cameraIndex == nil { cameraIndex = result.count }
-                camera.panTilt = true
+                // La patrulla la ofrece `capacidadesExtra` como
+                // interruptor propio; que patrulle no declara que
+                // se pueda girar a mano ni en qué ejes.
+                break
+            case "ptz_control":
+                if descriptor.writable {
+                    asegurarPTZ(code)
+                    if cameraIndex == nil {
+                        cameraIndex = result.count
+                    }
+                    // Ejes según las direcciones declaradas
+                    // (0 arriba, 1 arriba-derecha, 2 derecha,
+                    // 3 abajo-derecha, 4 abajo, 5 abajo-izquierda,
+                    // 6 izquierda, 7 arriba-izquierda): una cámara
+                    // que solo declara 2 y 6 es solo horizontal.
+                    // Sin valores declarados (sin especificación)
+                    // manda el código semántico conocido de 8
+                    // direcciones, como hasta ahora.
+                    if descriptor.values.isEmpty {
+                        cameraControl.ptz?.canPan = true
+                        cameraControl.ptz?.canTilt = true
+                    } else {
+                        let direcciones = Set(descriptor.values)
+                        if !direcciones.isDisjoint(with: [
+                            "1", "2", "3", "5", "6", "7",
+                        ]) {
+                            cameraControl.ptz?.canPan = true
+                        }
+                        if !direcciones.isDisjoint(with: [
+                            "0", "1", "3", "4", "5", "7",
+                        ]) {
+                            cameraControl.ptz?.canTilt = true
+                        }
+                    }
+                    if cameraControl.ptz?.canPan == true
+                        || cameraControl.ptz?.canTilt == true {
+                        camera.panTilt = true
+                    }
+                } else {
+                    result.append(genericCapability(for: descriptor))
+                }
             case "ptz_preset", "preset_position", "cruise_point":
-                markCameraControl(code)
-                if cameraControl.ptz == nil { cameraControl.ptz = PTZState() }
-                cameraControl.ptz?.presets = descriptor.values.map {
-                    PTZPreset(id: $0, name: $0)
+                if descriptor.writable {
+                    asegurarPTZ(code)
+                    // Posiciones sin pisar «Calibrar» si la
+                    // calibración llegó antes en la lista.
+                    let calibrar = cameraControl.ptz?.presets.filter {
+                        $0.id == "calibrar"
+                    } ?? []
+                    cameraControl.ptz?.presets = calibrar
+                        + descriptor.values.map {
+                            PTZPreset(id: $0, name: $0)
+                        }
+                } else {
+                    result.append(genericCapability(for: descriptor))
                 }
             case "tracking_switch", "motion_tracking", "human_tracking",
                  "auto_tracking":
@@ -454,6 +522,14 @@ public enum ProviderCapabilityMapper {
             insertions.append((applianceIndex, .appliance(appliance)))
         }
         if let cameraControlIndex {
+            // Un PTZ sin ejes ni posiciones (solo parada, o un
+            // enumerado de direcciones no reconocido) no es un
+            // control: no se enseña una sección vacía.
+            if let ptz = cameraControl.ptz,
+               !ptz.canPan, !ptz.canTilt, !ptz.canZoom,
+               ptz.presets.isEmpty {
+                cameraControl.ptz = nil
+            }
             insertions.append((cameraControlIndex, .cameraControl(cameraControl)))
         }
         if let vacuumIndex {
