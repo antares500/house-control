@@ -1069,4 +1069,44 @@ final class SmartThingsTests: XCTestCase {
             return false
         })
     }
+
+    /// Refresco con estado ilegible: lanza en vez de enseñar el
+    /// estado anterior como actual; salud desconocida es «sin
+    /// dato» (`isOnline` nil), no «sin conexión», y OFFLINE sí.
+    func testRefrescoIlegibleYSaludDesconocida() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = ["{\"items\":[]}"]
+        transporte.respuestas["GET /v1/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"enchufe-1","label":"Enchufe",
+               "health":{"state":"UNKNOWN"},
+               "components":[{"id":"main",
+                 "capabilities":[{"id":"switch"}]}]},
+              {"deviceId":"enchufe-2","label":"Enchufe 2",
+               "health":{"state":"OFFLINE"},
+               "components":[{"id":"main",
+                 "capabilities":[{"id":"switch"}]}]}
+            ]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/enchufe-1/status"] = [
+            "{\"components\":{\"main\":{\"switch\":{\"switch\":{\"value\":\"on\"}}}}}",
+            "{}"
+        ]
+        transporte.respuestas["GET /v1/devices/enchufe-2/status"] = [
+            "{\"components\":{\"main\":{\"switch\":{\"switch\":{\"value\":\"off\"}}}}}"
+        ]
+        let provider = proveedor(
+            transporte: transporte, sesion: sesion(expiraEn: 3600))
+        let devices = try await provider.discoverDevices()
+        XCTAssertNil(devices.first { $0.id == "enchufe-1" }?.isOnline)
+        XCTAssertEqual(
+            devices.first { $0.id == "enchufe-2" }?.isOnline, false)
+        do {
+            _ = try await provider.refresh(deviceIDs: ["enchufe-1"])
+            XCTFail("debía lanzar respuestaInvalida")
+        } catch SmartThingsError.respuestaInvalida {
+        }
+    }
 }

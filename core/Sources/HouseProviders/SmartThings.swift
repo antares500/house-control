@@ -557,7 +557,13 @@ public actor SmartThingsProvider: DeviceProvider {
         )
         if case .object(let health) = fields["health"] ?? .null,
            let healthState = health["state"]?.stringValue {
-            device.isOnline = healthState.uppercased() == "ONLINE"
+            // Solo ONLINE/OFFLINE constan: un estado desconocido
+            // (p. ej. UNKNOWN) es «sin dato», no «sin conexión».
+            switch healthState.uppercased() {
+            case "ONLINE": device.isOnline = true
+            case "OFFLINE": device.isOnline = false
+            default: device.isOnline = nil
+            }
         }
         for component in array(fields["components"]) ?? [] {
             guard case .object(let comp) = component,
@@ -589,8 +595,12 @@ public actor SmartThingsProvider: DeviceProvider {
 
     private func loadStatus(into device: inout SmartThingsRawDevice) async throws {
         let json = try await getJSON(path: "devices/\(device.deviceID)/status")
+        // Un 200 sin `components` legible no es «sin cambios»: antes
+        // se volvía en silencio y el estado anterior se enseñaba
+        // como actual. Ahora lanza sin tocar el estado guardado.
         guard case .object(let components) = json["components"] ?? .null else {
-            return
+            throw SmartThingsError.respuestaInvalida(
+                "estado sin componentes legibles")
         }
         device.status = [:]
         device.units = [:]
