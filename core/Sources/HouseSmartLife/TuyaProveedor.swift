@@ -938,7 +938,12 @@ public final class ProveedorTuya: DeviceProvider {
         case .setPower(let canal, let encendido):
             let codigo: String?
             if let codigoCanal {
-                codigo = codigoCanal
+                // El canal del hijo («padre#switch_9») solo se
+                // escribe si el padre lo declara: un hijo caducado
+                // o de otra regleta no manda comandos a un punto
+                // que este dispositivo no tiene.
+                codigo = codigos.contains(codigoCanal)
+                    ? codigoCanal : nil
             } else if let canal {
                 codigo = primero(["switch_\(canal)"])
             } else {
@@ -1196,7 +1201,8 @@ public final class ProveedorTuya: DeviceProvider {
             }
             return [comando(codigo, bloqueada)]
         case .genericBool(let codigo, let valor):
-            guard escribible(codigo, descriptores: descriptores) else {
+            guard escribible(codigo, codigos: codigos,
+                       descriptores: descriptores) else {
                 throw ErrorProveedorTuya.accionNoDisponible(
                     "\(codigo) no es escribible")
             }
@@ -1210,7 +1216,8 @@ public final class ProveedorTuya: DeviceProvider {
             }
             return [comando(codigo, valor)]
         case .genericNumber(let codigo, let valor):
-            guard escribible(codigo, descriptores: descriptores) else {
+            guard escribible(codigo, codigos: codigos,
+                       descriptores: descriptores) else {
                 throw ErrorProveedorTuya.accionNoDisponible(
                     "\(codigo) no es escribible")
             }
@@ -1224,7 +1231,8 @@ public final class ProveedorTuya: DeviceProvider {
             }
             return [comando(codigo, numeroCrudo(codigo, valor))]
         case .genericEnum(let codigo, let valor):
-            guard escribible(codigo, descriptores: descriptores) else {
+            guard escribible(codigo, codigos: codigos,
+                       descriptores: descriptores) else {
                 throw ErrorProveedorTuya.accionNoDisponible(
                     "\(codigo) no es escribible")
             }
@@ -1250,6 +1258,7 @@ public final class ProveedorTuya: DeviceProvider {
 
     private static func escribible(
         _ codigo: String,
+        codigos: Set<String>,
         descriptores: [ProviderFunctionDescriptor]
     ) -> Bool {
         if let descriptor = descriptores.first(where: {
@@ -1259,8 +1268,12 @@ public final class ProveedorTuya: DeviceProvider {
                 && descriptor.type != .fault
                 && descriptor.type != .raw
         }
-        return codigosEscribiblesConocidos.contains(codigo)
-            || canalDeCodigo(codigo) != nil
+        // Sin descriptor, el código semántico conocido o el canal
+        // solo se escribe si el dispositivo lo declara: un
+        // «switch_9» que no consta no recibe comando alguno.
+        return codigos.contains(codigo)
+            && (codigosEscribiblesConocidos.contains(codigo)
+                || canalDeCodigo(codigo) != nil)
     }
 
     private static func hsvDesdeHex(

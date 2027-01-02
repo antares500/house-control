@@ -836,4 +836,28 @@ final class TuyaProveedorTests: XCTestCase {
             codigoCanal: nil, codigos: ["cruise_switch"],
             descriptores: descriptores))
     }
+
+    /// Canal o genérico sobre un código que el dispositivo no
+    /// declara: no se envía nada. El hijo «padre#switch_9» de una
+    /// regleta que solo declara dos canales no acciona un punto
+    /// inexistente, y un genérico conocido ausente tampoco.
+    func testCanalYGenericoNoDeclaradosNoSeEscriben() throws {
+        let codigos: Set<String> = ["switch_1", "switch_2"]
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .setPower(channel: nil, isOn: true),
+            codigoCanal: "switch_9", codigos: codigos))
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .genericBool(code: "switch_9", value: true),
+            codigoCanal: nil, codigos: codigos))
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .genericBool(code: "basic_flip", value: true),
+            codigoCanal: nil, codigos: codigos))
+        // El canal declarado y el genérico presente siguen igual.
+        XCTAssertNoThrow(try ProveedorTuya.comandos(
+            accion: .setPower(channel: nil, isOn: true),
+            codigoCanal: "switch_2", codigos: codigos))
+        XCTAssertNoThrow(try ProveedorTuya.comandos(
+            accion: .genericBool(code: "switch_2", value: true),
+            codigoCanal: nil, codigos: codigos))
+    }
 }
