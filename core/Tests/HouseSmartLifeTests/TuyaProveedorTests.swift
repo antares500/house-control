@@ -279,4 +279,25 @@ final class TuyaProveedorTests: XCTestCase {
             descriptores: [sonidoSoloLectura]))
     }
 
+    /// Visión nocturna automática Tuya (0): el modo declarado se
+    /// conserva como dato de solo lectura en vez de perderse en
+    /// «sin dato»; encendida/apagada no se duplican como enum.
+    func testVisionNocturnaAutomaticaConservada() {
+        for (valor, esperado) in [("0", true), ("2", false)] {
+            let listado: [[String: Any]] = [[
+                "id": "camara-1", "name": "Cámara", "category": "sp",
+                "online": true,
+                "status": [punto("basic_nightvision", valor)],
+            ]]
+            let camara = ProveedorTuya.dispositivos(
+                desde: listado, estados: [:])[0]
+            XCTAssertEqual(camara.capabilities.contains {
+                if case .genericEnum(let codigo, let v, _, let esc) = $0 {
+                    return codigo == "basic_nightvision"
+                        && v == valor && !esc
+                }
+                return false
+            }, esperado, valor)
+        }
+    }
 }

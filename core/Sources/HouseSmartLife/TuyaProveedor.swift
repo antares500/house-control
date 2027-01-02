@@ -439,6 +439,22 @@ public final class ProveedorTuya: DeviceProvider {
             }
             let valor = punto["value"]
             switch codigo {
+            case "basic_nightvision":
+                // Automática (0) o valor no conocido: el modelo
+                // común solo sabe encendida/apagada y lo dejaba en
+                // «sin dato» perdiendo el modo declarado. Se
+                // conserva como dato de solo lectura con su valor
+                // tal cual (la vista lo nombra); 1/2 ya van como
+                // interruptor y no se duplican. Si el mapeador ya
+                // lo emitió con este código, el guard de arriba lo
+                // ha descartado.
+                let texto = (valor as? String)
+                    ?? (valor as? NSNumber)?.stringValue
+                if let texto, texto != "1", texto != "2" {
+                    salida.append(.genericEnum(
+                        code: codigo, value: texto,
+                        values: [], writable: false))
+                }
             case "record_switch", "cruise_switch":
                 let descriptor = descriptores.first {
                     $0.code == codigo

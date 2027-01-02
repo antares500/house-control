@@ -468,7 +468,10 @@ public struct ControlCamara: Codable, Equatable, Sendable {
             case "decibel_sensitivity": return .sensibilidadSonido
             case "detection-sensitivity": return .sensibilidadDeteccion
             case "record_storage": return .almacenamiento
-            case "physical-mask": return .tapaFisica
+            // «lens_mask» es el campo que declara la cámara Tapo
+            // (en solo lectura: no consta que sea el que se
+            // escribe, así que nunca nace escribible de aquí).
+            case "physical-mask", "lens_mask": return .tapaFisica
             case "region-privacy-switch": return .zonaPrivacidad
             case "time-watermark": return .marcaHora
             case "wdr-mode": return .rangoDinamico

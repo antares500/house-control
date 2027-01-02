@@ -724,4 +724,54 @@ final class SmartThingsTests: XCTestCase {
             // Esperado: sin comando inventado.
         }
     }
+
+    /// Enchufe SmartThings: un valor de `switch` que no es
+    /// «on»/«off» es sin dato, nunca un apagado fingido.
+    func testEnchufeSwitchDesconocidoSinDato() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = ["{\"items\":[]}"]
+        transporte.respuestas["GET /v1/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"enchufe-1","label":"Enchufe",
+               "components":[{"id":"main",
+                 "capabilities":[{"id":"switch"}]}]},
+              {"deviceId":"enchufe-2","label":"Enchufe 2",
+               "components":[{"id":"main",
+                 "capabilities":[{"id":"switch"}]}]}
+            ]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/enchufe-1/status"] = [
+            """
+            {"components":{"main":{
+              "switch":{"switch":{"value":"desconocido"}}}}}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/enchufe-2/status"] = [
+            """
+            {"components":{"main":{
+              "switch":{"switch":{"value":"off"}}}}}
+            """
+        ]
+        let provider = proveedor(
+            transporte: transporte, sesion: sesion(expiraEn: 3600))
+        let devices = try await provider.discoverDevices()
+        let sinDato = try XCTUnwrap(
+            devices.first { $0.id == "enchufe-1" })
+        XCTAssertTrue(sinDato.capabilities.contains {
+            if case .power(_, _, let encendido) = $0 {
+                return encendido == nil
+            }
+            return false
+        })
+        let apagado = try XCTUnwrap(
+            devices.first { $0.id == "enchufe-2" })
+        XCTAssertTrue(apagado.capabilities.contains {
+            if case .power(_, _, let encendido) = $0 {
+                return encendido == false
+            }
+            return false
+        })
+    }
 }

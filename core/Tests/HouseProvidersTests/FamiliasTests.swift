@@ -971,4 +971,23 @@ extension FamiliasTests {
         XCTAssertTrue(
             IntervaloApertura.intervalos(desde: []).isEmpty)
     }
+
+    /// Cámara Tapo: la tapa de lente declarada (`lens_mask`, solo
+    /// lectura) se agrupa por su papel en la especificación de
+    /// cámara, no queda cruda en «Más controles» ni nace escribible.
+    func testTapaLenteTapoAgrupada() {
+        let perfil = dispositivo(.tapo, categoria: "SMART.IPCAMERA",
+                                 capacidades: [
+            .camera(privacy: nil, nightVision: nil,
+                    motionDetection: nil, recording: nil,
+                    panTilt: false),
+            .genericBool(code: "lens_mask", value: true,
+                         writable: false),
+        ]).perfil
+        let tapa = perfil.estadoCamara?.control(.tapaFisica)
+        XCTAssertEqual(tapa?.codigo, "lens_mask")
+        XCTAssertEqual(tapa?.valorBool, true)
+        XCTAssertEqual(tapa?.escribible, false)
+        XCTAssertTrue(perfil.genericos.isEmpty)
+    }
 }

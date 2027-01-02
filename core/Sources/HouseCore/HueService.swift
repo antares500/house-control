@@ -449,6 +449,9 @@ public final class HueService: DeviceService {
             } else {
                 device.detail = "enchufe · estado no informado por el bridge"
             }
+            if let alEncender = Self.textoAlEncender(light) {
+                device.detail += " · " + alEncender
+            }
             return device
         }
         device.detail = "\(archetype.replacingOccurrences(of: "_", with: " ")) · " + (caps.isEmpty ? "encendido/apagado" : caps.joined(separator: ", "))
@@ -459,7 +462,37 @@ public final class HueService: DeviceService {
             device.features = ["tempMin": kelvin.min, "tempMax": kelvin.max]
             device.detail += " · blanco \(kelvin.min)–\(kelvin.max) K"
         }
+        if let alEncender = Self.textoAlEncender(light) {
+            device.detail += " · " + alEncender
+        }
         return device
+    }
+
+    /// Qué declara el bridge que hará al volver la corriente
+    /// (`powerup`), en solo lectura: se enseña el preset tal como
+    /// lo declara y, si viene, el modo de encendido; sin bloque
+    /// `powerup` no se afirma nada y configurarlo sigue en la app
+    /// oficial. Nombres de campo sin verificar contra un bridge
+    /// real, como el resto de recursos CLIP v2 recientes.
+    static func textoAlEncender(_ light: [String: Any]) -> String? {
+        guard let powerup = light["powerup"] as? [String: Any] else {
+            return nil
+        }
+        var partes: [String] = []
+        if let preset = powerup["preset"] as? String, !preset.isEmpty {
+            partes.append("preset «\(preset)»")
+        }
+        let modo = (powerup["on"] as? [String: Any])?["mode"] as? String
+        switch modo {
+        case "on": partes.append("encendida")
+        case "off": partes.append("apagada")
+        case "previous": partes.append("como estaba")
+        case let otro? where !otro.isEmpty:
+            partes.append("modo «\(otro)»")
+        default: break
+        }
+        guard !partes.isEmpty else { return nil }
+        return "al volver la corriente: " + partes.joined(separator: ", ")
     }
 
     static func lightState(_ light: [String: Any]) -> [String: Any] {
@@ -616,8 +649,8 @@ public final class HueService: DeviceService {
         if resource["enabled"] as? Bool == false {
             return "\(nombre) desactivado"
         }
-        let report = ((resource["button"] as? [String: Any])?
-            ["button_report"] as? [String: Any])
+        let boton = resource["button"] as? [String: Any]
+        let report = (boton?["button_report"] as? [String: Any])
             ?? (resource["button_report"] as? [String: Any])
         let evento: String?
         switch report?["event"] as? String {

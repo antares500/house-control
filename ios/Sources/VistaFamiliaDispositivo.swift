@@ -866,6 +866,16 @@ struct VistaFamiliaDispositivo: View {
                             etiquetaValorGenerico(
                                 codigo: control.codigo, valor: $0)
                         } ?? "sin dato")
+                } else if let control = estado.control(.visionNocturna),
+                          control.valorTexto != nil {
+                    // Modo declarado sin valores enumerados que
+                    // ofrecer (p. ej. automática Tuya): dato
+                    // legible, no «sin dato» ni selector inventado.
+                    filaDato(
+                        titulo: "Visión nocturna",
+                        valor: etiquetaValorGenerico(
+                            codigo: control.codigo,
+                            valor: control.valorTexto ?? ""))
                 } else if let nocturna = estado.visionNocturna {
                     filaInterruptor(titulo: "Visión nocturna",
                                     encendido: nocturna) {
@@ -2774,6 +2784,9 @@ struct VistaFamiliaDispositivo: View {
         case "decibel_sensitivity":
             return "Sensibilidad de detección de sonido"
         case "relay_status": return "Al volver la corriente"
+        case "deltaEnergy":
+            return "Consumo del periodo informado"
+        case "lens_mask": return "Tapa física de la lente"
         // Cámara y enchufe Xiaomi (MIoT): títulos legibles de lo
         // declarado que queda genérico; el código enviado y las
         // opciones declaradas no cambian ni se traducen, porque
@@ -2885,6 +2898,17 @@ struct VistaFamiliaDispositivo: View {
             switch valor {
             case "ding": return "Sonido de timbre"
             case "motion": return "Sonido de movimiento"
+            default: return valor
+            }
+        }
+        if codigo == "basic_nightvision" {
+            // Enum Tuya 0/1/2: solo se nombra el modo declarado;
+            // el valor que se envía no cambia y la automática no
+            // se disfraza de encendida.
+            switch valor {
+            case "0": return "Automática"
+            case "1": return "Apagada"
+            case "2": return "Encendida"
             default: return valor
             }
         }

@@ -1670,9 +1670,18 @@ public actor SmartThingsProvider: DeviceProvider {
                         ? salidas.firstIndex { $0.id == comp.id }
                             .map { $0 + 1 }
                         : nil
+                    // Solo «on»/«off» afirman estado: otro texto
+                    // declarado es sin dato, nunca un apagado
+                    // fingido (mismo criterio que los sensores).
+                    let estadoSwitch: Bool? =
+                        switch text("switch") {
+                        case "on": true
+                        case "off": false
+                        default: nil
+                        }
                     capabilities.append(.power(
                         code: code("switch"), channel: canal,
-                        isOn: text("switch").map { $0 == "on" }
+                        isOn: estadoSwitch
                     ))
                 case "switchLevel":
                     capabilities.append(.brightness(
