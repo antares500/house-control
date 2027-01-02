@@ -966,16 +966,30 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                 // no se inventan botones que el proveedor rechaza.
                 panTilt: false
             ))
-            if record.isSmart {
-                // Declarado pero sin valor booleano (null, número
-                // o texto): no desaparece en silencio ni se
-                // convierte en interruptor; queda «sin dato» en
-                // solo lectura en su sección, como en Ring/Aqara.
-                // Con booleano manda la capacidad tipada de arriba
-                // y no se duplica.
-                for campo in ["privacy_mode", "motion_detection"]
-                where state[campo] != nil
-                    && state[campo]?.boolValue == nil {
+            // Declarado pero sin valor booleano: no desaparece en
+            // silencio ni se convierte en interruptor; queda «sin
+            // dato» en solo lectura en su sección, como en
+            // Ring/Aqara. En SMART vale para todo no booleano
+            // (null, número o texto), porque el campo está en
+            // «consumidos» y no saldría por el volcado. En IOT el
+            // booleano, el número y el texto ya salen por el
+            // volcado genérico agrupados por su papel; solo el
+            // null y el texto vacío se perdían ahí (el volcado
+            // los salta), así que solo esos dos se rescatan aquí
+            // sin duplicar lo que ya se enseña.
+            for campo in ["privacy_mode", "motion_detection"] {
+                guard let valor = state[campo],
+                      valor.boolValue == nil else { continue }
+                let sinValorEnVolcado: Bool
+                switch valor {
+                case .null:
+                    sinValorEnVolcado = true
+                case .string(let texto):
+                    sinValorEnVolcado = texto.isEmpty
+                default:
+                    sinValorEnVolcado = false
+                }
+                if record.isSmart || sinValorEnVolcado {
                     capabilities.append(.genericBool(
                         code: campo, value: nil, writable: false))
                 }

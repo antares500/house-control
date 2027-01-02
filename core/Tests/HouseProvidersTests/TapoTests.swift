@@ -483,6 +483,61 @@ final class TapoTests: XCTestCase {
         } ?? true)
     }
 
+    /// En IOT, privacidad nula y detección vacía también quedan
+    /// «sin dato» en solo lectura en su sección: el volcado
+    /// genérico salta null y texto vacío, así que sin este
+    /// rescate la capacidad declarada desaparecía entera. Con
+    /// booleano sigue mandando el volcado, sin duplicar (prueba
+    /// anterior).
+    func testCamaraIOTPrivacidadYDeteccionSinValor() async throws {
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json("""
+                {"error_code":0,"result":{"deviceList":[
+                  {"deviceId":"camara-iot","alias":"Camara IOT","deviceType":"IPC","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json(
+                    #"{"error_code":0,"result":{"total":0,"deviceList":[]}}"#)
+            }
+            if body.contains("passthrough") {
+                if body.contains("get_realtime") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"emeter\":{\"get_realtime\":{\"err_code\":0}}}"}}"#)
+                }
+                return Self.json(#"{"error_code":0,"result":{"responseData":"{\"system\":{\"get_sysinfo\":{\"privacy_mode\":null,\"motion_detection\":\"\",\"err_code\":0}}}"}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        _ = try await provider.discoverDevices()
+        let refreshed = try await provider.refresh(deviceIDs: [])
+
+        let iot = refreshed.first { $0.id == "camara-iot" }
+        for campo in ["privacy_mode", "motion_detection"] {
+            XCTAssertTrue(iot?.capabilities.contains {
+                if case .genericBool(let code, let value, let writable) = $0 {
+                    return code == campo && value == nil && !writable
+                }
+                return false
+            } ?? false, campo)
+        }
+        let estado = iot?.perfil.estadoCamara
+        XCTAssertEqual(estado?.privacidadDeclarada, true)
+        XCTAssertNil(estado?.privacidad)
+        XCTAssertNil(estado?.deteccionMovimiento)
+        XCTAssertEqual(
+            estado?.control(.privacidad)?.escribible, false)
+        XCTAssertEqual(
+            estado?.control(.deteccionMovimiento)?.escribible,
+            false)
+        XCTAssertFalse(iot?.perfil.genericos.contains {
+            $0.code == "privacy_mode" || $0.code == "motion_detection"
+        } ?? true)
+    }
+
     /// Privacidad/detección «sin dato» en solo lectura tampoco se
     /// escriben por la acción tipada: sin booleano declarado en
     /// el estado se rechazan sin enviar set_device_info.
