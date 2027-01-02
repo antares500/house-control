@@ -775,4 +775,65 @@ final class TuyaProveedorTests: XCTestCase {
         XCTAssertTrue(ProveedorTuya.soloLeidos(
             todos, estados: [:]).isEmpty)
     }
+
+    /// Grabación y patrulla declaradas como enumerado no son un
+    /// interruptor: se ofrecen con los valores declarados y
+    /// escribir un booleano en ese punto se rechaza. Otro tipo no
+    /// booleano queda como dato de solo lectura.
+    func testGrabacionYPatrullaEnumeradasNoSonInterruptor() throws {
+        let descriptores = [
+            ProviderFunctionDescriptor(
+                code: "record_switch", type: .enumeration,
+                writable: true, values: ["0", "1", "2"]),
+            ProviderFunctionDescriptor(
+                code: "cruise_switch", type: .integer,
+                writable: true),
+        ]
+        let camara = ProveedorTuya.dispositivos(
+            desde: [[
+                "id": "camara-1", "name": "Cámara",
+                "category": "sp", "online": true,
+                "status": [punto("record_switch", "1"),
+                           punto("cruise_switch", 2)],
+            ]], estados: [:],
+            descriptores: ["camara-1": descriptores])[0]
+        XCTAssertTrue(camara.capabilities.contains {
+            if case .genericEnum(let codigo, let valor, let valores,
+                                 let esc) = $0 {
+                return codigo == "record_switch" && valor == "1"
+                    && valores == ["0", "1", "2"] && esc
+            }
+            return false
+        })
+        XCTAssertTrue(camara.capabilities.contains {
+            if case .genericEnum(let codigo, let valor, let valores,
+                                 let esc) = $0 {
+                return codigo == "cruise_switch" && valor == "2"
+                    && valores.isEmpty && !esc
+            }
+            return false
+        })
+        XCTAssertFalse(camara.capabilities.contains {
+            if case .genericBool(let codigo, _, _) = $0 {
+                return codigo == "record_switch"
+                    || codigo == "cruise_switch"
+            }
+            return false
+        })
+        // El enumerado se escribe con su valor declarado…
+        let comandos = try ProveedorTuya.comandos(
+            accion: .genericEnum(code: "record_switch", value: "2"),
+            codigoCanal: nil, codigos: ["record_switch"],
+            descriptores: descriptores)
+        XCTAssertEqual(comandos.first?["value"] as? String, "2")
+        // …y un booleano en ese punto, nunca.
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .genericBool(code: "record_switch", value: true),
+            codigoCanal: nil, codigos: ["record_switch"],
+            descriptores: descriptores))
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .genericBool(code: "cruise_switch", value: true),
+            codigoCanal: nil, codigos: ["cruise_switch"],
+            descriptores: descriptores))
+    }
 }
