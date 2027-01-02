@@ -669,6 +669,73 @@ final class AqaraTests: XCTestCase {
         XCTAssertEqual(estado, .conectado)
     }
 
+    /// Persiana con objetivo y actual: una sola capacidad, con la
+    /// posición actual y escribible por el objetivo. Sin actual,
+    /// manda el objetivo; sin rango declarado, genérico honesto.
+    func testPersianaUnaSolaCapacidad() async throws {
+        let reloj = AqaraRelojFalso(Date(timeIntervalSince1970: 1_700_000_000))
+        let transporte = AqaraTransporteFalso()
+        transporte.respuestas["query.device.info"] = [
+            """
+            {"code":0,"message":"Success","result":{"totalCount":2,"data":[
+              {"did":"persiana.1","parentDid":"hub.1","positionId":"casa.1","model":"lumi.curtain.agl001","modelType":3,"state":1,"firmwareVersion":"1.0","deviceName":"Persiana salón"},
+              {"did":"persiana.2","parentDid":"hub.1","positionId":"casa.1","model":"lumi.curtain.agl002","modelType":3,"state":1,"firmwareVersion":"1.0","deviceName":"Persiana cocina"}
+            ]}}
+            """
+        ]
+        transporte.respuestas["spec.query.qlinkmodel.config"] = [
+            """
+            {"code":0,"message":"Success","result":{"data":{
+              "lumi.curtain.agl001":{"model":"lumi.curtain.agl001","deviceTypesList":["Curtain"],"endpoints":[
+                {"endpointId":1,"deviceType":"Curtain","functions":[{"functionCode":"Cover","traits":[
+                  {"traitCode":"TargetPositionPercentage","parameter":{"readable":true,"writable":true,"type":"Integer","min":0,"max":100}},
+                  {"traitCode":"CurrentPositionPercentage","parameter":{"readable":true,"writable":false,"type":"Integer","min":0,"max":100}}
+                ]}]}
+              ]},
+              "lumi.curtain.agl002":{"model":"lumi.curtain.agl002","deviceTypesList":["Curtain"],"endpoints":[
+                {"endpointId":1,"deviceType":"Curtain","functions":[{"functionCode":"Cover","traits":[
+                  {"traitCode":"TargetPositionPercentage","parameter":{"readable":true,"writable":true,"type":"Integer"}}
+                ]}]}
+              ]}
+            }}}
+            """
+        ]
+        transporte.respuestas["spec.query.trait"] = [
+            """
+            {"code":0,"message":"Success","result":{"data":[
+              {"deviceId":"persiana.1","endpointId":1,"functionCode":"Cover","traitCode":"TargetPositionPercentage","value":80},
+              {"deviceId":"persiana.1","endpointId":1,"functionCode":"Cover","traitCode":"CurrentPositionPercentage","value":35},
+              {"deviceId":"persiana.2","endpointId":1,"functionCode":"Cover","traitCode":"TargetPositionPercentage","value":50}
+            ]}}
+            """
+        ]
+        let proveedor = AqaraProvider(
+            configuration: configuracion(),
+            session: sesion(expiraEn: 30 * 86_400, desde: reloj.fecha),
+            transport: transporte,
+            clock: reloj,
+            makeNonce: { "nonce-fijo" }
+        )
+        let dispositivos = try await proveedor.discoverDevices()
+        let persiana = try XCTUnwrap(dispositivos.first { $0.id == "persiana.1" })
+        let cubiertas = persiana.capabilities.filter {
+            if case .cover = $0 { return true }
+            return false
+        }
+        XCTAssertEqual(cubiertas.count, 1)
+        XCTAssertTrue(cubiertas.contains {
+            if case .cover(_, let position, let range, let writable) = $0 {
+                return position == 35 && range == 0...100 && writable
+            }
+            return false
+        })
+        let sinRango = try XCTUnwrap(dispositivos.first { $0.id == "persiana.2" })
+        XCTAssertFalse(sinRango.capabilities.contains {
+            if case .cover = $0 { return true }
+            return false
+        })
+    }
+
     func testVideoNoDisponiblePorAPIOficial() async {
         let reloj = AqaraRelojFalso(Date(timeIntervalSince1970: 1_700_000_000))
         let proveedor = AqaraProvider(
