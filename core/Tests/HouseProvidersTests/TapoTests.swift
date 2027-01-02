@@ -688,6 +688,57 @@ final class TapoTests: XCTestCase {
         })
     }
 
+    /// Hijos de regleta con id vacío o duplicado no entran: dos
+    /// tomas con el mismo id compartirían registro y tocar una
+    /// accionaría la otra. En SMART gana la primera «salida1» y
+    /// la de id vacío no aparece; en IOT el hijo sin id en el
+    /// índice 1 no colisiona con el declarado «1» ni entra el
+    /// de id vacío.
+    func testHijosRegletaIdVacioODuplicadoNoEntran() async throws {
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[{"deviceId":"regleta-iot","alias":"Regleta Kasa","deviceType":"IOT.SMARTPLUGSWITCH","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json("""
+                {"error_code":0,"result":{"total":1,"deviceList":[
+                  {"deviceId":"regleta1","alias":"UmVnbGV0YQ==","deviceType":"SMART.TAPOPLUG","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if body.contains("passthrough") {
+                if body.contains("get_child_device_list") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"child_device_list\":[{\"device_id\":\"salida1\",\"nickname\":\"U2FsaWRhIDE=\",\"device_on\":true},{\"device_id\":\"salida1\",\"nickname\":\"T3RyYQ==\",\"device_on\":false},{\"device_id\":\"\",\"device_on\":true}]}}"}}"#)
+                }
+                if body.contains("get_energy_usage") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{}}"}}"#)
+                }
+                if body.contains("get_sysinfo") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"system\":{\"get_sysinfo\":{\"relay_state\":1,\"children\":[{\"id\":\"1\",\"state\":1},{\"state\":0},{\"id\":\"\",\"state\":1}],\"err_code\":0}}}"}}"#)
+                }
+                return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"device_on\":true,\"model\":\"P304M\"}}"}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        _ = try await provider.discoverDevices()
+        let refreshed = try await provider.refresh(deviceIDs: [])
+        let ids = refreshed.map(\.id)
+        XCTAssertEqual(ids.filter { $0 == "regleta1#salida1" }.count, 1)
+        XCTAssertFalse(ids.contains("regleta1#"))
+        XCTAssertEqual(ids.filter { $0 == "regleta-iot#1" }.count, 1)
+        XCTAssertFalse(ids.contains("regleta-iot#"))
+        // La toma superviviente es la primera declarada.
+        let salida = refreshed.first { $0.id == "regleta1#salida1" }
+        XCTAssertEqual(salida?.name, "Salida 1")
+        try await provider.perform(
+            .setPower(channel: nil, isOn: false), on: "regleta1#salida1")
+        XCTAssertTrue(transport.requests.contains {
+            $0.body.contains("control_child") && $0.body.contains("salida1")
+        })
+    }
+
     /// Tensión/corriente declaradas sin número no desaparecen ni
     /// bloquean completar la medición: `voltage_mv` nulo y
     /// `current_ma` de texto disparan `get_energy_usage`, que

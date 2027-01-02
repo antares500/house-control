@@ -832,9 +832,17 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                 record: record,
                 inner: ["method": .string("get_child_device_list"), "params": .object([:])]
             ), case .array(let list) = children["child_device_list"] ?? .null {
+                // Id vacío o repetido: dos tomas con el mismo id
+                // comparten registro y tocar una accionaría la
+                // otra (`control_child` resuelve por id). Gana la
+                // primera declarada; la vacía o duplicada no entra.
+                var childIDsVistos: Set<String> = []
                 for childValue in list {
                     guard case .object(let child) = childValue,
-                          let childID = child["device_id"]?.stringValue
+                          let childID = child["device_id"]?.stringValue,
+                          !childID.trimmingCharacters(
+                              in: .whitespacesAndNewlines).isEmpty,
+                          childIDsVistos.insert(childID).inserted
                     else { continue }
                     var childRecord = TapoDeviceRecord(
                         id: "\(record.id)#\(childID)",
@@ -914,9 +922,21 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             records[record.id] = record
             var devices = [providerDevice(from: record)]
             if case .array(let children) = state["children"] ?? .null {
+                // Igual que en SMART: id declarado vacío no cae al
+                // índice y un duplicado (declarado «1» y el
+                // siguiente sin id en el índice 1) no comparte
+                // registro con otra toma; gana el primero.
+                var childIDsVistos: Set<String> = []
                 for (index, childValue) in children.enumerated() {
                     guard case .object(let child) = childValue else { continue }
+                    if let declarado = child["id"]?.stringValue,
+                       declarado.trimmingCharacters(
+                           in: .whitespacesAndNewlines).isEmpty {
+                        continue
+                    }
                     let childID = child["id"]?.stringValue ?? "\(index)"
+                    guard childIDsVistos.insert(childID).inserted
+                    else { continue }
                     let childRecord = TapoDeviceRecord(
                         id: "\(record.id)#\(childID)",
                         clouds: record.clouds,
