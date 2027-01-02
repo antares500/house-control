@@ -1730,12 +1730,18 @@ struct VistaFamiliaDispositivo: View {
                 }
             }
         }
-        if let sirena = perfil.sirena, let codigo = sirena.codigo {
+        if let sirena = perfil.sirena {
             seccion("Sirena") {
-                filaInterruptor(titulo: "Sirena",
-                                encendido: sirena.encendida) {
-                    pedir(.genericBool(code: codigo, value: $0),
-                          sensible: true)
+                if let codigo = sirena.codigo {
+                    filaInterruptor(titulo: "Sirena",
+                                    encendido: sirena.encendida) {
+                        pedir(.genericBool(code: codigo, value: $0),
+                              sensible: true)
+                    }
+                } else {
+                    // Declarada sin estado que conste: «sin
+                    // dato» en solo lectura, no interruptor.
+                    filaDato(titulo: "Sirena", valor: "sin dato")
                 }
             }
         }

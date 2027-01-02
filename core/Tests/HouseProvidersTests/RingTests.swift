@@ -291,12 +291,12 @@ final class RingTests: XCTestCase {
         let jardin = try XCTUnwrap(dispositivos.first { $0.id == "201" })
         XCTAssertTrue(jardin.capabilities.contains(
             .sensor(code: "wifi_rssi", value: nil, unit: "dBm")))
-        XCTAssertTrue(jardin.capabilities.contains(
-            .power(code: "ring_light", channel: nil, isOn: nil)))
+        XCTAssertTrue(jardin.capabilities.contains(.genericBool(
+            code: "ring_light", value: nil, writable: false)))
         XCTAssertTrue(jardin.capabilities.contains {
             if case .siren(let estado) = $0 {
                 return estado.encendida == nil
-                    && estado.codigo == "ring_siren"
+                    && estado.codigo == nil
             }
             return false
         })
@@ -567,6 +567,53 @@ final class RingTests: XCTestCase {
         XCTAssertTrue(urls.contains { $0.contains("/commands/v1/devices/401/device_rpc") })
         let rpc = transporte.peticiones.first { $0.url.contains("device_rpc") }
         XCTAssertTrue(rpc?.cuerpo.contains("unlock_door") == true)
+    }
+
+    /// Luz y sirena declaradas sin valor válido («sin dato» en
+    /// solo lectura) tampoco se escriben por la acción tipada:
+    /// se rechazan sin enviar ninguna petición.
+    func testLuzYSirenaSinDatoNoSeEscriben() async throws {
+        let listado = """
+        {"stickup_cams": [
+          {"id": 201, "description": "Jardín", "kind": "hp_cam_v1",
+           "led_status": "desconocido", "siren_status": {},
+           "settings": {"motion_detection_enabled": true}}
+        ]}
+        """
+        let transporte = TransporteFalso { [self] _, url in
+            switch true {
+            case url.contains("oauth.ring.com"):
+                return respuesta(200, tokenJSON(refresco: "refresco-1"))
+            case url.hasSuffix("/clients_api/ring_devices"):
+                return respuesta(200, listado)
+            default:
+                return respuesta(200, "{}")
+            }
+        }
+        let proveedor = hacerProveedor(transporte)
+        try await proveedor.login(
+            username: "persona@ejemplo.es", password: "secreta")
+        _ = try await proveedor.discoverDevices()
+        let antes = transporte.peticiones.count
+        do {
+            try await proveedor.perform(
+                .setPower(channel: nil, isOn: true), on: "201")
+            XCTFail("Luz sin dato no se escribe")
+        } catch let error as RingError {
+            guard case .accionNoDisponible = error else {
+                return XCTFail("Error inesperado: \(error)")
+            }
+        }
+        do {
+            try await proveedor.perform(
+                .genericBool(code: "ring_siren", value: true), on: "201")
+            XCTFail("Sirena sin dato no se escribe")
+        } catch let error as RingError {
+            guard case .accionNoDisponible = error else {
+                return XCTFail("Error inesperado: \(error)")
+            }
+        }
+        XCTAssertEqual(transporte.peticiones.count, antes)
     }
 
     func testAccionNoDeclaradaFallaEnEspanol() async throws {

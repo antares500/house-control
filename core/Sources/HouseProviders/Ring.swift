@@ -486,14 +486,20 @@ public actor RingProvider: DeviceProvider {
                     ?? raw["wifi_signal_strength"]?.numberValue,
                 unit: "dBm"))
         }
-        // Solo «on»/«off» declaran estado; cualquier otro valor
-        // declarado es sin dato y no se enseña como apagado, pero
-        // la luz declarada no desaparece del actual de la cámara.
+        // Solo «on»/«off» declaran estado escribible; cualquier
+        // otro valor declarado es «sin dato» en solo lectura: no
+        // se enseña como apagado, no desaparece y no se ofrece
+        // un interruptor que `perform` luego escriba igual.
         if raw["led_status"] != nil {
             let led = raw["led_status"]?.stringValue
-            capabilities.append(.power(
-                code: "ring_light", channel: nil,
-                isOn: led == "on" ? true : (led == "off" ? false : nil)))
+            if led == "on" || led == "off" {
+                capabilities.append(.power(
+                    code: "ring_light", channel: nil,
+                    isOn: led == "on"))
+            } else {
+                capabilities.append(.genericBool(
+                    code: "ring_light", value: nil, writable: false))
+            }
         }
         if raw["siren_status"] != nil {
             let siren = objectValue(raw["siren_status"])["seconds_remaining"]?.numberValue
@@ -506,10 +512,12 @@ public actor RingProvider: DeviceProvider {
             // está sonando; no es la duración configurada, así que
             // `duracionSegundos` queda sin declarar y no se inventa.
             // Sirena declarada sin segundos que consten: «sin
-            // dato», no apagada fingida ni fila desaparecida.
+            // dato» en solo lectura (sin código escribible), no
+            // apagada fingida ni fila desaparecida; la vista la
+            // enseña como dato y `perform` la rechaza.
             capabilities.append(.siren(SirenState(
                 code: "ring_siren", encendida: siren.map { $0 > 0 },
-                codigo: "ring_siren"
+                codigo: siren == nil ? nil : "ring_siren"
             )))
         }
         if settings["motion_detection_enabled"] != nil, !isVideoFamily {
@@ -937,7 +945,11 @@ public actor RingProvider: DeviceProvider {
         let settings = objectValue(record.raw["settings"])
         switch action {
         case .setPower(_, let isOn):
-            guard record.raw["led_status"] != nil else {
+            // Solo se escribe lo declarado «on»/«off»: un
+            // `led_status` presente con otro valor consta «sin
+            // dato» en solo lectura y aquí se rechaza sin enviar.
+            let led = record.raw["led_status"]?.stringValue
+            guard led == "on" || led == "off" else {
                 throw RingError.accionNoDisponible("este dispositivo no declara luz")
             }
             _ = try await query(
@@ -945,7 +957,9 @@ public actor RingProvider: DeviceProvider {
                 path: "/clients_api/doorbots/\(record.id)/floodlight_light_\(isOn ? "on" : "off")"
             )
         case .genericBool(let code, let value) where code == "ring_siren":
-            guard record.raw["siren_status"] != nil else {
+            // Sin `seconds_remaining` numérico la sirena consta
+            // «sin dato» en solo lectura: se rechaza sin enviar.
+            guard objectValue(record.raw["siren_status"])["seconds_remaining"]?.numberValue != nil else {
                 throw RingError.accionNoDisponible("este dispositivo no declara sirena")
             }
             let path = value
