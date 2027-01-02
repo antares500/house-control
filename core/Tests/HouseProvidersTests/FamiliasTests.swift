@@ -938,4 +938,37 @@ extension FamiliasTests {
                        "2:5:fan-level")
         XCTAssertTrue(aire.genericos.isEmpty)
     }
+
+    /// Intervalos de apertura desde muestras normalizadas
+    /// (0 = abierta, 1 = cerrada): si la primera ya viene
+    /// abierta su apertura es nil (venía abierta, sin fingir
+    /// hora), y sin muestra de cierre el cierre es nil.
+    func testIntervalosAperturaPrimeraMuestraAbierta() {
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        func muestra(_ minutos: Double, _ valor: Double)
+            -> HistorySample {
+            HistorySample(
+                date: t0.addingTimeInterval(minutos * 60),
+                value: valor)
+        }
+        // Venía abierta, cierra, abre y sigue abierta.
+        let intervalos = IntervaloApertura.intervalos(desde: [
+            muestra(0, 0), muestra(10, 0), muestra(20, 1),
+            muestra(30, 1), muestra(40, 0),
+        ])
+        XCTAssertEqual(intervalos.count, 2)
+        XCTAssertNil(intervalos[0].apertura)
+        XCTAssertEqual(intervalos[0].cierre,
+                       t0.addingTimeInterval(20 * 60))
+        XCTAssertEqual(intervalos[1].apertura,
+                       t0.addingTimeInterval(40 * 60))
+        XCTAssertNil(intervalos[1].cierre)
+        // Cerrada todo el rato: ningún intervalo. Un valor que
+        // no es 0/1 no es un estado y no abre nada.
+        XCTAssertTrue(IntervaloApertura.intervalos(desde: [
+            muestra(0, 1), muestra(10, 2), muestra(20, 1),
+        ]).isEmpty)
+        XCTAssertTrue(
+            IntervaloApertura.intervalos(desde: []).isEmpty)
+    }
 }

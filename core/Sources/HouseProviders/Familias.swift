@@ -160,6 +160,66 @@ public enum ContactoPuertaVentana {
     }
 }
 
+/// Intervalo apertura–cierre de un contacto de puerta/ventana,
+/// emparejado desde muestras ya normalizadas a la forma común:
+/// 0 = abierta, 1 = cerrada (la polaridad de cada marca la
+/// resuelve `ContactoPuertaVentana` antes de llegar aquí).
+/// Si la primera muestra ya viene abierta, la apertura es nil:
+/// venía abierta de antes y no se finge una hora de apertura.
+/// Sin muestra de cierre, el cierre es nil: sigue abierta o no
+/// consta, y no se finge el cierre.
+public struct IntervaloApertura: Equatable, Sendable {
+    public let apertura: Date?
+    public let cierre: Date?
+
+    public init(apertura: Date?, cierre: Date?) {
+        self.apertura = apertura
+        self.cierre = cierre
+    }
+
+    /// Empareja las muestras en intervalos. Solo 0 y 1 son
+    /// estados; cualquier otro valor se descarta sin cambiar el
+    /// estado. Muestras repetidas en el mismo estado no abren
+    /// ni cierran nada nuevo.
+    public static func intervalos(
+        desde muestras: [HistorySample]
+    ) -> [IntervaloApertura] {
+        var resultado: [IntervaloApertura] = []
+        var apertura: Date?
+        var abierta = false
+        var primera = true
+        for muestra in muestras.sorted(by: { $0.date < $1.date }) {
+            guard muestra.value == 0 || muestra.value == 1 else {
+                continue
+            }
+            let esAbierta = muestra.value == 0
+            if primera {
+                primera = false
+                if esAbierta {
+                    // Ya venía abierta: apertura sin dato.
+                    abierta = true
+                    apertura = nil
+                }
+                continue
+            }
+            if esAbierta, !abierta {
+                abierta = true
+                apertura = muestra.date
+            } else if !esAbierta, abierta {
+                abierta = false
+                resultado.append(IntervaloApertura(
+                    apertura: apertura, cierre: muestra.date))
+                apertura = nil
+            }
+        }
+        if abierta {
+            resultado.append(IntervaloApertura(
+                apertura: apertura, cierre: nil))
+        }
+        return resultado
+    }
+}
+
 extension ProviderDevice {
     /// Familia canónica deducida de categoría, modelo, códigos y
     /// capacidades. El orden importa: lo específico (mirilla, caldera,
