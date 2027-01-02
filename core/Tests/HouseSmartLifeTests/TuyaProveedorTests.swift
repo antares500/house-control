@@ -386,4 +386,92 @@ final class TuyaProveedorTests: XCTestCase {
             return false
         })
     }
+
+    /// Interruptor de enchufe/regleta declarado de solo lectura en
+    /// la especificación: se enseña como dato «Encendido» y no se
+    /// ofrece ni se escribe como control, aunque el código sea
+    /// semántico conocido. Sin especificación (proyecto cloud) se
+    /// sigue ofreciendo y escribiendo como hasta ahora.
+    func testInterruptorEnchufeSoloLecturaDeclarada() throws {
+        let listado: [[String: Any]] = [[
+            "id": "regleta-1", "name": "Regleta", "category": "pc",
+            "online": true,
+            "status": [punto("switch_1", true),
+                       punto("switch_2", false)],
+        ]]
+        let soloLectura = [
+            ProviderFunctionDescriptor(
+                code: "switch_1", type: .boolean, writable: false),
+            ProviderFunctionDescriptor(
+                code: "switch_2", type: .boolean, writable: true),
+        ]
+        let dispositivos = ProveedorTuya.dispositivos(
+            desde: listado, estados: [:],
+            descriptores: ["regleta-1": soloLectura])
+        // Un solo canal escribible: no nace hijo accionable del
+        // canal de solo lectura ni se duplica el escribible.
+        XCTAssertEqual(dispositivos.count, 1)
+        let regleta = dispositivos[0]
+        XCTAssertTrue(regleta.capabilities.contains {
+            if case .genericBool(let codigo, let valor, let esc) = $0 {
+                return codigo == "switch_1" && valor == true && !esc
+            }
+            return false
+        })
+        XCTAssertTrue(regleta.capabilities.contains {
+            if case .power(let codigo, let canal, let encendido) = $0 {
+                return codigo == "switch_2" && canal == 2
+                    && encendido == false
+            }
+            return false
+        })
+        XCTAssertFalse(regleta.capabilities.contains {
+            if case .power(let codigo, _, _) = $0 {
+                return codigo == "switch_1"
+            }
+            return false
+        })
+
+        let codigos: Set<String> = ["switch_1", "switch_2"]
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .setPower(channel: 1, isOn: false),
+            codigoCanal: nil, codigos: codigos,
+            descriptores: soloLectura))
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .setPower(channel: nil, isOn: false),
+            codigoCanal: "switch_1", codigos: codigos,
+            descriptores: soloLectura))
+        // El canal escribible y el genérico sin especificación
+        // siguen escribiendo.
+        XCTAssertNoThrow(try ProveedorTuya.comandos(
+            accion: .setPower(channel: 2, isOn: true),
+            codigoCanal: nil, codigos: codigos,
+            descriptores: soloLectura))
+        XCTAssertNoThrow(try ProveedorTuya.comandos(
+            accion: .setPower(channel: 1, isOn: false),
+            codigoCanal: nil, codigos: codigos))
+
+        // Enchufe simple con `switch` de solo lectura: dato, no
+        // capacidad de encendido.
+        let enchufe = ProveedorTuya.dispositivos(
+            desde: [[
+                "id": "enchufe-1", "name": "Enchufe",
+                "category": "cz", "online": true,
+                "status": [punto("switch", true)],
+            ]], estados: [:],
+            descriptores: ["enchufe-1": [
+                ProviderFunctionDescriptor(
+                    code: "switch", type: .boolean, writable: false),
+            ]])[0]
+        XCTAssertTrue(enchufe.capabilities.contains {
+            if case .genericBool(let codigo, let valor, let esc) = $0 {
+                return codigo == "switch" && valor == true && !esc
+            }
+            return false
+        })
+        XCTAssertFalse(enchufe.capabilities.contains {
+            if case .power = $0 { return true }
+            return false
+        })
+    }
 }

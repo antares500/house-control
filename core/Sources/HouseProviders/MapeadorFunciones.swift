@@ -150,7 +150,19 @@ public enum ProviderCapabilityMapper {
 
             switch code {
             case "switch", "switch_led", "switch_power":
-                result.append(.power(code: code, channel: nil, isOn: bool))
+                // Interruptor declarado de solo lectura en la
+                // especificación (enchufe/regleta que solo informa):
+                // dato legible, no un encendido accionable. La
+                // capacidad `power` no lleva escribible y la vista
+                // lo ofrecería como interruptor que escribe contra
+                // lo declarado.
+                if descriptor.writable {
+                    result.append(.power(
+                        code: code, channel: nil, isOn: bool))
+                } else {
+                    result.append(.genericBool(
+                        code: code, value: bool, writable: false))
+                }
             case "bright_value", "bright_value_v2", "brightness":
                 // Sin rango declarado no se impone 0...100: queda
                 // genérico sin deslizador, dato legible tal cual.
@@ -397,7 +409,16 @@ public enum ProviderCapabilityMapper {
                 )))
             default:
                 if let channel = channelNumber(in: code) {
-                    result.append(.power(code: code, channel: channel, isOn: bool))
+                    // Canal de regleta declarado de solo lectura:
+                    // como el interruptor simple, dato y no control;
+                    // tampoco nace hijo de canal accionable.
+                    if descriptor.writable {
+                        result.append(.power(
+                            code: code, channel: channel, isOn: bool))
+                    } else {
+                        result.append(.genericBool(
+                            code: code, value: bool, writable: false))
+                    }
                 } else {
                     result.append(genericCapability(for: descriptor))
                 }

@@ -2817,6 +2817,10 @@ struct VistaFamiliaDispositivoMac: View {
         case "decibel_sensitivity":
             return "Sensibilidad de detección de sonido"
         case "relay_status": return "Al volver la corriente"
+        // Interruptor de enchufe/regleta declarado de solo lectura:
+        // se enseña como dato «Encendido» sí/no, sin código crudo.
+        case "switch", "switch_led", "switch_power":
+            return "Encendido"
         case "deltaEnergy":
             return "Consumo del periodo informado"
         case "lens_mask": return "Tapa física de la lente"
@@ -2901,6 +2905,12 @@ struct VistaFamiliaDispositivoMac: View {
         }
         if esCuentaAtras(texto) {
             return tituloCuentaAtras(texto)
+        }
+        if texto.hasPrefix("switch_") {
+            let sufijo = texto.dropFirst("switch_".count)
+            if !sufijo.isEmpty, sufijo.allSatisfy(\.isNumber) {
+                return "Encendido · canal \(sufijo)"
+            }
         }
         texto = texto.replacingOccurrences(of: "-", with: " ")
             .replacingOccurrences(of: "_", with: " ")

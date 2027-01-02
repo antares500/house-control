@@ -841,14 +841,27 @@ public final class ProveedorTuya: DeviceProvider {
             } else if let canal {
                 codigo = primero(["switch_\(canal)"])
             } else {
-                codigo = primero([
+                // Primer alias presente que no conste de solo
+                // lectura: un alias que solo informa no tapa a otro
+                // escribible del mismo dispositivo.
+                let candidatos = [
                     "switch_led", "switch", "switch_power", "switch_1",
                     "power",
-                ])
+                ]
+                codigo = candidatos.first {
+                    codigos.contains($0) && !declaradoSoloLectura($0)
+                } ?? primero(candidatos)
             }
             guard let codigo else {
                 throw ErrorProveedorTuya.accionNoDisponible(
                     "no declara interruptor")
+            }
+            // Declarado de solo lectura en la especificación no se
+            // escribe, aunque el código sea semántico conocido; sin
+            // especificación se sigue escribiendo como hasta ahora.
+            guard !declaradoSoloLectura(codigo) else {
+                throw ErrorProveedorTuya.accionNoDisponible(
+                    "no declara interruptor escribible")
             }
             return [comando(codigo, encendido)]
         case .setBrightness(let valor):
