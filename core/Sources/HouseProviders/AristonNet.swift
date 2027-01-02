@@ -213,6 +213,14 @@ struct AristonPlant: Sendable {
     var estado: [String: JSONValue] = [:]
     var dispositivos: [ProviderDevice] = []
     var leidaEl: Date?
+    /// Modo de planta que tenía al apagarla desde el interruptor de
+    /// encendido, para volver a él al encender en la misma sesión:
+    /// «encendido» no es un modo de la planta (verano, invierno,
+    /// vacaciones… lo son) y forzar invierno al volver pisaría el
+    /// modo elegido. Solo memoria: tras reiniciar no consta y
+    /// encender una planta ya apagada va a invierno, dicho en la
+    /// interfaz.
+    var modoAntesDeApagar: Int?
 }
 
 /// Sesión Ariston persistible en el llavero por la app.
@@ -295,6 +303,13 @@ public actor AristonNetProvider: DeviceProvider {
             guard let gw = raw["gw"]?.texto, !gw.isEmpty else { continue }
             if found.contains(where: { $0.gw == gw }) { continue }
             found.append(Self.makePlant(raw: raw, gw: gw))
+        }
+        // El modo anterior al apagado sobrevive al redescubrimiento
+        // de la misma planta; una planta que ya no está lo pierde.
+        for index in found.indices {
+            found[index].modoAntesDeApagar = plants.first {
+                $0.gw == found[index].gw
+            }?.modoAntesDeApagar
         }
         plants = found
         lastDiscoveryAt = clock.now()
@@ -652,6 +667,7 @@ public actor AristonNetProvider: DeviceProvider {
             plant.items["\(id):\(zone)"]
         }
         var capabilities: [Capability] = []
+        var encendidoEsModoDePlanta = false
         if let mode = item("PlantMode") {
             let options = mode["options"]?.arreglo?.compactMap(\.numero).map { Int($0) } ?? []
             let names = options.isEmpty
@@ -659,14 +675,38 @@ public actor AristonNetProvider: DeviceProvider {
                 : options.compactMap { code in
                     Self.plantModes.first { $0.codigo == code }?.nombre
                 }
+            let codigoActual = mode["value"]?.numero.map { Int($0) }
             capabilities.append(.genericEnum(
                 code: "PlantMode",
-                value: mode["value"]?.numero.flatMap { value in
-                    Self.plantModes.first { $0.codigo == Int(value) }?.nombre
+                value: codigoActual.flatMap { codigo in
+                    Self.plantModes.first { $0.codigo == codigo }?.nombre
                 },
                 values: names,
                 writable: true
             ))
+            // Encendido de la planta sobre la misma escritura de
+            // PlantMode ya constatada, sin payload nuevo. Solo si
+            // el modo actual es conocido (un código desconocido no
+            // se traduce a encendido/apagado a ciegas) y las
+            // opciones declaradas, si vienen, admiten «apagado» y
+            // algún modo de encendido; si no, queda el selector de
+            // modo y no un interruptor que fallaría siempre.
+            if let codigoActual,
+               Self.plantModes.contains(where: { $0.codigo == codigoActual }),
+               options.isEmpty
+                   || (options.contains(5)
+                       && options.contains { codigo in
+                           codigo != 5
+                               && Self.plantModes.contains {
+                                   $0.codigo == codigo
+                               }
+                       }) {
+                encendidoEsModoDePlanta = true
+                capabilities.append(.power(
+                    code: "PlantMode", channel: nil,
+                    isOn: codigoActual != 5
+                ))
+            }
         }
         if hasDhw(features: plant.features), let dhw = item("DhwTemp") {
             // Sin genérico duplicado: la consigna ya va en el
@@ -704,6 +744,12 @@ public actor AristonNetProvider: DeviceProvider {
         // dos «Temperatura» sin decir cuál es el acumulador y cuál la
         // exterior (el perfil unificado no conserva el código).
         var titulos: [String: JSONValue] = [:]
+        if encendidoEsModoDePlanta {
+            // La vista lo usa para confirmar en ambos sentidos y
+            // explicar que encender vuelve a un modo, no a un
+            // encendido eléctrico del equipo.
+            titulos["encendidoEsModoDePlanta"] = .bool(true)
+        }
         if hasDhw(features: plant.features), item("DhwTemp") != nil {
             titulos["temperaturaActualTitulo"] =
                 .string("Agua caliente (acumulador)")
@@ -716,9 +762,8 @@ public actor AristonNetProvider: DeviceProvider {
             plant, capabilities: capabilities, rawExtra: titulos)]
 
         for zone in zones {
-            let comfort = item("ZoneComfortTemp", zone)
-            let desired = item("ZoneDesiredTemp", zone)
-            let target = comfort ?? desired
+            let target = Self.zoneTargetItemID(plant, zone: zone)
+                .flatMap { item($0, zone) }
             var zoneCapabilities: [Capability] = []
             if target != nil || item("ZoneMeasuredTemp", zone) != nil {
                 let modeValue = item("ZoneMode", zone)?["value"]?.numero.map { Int($0) }
@@ -951,6 +996,24 @@ public actor AristonNetProvider: DeviceProvider {
         return raw
     }
 
+    /// Item de consigna de zona que se enseña y se escribe: el
+    /// mismo en lectura y escritura. Confort con valor manda;
+    /// si no trae valor y la deseada sí, manda la deseada (antes
+    /// se enseñaba la deseada y al escribir se exigía confort,
+    /// así que esa consigna fallaba siempre); sin valor en
+    /// ninguna, confort si existe, por su rango declarado.
+    private static func zoneTargetItemID(
+        _ plant: AristonPlant, zone: Int
+    ) -> String? {
+        let comfort = plant.items["ZoneComfortTemp:\(zone)"]
+        let desired = plant.items["ZoneDesiredTemp:\(zone)"]
+        if comfort?["value"]?.numero != nil { return "ZoneComfortTemp" }
+        if desired?["value"]?.numero != nil { return "ZoneDesiredTemp" }
+        if comfort != nil { return "ZoneComfortTemp" }
+        if desired != nil { return "ZoneDesiredTemp" }
+        return nil
+    }
+
     private static func range(_ item: [String: JSONValue]) -> ClosedRange<Double>? {
         guard let min = item["min"]?.numero, let max = item["max"]?.numero, min < max else {
             return nil
@@ -984,6 +1047,22 @@ public actor AristonNetProvider: DeviceProvider {
 
     // MARK: - Acciones GALEVO
 
+    private func registrarValorEscrito(
+        gw: String, id: String, zone: Int, value: Double
+    ) {
+        guard let index = plants.firstIndex(where: { $0.gw == gw }),
+              var item = plants[index].items["\(id):\(zone)"]
+        else { return }
+        item["value"] = .number(value)
+        plants[index].items["\(id):\(zone)"] = item
+    }
+
+    private func registrarModoAntesDeApagar(gw: String, codigo: Int?) {
+        guard let index = plants.firstIndex(where: { $0.gw == gw })
+        else { return }
+        plants[index].modoAntesDeApagar = codigo
+    }
+
     private func performGalevo(
         _ action: DeviceAction, plant: AristonPlant, zone: Int?
     ) async throws {
@@ -1001,6 +1080,13 @@ public actor AristonNetProvider: DeviceProvider {
                     "features": .object(plant.features),
                 ])
             )
+            // La nube aceptó la escritura: la caché pasa a decir
+            // ese valor, para que la siguiente acción (p. ej.
+            // encender tras apagar) no decida sobre el modo viejo
+            // ni gaste otra petición contra el bloqueo 429. El
+            // refresco espaciado sigue mandando al releer.
+            registrarValorEscrito(
+                gw: plant.gw, id: id, zone: zone, value: value)
         }
 
         switch action {
@@ -1010,12 +1096,62 @@ public actor AristonNetProvider: DeviceProvider {
                 throw AristonNetError.accionNoDisponible("modo de planta «\(mode)»")
             }
             try await setItem(id: "PlantMode", zone: 0, value: Double(code))
+            // Modo elegido a mano: ya no consta un «antes de
+            // apagar» del interruptor que restaurar.
+            registrarModoAntesDeApagar(gw: plant.gw, codigo: nil)
         case .genericEnum(let code, let value) where code == "PlantMode" && zone == nil:
             try await performGalevo(.setThermostatMode(value), plant: plant, zone: nil)
         case .setPower(_, let isOn) where zone == nil:
-            try await performGalevo(
-                .setThermostatMode(isOn ? "invierno" : "apagado"), plant: plant, zone: nil
-            )
+            // Encendido de planta = modo PlantMode, misma
+            // escritura ya constatada. Apagar guarda el modo que
+            // había para volver a él en esta sesión; encender una
+            // planta que ya estaba apagada va a invierno, y solo
+            // si las opciones declaradas lo admiten: si no, se
+            // dice y se elige el modo en su selector, sin mandar
+            // un código que la planta no declara.
+            guard let modeItem = plant.items["PlantMode:0"],
+                  let codigoActual = modeItem["value"]?.numero.map({ Int($0) }),
+                  Self.plantModes.contains(where: { $0.codigo == codigoActual })
+            else {
+                throw AristonNetError.accionNoDisponible(
+                    "encendido de la planta sin modo conocido")
+            }
+            if isOn == (codigoActual != 5) {
+                return // Ya está así: ni petición ni cambio de modo.
+            }
+            let options = modeItem["options"]?.arreglo?
+                .compactMap(\.numero).map { Int($0) } ?? []
+            if isOn {
+                let candidatos = [plant.modoAntesDeApagar, 1]
+                    .compactMap { $0 }
+                    .filter { codigo in
+                        codigo != 5
+                            && Self.plantModes.contains {
+                                $0.codigo == codigo
+                            }
+                            && (options.isEmpty
+                                || options.contains(codigo))
+                    }
+                guard let destino = candidatos.first else {
+                    throw AristonNetError.accionNoDisponible(
+                        "encender no está entre los modos que declara "
+                            + "la planta; elige el modo en «Modo de la "
+                            + "instalación»")
+                }
+                try await setItem(
+                    id: "PlantMode", zone: 0, value: Double(destino))
+                registrarModoAntesDeApagar(gw: plant.gw, codigo: nil)
+            } else {
+                guard options.isEmpty || options.contains(5) else {
+                    throw AristonNetError.accionNoDisponible(
+                        "apagar no está entre los modos que declara "
+                            + "la planta; elige el modo en «Modo de la "
+                            + "instalación»")
+                }
+                try await setItem(id: "PlantMode", zone: 0, value: 5)
+                registrarModoAntesDeApagar(
+                    gw: plant.gw, codigo: codigoActual)
+            }
         case .setThermostatTarget(let target) where zone == nil:
             guard Self.hasDhw(features: plant.features),
                   plant.items["DhwTemp:0"] != nil else {
@@ -1025,10 +1161,14 @@ public actor AristonNetProvider: DeviceProvider {
         case .genericNumber(let code, let value) where code == "DhwTemp" && zone == nil:
             try await performGalevo(.setThermostatTarget(value), plant: plant, zone: nil)
         case .setThermostatTarget(let target):
-            guard let zone, plant.items["ZoneComfortTemp:\(zone)"] != nil else {
+            // Se escribe en el item cuya consigna se enseña
+            // (confort o deseada, el mismo criterio en lectura).
+            guard let zone,
+                  let itemID = Self.zoneTargetItemID(plant, zone: zone)
+            else {
                 throw AristonNetError.accionNoDisponible("consigna de la zona")
             }
-            try await setItem(id: "ZoneComfortTemp", zone: zone, value: target)
+            try await setItem(id: itemID, zone: zone, value: target)
         case .setThermostatMode(let mode):
             guard let zone,
                   let code = Self.zoneModes.first(where: { $0.nombre == mode })?.codigo,

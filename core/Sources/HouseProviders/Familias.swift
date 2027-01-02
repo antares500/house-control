@@ -114,12 +114,25 @@ extension ProviderDevice {
         func contiene(_ palabras: [String]) -> Bool {
             palabras.contains { pista.contains($0) }
         }
+        // Toda planta Ariston NET es clima/agua caliente (caldera,
+        // aerotermia, híbrida o termo), la llame como la llame el
+        // usuario: la familia caldera es la especificación 4HEAT
+        // y en ella la consigna de ACS sin rango declarado dejaría
+        // de poder ajustarse; sin esto, además, una planta GALEVO
+        // sin ACS caería a «interruptor» por su encendido y un
+        // termo sin estado leído también, que es familia falsa.
+        if provider == .aristonNet {
+            return .clima
+        }
         if contiene(["doorbell", "doorbot", "mirilla", "timbre", "chime",
                      "doorviewer", "peephole"]) {
             return .mirilla
         }
-        if provider == .fourHeat || contiene(["caldera", "boiler", "pellet",
-                                              "stove", "estufa"]) {
+        if provider == .fourHeat {
+            return .caldera
+        }
+        if contiene(["caldera", "boiler", "pellet",
+                     "stove", "estufa"]) {
             return .caldera
         }
         if contiene(["vacuum", "aspirador", "roborock", "robot"]) {
@@ -618,6 +631,13 @@ public struct PerfilDispositivo: Equatable, Sendable {
             estado.potenciaEscribible = potenciaEscribible
             estado.alarma = alarmaCaldera
             estado.alarmaTexto = alarmaTextoCaldera
+            // Sin mapa confirmado (4HEAT lo declara en `raw`): la
+            // sección Caldera y la fila del listado avisan de la solo
+            // lectura en vez de enseñar valores crudos como si se
+            // pudieran manejar. Solo si la cuenta lo declara falso;
+            // sin la clave no se afirma nada.
+            estado.sinMapaConfirmado =
+                dispositivo.raw["conFilemap"]?.boolValue == false
             estado.circuitos = circuitos
             estado.medidasTecnicas = sensores.map {
                 MedidaTecnicaCaldera(codigo: $0.0, valor: $0.1,

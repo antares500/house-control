@@ -170,6 +170,13 @@ struct VistaFamiliaDispositivoMac: View {
             ?? "Temperatura"
     }
 
+    /// Planta Ariston GALEVO: su interruptor de encendido es el
+    /// modo de la instalación (apagado frente a verano, invierno,
+    /// vacaciones…), declarado por el proveedor en `raw`.
+    private var esModoDePlanta: Bool {
+        dispositivo.raw["encendidoEsModoDePlanta"] == .bool(true)
+    }
+
     /// Cuándo se leyeron estos datos de la cuenta, si el proveedor
     /// lo declara (`leidaEl`): es la hora de lectura, no la de la
     /// medición, y evita presentar como «ahora» un dato espaciado
@@ -601,6 +608,10 @@ struct VistaFamiliaDispositivoMac: View {
 
     @ViewBuilder private var encendido: some View {
         if !perfil.canales.isEmpty {
+            // Planta Ariston GALEVO: el interruptor es su modo
+            // (apagado frente a verano/invierno/vacaciones…), no
+            // un encendido eléctrico. Confirma en ambos sentidos
+            // y se explica a qué modo vuelve al encender.
             seccion("Encendido") {
                 ForEach(Array(perfil.canales.enumerated()), id: \.offset) {
                     _, canal in
@@ -609,8 +620,20 @@ struct VistaFamiliaDispositivoMac: View {
                         encendido: canal.encendido
                     ) { valor in
                         pedir(.setPower(channel: canal.canal, isOn: valor),
-                              sensible: perfil.familia == .caldera && valor)
+                              sensible: esModoDePlanta
+                                  || (perfil.familia == .caldera && valor))
                     }
+                }
+                if esModoDePlanta {
+                    Text(verbatim: "Apagar pone la instalación en «apagado». "
+                            + "Al encender desde aquí vuelve al modo "
+                            + "que tenía al apagarla en esta sesión; "
+                            + "si ya estaba apagada, enciende en "
+                            + "«invierno». El modo exacto (verano, "
+                            + "vacaciones…) se elige en «Modo de la "
+                            + "instalación», en Más controles.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(AspectoMac.textoSecundario)
                 }
             }
         }
@@ -1968,6 +1991,10 @@ struct VistaFamiliaDispositivoMac: View {
         // Boost del termo Ariston lleva el agua a la temperatura
         // máxima: confirma antes de enviarlo.
         if codigo == "boostOn" { return true }
+        // Cambiar el modo de la planta Ariston (a «apagado» o
+        // desde «apagado») afecta a calefacción y agua caliente
+        // de toda la instalación: confirma antes de enviarlo.
+        if codigo == "PlantMode" { return true }
 
         // Programar la cuenta atrás enciende o apaga el enchufe o la
         // luz al cumplirse: confirma como el resto de acciones que
