@@ -990,6 +990,28 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
         } else if let stateValue = state["state"]?.numberValue, record.parentID != nil {
             capabilities.append(.power(code: "state", channel: nil, isOn: stateValue != 0))
         }
+        // Encendido declarado sin valor válido (null, texto u otro
+        // tipo): los tres campos están en «consumidos» y antes
+        // desaparecían en silencio, sin fila ni «sin dato», aunque
+        // setPower seguía escribiendo. Quedan en solo lectura,
+        // como privacidad/detección de cámara; con valor válido
+        // manda la capacidad tipada y no se duplica. «state» solo
+        // es encendido en hijos, igual que arriba.
+        if state["device_on"] != nil
+            && state["device_on"]?.boolValue == nil {
+            capabilities.append(.genericBool(
+                code: "device_on", value: nil, writable: false))
+        }
+        if state["relay_state"] != nil
+            && state["relay_state"]?.numberValue == nil {
+            capabilities.append(.genericBool(
+                code: "relay_state", value: nil, writable: false))
+        }
+        if record.parentID != nil, state["state"] != nil,
+           state["state"]?.numberValue == nil {
+            capabilities.append(.genericBool(
+                code: "state", value: nil, writable: false))
+        }
         if let brightness = state["brightness"]?.numberValue {
             capabilities.append(.brightness(
                 code: "brightness", range: 1...100, value: brightness
@@ -1210,6 +1232,14 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
         var params: [String: JSONValue] = [:]
         switch action {
         case .setPower(_, let isOn):
+            // Declarado sin booleano consta «sin dato» en solo
+            // lectura: no se escribe device_on por detrás. Sin
+            // declarar (estado aún sin leer) se sigue como antes.
+            if record.state["device_on"] != nil,
+               record.state["device_on"]?.boolValue == nil {
+                throw TapoError.accionNoDisponible(
+                    "device_on no declarado como booleano")
+            }
             params["device_on"] = .bool(isOn)
         case .setBrightness(let value):
             params["brightness"] = .number(min(max(value, 1), 100).rounded())
@@ -1286,6 +1316,20 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
         let inner: [String: JSONValue]
         switch action {
         case .setPower(_, let isOn):
+            // Igual que en SMART: relé declarado sin número (o
+            // «state» de hijo sin número) consta «sin dato» en
+            // solo lectura y no se escribe set_relay_state.
+            if record.state["relay_state"] != nil,
+               record.state["relay_state"]?.numberValue == nil {
+                throw TapoError.accionNoDisponible(
+                    "relay_state no declarado como número")
+            }
+            if record.parentID != nil,
+               record.state["state"] != nil,
+               record.state["state"]?.numberValue == nil {
+                throw TapoError.accionNoDisponible(
+                    "state no declarado como número")
+            }
             var relay: [String: JSONValue] = ["state": .number(isOn ? 1 : 0)]
             if let childID = record.childID {
                 relay["child_ids"] = .array([.string(childID)])

@@ -2864,6 +2864,9 @@ struct VistaFamiliaDispositivoMac: View {
             return "Grabación restante en la tarjeta"
         case "fault": return "Fallo declarado"
         case "ptz": return "Giro e inclinación"
+        // Encendido Tapo declarado sin valor válido: fila «sin
+        // dato» en solo lectura con su nombre, no el código crudo.
+        case "device_on", "relay_state": return "Encendido"
         // Genéricos Ring con nombre legible; el código enviado no
         // cambia (`ring_volume` ya sale como «Volumen» tipado).
         case "wifi_rssi": return "Señal wifi"

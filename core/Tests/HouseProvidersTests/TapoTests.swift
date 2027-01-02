@@ -525,6 +525,65 @@ final class TapoTests: XCTestCase {
         })
     }
 
+    /// Encendido declarado sin valor válido no desaparece ni se
+    /// escribe: SMART con `device_on` nulo e IOT con `relay_state`
+    /// de texto quedan «sin dato» en solo lectura y `setPower` se
+    /// rechaza sin enviar la escritura de ninguno de los dos.
+    func testEncendidoSinValorValidoNoSeEscribe() async throws {
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[{"deviceId":"enchufe-iot","alias":"Enchufe Kasa","deviceType":"IOT.SMARTPLUGSWITCH","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json("""
+                {"error_code":0,"result":{"total":1,"deviceList":[
+                  {"deviceId":"enchufe-smart","alias":"RW5jaHVmZQ==","deviceType":"SMART.TAPOPLUG","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if body.contains("passthrough") {
+                if body.contains("get_child_device_list")
+                    || body.contains("get_energy_usage") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{}}"}}"#)
+                }
+                if body.contains("get_sysinfo") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"system\":{\"get_sysinfo\":{\"relay_state\":\"on\",\"err_code\":0}}}"}}"#)
+                }
+                return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"device_on\":null,\"model\":\"P110\"}}"}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        _ = try await provider.discoverDevices()
+        let refreshed = try await provider.refresh(deviceIDs: [])
+        for (id, codigo) in [("enchufe-smart", "device_on"),
+                             ("enchufe-iot", "relay_state")] {
+            let enchufe = refreshed.first { $0.id == id }
+            XCTAssertTrue(enchufe?.capabilities.contains {
+                if case .genericBool(let code, let value, let writable) = $0 {
+                    return code == codigo && value == nil && !writable
+                }
+                return false
+            } ?? false, "\(id) debe constar sin dato")
+            XCTAssertFalse(enchufe?.capabilities.contains {
+                if case .power = $0 { return true }
+                return false
+            } ?? true, "\(id) no debe ofrecer interruptor")
+            do {
+                try await provider.perform(
+                    .setPower(channel: nil, isOn: true), on: id)
+                XCTFail("Debía rechazar setPower en \(id)")
+            } catch TapoError.accionNoDisponible {
+                // Esperado: «sin dato» en solo lectura.
+            }
+        }
+        XCTAssertFalse(transport.requests.contains {
+            $0.body.contains("set_device_info")
+                || $0.body.contains("set_relay_state")
+        })
+    }
+
     /// Los genéricos SMART constan en solo lectura y el proveedor
     /// no los escribe: una acción genérica con cualquier código se
     /// rechaza sin enviar set_device_info, en vez de escribir un
