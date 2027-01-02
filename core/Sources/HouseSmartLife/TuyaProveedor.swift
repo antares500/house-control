@@ -33,6 +33,9 @@ public enum ErrorProveedorTuya: Error, Equatable, LocalizedError, Sendable {
     /// Nombre anterior, conservado por compatibilidad; ya no se lanza.
     case necesitaQR
     case dispositivoNoEncontrado(String)
+    /// La cuenta no devolvió estado para ese dispositivo al
+    /// refrescar: el último dato conocido no es una lectura actual.
+    case sinLectura(String)
     case accionNoDisponible(String)
 
     public var errorDescription: String? {
@@ -42,6 +45,10 @@ public enum ErrorProveedorTuya: Error, Equatable, LocalizedError, Sendable {
                 + "Smart Life o Tuya Smart, en su pantalla."
         case .dispositivoNoEncontrado(let id):
             return "No se encuentra el dispositivo \(id) en tu cuenta Tuya."
+        case .sinLectura(let id):
+            return "Tuya no ha devuelto el estado de \(id) al "
+                + "refrescar; el último dato conocido no se da "
+                + "por actual."
         case .accionNoDisponible(let detalle):
             return "Esa acción no está disponible en este dispositivo "
                 + "Tuya: \(detalle)."
@@ -107,6 +114,16 @@ public final class ProveedorTuya: DeviceProvider {
         // Los hijos de canal se refrescan desde su padre.
         let padres = Array(Set(deviceIDs.map { Self.padreDeCanal($0).padre }))
         let estados = try await nube.status(of: padres)
+        // `status` omite en silencio los ids que la cuenta no
+        // devuelve: sin esta comprobación el refresco reconstruía
+        // el dispositivo desde el listado guardado y lo daba por
+        // leído ahora, con su valor viejo como actual. Sin lectura
+        // no hay refresco que dar por bueno, y el listado guardado
+        // no se toca.
+        if let sinLeer = Self.padresSinLectura(
+            pedidos: padres, estados: estados).first {
+            throw ErrorProveedorTuya.sinLectura(sinLeer)
+        }
         var listado = ultimoListado
         for indice in listado.indices {
             guard let id = listado[indice]["id"] as? String,
@@ -127,6 +144,13 @@ public final class ProveedorTuya: DeviceProvider {
         // registrarlo con la hora actual fingiría una muestra que
         // la cuenta no ha dado ahora (también en presencia).
         registrarMuestras(Self.soloLeidos(todos, estados: estados))
+        // Lo pedido que ya no está en el listado (o un hijo de
+        // canal que ya no existe) no vuelve como éxito vacío.
+        let presentes = Set(todos.map(\.id))
+        if let ausente = deviceIDs.first(
+            where: { !presentes.contains($0) }) {
+            throw ErrorProveedorTuya.dispositivoNoEncontrado(ausente)
+        }
         let pedidos = Set(deviceIDs)
         return todos.filter { pedidos.contains($0.id) }
     }
@@ -240,6 +264,15 @@ public final class ProveedorTuya: DeviceProvider {
         dispositivos.filter {
             estados[padreDeCanal($0.id).padre] != nil
         }
+    }
+
+    /// Padres pedidos cuyo estado no vino en la respuesta, o vino
+    /// sin ningún punto: no hubo lectura de ese dispositivo.
+    static func padresSinLectura(
+        pedidos: [String],
+        estados: [String: [[String: Any]]]
+    ) -> [String] {
+        pedidos.filter { estados[$0]?.isEmpty != false }
     }
 
     /// Registra en memoria las muestras de energía y sensor de este

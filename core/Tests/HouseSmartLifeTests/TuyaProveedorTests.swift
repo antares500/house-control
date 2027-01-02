@@ -776,6 +776,26 @@ final class TuyaProveedorTests: XCTestCase {
             todos, estados: [:]).isEmpty)
     }
 
+    /// Refresco sin lectura: si la cuenta no devuelve el estado
+    /// de un padre pedido (o lo devuelve sin puntos), no hay
+    /// lectura que dar por buena; el valor guardado no se
+    /// presenta como actual.
+    func testRefrescoSinLecturaNoEsExito() {
+        let estados: [String: [[String: Any]]] = [
+            "enchufe-1": [punto("switch_1", true)],
+            "regleta-1": [],
+        ]
+        XCTAssertEqual(
+            ProveedorTuya.padresSinLectura(
+                pedidos: ["enchufe-1", "regleta-1", "camara-1"],
+                estados: estados),
+            ["regleta-1", "camara-1"])
+        XCTAssertTrue(ProveedorTuya.padresSinLectura(
+            pedidos: ["enchufe-1"], estados: estados).isEmpty)
+        XCTAssertTrue(ProveedorTuya.padresSinLectura(
+            pedidos: [], estados: [:]).isEmpty)
+    }
+
     /// Grabación y patrulla declaradas como enumerado no son un
     /// interruptor: se ofrecen con los valores declarados y
     /// escribir un booleano en ese punto se rechaza. Otro tipo no
