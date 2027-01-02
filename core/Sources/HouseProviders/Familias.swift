@@ -537,8 +537,10 @@ public struct PerfilDispositivo: Equatable, Sendable {
         var temperatura: (Double?, String?)?
         var humedad: Double?
         var humedadDeclarada = false
+        var humedadCodigo: String?
         var bateria: Double?
         var bateriaDeclarada = false
+        var bateriaCodigo: String?
         var camara: (Bool?, Bool?, Bool?, Bool?, Bool)?
         var controlCamara: CameraControlState?
         var mirilla: DoorViewerState?
@@ -638,11 +640,45 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 } else {
                     sensores.append((codigo, valor, unidad))
                 }
-            case .humidity(_, let valor):
-                humedad = valor
+            case .humidity(let codigo, let valor):
+                // Como la temperatura: la primera humedad con valor
+                // es la principal y las demás no la pisan en
+                // silencio (un alias o un segundo endpoint de Aqara
+                // declarando `CurrentHumidity` y `Humidity`, p. ej.):
+                // quedan como medida con su código. Una declarada
+                // sin valor tampoco borra una válida anterior, y si
+                // la primera no trae valor y otra sí, manda la que
+                // lo trae y la primera queda visible «sin dato».
+                if !humedadDeclarada {
+                    humedad = valor
+                    humedadCodigo = codigo
+                } else if humedad == nil, let valor {
+                    if let humedadCodigo {
+                        sensores.append((humedadCodigo, nil, "%"))
+                    }
+                    humedad = valor
+                    humedadCodigo = codigo
+                } else {
+                    sensores.append((codigo, valor, "%"))
+                }
                 humedadDeclarada = true
-            case .battery(_, let porcentaje):
-                bateria = porcentaje
+            case .battery(let codigo, let porcentaje):
+                // Igual que la humedad: `BatteryPercentage`,
+                // `RemainingBattery` y `BatteryLevel` pueden venir
+                // a la vez y la última sin valor no debe dejar la
+                // batería en «sin dato» habiendo una válida.
+                if !bateriaDeclarada {
+                    bateria = porcentaje
+                    bateriaCodigo = codigo
+                } else if bateria == nil, let porcentaje {
+                    if let bateriaCodigo {
+                        sensores.append((bateriaCodigo, nil, "%"))
+                    }
+                    bateria = porcentaje
+                    bateriaCodigo = codigo
+                } else {
+                    sensores.append((codigo, porcentaje, "%"))
+                }
                 bateriaDeclarada = true
             case .camera(let privacidad, let nocturna, let movimiento,
                          let grabacion, let ptz):

@@ -1134,4 +1134,49 @@ extension FamiliasTests {
         let luz = dispositivo(.tuya, categoria: "dj").perfil
         XCTAssertNil(luz.textoActualSupercomponente)
     }
+
+    /// Humedad y batería declaradas dos veces (alias o segundo
+    /// endpoint, p. ej. Aqara `CurrentHumidity` + `Humidity`): la
+    /// primera con valor manda, la otra queda como medida visible y
+    /// una sin valor no borra la válida ni deja «sin dato» falso.
+    func testHumedadYBateriaDuplicadasNoSePisan() {
+        let termometro = dispositivo(.aqara, nombre: "Termómetro",
+                                     capacidades: [
+            .temperature(code: "CurrentTemperature", value: 21.5,
+                         unit: "°C"),
+            .humidity(code: "1:Humidity:CurrentHumidity", value: 45),
+            .humidity(code: "2:Humidity:Humidity", value: nil),
+            .battery(code: "1:Battery:BatteryPercentage",
+                     percentage: 88),
+            .battery(code: "1:Battery:RemainingBattery",
+                     percentage: nil),
+        ]).perfil
+        XCTAssertEqual(termometro.humedad, 45)
+        XCTAssertEqual(termometro.bateria, 88)
+        XCTAssertEqual(termometro.sensores.count, 2)
+        XCTAssertEqual(termometro.sensores.first?.codigo,
+                       "2:Humidity:Humidity")
+        XCTAssertNil(termometro.sensores.first?.valor)
+        XCTAssertEqual(termometro.sensores.last?.codigo,
+                       "1:Battery:RemainingBattery")
+
+        // Primera sin valor y segunda con valor: manda la que lo
+        // trae y la primera queda visible «sin dato», no se pierde.
+        let puerta = dispositivo(.aqara, nombre: "Puerta",
+                                 capacidades: [
+            .genericBool(code: "1:Contact:ContactSensorState",
+                         value: true, writable: false),
+            .battery(code: "1:Battery:BatteryLevel", percentage: nil),
+            .battery(code: "1:Battery:BatteryPercentage",
+                     percentage: 64),
+            .humidity(code: "1:Humidity:Humidity", value: nil),
+            .humidity(code: "1:Humidity:CurrentHumidity", value: 40),
+        ]).perfil
+        XCTAssertEqual(puerta.bateria, 64)
+        XCTAssertEqual(puerta.humedad, 40)
+        XCTAssertEqual(puerta.sensores.map { $0.codigo }, [
+            "1:Battery:BatteryLevel", "1:Humidity:Humidity",
+        ])
+        XCTAssertTrue(puerta.sensores.allSatisfy { $0.valor == nil })
+    }
 }
