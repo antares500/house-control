@@ -840,7 +840,15 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                         id: "\(record.id)#\(childID)",
                         clouds: record.clouds,
                         isSmart: true,
-                        deviceType: record.deviceType,
+                        // La categoría declarada del hijo manda
+                        // (subg.trigger.contact-sensor y similares):
+                        // heredar el tipo del padre convertía un
+                        // sensor de hub en «concentrador». Sin
+                        // categoría propia se hereda, como antes
+                        // en los hijos de regleta.
+                        deviceType: child["category"]?.stringValue
+                            ?? child["type"]?.stringValue
+                            ?? record.deviceType,
                         appServerURL: record.appServerURL,
                         raw: child,
                         state: child,
@@ -1068,6 +1076,33 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             ?? state["humidity"]?.numberValue {
             capabilities.append(.humidity(code: "humidity", value: humidity))
         }
+        // Sensores hijos de hub (categoría subg.* declarada por el
+        // propio hijo): su estado principal va tipado en solo
+        // lectura, con el código nativo tras el prefijo de marca
+        // para no chocar con campos homónimos de otras marcas.
+        // Solo si el campo viene declarado y booleano; otro tipo
+        // o categoría queda en el volcado genérico de abajo, sin
+        // interpretar. Campos constatados en listados reales de
+        // hub: contacto «open», movimiento «detected», fuga
+        // «in_alarm» y el aviso común «at_low_battery» (sin
+        // porcentaje: no se inventa una batería numérica).
+        let categoriaHijo = (record.deviceType ?? "").lowercased()
+        var camposSensorHub: Set<String> = []
+        if categoriaHijo.hasPrefix("subg.") {
+            let campos: [(campo: String, codigo: String)] = [
+                ("open", "tapo:open"),
+                ("detected", "tapo:detected"),
+                ("in_alarm", "tapo:in_alarm"),
+                ("at_low_battery", "tapo:at_low_battery"),
+            ]
+            for (campo, codigo) in campos {
+                if let valor = state[campo]?.boolValue {
+                    capabilities.append(.genericBool(
+                        code: codigo, value: valor, writable: false))
+                    camposSensorHub.insert(campo)
+                }
+            }
+        }
         // ORM: todo campo declarado y no mapeado arriba se conserva en
         // solo lectura, también cuando algo ya mapeó (antes solo se
         // volcaba si no mapeaba nada y el resto se perdía en silencio:
@@ -1089,6 +1124,9 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             // consta la escritura y quedan como dato de solo lectura.
             consumidos.formUnion(["privacy_mode", "motion_detection"])
         }
+        // Campos de sensor de hub ya tipados arriba: no se repiten
+        // como genéricos crudos en «Más controles».
+        consumidos.formUnion(camposSensorHub)
         // Identidad y metadatos ya enseñados en otra parte (nombre,
         // modelo, casa/habitación, en línea) o hijos ya listados
         // como dispositivos propios: no son capacidades extra.
