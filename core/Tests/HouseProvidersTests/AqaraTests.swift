@@ -323,6 +323,19 @@ final class AqaraTests: XCTestCase {
             }
             return false
         })
+        // En el perfil va con las medidas del termómetro, con su
+        // unidad declarada, y no se duplica en «Más controles»;
+        // la temperatura sin unidad declarada queda sin unidad
+        // también en el perfil (la vista no inventa «°C»).
+        XCTAssertTrue(cocina.perfil.sensores.contains {
+            $0.codigo.hasSuffix("CurrentHumidity") && $0.valor == 50
+                && $0.unidad == "%RH"
+        })
+        XCTAssertFalse(cocina.perfil.genericos.contains {
+            $0.code?.hasSuffix("CurrentHumidity") == true
+        })
+        XCTAssertEqual(cocina.perfil.temperatura?.valor, 19)
+        XCTAssertNil(cocina.perfil.temperatura?.unidad)
     }
 
     /// Vía privada: un sensor de contacto no recibe termómetro y el

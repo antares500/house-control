@@ -259,6 +259,62 @@ final class RingTests: XCTestCase {
         XCTAssertNotNil(misterio.raw["campo_raro"])
     }
 
+    /// Salud y actual de cámara declarados sin valor válido:
+    /// señal wifi, luz y sirena entran «sin dato» en vez de
+    /// desaparecer o fingirse apagadas; sin el campo, no hay fila.
+    func testSaludDeclaradaSinValorNoDesaparece() async throws {
+        let listado = """
+        {"stickup_cams": [
+          {"id": 201, "description": "Jardín", "kind": "hp_cam_v1",
+           "led_status": "desconocido", "siren_status": {},
+           "health": {"latest_signal_strength": "fuerte"},
+           "settings": {"motion_detection_enabled": true}},
+          {"id": 202, "description": "Garaje", "kind": "hp_cam_v1",
+           "settings": {"motion_detection_enabled": true}}
+        ]}
+        """
+        let transporte = TransporteFalso { [self] _, url in
+            switch true {
+            case url.contains("oauth.ring.com"):
+                return respuesta(200, tokenJSON(refresco: "refresco-1"))
+            case url.hasSuffix("/clients_api/ring_devices"):
+                return respuesta(200, listado)
+            default:
+                return respuesta(200, "{}")
+            }
+        }
+        let proveedor = hacerProveedor(transporte)
+        try await proveedor.login(
+            username: "persona@ejemplo.es", password: "secreta")
+        let dispositivos = try await proveedor.discoverDevices()
+
+        let jardin = try XCTUnwrap(dispositivos.first { $0.id == "201" })
+        XCTAssertTrue(jardin.capabilities.contains(
+            .sensor(code: "wifi_rssi", value: nil, unit: "dBm")))
+        XCTAssertTrue(jardin.capabilities.contains(
+            .power(code: "ring_light", channel: nil, isOn: nil)))
+        XCTAssertTrue(jardin.capabilities.contains {
+            if case .siren(let estado) = $0 {
+                return estado.encendida == nil
+                    && estado.codigo == "ring_siren"
+            }
+            return false
+        })
+        // En el perfil la señal queda como medida sin dato con
+        // su código, para enseñarla «sin dato» con título legible.
+        XCTAssertTrue(jardin.perfil.sensores.contains {
+            $0.codigo == "wifi_rssi" && $0.valor == nil
+        })
+
+        let garaje = try XCTUnwrap(dispositivos.first { $0.id == "202" })
+        XCTAssertFalse(garaje.capabilities.contains {
+            if case .sensor = $0 { return true }
+            if case .power = $0 { return true }
+            if case .siren = $0 { return true }
+            return false
+        })
+    }
+
     // MARK: - Acciones
 
     func testAccionesVerificadas() async throws {

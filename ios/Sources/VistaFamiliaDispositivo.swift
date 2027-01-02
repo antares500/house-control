@@ -1931,8 +1931,9 @@ struct VistaFamiliaDispositivo: View {
                     // Declarada sin valor: «sin dato», no ocultar la
                     // medida del termómetro como si no existiera.
                     filaDato(titulo: tituloTemperaturaSensor,
-                             valor: temperatura.valor.map {
-                                 "\(formato($0)) \(temperatura.unidad ?? "°C")"
+                             valor: temperatura.valor.map { valor in
+                                 temperatura.unidad.map { "\(formato(valor)) \($0)" }
+                                     ?? formato(valor)
                              } ?? "sin dato")
                 }
                 if perfil.humedadDeclarada {
@@ -2017,7 +2018,8 @@ struct VistaFamiliaDispositivo: View {
                         filaDato(titulo: tituloGenerico(sensor.codigo),
                                  valor: "\(formato(valor)) \(sensor.unidad ?? "")")
                     } else {
-                        filaDato(titulo: sensor.codigo, valor: "sin dato")
+                        filaDato(titulo: tituloGenerico(sensor.codigo),
+                                 valor: "sin dato")
                     }
                 }
             }
@@ -2804,6 +2806,8 @@ struct VistaFamiliaDispositivo: View {
         case "ptz": return "Giro e inclinación"
         // Genéricos Ring con nombre legible; el código enviado no
         // cambia (`ring_volume` ya sale como «Volumen» tipado).
+        case "wifi_rssi": return "Señal wifi"
+        case "ring_light": return "Luz de la cámara"
         case "ring_in_home_chime": return "Timbre interior de la casa"
         case "ring_chime_sound": return "Probar sonido del Chime"
         case "ring_motion_detection": return "Detección de movimiento"

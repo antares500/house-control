@@ -871,6 +871,22 @@ public struct PerfilDispositivo: Equatable, Sendable {
                     contactoAbierta = ContactoPuertaVentana.abierta(
                         codigo: codigo, valor: valor)
                 }
+            case .genericNumber(let codigo, let valor, _, let unidad,
+                                let escribible)
+                where !escribible
+                    && ["CurrentHumidity", "Humidity",
+                        "BatteryPercentage", "RemainingBattery",
+                        "BatteryLevel"].contains(
+                            codigo.split(separator: ":").last
+                                .map(String.init) ?? codigo):
+                // Medida ambiental declarada con unidad distinta
+                // de la de su capacidad común (humedad «%RH» o
+                // batería no porcentual de Aqara): va con las
+                // medidas del termómetro/sensor, con su unidad
+                // declarada y sin convertir, no enterrada en
+                // «Más controles». Escribible no entra: eso ya
+                // sería un control, no una medida.
+                sensores.append((codigo, valor, unidad))
             case .genericBool, .genericNumber, .genericEnum, .genericText:
                 genericos.append(capacidad)
             case .unknown(let codigo, let tipo, let valor):

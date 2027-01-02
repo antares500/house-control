@@ -454,16 +454,28 @@ public actor RingProvider: DeviceProvider {
                 code: "battery_life",
                 percentage: batteryPercentage(raw)))
         }
-        if let signal = health["latest_signal_strength"]?.numberValue
-            ?? raw["wifi_signal_strength"]?.numberValue {
-            capabilities.append(.sensor(code: "wifi_rssi", value: signal, unit: "dBm"))
+        // Señal wifi declarada aunque su valor no conste como
+        // número: entra «sin dato» en vez de desaparecer, igual
+        // que la batería. Sin el campo no hay fila que fingir.
+        if health["latest_signal_strength"] != nil
+            || raw["wifi_signal_strength"] != nil {
+            capabilities.append(.sensor(
+                code: "wifi_rssi",
+                value: health["latest_signal_strength"]?.numberValue
+                    ?? raw["wifi_signal_strength"]?.numberValue,
+                unit: "dBm"))
         }
-        // Solo «on»/«off» declaran estado; cualquier otro valor es
-        // sin dato y no se enseña como apagado.
-        if let led = raw["led_status"]?.stringValue, led == "on" || led == "off" {
-            capabilities.append(.power(code: "ring_light", channel: nil, isOn: led == "on"))
+        // Solo «on»/«off» declaran estado; cualquier otro valor
+        // declarado es sin dato y no se enseña como apagado, pero
+        // la luz declarada no desaparece del actual de la cámara.
+        if raw["led_status"] != nil {
+            let led = raw["led_status"]?.stringValue
+            capabilities.append(.power(
+                code: "ring_light", channel: nil,
+                isOn: led == "on" ? true : (led == "off" ? false : nil)))
         }
-        if let siren = objectValue(raw["siren_status"])["seconds_remaining"]?.numberValue {
+        if raw["siren_status"] != nil {
+            let siren = objectValue(raw["siren_status"])["seconds_remaining"]?.numberValue
             // Capacidad de sirena tipada, la misma que emite el mapeador
             // común: la pantalla de familia la enseña en su sección
             // «Sirena» con confirmación previa, en vez de como genérico
@@ -472,8 +484,10 @@ public actor RingProvider: DeviceProvider {
             // de siempre en `perform`. `seconds_remaining` solo prueba si
             // está sonando; no es la duración configurada, así que
             // `duracionSegundos` queda sin declarar y no se inventa.
+            // Sirena declarada sin segundos que consten: «sin
+            // dato», no apagada fingida ni fila desaparecida.
             capabilities.append(.siren(SirenState(
-                code: "ring_siren", encendida: siren > 0,
+                code: "ring_siren", encendida: siren.map { $0 > 0 },
                 codigo: "ring_siren"
             )))
         }
