@@ -122,7 +122,11 @@ public final class ProveedorTuya: DeviceProvider {
             descriptores: nube.descriptoresConocidos,
             rangos: nube.knownRanges, enums: nube.knownEnums)
         ultimosDispositivos = todos
-        registrarMuestras(todos)
+        // Solo se registra histórico de lo leído en esta petición:
+        // el resto se reconstruye desde el listado guardado y
+        // registrarlo con la hora actual fingiría una muestra que
+        // la cuenta no ha dado ahora (también en presencia).
+        registrarMuestras(Self.soloLeidos(todos, estados: estados))
         let pedidos = Set(deviceIDs)
         return todos.filter { pedidos.contains($0.id) }
     }
@@ -224,6 +228,18 @@ public final class ProveedorTuya: DeviceProvider {
             if codigos.contains(preferido) { return preferido }
         }
         return codigos.sorted().first
+    }
+
+    /// Dispositivos cuyo estado vino en esta respuesta (los hijos
+    /// de canal cuentan por su padre). Lo no leído no entra: su
+    /// valor es el guardado, no una lectura de ahora.
+    static func soloLeidos(
+        _ dispositivos: [ProviderDevice],
+        estados: [String: [[String: Any]]]
+    ) -> [ProviderDevice] {
+        dispositivos.filter {
+            estados[padreDeCanal($0.id).padre] != nil
+        }
     }
 
     /// Registra en memoria las muestras de energía y sensor de este

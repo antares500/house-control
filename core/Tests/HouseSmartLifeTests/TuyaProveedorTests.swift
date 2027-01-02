@@ -687,4 +687,30 @@ final class TuyaProveedorTests: XCTestCase {
             return false
         })
     }
+
+    /// Refresco parcial: solo entra en el histórico local lo leído
+    /// en esa petición; el resto conserva su valor guardado y no
+    /// finge una muestra con la hora actual.
+    func testRefrescoParcialSoloRegistraLoLeido() {
+        let listado: [[String: Any]] = [
+            ["id": "enchufe-1", "name": "Enchufe", "category": "cz",
+             "online": true,
+             "status": [punto("switch_1", true),
+                        punto("cur_power", 100)]],
+            ["id": "regleta-1", "name": "Regleta", "category": "pc",
+             "online": true,
+             "status": [punto("switch_1", true),
+                        punto("switch_2", false),
+                        punto("cur_power", 200)]],
+        ]
+        let todos = ProveedorTuya.dispositivos(
+            desde: listado, estados: [:])
+        let leidos = ProveedorTuya.soloLeidos(
+            todos, estados: ["regleta-1": [punto("cur_power", 210)]])
+        XCTAssertEqual(
+            leidos.map(\.id),
+            ["regleta-1", "regleta-1#switch_1", "regleta-1#switch_2"])
+        XCTAssertTrue(ProveedorTuya.soloLeidos(
+            todos, estados: [:]).isEmpty)
+    }
 }
