@@ -483,6 +483,76 @@ final class TapoTests: XCTestCase {
         } ?? true)
     }
 
+    /// Los genéricos SMART constan en solo lectura y el proveedor
+    /// no los escribe: una acción genérica con cualquier código se
+    /// rechaza sin enviar set_device_info, en vez de escribir un
+    /// campo no mapeado cuya escritura no consta.
+    func testGenericosSmartSoloLecturaNoSeEscriben() async throws {
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json("""
+                {"error_code":0,"result":{"total":1,"deviceList":[
+                  {"deviceId":"enchufe-smart","alias":"RW5jaHVmZQ==","deviceType":"SMART.TAPOPLUG","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if body.contains("passthrough") {
+                if body.contains("get_child_device_list") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{}}"}}"#)
+                }
+                if body.contains("get_energy_usage") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"current_power\":0,\"voltage_mv\":230000,\"current_ma\":0,\"today_energy\":0,\"month_energy\":0}}"}}"#)
+                }
+                return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"device_on\":true,\"auto_off_enabled\":false,\"auto_off_minutes\":30,\"modo_extra\":\"eco\",\"nota_extra\":\"hola\",\"model\":\"P110\"}}"}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        _ = try await provider.discoverDevices()
+        let refreshed = try await provider.refresh(deviceIDs: [])
+        let plug = refreshed.first { $0.id == "enchufe-smart" }
+        // Los campos no mapeados se enseñan, pero en solo lectura.
+        for codigo in ["auto_off_enabled", "auto_off_minutes",
+                       "modo_extra", "nota_extra"] {
+            XCTAssertTrue(plug?.capabilities.contains {
+                switch $0 {
+                case .genericBool(let code, _, let writable):
+                    return code == codigo && !writable
+                case .genericNumber(let code, _, _, _, let writable):
+                    return code == codigo && !writable
+                case .genericEnum(let code, _, _, let writable):
+                    return code == codigo && !writable
+                case .genericText(let code, _, let writable):
+                    return code == codigo && !writable
+                default:
+                    return false
+                }
+            } ?? false, codigo)
+        }
+        let acciones: [DeviceAction] = [
+            .genericBool(code: "auto_off_enabled", value: true),
+            .genericNumber(code: "auto_off_minutes", value: 60),
+            .genericEnum(code: "modo_extra", value: "turbo"),
+            .genericText(code: "nota_extra", value: "adios"),
+            .genericBool(code: "device_on", value: false),
+        ]
+        for accion in acciones {
+            do {
+                try await provider.perform(accion, on: "enchufe-smart")
+                XCTFail("Debía rechazar el genérico \(accion)")
+            } catch TapoError.accionNoDisponible {
+                // Esperado: sin escritura genérica constatada.
+            }
+        }
+        XCTAssertFalse(transport.requests.contains {
+            $0.body.contains("set_device_info")
+        })
+    }
+
     func testURLNoConfiableNoRecibeToken() {
         XCTAssertTrue(TapoProvider.isTrustedTPLinkURL(
             URL(string: "https://eu-wap.tplinkcloud.com")!

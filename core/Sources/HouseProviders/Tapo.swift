@@ -1229,14 +1229,16 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             // escritura set_device_info ya existente: no se
             // inventa método ni forma de payload nuevos.
             params["motion_detection"] = .bool(on)
-        case .genericBool(let code, let value):
-            params[code] = .bool(value)
-        case .genericNumber(let code, let value):
-            params[code] = .number(value)
-        case .genericEnum(let code, let value):
-            params[code] = .string(value)
-        case .genericText(let code, let value):
-            params[code] = .string(value)
+        case .genericBool, .genericNumber, .genericEnum, .genericText:
+            // Todo genérico Tapo nace en solo lectura (capabilities
+            // nunca lo declara escribible: no consta la escritura de
+            // ningún campo no mapeado). El proveedor no escribe un
+            // código arbitrario en set_device_info aunque una
+            // pantalla vieja o un llamante lo pida; lo escribible
+            // entra mapeado por campo, como device_on o
+            // privacy_mode arriba.
+            throw TapoError.accionNoDisponible(
+                "campo genérico de solo lectura en dispositivos SMART")
         default:
             throw TapoError.accionNoDisponible("acción no soportada en dispositivos SMART")
         }
