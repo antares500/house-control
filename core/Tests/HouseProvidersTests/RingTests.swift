@@ -315,6 +315,78 @@ final class RingTests: XCTestCase {
         })
     }
 
+    /// Ajustes de cámara declarados en `settings` y antes
+    /// descartados: sensibilidad, grabación de audio, aviso de
+    /// voz y directo desactivado entran en solo lectura; campo
+    /// presente sin valor válido entra «sin dato» y sin el campo
+    /// no hay fila. Nada de eso se ofrece escribible.
+    func testAjustesCamaraDeclaradosEnSoloLectura() async throws {
+        let listado = """
+        {"doorbots": [
+          {"id": 101, "description": "Puerta", "kind": "lpd_v4",
+           "settings": {"motion_detection_enabled": true,
+             "motion_zones": {"sensitivity": 7},
+             "enable_audio_recording": false,
+             "motion_announcement": true,
+             "live_view_disabled": false}},
+          {"id": 102, "description": "Otra", "kind": "lpd_v4",
+           "settings": {"motion_detection_enabled": true,
+             "motion_zones": {"sensitivity": "alta"},
+             "enable_audio_recording": null}},
+          {"id": 103, "description": "Sin ajustes", "kind": "lpd_v4",
+           "settings": {"motion_detection_enabled": true}}
+        ]}
+        """
+        let transporte = TransporteFalso { [self] _, url in
+            switch true {
+            case url.contains("oauth.ring.com"):
+                return respuesta(200, tokenJSON(refresco: "refresco-1"))
+            case url.hasSuffix("/clients_api/ring_devices"):
+                return respuesta(200, listado)
+            default:
+                return respuesta(200, "{}")
+            }
+        }
+        let proveedor = hacerProveedor(transporte)
+        try await proveedor.login(
+            username: "persona@ejemplo.es", password: "secreta")
+        let dispositivos = try await proveedor.discoverDevices()
+
+        let puerta = try XCTUnwrap(dispositivos.first { $0.id == "101" })
+        XCTAssertTrue(puerta.capabilities.contains(.genericNumber(
+            code: "ring_motion_sensitivity", value: 7,
+            range: nil, unit: nil, writable: false)))
+        XCTAssertTrue(puerta.capabilities.contains(.genericBool(
+            code: "ring_audio_recording", value: false,
+            writable: false)))
+        XCTAssertTrue(puerta.capabilities.contains(.genericBool(
+            code: "ring_motion_warning", value: true,
+            writable: false)))
+        XCTAssertTrue(puerta.capabilities.contains(.genericBool(
+            code: "ring_live_view_disabled", value: false,
+            writable: false)))
+
+        let otra = try XCTUnwrap(dispositivos.first { $0.id == "102" })
+        XCTAssertTrue(otra.capabilities.contains(.genericNumber(
+            code: "ring_motion_sensitivity", value: nil,
+            range: nil, unit: nil, writable: false)))
+        XCTAssertTrue(otra.capabilities.contains(.genericBool(
+            code: "ring_audio_recording", value: nil,
+            writable: false)))
+        XCTAssertFalse(otra.capabilities.contains {
+            $0.code == "ring_motion_warning"
+                || $0.code == "ring_live_view_disabled"
+        })
+
+        let sin = try XCTUnwrap(dispositivos.first { $0.id == "103" })
+        XCTAssertFalse(sin.capabilities.contains {
+            $0.code == "ring_motion_sensitivity"
+                || $0.code == "ring_audio_recording"
+                || $0.code == "ring_motion_warning"
+                || $0.code == "ring_live_view_disabled"
+        })
+    }
+
     // MARK: - Acciones
 
     func testAccionesVerificadas() async throws {

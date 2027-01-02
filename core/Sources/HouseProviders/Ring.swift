@@ -519,6 +519,41 @@ public actor RingProvider: DeviceProvider {
                     value: soloPersonas, writable: true
                 ))
             }
+            // Ajustes de cámara que la cuenta ya declara en
+            // `settings` y hasta ahora se descartaban en silencio.
+            // Constan en los tipos públicos de ring-client-api
+            // (`settings.motion_zones.sensitivity`,
+            // `enable_audio_recording`, `motion_announcement` y
+            // `live_view_disabled`), la misma fuente ya citada para
+            // la detección avanzada. Se enseñan en solo lectura en
+            // «Más controles»: no consta en el cliente la escritura
+            // de ninguno, así que no se ofrece interruptor ni
+            // deslizador que la nube pudiera rechazar, y la
+            // sensibilidad va sin rango porque la cuenta no lo
+            // declara. Campo presente sin valor booleano/numérico
+            // válido entra «sin dato», no desaparece ni se finge;
+            // sin el campo no hay fila.
+            let zonas = objectValue(settings["motion_zones"])
+            if zonas["sensitivity"] != nil {
+                capabilities.append(.genericNumber(
+                    code: "ring_motion_sensitivity",
+                    value: zonas["sensitivity"]?.numberValue,
+                    range: nil, unit: nil, writable: false
+                ))
+            }
+            let ajustesDeclarados: [(campo: String, codigo: String)] = [
+                ("enable_audio_recording", "ring_audio_recording"),
+                ("motion_announcement", "ring_motion_warning"),
+                ("live_view_disabled", "ring_live_view_disabled"),
+            ]
+            for ajuste in ajustesDeclarados
+            where settings[ajuste.campo] != nil {
+                capabilities.append(.genericBool(
+                    code: ajuste.codigo,
+                    value: settings[ajuste.campo]?.boolValue,
+                    writable: false
+                ))
+            }
         }
         if let volume = settings["doorbell_volume"]?.numberValue {
             // La cuenta declara el valor pero no su rango: se enseña

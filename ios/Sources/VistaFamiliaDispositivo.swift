@@ -2858,6 +2858,14 @@ struct VistaFamiliaDispositivo: View {
         case "ring_advanced_motion_detection":
             return "Detección avanzada de movimiento"
         case "ring_people_only_motion": return "Detectar solo personas"
+        case "ring_motion_sensitivity":
+            return "Sensibilidad de movimiento"
+        case "ring_audio_recording":
+            return "Grabación de audio"
+        case "ring_motion_warning":
+            return "Aviso de voz al detectar movimiento"
+        case "ring_live_view_disabled":
+            return "Directo desactivado"
         // Ariston NET: títulos legibles; el código enviado no cambia.
         case "PlantMode": return "Modo de la instalación"
         case "ChFlowTemp": return "Temperatura de impulsión"
