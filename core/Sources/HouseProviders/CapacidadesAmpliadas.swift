@@ -449,11 +449,15 @@ public struct ControlCamara: Codable, Equatable, Sendable {
             let tramo = codigo.split(separator: ":").last
                 .map(String.init) ?? codigo
             switch tramo {
-            case "basic_private", "privacy", "private_switch":
+            // «privacy_mode» es el campo que declara la cámara
+            // Tapo (SMART escribible tipado; IOT solo lectura).
+            case "basic_private", "privacy", "private_switch",
+                 "privacy_mode":
                 return .privacidad
             case "basic_nightvision", "nightvision_mode", "night-shot":
                 return .visionNocturna
-            case "motion_switch", "motion-detection":
+            case "motion_switch", "motion-detection",
+                 "motion_detection":
                 return .deteccionMovimiento
             case "record_switch": return .grabacion
             case "recording-mode": return .modoGrabacion

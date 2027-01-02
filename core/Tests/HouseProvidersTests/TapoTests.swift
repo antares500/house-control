@@ -413,6 +413,76 @@ final class TapoTests: XCTestCase {
         } ?? false)
     }
 
+    /// Privacidad/detección declaradas sin booleano en SMART no
+    /// desaparecen: quedan «sin dato» en solo lectura en la
+    /// sección Cámara. En IOT con booleano se agrupan ahí con
+    /// su papel, no crudas en «Más controles».
+    func testCamaraPrivacidadYDeteccionDeclaradas() async throws {
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json("""
+                {"error_code":0,"result":{"deviceList":[
+                  {"deviceId":"camara-iot","alias":"Camara IOT","deviceType":"IPC","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json("""
+                {"error_code":0,"result":{"total":1,"deviceList":[
+                  {"deviceId":"camara-smart","alias":"Q2FtYXJh","deviceType":"SMART.IPCAMERA","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if body.contains("passthrough") {
+                if body.contains("camara-iot")
+                    && body.contains("get_realtime") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"emeter\":{\"get_realtime\":{\"err_code\":0}}}"}}"#)
+                }
+                if body.contains("camara-iot") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"system\":{\"get_sysinfo\":{\"privacy_mode\":true,\"motion_detection\":false,\"err_code\":0}}}"}}"#)
+                }
+                if body.contains("get_child_device_list") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{}}"}}"#)
+                }
+                return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"privacy_mode\":null,\"motion_detection\":1,\"model\":\"C200\"}}"}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        _ = try await provider.discoverDevices()
+        let refreshed = try await provider.refresh(deviceIDs: [])
+
+        let smart = refreshed.first { $0.id == "camara-smart" }
+        for campo in ["privacy_mode", "motion_detection"] {
+            XCTAssertTrue(smart?.capabilities.contains {
+                if case .genericBool(let code, let value, let writable) = $0 {
+                    return code == campo && value == nil && !writable
+                }
+                return false
+            } ?? false, campo)
+        }
+        let estadoSmart = smart?.perfil.estadoCamara
+        XCTAssertEqual(estadoSmart?.privacidadDeclarada, true)
+        XCTAssertNil(estadoSmart?.privacidad)
+        XCTAssertEqual(
+            estadoSmart?.control(.deteccionMovimiento)?.escribible,
+            false)
+        XCTAssertFalse(smart?.perfil.genericos.contains {
+            $0.code == "privacy_mode" || $0.code == "motion_detection"
+        } ?? true)
+
+        let iot = refreshed.first { $0.id == "camara-iot" }
+        let estadoIOT = iot?.perfil.estadoCamara
+        XCTAssertEqual(estadoIOT?.privacidad, true)
+        XCTAssertEqual(estadoIOT?.deteccionMovimiento, false)
+        XCTAssertEqual(
+            estadoIOT?.control(.privacidad)?.escribible, false)
+        XCTAssertFalse(iot?.perfil.genericos.contains {
+            $0.code == "privacy_mode" || $0.code == "motion_detection"
+        } ?? true)
+    }
+
     func testURLNoConfiableNoRecibeToken() {
         XCTAssertTrue(TapoProvider.isTrustedTPLinkURL(
             URL(string: "https://eu-wap.tplinkcloud.com")!

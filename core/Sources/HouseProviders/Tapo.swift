@@ -959,6 +959,20 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
                 // no se inventan botones que el proveedor rechaza.
                 panTilt: false
             ))
+            if record.isSmart {
+                // Declarado pero sin valor booleano (null, número
+                // o texto): no desaparece en silencio ni se
+                // convierte en interruptor; queda «sin dato» en
+                // solo lectura en su sección, como en Ring/Aqara.
+                // Con booleano manda la capacidad tipada de arriba
+                // y no se duplica.
+                for campo in ["privacy_mode", "motion_detection"]
+                where state[campo] != nil
+                    && state[campo]?.boolValue == nil {
+                    capabilities.append(.genericBool(
+                        code: campo, value: nil, writable: false))
+                }
+            }
             if state["ptz"] != nil {
                 // Capacidad extra declarada sin control aquí: se
                 // avisa en solo lectura, no se pierde en silencio.
