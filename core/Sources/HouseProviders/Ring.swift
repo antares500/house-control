@@ -631,10 +631,15 @@ public actor RingProvider: DeviceProvider {
         }
         let chimeSettings = objectValue(settings["chime_settings"])
         if let enabled = chimeSettings["enable"] {
+            // Declarado sin booleano ni número válido consta
+            // «sin dato» en solo lectura: no se ofrece un
+            // interruptor sin estado que escribir a ciegas.
+            let valor = enabled.boolValue
+                ?? enabled.numberValue.map { $0 != 0 }
             capabilities.append(.genericBool(
                 code: "ring_in_home_chime",
-                value: enabled.boolValue ?? enabled.numberValue.map { $0 != 0 },
-                writable: true
+                value: valor,
+                writable: valor != nil
             ))
         }
         if family == "chimes" {
@@ -967,7 +972,11 @@ public actor RingProvider: DeviceProvider {
                 : "/clients_api/doorbots/\(record.id)/siren_off"
             _ = try await query(method: "PUT", path: path)
         case .genericBool(let code, let value) where code == "ring_in_home_chime":
-            guard objectValue(settings["chime_settings"])["enable"] != nil else {
+            // Solo se escribe lo declarado con valor válido: un
+            // `enable` presente sin booleano ni número consta
+            // «sin dato» y aquí se rechaza sin enviar nada.
+            let enable = objectValue(settings["chime_settings"])["enable"]
+            guard enable?.boolValue != nil || enable?.numberValue != nil else {
                 throw RingError.accionNoDisponible("este timbre no declara chime interior")
             }
             let queryString = formQuery([

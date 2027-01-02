@@ -616,6 +616,44 @@ final class RingTests: XCTestCase {
         XCTAssertEqual(transporte.peticiones.count, antes)
     }
 
+    func testTimbreInteriorSinValorValidoNoSeEscribe() async throws {
+        let listado = """
+        {"doorbots": [
+          {"id": 401, "description": "Puerta", "kind": "doorbell_v5",
+           "settings": {"chime_settings": {"enable": "si"}}}
+        ]}
+        """
+        let transporte = TransporteFalso { [self] _, url in
+            switch true {
+            case url.contains("oauth.ring.com"):
+                return respuesta(200, tokenJSON(refresco: "refresco-1"))
+            case url.hasSuffix("/clients_api/ring_devices"):
+                return respuesta(200, listado)
+            default:
+                return respuesta(200, "{}")
+            }
+        }
+        let proveedor = hacerProveedor(transporte)
+        try await proveedor.login(
+            username: "persona@ejemplo.es", password: "secreta")
+        let dispositivos = try await proveedor.discoverDevices()
+        XCTAssertTrue(dispositivos[0].capabilities.contains(
+            .genericBool(code: "ring_in_home_chime", value: nil,
+                         writable: false)))
+        let antes = transporte.peticiones.count
+        do {
+            try await proveedor.perform(
+                .genericBool(code: "ring_in_home_chime", value: true),
+                on: "401")
+            XCTFail("Timbre interior sin dato no se escribe")
+        } catch let error as RingError {
+            guard case .accionNoDisponible = error else {
+                return XCTFail("Error inesperado: \(error)")
+            }
+        }
+        XCTAssertEqual(transporte.peticiones.count, antes)
+    }
+
     func testAccionNoDeclaradaFallaEnEspanol() async throws {
         let proveedor = hacerProveedor(transporteCompleto())
         try await proveedor.login(username: "persona@ejemplo.es", password: "secreta")
