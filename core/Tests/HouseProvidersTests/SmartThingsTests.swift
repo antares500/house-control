@@ -964,4 +964,68 @@ final class SmartThingsTests: XCTestCase {
             return false
         })
     }
+
+    func testCerraduraYPresenciaTextoDesconocidoSinDato() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = ["{\"items\":[]}"]
+        transporte.respuestas["GET /v1/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"cerradura-1","label":"Cerradura",
+               "components":[{"id":"main",
+                 "capabilities":[{"id":"lock"},
+                                 {"id":"presenceSensor"}]}]},
+              {"deviceId":"cerradura-2","label":"Cerradura 2",
+               "components":[{"id":"main",
+                 "capabilities":[{"id":"lock"},
+                                 {"id":"presenceSensor"}]}]}
+            ]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/cerradura-1/status"] = [
+            """
+            {"components":{"main":{
+              "lock":{"lock":{"value":"unknown"}},
+              "presenceSensor":{"presence":{"value":"desconocido"}}}}}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/cerradura-2/status"] = [
+            """
+            {"components":{"main":{
+              "lock":{"lock":{"value":"unlocked"}},
+              "presenceSensor":{"presence":{"value":"not present"}}}}}
+            """
+        ]
+        let provider = proveedor(
+            transporte: transporte, sesion: sesion(expiraEn: 3600))
+        let devices = try await provider.discoverDevices()
+        let sinDato = try XCTUnwrap(
+            devices.first { $0.id == "cerradura-1" })
+        XCTAssertTrue(sinDato.capabilities.contains {
+            if case .lock(_, let cerrada, _) = $0 {
+                return cerrada == nil
+            }
+            return false
+        })
+        XCTAssertTrue(sinDato.capabilities.contains {
+            if case .presence(let estado) = $0 {
+                return estado.occupied == nil
+            }
+            return false
+        })
+        let conocida = try XCTUnwrap(
+            devices.first { $0.id == "cerradura-2" })
+        XCTAssertTrue(conocida.capabilities.contains {
+            if case .lock(_, let cerrada, _) = $0 {
+                return cerrada == false
+            }
+            return false
+        })
+        XCTAssertTrue(conocida.capabilities.contains {
+            if case .presence(let estado) = $0 {
+                return estado.occupied == false
+            }
+            return false
+        })
+    }
 }

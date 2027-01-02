@@ -1841,9 +1841,17 @@ public actor SmartThingsProvider: DeviceProvider {
                         }
                     }
                 case "lock":
+                    // Solo los dos valores oficiales dicen algo:
+                    // un texto desconocido («unknown», un enum
+                    // nuevo) no es «desbloqueada», queda sin dato.
+                    let cerrada: Bool? = switch text("lock") {
+                    case "locked": true
+                    case "unlocked": false
+                    default: nil
+                    }
                     capabilities.append(.lock(
                         code: code("lock"),
-                        isLocked: text("lock").map { $0 == "locked" },
+                        isLocked: cerrada,
                         writable: true
                     ))
                 case "windowShadeLevel":
@@ -1928,9 +1936,16 @@ public actor SmartThingsProvider: DeviceProvider {
                         )
                     }
                 case "presenceSensor":
+                    // Igual: solo present / not present; otro
+                    // texto no es «sin nadie», queda sin dato.
+                    let ocupada: Bool? = switch text("presence") {
+                    case "present": true
+                    case "not present": false
+                    default: nil
+                    }
                     presence = PresenceState(
                         code: code("presence"),
-                        occupied: text("presence").map { $0 == "present" }
+                        occupied: ocupada
                     )
                 case "washerOperatingState", "dryerOperatingState",
                      "dishwasherOperatingState", "ovenOperatingState":
