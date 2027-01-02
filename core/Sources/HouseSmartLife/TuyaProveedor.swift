@@ -453,6 +453,7 @@ public final class ProveedorTuya: DeviceProvider {
         ]
         let haySeguimientoEscribible = descriptores.contains {
             codigosSeguimiento.contains($0.code) && $0.writable
+                && $0.type == .boolean
         }
         var salida: [Capability] = []
         for punto in estado {
@@ -491,10 +492,18 @@ public final class ProveedorTuya: DeviceProvider {
                 // al tocarlo escribiría contra lo declarado.
                 let texto = (valor as? String)
                     ?? (valor as? NSNumber)?.stringValue
-                let soloLecturaDeclarada = descriptores.first {
+                let descriptorNocturna = descriptores.first {
                     $0.code == codigo
-                }?.writable == false
-                if let texto,
+                }
+                let soloLecturaDeclarada =
+                    descriptorNocturna?.writable == false
+                // Declarada entera/fault/raw ya va como genérica
+                // del mapeador común: no duplicarla como enumerado.
+                let tipoNoEnumerado = descriptorNocturna.map {
+                    $0.type == .integer || $0.type == .fault
+                        || $0.type == .raw
+                } ?? false
+                if let texto, !tipoNoEnumerado,
                    (texto != "1" && texto != "2")
                        || soloLecturaDeclarada {
                     salida.append(.genericEnum(
@@ -507,10 +516,14 @@ public final class ProveedorTuya: DeviceProvider {
                 // de solo lectura, como dato legible con su papel.
                 // Escribible o sin especificación (descriptor
                 // inferido de código semántico conocido) sigue
-                // como interruptor, sin duplicar.
-                if descriptores.first(where: {
+                // como interruptor, sin duplicar. Declarado no
+                // booleano ya va como genérico del mapeador común
+                // con su tipo y valores: no rescatarlo encima
+                // como booleano de solo lectura.
+                if let descriptor = descriptores.first(where: {
                     $0.code == codigo
-                })?.writable == false {
+                }), descriptor.writable == false,
+                   descriptor.type == .boolean {
                     salida.append(.genericBool(
                         code: codigo,
                         value: booleanoReal(valor),
@@ -526,9 +539,10 @@ public final class ProveedorTuya: DeviceProvider {
                 // mismo seguimiento consta escribible, manda el
                 // interruptor y no se rescata ninguno.
                 if !haySeguimientoEscribible,
-                   descriptores.first(where: {
+                   let descriptor = descriptores.first(where: {
                        $0.code == codigo
-                   })?.writable == false {
+                   }), descriptor.writable == false,
+                   descriptor.type == .boolean {
                     salida.append(.genericBool(
                         code: codigo,
                         value: booleanoReal(valor),
@@ -537,6 +551,13 @@ public final class ProveedorTuya: DeviceProvider {
             case "record_switch", "cruise_switch":
                 let descriptor = descriptores.first {
                     $0.code == codigo
+                }
+                if codigo == "record_switch",
+                   yaCodigos.contains(codigo),
+                   let descriptor, descriptor.type != .boolean {
+                    // El mapeador común ya lo emitió genérico con
+                    // su tipo y valores declarados: no duplicarlo.
+                    break
                 }
                 if let descriptor, descriptor.type != .boolean {
                     // Declarados como enumerado (modos de grabación
@@ -1081,9 +1102,10 @@ public final class ProveedorTuya: DeviceProvider {
             return [comando(codigo, numeroCrudo(codigo, valor))]
         case .setCameraPrivacy(let privacidad):
             guard codigos.contains("basic_private"),
-                  !declaradoSoloLectura("basic_private") else {
+                  !declaradoSoloLectura("basic_private"),
+                  !declaradoNoBooleano("basic_private") else {
                 throw ErrorProveedorTuya.accionNoDisponible(
-                    "no declara privacidad de cámara escribible")
+                    "no declara privacidad de cámara booleana escribible")
             }
             return [comando("basic_private", privacidad)]
         case .setCameraNightVision(let encendida):
@@ -1092,12 +1114,36 @@ public final class ProveedorTuya: DeviceProvider {
                 throw ErrorProveedorTuya.accionNoDisponible(
                     "no declara visión nocturna escribible")
             }
+            // Declarada booleana se escribe booleano; enumerada,
+            // solo si el valor destino consta entre los
+            // declarados (una nocturna solo automática/apagada
+            // no recibe un «2» inventado); otro tipo declarado
+            // no recibe ni booleano ni enumerado supuestos. Sin
+            // descriptor manda el enumerado conocido 1/2.
+            if let descriptor = descriptor("basic_nightvision") {
+                switch descriptor.type {
+                case .boolean:
+                    return [comando("basic_nightvision", encendida)]
+                case .enumeration, .string:
+                    let destino = encendida ? "2" : "1"
+                    if !descriptor.values.isEmpty,
+                       !descriptor.values.contains(destino) {
+                        throw ErrorProveedorTuya.accionNoDisponible(
+                            "visión nocturna \(destino) no declarada")
+                    }
+                    return [comando("basic_nightvision", destino)]
+                case .integer, .fault, .raw:
+                    throw ErrorProveedorTuya.accionNoDisponible(
+                        "no declara visión nocturna booleana ni enumerada")
+                }
+            }
             return [comando("basic_nightvision", encendida ? "2" : "1")]
         case .setCameraMotionDetection(let activa):
             guard codigos.contains("motion_switch"),
-                  !declaradoSoloLectura("motion_switch") else {
+                  !declaradoSoloLectura("motion_switch"),
+                  !declaradoNoBooleano("motion_switch") else {
                 throw ErrorProveedorTuya.accionNoDisponible(
-                    "no declara detección de movimiento escribible")
+                    "no declara detección de movimiento booleana escribible")
             }
             return [comando("motion_switch", activa)]
         case .ptzMove(let pan, let tilt, let zoom):
@@ -1145,7 +1191,8 @@ public final class ProveedorTuya: DeviceProvider {
         case .ptzGoToPreset(let id):
             if id == "calibrar" {
                 guard codigos.contains("ptz_calibration"),
-                      !declaradoSoloLectura("ptz_calibration") else {
+                      !declaradoSoloLectura("ptz_calibration"),
+                      !declaradoNoBooleano("ptz_calibration") else {
                     throw ErrorProveedorTuya.accionNoDisponible(
                         "no declara calibración PTZ escribible")
                 }
@@ -1174,9 +1221,10 @@ public final class ProveedorTuya: DeviceProvider {
                 "auto_tracking",
             ].first(where: {
                 codigos.contains($0) && !declaradoSoloLectura($0)
+                    && !declaradoNoBooleano($0)
             }) else {
                 throw ErrorProveedorTuya.accionNoDisponible(
-                    "no declara seguimiento escribible")
+                    "no declara seguimiento booleano escribible")
             }
             return [comando(codigo, activa)]
         case .ptzStop:
@@ -1185,11 +1233,13 @@ public final class ProveedorTuya: DeviceProvider {
             // con zoom para con `zoom_stop` a secas.
             var comandos: [[String: Any]] = []
             if codigos.contains("ptz_stop"),
-               !declaradoSoloLectura("ptz_stop") {
+               !declaradoSoloLectura("ptz_stop"),
+               !declaradoNoBooleano("ptz_stop") {
                 comandos.append(comando("ptz_stop", true))
             }
             if codigos.contains("zoom_stop"),
-               !declaradoSoloLectura("zoom_stop") {
+               !declaradoSoloLectura("zoom_stop"),
+               !declaradoNoBooleano("zoom_stop") {
                 comandos.append(comando("zoom_stop", true))
             }
             guard !comandos.isEmpty else {

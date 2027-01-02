@@ -975,4 +975,104 @@ final class TuyaProveedorTests: XCTestCase {
             accion: .setPower(channel: nil, isOn: true),
             codigoCanal: nil, codigos: ["switch"]))
     }
+
+    /// Interruptores de cámara declarados con otro tipo que
+    /// booleano (privacidad/movimiento/seguimiento enumerados,
+    /// nocturna sin el valor destino): no se ofrecen como
+    /// interruptor «sin dato» ni reciben un booleano o un «2»
+    /// no declarado; quedan genéricos con sus valores y un
+    /// alias booleano de seguimiento sigue valiendo.
+    func testCamaraNoBooleanaNoRecibeInterruptor() throws {
+        let descriptores = [
+            ProviderFunctionDescriptor(
+                code: "basic_private", type: .enumeration,
+                writable: true, values: ["0", "1", "2"]),
+            ProviderFunctionDescriptor(
+                code: "motion_switch", type: .integer,
+                writable: true, range: 0...2),
+            ProviderFunctionDescriptor(
+                code: "basic_nightvision", type: .enumeration,
+                writable: true, values: ["0", "1"]),
+            ProviderFunctionDescriptor(
+                code: "motion_tracking", type: .enumeration,
+                writable: true, values: ["off", "on"]),
+            ProviderFunctionDescriptor(
+                code: "human_tracking", type: .boolean,
+                writable: true),
+        ]
+        let camara = ProveedorTuya.dispositivos(
+            desde: [[
+                "id": "camara-1", "name": "Cámara",
+                "category": "sp", "online": true,
+                "status": [punto("basic_private", "1"),
+                           punto("motion_switch", 1),
+                           punto("basic_nightvision", "1"),
+                           punto("motion_tracking", "on"),
+                           punto("human_tracking", true)],
+            ]], estados: [:],
+            descriptores: ["camara-1": descriptores])[0]
+        // Genéricos con lo declarado, sin duplicar.
+        XCTAssertEqual(camara.capabilities.filter {
+            $0.code == "basic_private"
+        }.count, 1)
+        XCTAssertTrue(camara.capabilities.contains {
+            if case .genericEnum(let codigo, let valor, let valores,
+                                 let esc) = $0 {
+                return codigo == "basic_private" && valor == "1"
+                    && valores == ["0", "1", "2"] && esc
+            }
+            return false
+        })
+        XCTAssertTrue(camara.capabilities.contains {
+            if case .genericNumber(let codigo, _, _, _, _) = $0 {
+                return codigo == "motion_switch"
+            }
+            return false
+        })
+        XCTAssertFalse(camara.capabilities.contains {
+            if case .camera(let privacidad, _, let movimiento,
+                            _, _) = $0 {
+                return privacidad != nil || movimiento != nil
+            }
+            return false
+        })
+
+        let codigos: Set<String> = [
+            "basic_private", "motion_switch", "basic_nightvision",
+            "motion_tracking", "human_tracking",
+        ]
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .setCameraPrivacy(true), codigoCanal: nil,
+            codigos: codigos, descriptores: descriptores))
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .setCameraMotionDetection(true),
+            codigoCanal: nil, codigos: codigos,
+            descriptores: descriptores))
+        // Nocturna solo automática/apagada: encenderla no envía
+        // un «2» que la especificación no declara; apagar sí.
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .setCameraNightVision(true), codigoCanal: nil,
+            codigos: codigos, descriptores: descriptores))
+        XCTAssertNoThrow(try ProveedorTuya.comandos(
+            accion: .setCameraNightVision(false), codigoCanal: nil,
+            codigos: codigos, descriptores: descriptores))
+        // El alias booleano de seguimiento manda sobre el
+        // enumerado, y el enumerado se escribe con su valor.
+        let seguimiento = try ProveedorTuya.comandos(
+            accion: .setCameraTracking(false), codigoCanal: nil,
+            codigos: codigos, descriptores: descriptores)
+        XCTAssertEqual(
+            seguimiento.first?["code"] as? String, "human_tracking")
+        XCTAssertNoThrow(try ProveedorTuya.comandos(
+            accion: .genericEnum(code: "basic_private", value: "2"),
+            codigoCanal: nil, codigos: codigos,
+            descriptores: descriptores))
+        // Sin especificación se sigue escribiendo como hasta ahora.
+        XCTAssertNoThrow(try ProveedorTuya.comandos(
+            accion: .setCameraPrivacy(true), codigoCanal: nil,
+            codigos: ["basic_private"]))
+        XCTAssertNoThrow(try ProveedorTuya.comandos(
+            accion: .setCameraNightVision(true), codigoCanal: nil,
+            codigos: ["basic_nightvision"]))
+    }
 }

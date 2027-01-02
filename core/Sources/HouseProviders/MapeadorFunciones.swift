@@ -248,18 +248,47 @@ public enum ProviderCapabilityMapper {
                 result.append(.humidity(code: code, value: number))
             case "battery_percentage", "battery", "residual_electricity":
                 result.append(.battery(code: code, percentage: number))
-            case "basic_private", "privacy":
-                if cameraIndex == nil { cameraIndex = result.count }
-                camera.privacy = bool
+            case "basic_private", "privacy", "motion_switch",
+                 "motion_detection", "record_switch", "recording":
+                // Declarados con otro tipo que booleano (enumerado
+                // de modos, entero…): no son un sí/no aunque el
+                // código sea de cámara. Forzarlos al agregado
+                // enseñaba «sin dato» y al tocarlos se enviaba un
+                // booleano a un punto que no lo declara; quedan
+                // genéricos con su tipo, valores y rango, y la
+                // vista los agrupa por su papel de cámara.
+                if descriptor.type != .boolean {
+                    result.append(genericCapability(for: descriptor))
+                } else {
+                    if cameraIndex == nil {
+                        cameraIndex = result.count
+                    }
+                    switch code {
+                    case "basic_private", "privacy":
+                        camera.privacy = bool
+                    case "motion_switch", "motion_detection":
+                        camera.motionDetection = bool
+                    default:
+                        camera.recording = bool
+                    }
+                }
             case "basic_nightvision", "nightvision", "night_vision":
-                if cameraIndex == nil { cameraIndex = result.count }
-                camera.nightVision = bool
-            case "motion_switch", "motion_detection":
-                if cameraIndex == nil { cameraIndex = result.count }
-                camera.motionDetection = bool
-            case "record_switch", "recording":
-                if cameraIndex == nil { cameraIndex = result.count }
-                camera.recording = bool
+                // La nocturna Tuya es enumerado 0/1/2 (traducido a
+                // booleano al leer) o booleano en otras marcas, y
+                // sin especificación puede inferirse texto: esos
+                // tres siguen como interruptor. Declarada entera,
+                // fault o raw no es un sí/no ni el enumerado
+                // conocido: queda genérica con lo declarado.
+                if descriptor.type == .integer
+                    || descriptor.type == .fault
+                    || descriptor.type == .raw {
+                    result.append(genericCapability(for: descriptor))
+                } else {
+                    if cameraIndex == nil {
+                        cameraIndex = result.count
+                    }
+                    camera.nightVision = bool
+                }
             case "lock", "door_lock", "switch_lock":
                 result.append(.lock(
                     code: code, isLocked: bool, writable: descriptor.writable
@@ -418,8 +447,15 @@ public enum ProviderCapabilityMapper {
                 }
             case "tracking_switch", "motion_tracking", "human_tracking",
                  "auto_tracking":
-                markCameraControl(code)
-                cameraControl.tracking = bool
+                // Seguimiento declarado no booleano: genérico con
+                // su tipo y valores, no interruptor «sin dato» al
+                // que se le enviaría un booleano no declarado.
+                if descriptor.type != .boolean {
+                    result.append(genericCapability(for: descriptor))
+                } else {
+                    markCameraControl(code)
+                    cameraControl.tracking = bool
+                }
             case "intercom", "two_way_audio", "talk_switch":
                 markCameraControl(code)
                 cameraControl.intercom = IntercomState(
