@@ -1048,6 +1048,20 @@ public actor XiaomiProvider: DeviceProvider {
             return try await discoverDevices()
         }
         let ids = deviceIDs.isEmpty ? deviceOrder : deviceIDs.map(resolveKey)
+        // Una petición por dispositivo gastaba el presupuesto de
+        // 600/hora en cuanto la cuenta crece: cada parámetro ya
+        // lleva su `did`, así que se agrupa por región y se trocea
+        // en lotes de 50 parámetros, el tamaño que ya usa Aqara
+        // para sus valores en lote. No consta que 50 sea un límite
+        // de la API de Xiaomi; es un tamaño prudente ya probado en
+        // el proyecto, a confirmar con cuenta real.
+        struct Lectura {
+            var did: String
+            var siid: Int
+            var piid: Int
+        }
+        var lecturasPorRegion: [XiaomiRegion: [Lectura]] = [:]
+        var ordenRegiones: [XiaomiRegion] = []
         for id in ids {
             guard var device = devices[id], var spec = device.spec else { continue }
             let readable = spec.properties.filter(\.readable)
@@ -1056,62 +1070,98 @@ public actor XiaomiProvider: DeviceProvider {
             // dato» hasta que esta lectura lo confirme, igual que
             // en Aqara. Enseñar el valor anterior como actual tras
             // un refresco parcial o fallido sería un dato falso;
-            // la fecha de lectura anterior tampoco se conserva.
+            // la fecha de lectura anterior tampoco se conserva. Se
+            // limpia todo antes de pedir ningún lote, para que un
+            // lote fallido no conserve valores viejos como actuales.
             for indice in spec.properties.indices
             where spec.properties[indice].readable {
                 spec.properties[indice].value = nil
                 spec.properties[indice].updatedAt = nil
             }
-            let params: [JSONValue] = readable.map {
-                .object([
-                    "did": .string(device.did),
-                    "siid": .number(Double($0.siid)),
-                    "piid": .number(Double($0.piid)),
-                ])
+            device.spec = spec
+            devices[id] = device
+            if lecturasPorRegion[device.region] == nil {
+                ordenRegiones.append(device.region)
             }
-            do {
-                let json = try await cloud(
-                    region: device.region,
-                    path: "app/miotspec/prop/get",
-                    body: ["params": .array(params)],
-                    isWrite: false
-                )
-                for item in array(json["result"]) ?? [] {
-                    // Solo lecturas de este dispositivo: un
-                    // siid/piid igual de otro no es su dato.
-                    guard case .object(let object) = item,
-                          object["did"]?.stringValue == nil
-                            || object["did"]?.stringValue == device.did,
-                          let siid = object["siid"]?.numberValue.map(Int.init),
-                          let piid = object["piid"]?.numberValue.map(Int.init),
-                          let index = spec.properties.firstIndex(where: {
-                              $0.siid == siid && $0.piid == piid
-                          }) else { continue }
-                    // Un código de error en la lectura es «sin
-                    // dato», no un valor: no se conserva el anterior
-                    // como si fuera actual.
-                    if let codigo = object["code"]?.numberValue,
-                       codigo != 0 {
-                        spec.properties[index].value = nil
-                        spec.properties[index].updatedAt = nil
-                    } else {
-                        spec.properties[index].value = object["value"]
-                        spec.properties[index].updatedAt =
-                            Self.fechaLectura(object["updateTime"])
+            lecturasPorRegion[device.region, default: []].append(
+                contentsOf: readable.map {
+                    Lectura(did: device.did, siid: $0.siid, piid: $0.piid)
+                })
+        }
+        for region in ordenRegiones {
+            let lecturas = lecturasPorRegion[region] ?? []
+            for inicio in stride(from: 0, to: lecturas.count, by: 50) {
+                let lote = Array(
+                    lecturas[inicio..<min(inicio + 50, lecturas.count)])
+                let didsLote = Set(lote.map(\.did))
+                let params: [JSONValue] = lote.map {
+                    .object([
+                        "did": .string($0.did),
+                        "siid": .number(Double($0.siid)),
+                        "piid": .number(Double($0.piid)),
+                    ])
+                }
+                do {
+                    let json = try await cloud(
+                        region: region,
+                        path: "app/miotspec/prop/get",
+                        body: ["params": .array(params)],
+                        isWrite: false
+                    )
+                    for item in array(json["result"]) ?? [] {
+                        guard case .object(let object) = item,
+                              let siid = object["siid"]?.numberValue
+                                  .map(Int.init),
+                              let piid = object["piid"]?.numberValue
+                                  .map(Int.init) else { continue }
+                        // Solo lecturas pedidas en este lote: un
+                        // siid/piid igual de otro dispositivo no es
+                        // su dato. Una respuesta sin `did` solo se
+                        // acepta si el lote era de un único
+                        // dispositivo; en lote multi-dispositivo es
+                        // ambigua y se ignora, no se reparte a ojo.
+                        let did: String
+                        if let didRespuesta = object["did"]?.stringValue {
+                            did = didRespuesta
+                        } else if didsLote.count == 1,
+                                  let unico = didsLote.first {
+                            did = unico
+                        } else { continue }
+                        guard lote.contains(where: {
+                            $0.did == did && $0.siid == siid
+                                && $0.piid == piid
+                        }) else { continue }
+                        let id = "\(region.rawValue)|\(did)"
+                        guard var device = devices[id],
+                              var spec = device.spec,
+                              let index = spec.properties.firstIndex(where: {
+                                  $0.siid == siid && $0.piid == piid
+                              }) else { continue }
+                        // Un código de error en la lectura es «sin
+                        // dato», no un valor: no se conserva el
+                        // anterior como si fuera actual.
+                        if let codigo = object["code"]?.numberValue,
+                           codigo != 0 {
+                            spec.properties[index].value = nil
+                            spec.properties[index].updatedAt = nil
+                        } else {
+                            spec.properties[index].value = object["value"]
+                            spec.properties[index].updatedAt =
+                                Self.fechaLectura(object["updateTime"])
+                        }
+                        device.spec = spec
+                        devices[id] = device
                     }
+                } catch {
+                    // Lote o región caída: se marca, sus dispositivos
+                    // quedan con lo legible en «sin dato» (limpiado
+                    // arriba) y se sigue con los demás lotes y
+                    // regiones.
+                    if regionStates[region] == .conectado {
+                        regionStates[region] = .necesitaLogin
+                    }
+                    continue
                 }
-                device.spec = spec
-                devices[id] = device
-            } catch {
-                // Región caída: se marca, el dispositivo queda con
-                // lo legible en «sin dato» (limpiado arriba) y se
-                // sigue con las demás regiones.
-                device.spec = spec
-                devices[id] = device
-                if regionStates[device.region] == .conectado {
-                    regionStates[device.region] = .necesitaLogin
-                }
-                continue
             }
         }
         lastRefreshAt = clock.now()

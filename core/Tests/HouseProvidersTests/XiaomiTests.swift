@@ -940,4 +940,156 @@ final class XiaomiTests: XCTestCase {
             XCTAssertEqual(escrituras().count, 3)
         }
     }
+
+    /// El refresco agrupa por región en lotes de 50 parámetros:
+    /// 30 luces con 2 propiedades legibles son 60 parámetros y
+    /// salen en 2 peticiones `prop/get`, no en 30. La respuesta
+    /// se reparte por `did` y cada luz recibe su brillo.
+    func testRefrescoAgrupaPorRegionEnLotes() async throws {
+        let spec = lightSpec
+        let lista = (0..<30).map {
+            #"{"did":"luz-\#($0)","name":"Luz \#($0)","model":"ejemplo.light.1"}"#
+        }.joined(separator: ",")
+        let lecturas = (0..<30).map {
+            #"{"did":"luz-\#($0)","siid":2,"piid":1,"value":true},{"did":"luz-\#($0)","siid":2,"piid":2,"value":\#($0 + 10)}"#
+        }.joined(separator: ",")
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, "{\"result\":{\"list\":[\(lista)]}}")
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                if query.contains("model=") {
+                    return (200, #"{"type":"urn:miot-spec-v2:device:light:0000A001:ejemplo-1:1"}"#)
+                }
+                return (200, spec)
+            case "/app/miotspec/prop/get":
+                return (200, "{\"result\":[\(lecturas)]}")
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "1", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"),
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_000_000)))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 30)
+        let peticiones = transport.requests.filter {
+            $0.url?.path == "/app/miotspec/prop/get"
+        }
+        // 60 parámetros en lotes de 50: 2 peticiones en el listado.
+        XCTAssertEqual(peticiones.count, 2)
+        XCTAssertTrue(devices[0].capabilities.contains {
+            if case .brightness(_, _, let value) = $0 {
+                return value == 10
+            }
+            return false
+        })
+        XCTAssertTrue(devices[29].capabilities.contains {
+            if case .brightness(_, _, let value) = $0 {
+                return value == 39
+            }
+            return false
+        })
+        // Un refresco completo repite los mismos 2 lotes.
+        _ = try await provider.refresh(deviceIDs: [])
+        XCTAssertEqual(
+            transport.requests.filter {
+                $0.url?.path == "/app/miotspec/prop/get"
+            }.count, 4)
+    }
+
+    /// Mezcla de regiones: una llamada por región, el error por
+    /// propiedad deja solo esa propiedad «sin dato», una respuesta
+    /// sin `did` en lote multi-dispositivo no se reparte a ojo y
+    /// la región caída queda «sin dato» sin tumbar la otra.
+    func testRefrescoRegionesErrorParcialYRespuestaAmbigua() async throws {
+        let spec = lightSpec
+        let transport = XiaomiFakeTransport { request in
+            let host = request.url?.host ?? ""
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                if host.hasPrefix("sg.") {
+                    return (200, #"{"result":{"list":[{"did":"luz-sg","name":"Luz Singapur","model":"ejemplo.light.1"}]}}"#)
+                }
+                return (200, #"{"result":{"list":[{"did":"luz-a","name":"Luz A","model":"ejemplo.light.1"},{"did":"luz-b","name":"Luz B","model":"ejemplo.light.1"}]}}"#)
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                if query.contains("model=") {
+                    return (200, #"{"type":"urn:miot-spec-v2:device:light:0000A001:ejemplo-1:1"}"#)
+                }
+                return (200, spec)
+            case "/app/miotspec/prop/get":
+                if host.hasPrefix("sg.") {
+                    return (500, "{}")
+                }
+                // luz-a: brillo con error de lectura. luz-b: solo
+                // encendido; su brillo llega sin `did`, ambiguo en
+                // un lote de dos dispositivos, y no debe asignarse.
+                return (200, #"{"result":[{"did":"luz-a","siid":2,"piid":1,"value":true,"code":0},{"did":"luz-a","siid":2,"piid":2,"value":70,"code":-1},{"did":"luz-b","siid":2,"piid":1,"value":false,"code":0},{"siid":2,"piid":2,"value":33,"code":0},{"did":"otra","siid":2,"piid":2,"value":99,"code":0}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            configuration: XiaomiConfiguration(regions: [.europa, .singapur]),
+            sessions: [
+                XiaomiSession(
+                    userID: "42", serviceToken: "token-de",
+                    ssecurity: "secreto-de", region: .europa),
+                XiaomiSession(
+                    userID: "42", serviceToken: "token-sg",
+                    ssecurity: "secreto-sg", region: .singapur),
+            ],
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_000_000)))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(
+            devices.map(\.id), ["de|luz-a", "de|luz-b", "sg|luz-sg"])
+        // Una petición por región, no una por dispositivo.
+        let peticiones = transport.requests.filter {
+            $0.url?.path == "/app/miotspec/prop/get"
+        }
+        XCTAssertEqual(peticiones.count, 2)
+        XCTAssertEqual(
+            Set(peticiones.compactMap { $0.url?.host }),
+            ["de.api.io.mi.com", "sg.api.io.mi.com"])
+        // Error por propiedad: brillo de luz-a «sin dato», su
+        // encendido sí llega.
+        XCTAssertTrue(devices[0].capabilities.contains {
+            if case .brightness(_, _, let value) = $0 {
+                return value == nil
+            }
+            return false
+        })
+        XCTAssertTrue(devices[0].capabilities.contains {
+            if case .power(_, _, let isOn) = $0 {
+                return isOn == true
+            }
+            return false
+        })
+        // Sin `did` en lote multi-dispositivo: el brillo de luz-b
+        // no se inventa repartiendo la respuesta ambigua.
+        XCTAssertTrue(devices[1].capabilities.contains {
+            if case .brightness(_, _, let value) = $0 {
+                return value == nil
+            }
+            return false
+        })
+        // Región caída: luz-sg «sin dato» y la otra región intacta.
+        XCTAssertTrue(devices[2].capabilities.contains {
+            if case .brightness(_, _, let value) = $0 {
+                return value == nil
+            }
+            return false
+        })
+        let states = await provider.regionStates
+        XCTAssertEqual(states[.singapur], .necesitaLogin)
+        XCTAssertEqual(states[.europa], .conectado)
+    }
 }
