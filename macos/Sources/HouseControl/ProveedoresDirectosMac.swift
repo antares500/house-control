@@ -218,6 +218,8 @@ struct VistaMarcaProveedoraMac: View {
     @State private var ocupado = false
     @State private var confirmarDesconexion = false
     @State private var mostrarIdentidadTapo = false
+    @State private var mostrarIdentidadAqara = false
+    @State private var avisoIdentidadAqara: String?
     // Campos que la app oficial no pide: plegados y opcionales.
     @State private var mostrarAvanzado = false
     // Claves de proyecto que la app oficial no pide: plegadas, pero necesarias.
@@ -605,9 +607,15 @@ struct VistaMarcaProveedoraMac: View {
         VStack(alignment: .leading, spacing: 12) {
             switch marca {
             case .aqara:
-                Text(verbatim: "Aqara aún no se puede conectar desde House Control: falta la identidad de aplicación que Aqara exige a terceros y no tienes que conseguir nada. Cuando esté, entrarás con tu usuario y contraseña en la página oficial de Aqara, como en su app. Mientras, tus dispositivos siguen en Aqara Home.")
-                    .foregroundStyle(AspectoMac.textoSecundario)
-                    .fixedSize(horizontal: false, vertical: true)
+                campo("cuenta", titulo: "Cuenta Aqara (correo o teléfono)",
+                      prompt: "tu@correo.es")
+                campoSecreto("contrasena", titulo: "Contraseña Aqara",
+                             prompt: "No se guarda")
+                Button { conectarCuentaAqara() } label: {
+                    Text(verbatim: "Entrar con usuario y contraseña")
+                }
+                .disabled(ocupado)
+                seccionIdentidadAqara
                 DesplegableMac(titulo: "Avanzado (opcional)", abierto: $mostrarClaves) {
                     VStack(alignment: .leading, spacing: 12) {
                         campo("cuenta", titulo: "Cuenta Aqara (correo o teléfono)",
@@ -807,7 +815,7 @@ struct VistaMarcaProveedoraMac: View {
         let texto: String
         switch marca {
         case .aqara:
-            texto = "Aqara no deja entrar a terceros solo con usuario y contraseña: su puerta oficial exige una identidad de aplicación que House Control aún no tiene, y la privada de su app firma con una identidad secreta de Aqara. No tienes que conseguir claves: cuando haya identidad, entrarás con tu cuenta en la página oficial de Aqara. La API oficial no ofrece vídeo en directo."
+            texto = "Compatibilidad no oficial con la nube privada de Aqara: entrar con usuario y contraseña exige una identidad de aplicación que se pega en «Identidad de aplicación» y se guarda solo en el archivo privado de secretos; sin ella no se envía tu contraseña. La vía oficial con código u OAuth usa tus claves de proyecto, distintas de esa identidad. La API oficial no ofrece vídeo en directo."
         case .tapo:
             texto = "Compatibilidad no oficial con la nube de TP-Link. Sin "
                 + "una identidad de aplicación válida, TP-Link rechaza el "
@@ -887,6 +895,118 @@ struct VistaMarcaProveedoraMac: View {
 
     private func campo(_ clave: String, titulo: String, prompt: String) -> some View {
         CampoMac(titulo: titulo, prompt: prompt, texto: enlaceCampo(clave))
+    }
+
+    /// Identidad de aplicación de la nube privada: se pega aquí, se
+    /// guarda en el archivo privado de secretos y no se vuelve a
+    /// enseñar. Distinta de las claves de proyecto de la Open API.
+    @ViewBuilder
+    private var seccionIdentidadAqara: some View {
+        DesplegableMac(titulo: "Identidad de aplicación", abierto: $mostrarIdentidadAqara) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: textoEstadoIdentidadAqara)
+                    .foregroundStyle(AspectoMac.textoSecundario)
+                    .fixedSize(horizontal: false, vertical: true)
+                campoSecreto("identidadAppId", titulo: "appId de la identidad",
+                             prompt: promptIdentidadAqara)
+                campoSecreto("identidadAppKey", titulo: "appKey de la identidad",
+                             prompt: promptIdentidadAqara)
+                campo("identidadCuentaArea", titulo: "Región (área)", prompt: "EU")
+                campo("identidadCuentaHost", titulo: "Host de la región",
+                      prompt: "https://rpc-ger.aqara.com")
+                campoSecreto("identidadClaveRSA",
+                             titulo: "Clave pública RSA (base64)",
+                             prompt: promptIdentidadAqara)
+                Text(verbatim: "Se guarda solo en el archivo privado de secretos de este Mac y no se enseña tras guardarla; deja un campo secreto vacío para conservarlo. Cambiarla cierra la sesión privada y toca volver a entrar. Sin identidad completa no se envía tu contraseña a Aqara.")
+                    .font(.callout)
+                    .foregroundStyle(AspectoMac.textoSecundario)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let avisoIdentidadAqara {
+                    Text(verbatim: avisoIdentidadAqara)
+                        .font(.callout)
+                        .foregroundStyle(AspectoMac.textoSecundario)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 12) {
+                    Button { guardarIdentidadAqara() } label: {
+                        Text(verbatim: "Guardar identidad")
+                    }
+                    .disabled(ocupado)
+                    if campos["identidadCuentaFuente"] == "guardada" {
+                        Button(role: .destructive) { borrarIdentidadAqara() } label: {
+                            Text(verbatim: "Borrar identidad")
+                        }
+                        .disabled(ocupado)
+                    }
+                }
+            }
+            .padding(.top, 8)
+        }
+    }
+
+    private var textoEstadoIdentidadAqara: String {
+        switch campos["identidadCuentaFuente"] {
+        case "guardada":
+            return "Identidad configurada en este Mac (\(campos["identidadCuentaArea"] ?? "EU")). Pega valores nuevos solo si quieres cambiarla."
+        case "compilacion":
+            return "Identidad configurada en esta compilación (\(campos["identidadCuentaArea"] ?? "EU")). Si guardas otra aquí, mandará la tuya."
+        default:
+            return "Identidad no configurada: sin ella, entrar con usuario y contraseña no envía tu contraseña a Aqara."
+        }
+    }
+
+    private var promptIdentidadAqara: String {
+        campos["identidadCuentaConfigurada"] == "si"
+            ? "Guardado: déjalo vacío para conservarlo" : "Pégalo aquí"
+    }
+
+    private func guardarIdentidadAqara() {
+        ocupado = true; problema = nil; avisoIdentidadAqara = nil
+        Task { @MainActor in
+            defer { ocupado = false }
+            do {
+                try await gestor.guardarIdentidadAqaraCuenta(
+                    appId: secretos["identidadAppId"] ?? "",
+                    appKey: secretos["identidadAppKey"] ?? "",
+                    area: campos["identidadCuentaArea"] ?? "EU",
+                    host: campos["identidadCuentaHost"] ?? "",
+                    clavePublicaRSA: secretos["identidadClaveRSA"] ?? "")
+                secretos["identidadAppId"] = nil
+                secretos["identidadAppKey"] = nil
+                secretos["identidadClaveRSA"] = nil
+                campos = gestor.resumenConfiguracion(marca)
+                avisoIdentidadAqara = "Identidad guardada. Vuelve a entrar con tu usuario y contraseña."
+                alCambiar?()
+            } catch {
+                problema = error.localizedDescription
+            }
+        }
+    }
+
+    private func borrarIdentidadAqara() {
+        ocupado = true; problema = nil; avisoIdentidadAqara = nil
+        Task { @MainActor in
+            defer { ocupado = false }
+            do {
+                try await gestor.borrarIdentidadAqaraCuenta()
+                secretos["identidadAppId"] = nil
+                secretos["identidadAppKey"] = nil
+                secretos["identidadClaveRSA"] = nil
+                campos = gestor.resumenConfiguracion(marca)
+                avisoIdentidadAqara = "Identidad borrada de este Mac."
+                alCambiar?()
+            } catch {
+                problema = error.localizedDescription
+            }
+        }
+    }
+
+    private func conectarCuentaAqara() {
+        ejecutar {
+            try await gestor.conectarAqaraCuenta(
+                cuenta: campos["cuenta"] ?? "",
+                contrasena: secretos["contrasena"] ?? "")
+        }
     }
 
     private func campoSecreto(
