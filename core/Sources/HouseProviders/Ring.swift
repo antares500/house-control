@@ -513,31 +513,51 @@ public actor RingProvider: DeviceProvider {
             )))
         }
         if settings["motion_detection_enabled"] != nil, !isVideoFamily {
+            // Declarada sin booleano: «sin dato» en solo lectura,
+            // no interruptor que luego se escriba igual.
+            let deteccion = settings["motion_detection_enabled"]?.boolValue
             capabilities.append(.genericBool(
                 code: "ring_motion_detection",
-                value: settings["motion_detection_enabled"]?.boolValue,
-                writable: true
+                value: deteccion,
+                writable: deteccion != nil
             ))
         }
-        // Detección avanzada y «solo personas»: solo si la cuenta los
-        // declara como booleanos en `settings` de una cámara/timbre.
-        // Sin declaración no se ofrece el interruptor, y un valor que
-        // no sea booleano no se convierte en estado inventado. La
+        // Detección base declarada en una cámara/timbre sin
+        // booleano: la capacidad `.camera` la lleva sin valor y
+        // la pantalla no pinta fila, así que el ajuste
+        // desaparecía pese a constar en `settings`. Entra
+        // «sin dato» en solo lectura en «Más controles» (título
+        // ya legible) y escribirla se rechaza en `perform`.
+        // Con booleano manda el interruptor de la sección
+        // Cámara y no se duplica fila.
+        if (isVideoFamily || kind == "intercom_handset_video"),
+           settings["motion_detection_enabled"] != nil,
+           settings["motion_detection_enabled"]?.boolValue == nil {
+            capabilities.append(.genericBool(
+                code: "ring_motion_detection",
+                value: nil, writable: false
+            ))
+        }
+        // Detección avanzada y «solo personas»: si la cuenta los
+        // declara en `settings` de una cámara/timbre. Con
+        // booleano son interruptores escribibles; declarados
+        // sin booleano quedan «sin dato» en solo lectura en
+        // vez de desaparecer, y sin el campo no hay fila. La
         // escritura va por el mismo PATCH de ajustes de movimiento
         // que ya usa `motion_detection_enabled` (ver `perform`).
         if isVideoFamily || kind == "intercom_handset_video" {
-            if let avanzada = settings[
-                "advanced_motion_detection_enabled"]?.boolValue {
+            let ajustesMovimiento: [(campo: String, codigo: String)] = [
+                ("advanced_motion_detection_enabled",
+                 "ring_advanced_motion_detection"),
+                ("advanced_motion_detection_human_only_mode",
+                 "ring_people_only_motion"),
+            ]
+            for ajuste in ajustesMovimiento
+            where settings[ajuste.campo] != nil {
+                let valor = settings[ajuste.campo]?.boolValue
                 capabilities.append(.genericBool(
-                    code: "ring_advanced_motion_detection",
-                    value: avanzada, writable: true
-                ))
-            }
-            if let soloPersonas = settings[
-                "advanced_motion_detection_human_only_mode"]?.boolValue {
-                capabilities.append(.genericBool(
-                    code: "ring_people_only_motion",
-                    value: soloPersonas, writable: true
+                    code: ajuste.codigo,
+                    value: valor, writable: valor != nil
                 ))
             }
             // Ajustes de cámara que la cuenta ya declara en
@@ -944,7 +964,10 @@ public actor RingProvider: DeviceProvider {
                 path: "/clients_api/doorbots/\(record.id)?\(queryString)"
             )
         case .setCameraMotionDetection(let enabled):
-            guard settings["motion_detection_enabled"] != nil else {
+            // Solo se escribe lo declarado como booleano: un
+            // campo presente sin booleano consta «sin dato» en
+            // solo lectura y aquí se rechaza sin enviar nada.
+            guard settings["motion_detection_enabled"]?.boolValue != nil else {
                 throw RingError.accionNoDisponible(
                     "este dispositivo no declara detección de movimiento"
                 )

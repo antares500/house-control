@@ -452,6 +452,97 @@ final class RingTests: XCTestCase {
         })
     }
 
+    /// Ajustes de movimiento declarados sin booleano: la
+    /// detección base, la avanzada y «solo personas» constan
+    /// en `settings` pero sin valor legible. No desaparecen
+    /// ni se ofrecen como interruptor: «sin dato» en solo
+    /// lectura, y escribirlos se rechaza sin petición. Con
+    /// booleano siguen escribibles y sin el campo no hay fila.
+    func testMovimientoDeclaradoSinBooleanoNoSeEscribe() async throws {
+        let listado = """
+        {"doorbots": [
+          {"id": 101, "description": "Puerta", "kind": "lpd_v4",
+           "settings": {"motion_detection_enabled": null,
+             "advanced_motion_detection_enabled": "sí",
+             "advanced_motion_detection_human_only_mode": null}},
+          {"id": 102, "description": "Otra", "kind": "lpd_v4",
+           "settings": {"motion_detection_enabled": true,
+             "advanced_motion_detection_enabled": false}},
+          {"id": 103, "description": "Sin campos", "kind": "lpd_v4",
+           "settings": {}}
+        ],
+         "other": [
+          {"id": 401, "description": "Genérico", "kind": "cosa_v1",
+           "settings": {"motion_detection_enabled": null}}
+        ]}
+        """
+        let transporte = TransporteFalso { [self] _, url in
+            switch true {
+            case url.contains("oauth.ring.com"):
+                return respuesta(200, tokenJSON(refresco: "refresco-1"))
+            case url.hasSuffix("/clients_api/ring_devices"):
+                return respuesta(200, listado)
+            default:
+                return respuesta(200, "{}")
+            }
+        }
+        let proveedor = hacerProveedor(transporte)
+        try await proveedor.login(
+            username: "persona@ejemplo.es", password: "secreta")
+        let dispositivos = try await proveedor.discoverDevices()
+
+        let puerta = try XCTUnwrap(dispositivos.first { $0.id == "101" })
+        for codigo in ["ring_motion_detection",
+                       "ring_advanced_motion_detection",
+                       "ring_people_only_motion"] {
+            XCTAssertTrue(puerta.capabilities.contains(.genericBool(
+                code: codigo, value: nil, writable: false)), codigo)
+        }
+        let antes = transporte.peticiones.count
+        for accion in [DeviceAction.setCameraMotionDetection(true),
+                       .genericBool(code: "ring_motion_detection",
+                                    value: true),
+                       .genericBool(
+                           code: "ring_advanced_motion_detection",
+                           value: true),
+                       .genericBool(code: "ring_people_only_motion",
+                                    value: true)] {
+            do {
+                try await proveedor.perform(accion, on: "101")
+                XCTFail("Sin booleano declarado no se escribe: \(accion)")
+            } catch let error as RingError {
+                guard case .accionNoDisponible = error else {
+                    return XCTFail("Error inesperado: \(error)")
+                }
+            }
+        }
+        XCTAssertEqual(transporte.peticiones.count, antes)
+
+        // Con booleano: interruptor de cámara y avanzada
+        // escribible, sin fila duplicada de la base.
+        let otra = try XCTUnwrap(dispositivos.first { $0.id == "102" })
+        XCTAssertTrue(otra.capabilities.contains(.genericBool(
+            code: "ring_advanced_motion_detection",
+            value: false, writable: true)))
+        XCTAssertFalse(otra.capabilities.contains {
+            $0.code == "ring_motion_detection"
+        })
+
+        let sin = try XCTUnwrap(dispositivos.first { $0.id == "103" })
+        XCTAssertFalse(sin.capabilities.contains {
+            $0.code == "ring_motion_detection"
+                || $0.code == "ring_advanced_motion_detection"
+                || $0.code == "ring_people_only_motion"
+        })
+
+        // Fuera de familia de vídeo, la base sin booleano
+        // también queda en solo lectura.
+        let generico = try XCTUnwrap(dispositivos.first { $0.id == "401" })
+        XCTAssertTrue(generico.capabilities.contains(.genericBool(
+            code: "ring_motion_detection", value: nil,
+            writable: false)))
+    }
+
     // MARK: - Acciones
 
     func testAccionesVerificadas() async throws {
