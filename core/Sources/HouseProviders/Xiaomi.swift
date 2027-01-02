@@ -1643,6 +1643,461 @@ public actor XiaomiProvider: DeviceProvider {
         return eventos
     }
 
+
+    // MARK: - Eventos y clips de cámara
+
+    /// Eventos de cámara desde el servicio de eventos de la nube
+    /// Xiaomi (`/common/app/get/eventlist` en el host regional
+    /// `*.business.smartcamera.api.io.mi.com`; China sin prefijo).
+    /// La petición va como GET cifrado RC4 con nonce firmado por el
+    /// secreto de sesión, igual que el resto de compatibilidad
+    /// Xiaomi, y la respuesta llega cifrada en base64.
+    ///
+    /// Solo se pide en dispositivos que la especificación o el
+    /// modelo declaran cámara. Cada evento exige `fileId` y
+    /// `createTime` legibles en milisegundos; sin fecha real se
+    /// descarta, no se coloca en el rango a ojo. `hasRecording`
+    /// solo consta si viene `videoStoreId`; la instantánea por
+    /// evento no consta en esta respuesta y no se afirma.
+    /// Continuación acotada con `isContinue`/`nextTime`, sin
+    /// duplicar eventos entre páginas. Sin verificar con cuenta
+    /// ni cámara reales: región, modelo, tipo de evento y códec
+    /// del clip quedan en la checklist de verificación.
+    public func doorEvents(
+        deviceID: String, query: HistoryQuery
+    ) async throws -> [DoorEvent] {
+        guard let device = devices[resolveKey(deviceID)],
+              Self.esCamaraDeclarada(device) else {
+            return []
+        }
+        let begin = Int64(query.from.timeIntervalSince1970 * 1000)
+        var end = Int64(query.to.timeIntervalSince1970 * 1000)
+        guard end > begin else { return [] }
+        var eventos: [DoorEvent] = []
+        var vistos = Set<String>()
+        var continuaciones = Set<Int64>()
+        for _ in 0..<20 {
+            let json = try await camaraCifrada(
+                device: device,
+                path: "/common/app/get/eventlist",
+                body: [
+                    "did": .string(device.did),
+                    "model": .string(device.model),
+                    "doorBell": .bool(
+                        device.model.contains("cateye")
+                            || device.model.contains("doorbell")),
+                    "eventType": .string("Default"),
+                    "needMerge": .bool(true),
+                    "sortType": .string("DESC"),
+                    "region": .string(device.region.rawValue.uppercased()),
+                    "language": .string("en"),
+                    "beginTime": .number(Double(begin)),
+                    "endTime": .number(Double(end)),
+                    "limit": .number(100),
+                ])
+            guard let payload = json["data"]?.objectValue,
+                  let unidades = array(payload["thirdPartPlayUnits"])
+            else {
+                throw XiaomiError.respuestaInvalida(
+                    "eventos de cámara sin unidades de reproducción")
+            }
+            for unidad in unidades {
+                guard let objeto = unidad.objectValue,
+                      let evento = Self.eventoCamara(objeto),
+                      evento.date >= query.from,
+                      evento.date <= query.to,
+                      vistos.insert(evento.id).inserted
+                else { continue }
+                eventos.append(evento)
+            }
+            let continua = payload["isContinue"]?.boolValue
+                ?? payload["isContinue"]?.numberValue.map { $0 != 0 }
+                ?? false
+            guard continua,
+                  let siguiente = Self.milisegundos(payload["nextTime"]),
+                  siguiente > begin, siguiente < end,
+                  continuaciones.insert(siguiente).inserted
+            else { break }
+            end = siguiente
+        }
+        return eventos.sorted { $0.date > $1.date }
+    }
+
+    /// URL temporal del clip de un evento devuelto por
+    /// `doorEvents`. El identificador es opaco y lleva dentro el
+    /// `fileId` y si era alarma, que es lo que pide
+    /// `/common/app/m3u8`; no se acepta un `fileId` suelto de otro
+    /// dispositivo sin pasar por el historial. La URL firmada
+    /// lleva el token de servicio, así que no se guarda ni se
+    /// registra, y solo se devuelve si la lista HLS responde de
+    /// verdad (`#EXTM3U`): sin respuesta reproducible, `nil`.
+    public func recordingURL(
+        deviceID: String, eventID: String
+    ) async throws -> URL? {
+        guard let device = devices[resolveKey(deviceID)],
+              Self.esCamaraDeclarada(device),
+              let referencia = Self.referenciaEvento(eventID)
+        else {
+            return nil
+        }
+        guard let session = sessions[device.region] else {
+            regionStates[device.region] = .necesitaLogin
+            throw XiaomiError.necesitaLogin
+        }
+        let url = try urlCamaraCifrada(
+            device: device, session: session,
+            path: "/common/app/m3u8",
+            body: [
+                "did": .string(device.did),
+                "model": .string(device.model),
+                "fileId": .string(referencia.fileID),
+                "isAlarm": .bool(referencia.isAlarm),
+                "videoCodec": .string("H265"),
+            ],
+            tokenServicio: true)
+        try comprobarRegionDisponible(device.region)
+        try consumeBudget()
+        let (data, http) = try await transport.send(
+            peticionCamara(url: url, session: session))
+        if http.statusCode == 429 {
+            registrarBloqueoRegion(device.region)
+            throw XiaomiError.regionEnEspera(
+                region: device.region,
+                segundos: segundosEsperaRegion(device.region))
+        }
+        guard http.statusCode == 200,
+              let texto = String(data: data, encoding: .utf8),
+              texto.contains("#EXTM3U")
+        else {
+            return nil
+        }
+        return url
+    }
+
+    /// Último clip reproducible de los últimos 30 días, elegido
+    /// por la fecha real del evento y solo entre eventos con
+    /// `videoStoreId`. Sin eventos con vídeo, `nil`.
+    public func lastRecordingURL(deviceID: String) async throws -> URL? {
+        let ahora = clock.now()
+        let eventos = try await doorEvents(
+            deviceID: deviceID,
+            query: HistoryQuery(
+                from: ahora.addingTimeInterval(-30 * 24 * 3600),
+                to: ahora, resolution: .day))
+        guard let ultimo = eventos.first(where: \.hasRecording) else {
+            return nil
+        }
+        return try await recordingURL(
+            deviceID: deviceID, eventID: ultimo.id)
+    }
+
+    /// Cámara declarada por modelo o especificación, con el mismo
+    /// criterio que el mapeo a capacidades: sin esa declaración no
+    /// se pide el servicio de eventos a un dispositivo cualquiera.
+    static func esCamaraDeclarada(_ device: XiaomiRawDevice) -> Bool {
+        if device.model.contains(".camera.")
+            || device.model.contains(".cateye.") {
+            return true
+        }
+        guard let spec = device.spec else { return false }
+        let nombres = Set(spec.properties.map(\.name))
+        let acciones = Set(spec.actions.map(\.name))
+        let servicios = Set(spec.properties.map(\.servicio))
+        return servicios.contains("camera-control")
+            || !nombres.intersection([
+                "night-shot", "recording-mode", "human-tracking",
+                "motion-tracking", "ptz-camera",
+            ]).isEmpty
+            || !acciones.intersection([
+                "ptz-calibrate", "ptz-move", "start-hls-stream",
+            ]).isEmpty
+    }
+
+    struct ReferenciaEventoCamara: Codable, Equatable, Sendable {
+        var fileID: String
+        var isAlarm: Bool
+        var channel: String?
+    }
+
+    /// Evento de una unidad de reproducción, solo con `fileId` y
+    /// fecha legibles. Pura para probarla sin red.
+    static func eventoCamara(
+        _ objeto: [String: JSONValue]
+    ) -> DoorEvent? {
+        guard let fileID = objeto["fileId"]?.stringValue,
+              !fileID.isEmpty,
+              let milisegundos = milisegundos(objeto["createTime"]),
+              let fecha = fechaLectura(
+                .number(Double(milisegundos) / 1000))
+        else { return nil }
+        let alarma = objeto["isAlarm"]?.boolValue
+            ?? objeto["isAlarm"]?.numberValue.map { $0 != 0 }
+            ?? false
+        let referencia = ReferenciaEventoCamara(
+            fileID: fileID, isAlarm: alarma,
+            channel: objeto["channel"]?.stringValue
+                ?? objeto["channel"]?.numberValue.map {
+                    String(Int($0))
+                })
+        guard let id = identificadorEvento(referencia) else {
+            return nil
+        }
+        let tipo = objeto["eventType"]?.stringValue
+        return DoorEvent(
+            id: id, date: fecha,
+            kind: (tipo?.isEmpty == false) ? tipo! : "evento",
+            hasSnapshot: false,
+            hasRecording: !(objeto["videoStoreId"]?.stringValue
+                ?? "").isEmpty)
+    }
+
+    static func identificadorEvento(
+        _ referencia: ReferenciaEventoCamara
+    ) -> String? {
+        guard let datos = try? JSONEncoder().encode(referencia)
+        else { return nil }
+        return "xiaomi-evento:" + datos.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    static func referenciaEvento(
+        _ id: String
+    ) -> ReferenciaEventoCamara? {
+        let prefijo = "xiaomi-evento:"
+        guard id.hasPrefix(prefijo) else { return nil }
+        var base64 = String(id.dropFirst(prefijo.count))
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        while base64.count % 4 != 0 { base64 += "=" }
+        guard let datos = Data(base64Encoded: base64),
+              let referencia = try? JSONDecoder().decode(
+                ReferenciaEventoCamara.self, from: datos),
+              !referencia.fileID.isEmpty
+        else { return nil }
+        return referencia
+    }
+
+    static func milisegundos(_ valor: JSONValue?) -> Int64? {
+        guard let numero = valor?.numberValue
+            ?? valor?.stringValue.flatMap(Double.init),
+              numero > 946_684_800_000, numero < 4_102_444_800_000
+        else { return nil }
+        return Int64(numero)
+    }
+
+    /// GET cifrado al servicio de cámara de la región, con la
+    /// misma sesión, presupuesto y backoff que la nube MIoT.
+    private func camaraCifrada(
+        device: XiaomiRawDevice, path: String,
+        body: [String: JSONValue]
+    ) async throws -> [String: JSONValue] {
+        guard let session = sessions[device.region] else {
+            regionStates[device.region] = .necesitaLogin
+            throw XiaomiError.necesitaLogin
+        }
+        let url = try urlCamaraCifrada(
+            device: device, session: session, path: path, body: body,
+            tokenServicio: false)
+        try comprobarRegionDisponible(device.region)
+        try consumeBudget()
+        let (data, http) = try await transport.send(
+            peticionCamara(url: url, session: session))
+        if http.statusCode == 429 {
+            registrarBloqueoRegion(device.region)
+            throw XiaomiError.regionEnEspera(
+                region: device.region,
+                segundos: segundosEsperaRegion(device.region))
+        }
+        guard http.statusCode == 200 else {
+            throw XiaomiError.api(
+                codigo: http.statusCode, mensaje: path)
+        }
+        guard let texto = String(data: data, encoding: .utf8),
+              let cifrado = Data(base64Encoded: texto.trimmingCharacters(
+                in: .whitespacesAndNewlines)),
+              let nonce = Self.nonceDeURL(url)
+        else {
+            throw XiaomiError.respuestaInvalida(
+                "eventos de cámara no cifrados o no reconocidos")
+        }
+        let firmado = Self.nonceFirmado(
+            ssecurity: session.ssecurity, nonce: nonce)
+        let plano = Self.rc4Xiaomi(key: firmado, data: cifrado)
+        guard let valor = try? JSONDecoder().decode(
+                JSONValue.self, from: plano),
+              let objeto = valor.objectValue
+        else {
+            throw XiaomiError.respuestaInvalida(
+                "eventos de cámara descifrados no reconocidos")
+        }
+        if let codigo = objeto["code"]?.numberValue, codigo != 0 {
+            throw XiaomiError.api(
+                codigo: Int(codigo),
+                mensaje: objeto["message"]?.stringValue ?? path)
+        }
+        regionBackoffLevel[device.region] = 0
+        return objeto
+    }
+
+    private func peticionCamara(
+        url: URL, session: XiaomiSession
+    ) -> URLRequest {
+        var peticion = request(url: url)
+        peticion.httpMethod = "GET"
+        peticion.setValue(
+            "userId=\(session.userID); "
+                + "serviceToken=\(session.serviceToken)",
+            forHTTPHeaderField: "Cookie")
+        peticion.setValue(
+            "ENCRYPT-RC4", forHTTPHeaderField: "MIOT-ENCRYPT-ALGORITHM")
+        peticion.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        return peticion
+    }
+
+    /// URL GET con `data` y `rc4_hash__` cifrados RC4, firma
+    /// SHA-1 sobre método, ruta, valores y nonce firmado, y el
+    /// nonce en claro para que el servicio derive la misma clave.
+    private func urlCamaraCifrada(
+        device: XiaomiRawDevice, session: XiaomiSession,
+        path: String, body: [String: JSONValue],
+        tokenServicio: Bool
+    ) throws -> URL {
+        let host = device.region == .china
+            ? "business.smartcamera.api.io.mi.com"
+            : "\(device.region.rawValue).business.smartcamera.api.io.mi.com"
+        let datos = try JSONEncoder().encode(body)
+        guard let texto = String(data: datos, encoding: .utf8) else {
+            throw XiaomiError.respuestaInvalida("cuerpo no UTF-8")
+        }
+        let nonce = Self.nonceCamara(ahora: clock.now())
+        let firmado = Self.nonceFirmado(
+            ssecurity: session.ssecurity, nonce: nonce)
+        var valores = ["data": texto]
+        valores["rc4_hash__"] = Self.firmaCamara(
+            path: path, valores: valores, nonceFirmado: firmado)
+        var cifrados: [String: String] = [:]
+        for (clave, valor) in valores {
+            cifrados[clave] = Self.rc4Xiaomi(
+                key: firmado, data: Data(valor.utf8))
+                .base64EncodedString()
+        }
+        cifrados["signature"] = Self.firmaCamara(
+            path: path, valores: cifrados, nonceFirmado: firmado)
+        cifrados["_nonce"] = nonce.base64EncodedString()
+        if tokenServicio {
+            cifrados["yetAnotherServiceToken"] = session.serviceToken
+        }
+        var componentes = URLComponents()
+        componentes.scheme = "https"
+        componentes.host = host
+        componentes.path = path
+        componentes.queryItems = cifrados.keys.sorted().map {
+            URLQueryItem(name: $0, value: cifrados[$0])
+        }
+        guard let url = componentes.url else {
+            throw XiaomiError.respuestaInvalida(
+                "URL de cámara no válida")
+        }
+        return url
+    }
+
+    static func nonceDeURL(_ url: URL) -> Data? {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?
+            .first { $0.name == "_nonce" }?
+            .value
+            .flatMap { Data(base64Encoded: $0) }
+    }
+
+    /// Nonce de 12 bytes: 8 aleatorios y los minutos epoch en
+    /// big-endian, que es la forma que espera el servicio.
+    static func nonceCamara(ahora: Date) -> Data {
+        var bytes: [UInt8] = []
+        withUnsafeBytes(of: UUID().uuid) { bytes = Array($0.prefix(8)) }
+        let minutos = UInt32(
+            max(0, ahora.timeIntervalSince1970) / 60)
+        bytes.append(UInt8((minutos >> 24) & 0xff))
+        bytes.append(UInt8((minutos >> 16) & 0xff))
+        bytes.append(UInt8((minutos >> 8) & 0xff))
+        bytes.append(UInt8(minutos & 0xff))
+        return Data(bytes)
+    }
+
+    static func datosSecreto(_ ssecurity: String) -> Data {
+        Data(base64Encoded: ssecurity) ?? Data(ssecurity.utf8)
+    }
+
+    static func nonceFirmado(ssecurity: String, nonce: Data) -> Data {
+        var hasher = SHA256()
+        hasher.update(data: datosSecreto(ssecurity))
+        hasher.update(data: nonce)
+        return Data(hasher.finalize())
+    }
+
+    static func firmaCamara(
+        path: String, valores: [String: String],
+        nonceFirmado: Data
+    ) -> String {
+        var texto = "GET&\(path)&data=\(valores["data"] ?? "")"
+        if let hash = valores["rc4_hash__"] {
+            texto += "&rc4_hash__=\(hash)"
+        }
+        texto += "&\(nonceFirmado.base64EncodedString())"
+        var hasher = Insecure.SHA1()
+        hasher.update(data: Data(texto.utf8))
+        return Data(hasher.finalize()).base64EncodedString()
+    }
+
+    /// RC4 con descarte de los primeros 1024 bytes, como exige
+    /// el servicio. Solo para compatibilidad con Xiaomi; no es
+    /// una elección criptográfica nueva.
+    static func rc4Xiaomi(key: Data, data: Data) -> Data {
+        var estado = (0..<256).map(UInt8.init)
+        let clave = [UInt8](key)
+        guard !clave.isEmpty else { return data }
+        var j = 0
+        for i in 0..<256 {
+            j = (j + Int(estado[i]) + Int(clave[i % clave.count])) % 256
+            estado.swapAt(i, j)
+        }
+        var i = 0
+        j = 0
+        func siguiente() -> UInt8 {
+            i = (i + 1) % 256
+            j = (j + Int(estado[i])) % 256
+            estado.swapAt(i, j)
+            return estado[(Int(estado[i]) + Int(estado[j])) % 256]
+        }
+        for _ in 0..<1024 { _ = siguiente() }
+        return Data(data.map { $0 ^ siguiente() })
+    }
+
+    private func comprobarRegionDisponible(
+        _ region: XiaomiRegion
+    ) throws {
+        if let until = regionBackoffUntil[region], until > clock.now() {
+            throw XiaomiError.regionEnEspera(
+                region: region,
+                segundos: Int(until.timeIntervalSince(clock.now())
+                    .rounded(.up)))
+        }
+    }
+
+    private func registrarBloqueoRegion(_ region: XiaomiRegion) {
+        let level = (regionBackoffLevel[region] ?? 0) + 1
+        regionBackoffLevel[region] = level
+        let wait = configuration.backoffBase * pow(2, Double(level - 1))
+        regionBackoffUntil[region] = clock.now().addingTimeInterval(wait)
+    }
+
+    private func segundosEsperaRegion(_ region: XiaomiRegion) -> Int {
+        guard let until = regionBackoffUntil[region] else { return 0 }
+        return Int(max(0, until.timeIntervalSince(clock.now()))
+            .rounded(.up))
+    }
+
     /// Magnitudes cuya serie se sabe interpretar sin inventar.
     static func esMagnitudConHistorial(
         _ property: XiaomiProperty
@@ -2099,6 +2554,15 @@ public actor XiaomiProvider: DeviceProvider {
         var raw = device.raw
         raw["did"] = .string(device.did)
         raw["region"] = .string(device.region.rawValue)
+        // Historial de eventos consultable por el servicio de
+        // cámara; pintarlo en la ficha de cámara (no solo en
+        // mirilla) es zona compartida de Familias/vistas.
+        if capabilities.contains(where: {
+            if case .camera = $0 { return true }
+            return false
+        }) {
+            raw["historialEventosCamara"] = .bool(true)
+        }
         // Fecha de lectura más reciente que la nube haya dado para
         // alguna propiedad; si ninguna trae fecha, no hay fila.
         if let fecha = device.spec?.properties

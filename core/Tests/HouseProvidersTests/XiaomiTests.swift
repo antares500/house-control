@@ -1080,6 +1080,158 @@ final class XiaomiTests: XCTestCase {
         }
     }
 
+
+    /// Eventos y clips de cámara por el servicio cifrado de
+    /// eventos: dos páginas con continuación y duplicado, evento
+    /// sin fecha descartado, grabación solo con `videoStoreId`, y
+    /// clip devuelto solo si la lista HLS responde. El transporte
+    /// falso cifra como el servicio real (nonce firmado + RC4 con
+    /// descarte) para que firma y descifrado queden probados sin
+    /// red ni cuenta real.
+    func testEventosYClipsCamaraCifrados() async throws {
+        final class Paginas: @unchecked Sendable {
+            var eventos = 0
+        }
+        let paginas = Paginas()
+        let spec = """
+        {"type":"urn:camara-eventos","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:camera-control:00007820","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:on:00000006","format":"bool","access":["read","write","notify"]}
+          ],"actions":[]}
+        ]}
+        """
+        func respuestaCifrada(
+            _ request: URLRequest, _ json: String
+        ) -> (Int, String) {
+            guard let url = request.url,
+                  let nonce = XiaomiProvider.nonceDeURL(url)
+            else { return (500, "{}") }
+            let firmado = XiaomiProvider.nonceFirmado(
+                ssecurity: "secreto-prueba", nonce: nonce)
+            let cifrado = XiaomiProvider.rc4Xiaomi(
+                key: firmado, data: Data(json.utf8))
+            return (200, cifrado.base64EncodedString())
+        }
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, #"{"result":{"list":[{"did":"cam-1","name":"Salón","model":"ejemplo.camera.1","spec_urn":"urn:camara-eventos"}]}}"#)
+            case "/miot-spec-v2/instance":
+                return (200, spec)
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[]}"#)
+            case "/common/app/get/eventlist":
+                paginas.eventos += 1
+                if paginas.eventos == 1 {
+                    return respuestaCifrada(request, #"""
+                    {"code":0,"data":{"isContinue":true,"nextTime":1699996400000,"thirdPartPlayUnits":[
+                      {"fileId":"clip-2","createTime":1699999200000,"videoStoreId":"store-2","channel":"0","eventType":"Motion","isAlarm":true},
+                      {"fileId":"sin-fecha","videoStoreId":"store-x","eventType":"Motion","isAlarm":true},
+                      {"fileId":"clip-1","createTime":1699996400000,"videoStoreId":"","channel":"0","eventType":"Person","isAlarm":false}
+                    ]}}
+                    """#)
+                }
+                return respuestaCifrada(request, #"""
+                {"code":0,"data":{"isContinue":false,"thirdPartPlayUnits":[
+                  {"fileId":"clip-1","createTime":1699996400000,"videoStoreId":"","channel":"0","eventType":"Person","isAlarm":false},
+                  {"fileId":"clip-0","createTime":1699992800000,"videoStoreId":"store-0","channel":"0","eventType":"","isAlarm":1}
+                ]}}
+                """#)
+            case "/common/app/m3u8":
+                return (200, "#EXTM3U\n#EXT-X-VERSION:3\nclip.ts\n")
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "42", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"),
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_000_000)))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.first?.raw["historialEventosCamara"]?.boolValue, true)
+
+        let eventos = try await provider.doorEvents(
+            deviceID: "de|cam-1",
+            query: HistoryQuery(
+                from: Date(timeIntervalSince1970: 1_699_990_000),
+                to: Date(timeIntervalSince1970: 1_700_000_000),
+                resolution: .day))
+        XCTAssertEqual(eventos.count, 3)
+        XCTAssertEqual(eventos.map(\.kind), ["Motion", "Person", "evento"])
+        XCTAssertEqual(eventos.map(\.hasRecording), [true, false, true])
+        XCTAssertFalse(eventos.contains { $0.hasSnapshot })
+        XCTAssertEqual(
+            eventos.first?.date,
+            Date(timeIntervalSince1970: 1_699_999_200))
+
+        // La petición va al host regional de cámara, cifrada y
+        // firmada; el `data` descifrado lleva did, modelo y rango.
+        let peticiones = transport.requests.filter {
+            $0.url?.path == "/common/app/get/eventlist"
+        }
+        XCTAssertEqual(peticiones.count, 2)
+        XCTAssertEqual(
+            peticiones.first?.url?.host,
+            "de.business.smartcamera.api.io.mi.com")
+        XCTAssertEqual(
+            peticiones.first?.value(
+                forHTTPHeaderField: "MIOT-ENCRYPT-ALGORITHM"),
+            "ENCRYPT-RC4")
+        let primera = try XCTUnwrap(peticiones.first?.url)
+        let nonce = try XCTUnwrap(XiaomiProvider.nonceDeURL(primera))
+        let firmado = XiaomiProvider.nonceFirmado(
+            ssecurity: "secreto-prueba", nonce: nonce)
+        let consulta = URLComponents(
+            url: primera, resolvingAgainstBaseURL: false)?
+            .queryItems ?? []
+        let datosCifrados = try XCTUnwrap(
+            consulta.first { $0.name == "data" }?.value)
+        let datos = XiaomiProvider.rc4Xiaomi(
+            key: firmado,
+            data: try XCTUnwrap(Data(base64Encoded: datosCifrados)))
+        let texto = String(decoding: datos, as: UTF8.self)
+        XCTAssertTrue(texto.contains("\"did\":\"cam-1\""), texto)
+        XCTAssertTrue(texto.contains("\"model\":\"ejemplo.camera.1\""), texto)
+        XCTAssertTrue(consulta.contains { $0.name == "signature" })
+        XCTAssertTrue(consulta.contains { $0.name == "rc4_hash__" })
+
+        // Clip del evento con vídeo: URL firmada validada contra
+        // la lista HLS. Un identificador ajeno no pide nada.
+        let clip = try await provider.recordingURL(
+            deviceID: "de|cam-1", eventID: eventos[0].id)
+        XCTAssertEqual(clip?.path, "/common/app/m3u8")
+        XCTAssertTrue(
+            clip?.absoluteString.contains("yetAnotherServiceToken=")
+                ?? false)
+        let ajeno = try await provider.recordingURL(
+            deviceID: "de|cam-1", eventID: "clip-2")
+        XCTAssertNil(ajeno)
+
+        // Última grabación: el evento con vídeo más reciente.
+        let ultima = try await provider.lastRecordingURL(
+            deviceID: "de|cam-1")
+        XCTAssertEqual(ultima?.path, "/common/app/m3u8")
+    }
+
+    /// Sin cámara declarada no se pide el servicio de eventos.
+    func testEventosCamaraSoloEnCamaraDeclarada() async throws {
+        let (provider, transport) = makeProvider()
+        _ = try await provider.discoverDevices()
+        let eventos = try await provider.doorEvents(
+            deviceID: "de|luz-1",
+            query: HistoryQuery(
+                from: Date(timeIntervalSince1970: 1_699_990_000),
+                to: Date(timeIntervalSince1970: 1_700_000_000),
+                resolution: .day))
+        XCTAssertTrue(eventos.isEmpty)
+        XCTAssertFalse(transport.requests.contains {
+            $0.url?.path == "/common/app/get/eventlist"
+        })
+    }
+
     /// El refresco agrupa por región en lotes de 50 parámetros:
     /// 30 luces con 2 propiedades legibles son 60 parámetros y
     /// salen en 2 peticiones `prop/get`, no en 30. La respuesta
