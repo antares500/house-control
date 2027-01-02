@@ -680,4 +680,264 @@ final class XiaomiTests: XCTestCase {
         }
     }
 
+    /// Historial completo de lo ya declarado, por las mismas vías
+    /// documentadas: tensión y corriente del enchufe por
+    /// estadísticas (antes solo potencia y consumo, aunque la
+    /// especificación declaraba las cuatro magnitudes) y eventos
+    /// de presencia desde las muestras reportadas con fecha, solo
+    /// si la especificación declara `notify`. Y el actual tras un
+    /// refresco parcial o fallido es «sin dato», no el valor
+    /// anterior enseñado como si siguiera vigente.
+    func testHistorialTensionCorrienteYPresenciaSinDatoViejo()
+        async throws {
+        let enchufeSpec = """
+        {"type":"urn:enchufe2","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:outlet:00007801","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:on:00000006","format":"bool","access":["read","write","notify"]}
+          ],"actions":[]},
+          {"iid":3,"type":"urn:miot-spec-v2:service:power-consumption:00007802","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:electric-power:00000001","format":"float","access":["read","notify"],"unit":"watt"},
+            {"iid":2,"type":"urn:miot-spec-v2:property:power-consumption:00000002","format":"float","access":["read","notify"],"unit":"kilowatt-hour"},
+            {"iid":3,"type":"urn:miot-spec-v2:property:voltage:00000003","format":"float","access":["read","notify"],"unit":"volt"},
+            {"iid":4,"type":"urn:miot-spec-v2:property:electric-current:00000004","format":"float","access":["read","notify"],"unit":"ampere"}
+          ],"actions":[]}
+        ]}
+        """
+        let presenciaSpec = """
+        {"type":"urn:presencia","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:occupancy-sensor:00007830","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:occupancy:00000001","format":"bool","access":["read","notify"]}
+          ],"actions":[]}
+        ]}
+        """
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, #"{"result":{"list":[{"did":"enchufe-2","name":"Enchufe termo","model":"ejemplo.plug.2","spec_urn":"urn:enchufe2"},{"did":"presencia-1","name":"Presencia pasillo","model":"ejemplo.occupancy.1","spec_urn":"urn:presencia"}]}}"#)
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                return (200, query.contains("enchufe2")
+                    ? enchufeSpec : presenciaSpec)
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[{"did":"enchufe-2","siid":2,"piid":1,"value":true,"code":0},{"did":"enchufe-2","siid":3,"piid":1,"value":900,"code":0},{"did":"enchufe-2","siid":3,"piid":2,"value":12.5,"code":0},{"did":"enchufe-2","siid":3,"piid":3,"value":231,"code":0},{"did":"enchufe-2","siid":3,"piid":4,"value":3.9,"code":0},{"did":"presencia-1","siid":2,"piid":1,"value":true,"code":0}]}"#)
+            case "/app/v2/user/statistics":
+                return (200, #"{"code":0,"result":[{"value":"[230]","time":1699920000},{"value":"[232]","time":1700006400}]}"#)
+            case "/app/user/get_user_device_data":
+                // Repetir estado no es evento nuevo y un número
+                // que no es 0/1 no se reinterpreta como ocupación.
+                return (200, #"{"code":0,"result":[{"time":1699990000,"value":false},{"time":1699993600,"value":true},{"time":1699997200,"value":true},{"time":1700000800,"value":7},{"time":1700004400,"value":false}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "42", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"),
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_100_000)))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 2)
+        let enchufe = devices[0]
+        // Las cuatro magnitudes declaran historial con su
+        // magnitud; el perfil lo ofrece por periodo con la
+        // unidad declarada de cada una.
+        for (codigo, magnitud) in [
+            ("3:1:electric-power", EnergyKind.power),
+            ("3:2:power-consumption", EnergyKind.totalConsumption),
+            ("3:3:voltage", EnergyKind.voltage),
+            ("3:4:electric-current", EnergyKind.current),
+        ] {
+            XCTAssertTrue(enchufe.capabilities.contains {
+                if case .energyHistory(let estado) = $0 {
+                    return estado.code == codigo
+                        && estado.kinds == [magnitud]
+                }
+                return false
+            }, codigo)
+            XCTAssertTrue(enchufe.perfil.historialEnergia.contains {
+                $0.codigo == codigo && $0.magnitud == magnitud
+                    && !$0.unidad.isEmpty
+            }, codigo)
+        }
+        let consulta = HistoryQuery(
+            from: Date(timeIntervalSince1970: 1_699_000_000),
+            to: Date(timeIntervalSince1970: 1_700_100_000),
+            resolution: .day)
+        let serieTension = try await provider.history(
+            deviceID: "de|enchufe-2", code: "3:3:voltage",
+            query: consulta)
+        XCTAssertEqual(serieTension?.samples.map(\.value), [230, 232])
+        XCTAssertEqual(serieTension?.unit, "volt")
+
+        let presencia = devices[1]
+        XCTAssertTrue(presencia.capabilities.contains {
+            if case .presence(let estado) = $0 {
+                return estado.occupied == true && estado.hasHistory
+            }
+            return false
+        })
+        let eventos = try await provider.presenceEvents(
+            deviceID: "de|presencia-1", query: consulta)
+        XCTAssertEqual(eventos.map(\.occupied), [false, true, false])
+        XCTAssertEqual(
+            eventos.map(\.date),
+            [1_699_990_000.0, 1_699_993_600.0, 1_700_004_400.0].map {
+                Date(timeIntervalSince1970: $0)
+            })
+
+        // Refresco parcial: lo que la respuesta no trae queda
+        // «sin dato», no con el valor anterior como actual.
+        transport.handler = { request in
+            switch request.url?.path ?? "" {
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[{"did":"enchufe-2","siid":2,"piid":1,"value":false,"code":0}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let parcial = try await provider.refresh(
+            deviceIDs: ["de|enchufe-2"])
+        XCTAssertTrue(parcial[0].capabilities.contains {
+            $0 == .energy(code: "3:1:electric-power", kind: .power,
+                          value: nil, unit: "watt")
+        })
+        // Refresco fallido: tampoco se enseña el actual anterior.
+        transport.handler = { _ in (500, "{}") }
+        let fallido = try await provider.refresh(
+            deviceIDs: ["de|presencia-1"])
+        XCTAssertTrue(fallido[0].capabilities.contains {
+            if case .presence(let estado) = $0 {
+                return estado.occupied == nil
+            }
+            return false
+        })
+    }
+
+    /// Clima y persiana desde la especificación declarada: la
+    /// consigna y el modo del servicio de clima entran como
+    /// termostato (rango y opciones declarados, modo por su
+    /// etiqueta) y la posición de la cortina como persiana con
+    /// su rango; escribir va a la propiedad declarada y el modo
+    /// escribe el valor de la opción, no la etiqueta. Sin rango
+    /// declarado la persiana no gana deslizador inventado.
+    func testClimaYPersianaDesdeEspecificacion() async throws {
+        let aireSpec = """
+        {"type":"urn:aire","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:air-conditioner:00007820","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:on:00000006","format":"bool","access":["read","write","notify"]},
+            {"iid":2,"type":"urn:miot-spec-v2:property:mode:00000008","format":"uint8","access":["read","write","notify"],"value-list":[{"value":0,"description":"Cool"},{"value":1,"description":"Heat"}]},
+            {"iid":3,"type":"urn:miot-spec-v2:property:target-temperature:00000020","format":"float","access":["read","write","notify"],"unit":"celsius","value-range":{"min":16,"max":30,"step":0.5}},
+            {"iid":4,"type":"urn:miot-spec-v2:property:temperature:00000003","format":"float","access":["read","notify"],"unit":"celsius"},
+            {"iid":5,"type":"urn:miot-spec-v2:property:fan-level:00000021","format":"uint8","access":["read","write","notify"],"value-list":[{"value":0,"description":"Auto"},{"value":1,"description":"Low"}]}
+          ],"actions":[]}
+        ]}
+        """
+        let cortinaSpec = """
+        {"type":"urn:cortina","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:curtain:00007830","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:current-position:00000022","format":"uint8","access":["read","notify"],"unit":"percentage","value-range":{"min":0,"max":100,"step":1}},
+            {"iid":2,"type":"urn:miot-spec-v2:property:target-position:00000023","format":"uint8","access":["read","write","notify"],"unit":"percentage","value-range":{"min":0,"max":100,"step":1}}
+          ],"actions":[]}
+        ]}
+        """
+        let cortinaSinRangoSpec = """
+        {"type":"urn:cortina2","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:curtain:00007830","properties":[
+            {"iid":2,"type":"urn:miot-spec-v2:property:target-position:00000023","format":"uint8","access":["read","write","notify"]}
+          ],"actions":[]}
+        ]}
+        """
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, #"{"result":{"list":[{"did":"aire-1","name":"Aire salón","model":"ejemplo.aircondition.1","spec_urn":"urn:aire"},{"did":"cortina-1","name":"Cortina salón","model":"ejemplo.curtain.1","spec_urn":"urn:cortina"},{"did":"cortina-2","name":"Cortina estudio","model":"ejemplo.curtain.2","spec_urn":"urn:cortina2"}]}}"#)
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                if query.contains("cortina2") {
+                    return (200, cortinaSinRangoSpec)
+                }
+                return (200, query.contains("cortina")
+                    ? cortinaSpec : aireSpec)
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[{"did":"aire-1","siid":2,"piid":1,"value":true},{"did":"aire-1","siid":2,"piid":2,"value":0},{"did":"aire-1","siid":2,"piid":3,"value":22},{"did":"aire-1","siid":2,"piid":4,"value":24},{"did":"aire-1","siid":2,"piid":5,"value":0},{"did":"cortina-1","siid":2,"piid":1,"value":40},{"did":"cortina-1","siid":2,"piid":2,"value":40},{"did":"cortina-2","siid":2,"piid":2,"value":40}]}"#)
+            case "/app/miotspec/prop/set":
+                return (200, #"{"result":[{"code":0}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "1", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"),
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_000_000)))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 3)
+        let aire = devices[0]
+        XCTAssertEqual(aire.familia, .clima)
+        XCTAssertTrue(aire.capabilities.contains {
+            $0 == .thermostat(
+                currentTemperature: 24, targetTemperature: 22,
+                targetRange: 16...30, mode: "Cool",
+                availableModes: ["Cool", "Heat"])
+        })
+        // Consigna y modo no se duplican genéricos; el
+        // ventilador se agrupa en el perfil de clima.
+        XCTAssertFalse(aire.perfil.genericos.contains {
+            $0.code?.contains("target-temperature") == true
+                || $0.code?.contains(":mode") == true
+        })
+        XCTAssertEqual(aire.perfil.clima?.modoVentilador, "Auto")
+
+        let cortina = devices[1]
+        XCTAssertEqual(cortina.familia, .persiana)
+        XCTAssertTrue(cortina.capabilities.contains {
+            $0 == .cover(code: "2:2:target-position", position: 40,
+                         range: 0...100, writable: true)
+        })
+        XCTAssertEqual(cortina.perfil.textoPersiana,
+                       "abierta al 40 %")
+        // Sin rango declarado: genérica, sin persiana inventada.
+        XCTAssertFalse(devices[2].capabilities.contains {
+            if case .cover = $0 { return true }
+            return false
+        })
+
+        func escrituras() -> [String] {
+            transport.requests
+                .filter { $0.url?.path == "/app/miotspec/prop/set" }
+                .map {
+                    ($0.httpBody.flatMap {
+                        String(data: $0, encoding: .utf8)
+                    } ?? "").removingPercentEncoding ?? ""
+                }
+        }
+        try await provider.perform(
+            .setThermostatTarget(23), on: "de|aire-1")
+        try await provider.perform(
+            .setThermostatMode("Heat"), on: "de|aire-1")
+        try await provider.perform(
+            .setCoverPosition(80), on: "de|cortina-1")
+        let cuerpos = escrituras()
+        XCTAssertEqual(cuerpos.count, 3)
+        XCTAssertTrue(cuerpos[0].contains("\"piid\":3"), cuerpos[0])
+        XCTAssertTrue(cuerpos[0].contains("\"value\":23"), cuerpos[0])
+        // El modo escribe el valor declarado (1), no «Heat».
+        XCTAssertTrue(cuerpos[1].contains("\"piid\":2"), cuerpos[1])
+        XCTAssertTrue(cuerpos[1].contains("\"value\":1"), cuerpos[1])
+        XCTAssertTrue(cuerpos[2].contains("\"piid\":2"), cuerpos[2])
+        XCTAssertTrue(cuerpos[2].contains("\"value\":80"), cuerpos[2])
+        // Fuera del rango declarado no se escribe.
+        do {
+            try await provider.perform(
+                .setThermostatTarget(40), on: "de|aire-1")
+            XCTFail("fuera de rango no debe escribir")
+        } catch {
+            XCTAssertEqual(escrituras().count, 3)
+        }
+    }
 }

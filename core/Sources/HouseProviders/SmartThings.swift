@@ -1466,13 +1466,16 @@ public actor SmartThingsProvider: DeviceProvider {
         return eventos.sorted { $0.date < $1.date }
     }
 
-    /// Serie histórica de la magnitud de energía declarada que pide
-    /// `code` («componente:capacidad:atributo»), o de la primera
-    /// declarada si no se pide ninguna. Solo potencia/consumo de
-    /// `powerMeter`/`energyMeter`/`powerConsumptionReport`: un código
-    /// no declarado devuelve `nil`, sin serie inventada. Las muestras
-    /// son los eventos del histórico tal cual, sin agregar a la
-    /// resolución pedida (Samsung no declara esa agregación aquí).
+    /// Serie histórica de la magnitud declarada que pide `code`
+    /// («componente:capacidad:atributo»), o de la primera declarada
+    /// si no se pide ninguna: potencia/consumo de
+    /// `powerMeter`/`energyMeter`/`powerConsumptionReport` y
+    /// temperatura/humedad/contacto del termómetro y la puerta.
+    /// Un código no declarado devuelve `nil`, sin serie inventada.
+    /// Las muestras son los eventos del histórico tal cual, sin
+    /// agregar a la resolución pedida (Samsung no declara esa
+    /// agregación aquí). El contacto va 1 = abierta, 0 = cerrada,
+    /// la polaridad común de su código; otro valor no es estado.
     public func history(
         deviceID: String, code: String?, query: HistoryQuery
     ) async throws -> HistorySeries? {
@@ -1495,6 +1498,18 @@ public actor SmartThingsProvider: DeviceProvider {
             if comp.capabilities.contains("powerConsumptionReport") {
                 declaradas.append((
                     comp.id, "powerConsumptionReport", "powerConsumption"))
+            }
+            if comp.capabilities.contains("temperatureMeasurement") {
+                declaradas.append((
+                    comp.id, "temperatureMeasurement", "temperature"))
+            }
+            if comp.capabilities.contains(
+                "relativeHumidityMeasurement") {
+                declaradas.append((
+                    comp.id, "relativeHumidityMeasurement", "humidity"))
+            }
+            if comp.capabilities.contains("contactSensor") {
+                declaradas.append((comp.id, "contactSensor", "contact"))
             }
         }
         let objetivo: (comp: String, cap: String, attr: String)?
@@ -1531,6 +1546,19 @@ public actor SmartThingsProvider: DeviceProvider {
                 } else {
                     valor = nil
                 }
+            case "contactSensor":
+                // «open»/«closed» tal como los declara Samsung;
+                // otro texto no se convierte en estado.
+                switch evento.value.stringValue?.lowercased() {
+                case "open": valor = 1
+                case "closed": valor = 0
+                default: valor = nil
+                }
+            case "temperatureMeasurement",
+                 "relativeHumidityMeasurement":
+                valor = evento.value.numberValue
+                    ?? evento.value.stringValue.flatMap(Double.init)
+                unidad = unidad ?? evento.unit
             default:
                 valor = evento.value.numberValue
                     ?? evento.value.stringValue.flatMap(Double.init)
@@ -1893,16 +1921,30 @@ public actor SmartThingsProvider: DeviceProvider {
                     hasAppliance = true
                 case "motionSensor", "contactSensor",
                      "waterSensor", "smokeDetector", "carbonMonoxideDetector":
-                    for (attribute, value) in attributes.sorted(by: { $0.key < $1.key }) {
-                        capabilities.append(.genericBool(
-                            code: code(attribute),
-                            value: value.stringValue.map {
-                                ["active", "open", "present", "wet", "detected"]
-                                    .contains($0)
-                            } ?? value.boolValue,
-                            writable: false
-                        ))
+                    // Solo el atributo principal que define cada
+                    // capacidad oficial y solo sus dos valores de
+                    // estado: cualquier otro texto («tested» en humo
+                    // y CO, un valor nuevo) es sin dato, nunca un
+                    // «no» fingido. Antes todo atributo entraba como
+                    // booleano y lo desconocido se pintaba apagado.
+                    let principal: (atributo: String, afirmativo: String,
+                                    negativo: String) = switch capability {
+                    case "motionSensor": ("motion", "active", "inactive")
+                    case "contactSensor": ("contact", "open", "closed")
+                    case "waterSensor": ("water", "wet", "dry")
+                    case "smokeDetector": ("smoke", "detected", "clear")
+                    default: ("carbonMonoxide", "detected", "clear")
                     }
+                    let textoEstado = text(principal.atributo)
+                    let estado: Bool? =
+                        textoEstado == principal.afirmativo ? true
+                        : textoEstado == principal.negativo ? false
+                        : attr(principal.atributo)?.boolValue
+                    capabilities.append(.genericBool(
+                        code: code(principal.atributo),
+                        value: estado,
+                        writable: false
+                    ))
                 case "audioVolume":
                     // Volumen 0–100 según su definición oficial;
                     // escritura `setVolume` en `genericCommand`.
@@ -2158,6 +2200,37 @@ public actor SmartThingsProvider: DeviceProvider {
             where codigosVistos.insert(codigo).inserted {
                 capabilities.append(.energyHistory(EnergyHistoryState(
                     code: codigo, kinds: [kind],
+                    resolutions: [], maxRangeDays: nil
+                )))
+            }
+            // Termómetro y puerta/ventana por el mismo histórico:
+            // temperatura, humedad y contacto declarados tienen
+            // serie con fecha en `history/devices`, igual que la
+            // energía. Sin ubicación no se ofrece, porque el
+            // endpoint la exige.
+            let magnitudesSensor: [(String, String)] =
+                device.components.flatMap { comp in
+                    comp.capabilities.compactMap { capacidad in
+                        switch capacidad {
+                        case "temperatureMeasurement":
+                            return ("\(comp.id):temperatureMeasurement"
+                                + ":temperature", "temperatura")
+                        case "relativeHumidityMeasurement":
+                            return ("\(comp.id)"
+                                + ":relativeHumidityMeasurement"
+                                + ":humidity", "humedad")
+                        case "contactSensor":
+                            return ("\(comp.id):contactSensor"
+                                + ":contact", "contacto")
+                        default:
+                            return nil
+                        }
+                    }
+                }
+            for (codigo, kind) in magnitudesSensor
+            where codigosVistos.insert(codigo).inserted {
+                capabilities.append(.sensorHistory(SensorHistoryState(
+                    code: codigo, kind: kind, unit: nil,
                     resolutions: [], maxRangeDays: nil
                 )))
             }

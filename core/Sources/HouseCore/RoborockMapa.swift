@@ -306,20 +306,28 @@ public struct RoborockMapa: Equatable {
     }
 
     /// La rejilla reducida para enseñarla en la hoja del aspirador (solo lectura):
-    /// filas de texto, un carácter por bloque de celdas. `.` es lo que no es suelo
-    /// segmentado (desconocido, pared u obstáculo: no se distingue, porque el
-    /// analizador solo constata el suelo) y cada segmento va con su carácter en
-    /// `segmentos` (su id es el índice en esa cadena), para cruzarlo con los
-    /// nombres de `get_room_mapping`. En cada bloque manda el segmento con más
-    /// celdas; sin suelo segmentado, `.`.
+    /// filas de texto, un carácter por bloque de celdas. Cada segmento va con su
+    /// carácter en `segments` (su id es el índice en esa cadena), para cruzarlo
+    /// con los nombres de `get_room_mapping`. El suelo que el robot recorrió pero
+    /// no segmentó también es dato del mapa y ya no se pierde: `*` es suelo sin
+    /// segmentar (byte 255) y `+` suelo sin clasificar (byte 7), los dos valores
+    /// que el analizador ya constataba; sin ellos, un mapa sin segmentar salía
+    /// en blanco como si el robot no hubiera recorrido nada. `.` queda para lo
+    /// que no consta como suelo (desconocido, pared u obstáculo: no se
+    /// distinguen entre sí). En cada bloque reducido manda la clase con más
+    /// celdas (segmento, suelo sin segmentar, suelo sin clasificar o resto, en
+    /// ese orden si empatan), y `floorAreas` trae la superficie de cada suelo
+    /// sin segmento en metros cuadrados de rejilla: es el suelo que el mapa
+    /// marca, no la superficie real de ninguna estancia.
     ///
-    /// También van las restricciones que el mapa ya trae, en solo lectura y en
-    /// coordenadas de la rejilla reducida (la misma escala que `rows`): zona de
-    /// no ingreso (bloque 9), pared virtual (10, dos puntos), sin fregona (12)
-    /// y sin alfombra (19). La conversión es la documentada por los proyectos
-    /// abiertos citados en la cabecera: milímetros del robot a celdas de 50 mm
-    /// restando la posición de la imagen (`izquierda`/`arriba`). El bloque 6
-    /// (zona que se está limpiando) no es una restricción y no se enseña aquí.
+    /// También van las zonas que el mapa ya trae, en solo lectura y en
+    /// coordenadas de la rejilla reducida (la misma escala que `rows`): la zona
+    /// que se estaba limpiando al pedir el mapa (bloque 6, que el analizador ya
+    /// leía y se tiraba por no ser una restricción), zona de no ingreso (9),
+    /// pared virtual (10, dos puntos), sin fregona (12) y sin alfombra (19). La
+    /// conversión es la documentada por los proyectos abiertos citados en la
+    /// cabecera: milímetros del robot a celdas de 50 mm restando la posición de
+    /// la imagen (`izquierda`/`arriba`).
     ///
     /// Y la posición del robot (bloque 8) y de la base (bloque 1), que el
     /// analizador ya leía y nadie enseñaba, con la misma conversión: es dónde
@@ -333,21 +341,55 @@ public struct RoborockMapa: Equatable {
         let alfabeto = Array("0123456789abcdefghijklmnopqrstu")
         let factor = max(1, Int(ceil(Double(max(ancho, alto)) / Double(max(1, maxLado)))))
         var filas: [String] = []
+        var celdasSinSegmentar = 0
+        var celdasSinClasificar = 0
         var fila = 0
         while fila < alto {
             var texto = ""
             var columna = 0
             while columna < ancho {
                 var cuentas: [Int: Int] = [:]
+                var sinSegmentar = 0
+                var sinClasificar = 0
+                var resto = 0
                 for f in fila..<min(alto, fila + factor) {
                     for c in columna..<min(ancho, columna + factor) {
                         let byte = rejilla[f * ancho + c]
-                        guard byte & 7 == 7 else { continue }
-                        let segmento = Int(byte >> 3)
-                        if segmento > 0, segmento < alfabeto.count { cuentas[segmento, default: 0] += 1 }
+                        if byte == 255 {
+                            sinSegmentar += 1
+                        } else if byte == 7 {
+                            sinClasificar += 1
+                        } else if byte & 7 == 7 {
+                            let segmento = Int(byte >> 3)
+                            if segmento > 0, segmento < alfabeto.count {
+                                cuentas[segmento, default: 0] += 1
+                            } else {
+                                resto += 1
+                            }
+                        } else {
+                            resto += 1
+                        }
                     }
                 }
-                texto.append(cuentas.max { $0.value < $1.value }.map { alfabeto[$0.key] } ?? ".")
+                celdasSinSegmentar += sinSegmentar
+                celdasSinClasificar += sinClasificar
+                let mejorSegmento = cuentas.max { $0.value < $1.value }
+                // Manda la clase con más celdas del bloque; en empate,
+                // el suelo segmentado antes que el resto de suelo y
+                // este antes que lo que no consta como suelo.
+                if let mejorSegmento,
+                   mejorSegmento.value >= sinSegmentar,
+                   mejorSegmento.value >= sinClasificar,
+                   mejorSegmento.value >= resto {
+                    texto.append(alfabeto[mejorSegmento.key])
+                } else if sinSegmentar > 0, sinSegmentar >= sinClasificar,
+                          sinSegmentar >= resto {
+                    texto.append("*")
+                } else if sinClasificar > 0, sinClasificar >= resto {
+                    texto.append("+")
+                } else {
+                    texto.append(".")
+                }
                 columna += factor
             }
             filas.append(texto)
@@ -357,19 +399,34 @@ public struct RoborockMapa: Equatable {
             [redondea((Double(punto.x) / 50 - Double(izquierda)) / Double(factor)),
              redondea((Double(punto.y) / 50 - Double(arriba)) / Double(factor))]
         }
-        let restricciones: [[String: Any]] = zonas
-            .filter { [9, 10, 12, 19].contains($0.tipo) }
+        // La zona en limpieza (6) primero, para pintarla debajo de
+        // las restricciones si se solapan.
+        let zonasPanel: [[String: Any]] = zonas
+            .filter { [6, 9, 10, 12, 19].contains($0.tipo) }
+            .sorted { ($0.tipo == 6 ? 0 : 1) < ($1.tipo == 6 ? 0 : 1) }
             .map { zona in
                 ["type": zona.tipo,
                  "points": zona.puntos.map(enRejilla)]
             }
+        var superficiesSuelo: [String: Double] = [:]
+        if celdasSinSegmentar > 0 {
+            superficiesSuelo["unsegmented"] = redondea(
+                Double(celdasSinSegmentar) * Self.celda * Self.celda)
+        }
+        if celdasSinClasificar > 0 {
+            superficiesSuelo["unclassified"] = redondea(
+                Double(celdasSinClasificar) * Self.celda * Self.celda)
+        }
         var panel: [String: Any] = [
             "rows": filas, "segments": String(alfabeto),
-            "zones": restricciones,
+            "zones": zonasPanel,
             "areas": Dictionary(uniqueKeysWithValues: segmentos.map {
                 (String($0.id), redondea($0.area))
             }),
         ]
+        if !superficiesSuelo.isEmpty {
+            panel["floorAreas"] = superficiesSuelo
+        }
         if let robot { panel["robot"] = enRejilla(robot) }
         if let base { panel["dock"] = enRejilla(base) }
         return panel

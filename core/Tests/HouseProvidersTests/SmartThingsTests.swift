@@ -381,7 +381,14 @@ final class SmartThingsTests: XCTestCase {
                "components":[{"id":"main",
                  "categories":[{"name":"Camera"}],
                  "capabilities":[{"id":"videoStream"},
-                   {"id":"motionSensor"},{"id":"button"}]}]}
+                   {"id":"motionSensor"},{"id":"button"}]}]},
+              {"deviceId":"sensor-1","label":"Puerta salón",
+               "locationId":"casa-1",
+               "components":[{"id":"main",
+                 "categories":[{"name":"ContactSensor"}],
+                 "capabilities":[{"id":"contactSensor"},
+                   {"id":"temperatureMeasurement"},
+                   {"id":"relativeHumidityMeasurement"}]}]}
             ]}
             """
         ]
@@ -391,6 +398,17 @@ final class SmartThingsTests: XCTestCase {
               "switch":{"switch":{"value":"on"}},
               "powerMeter":{"power":{"value":42,"unit":"W"}},
               "energyMeter":{"energy":{"value":1.5,"unit":"kWh"}}
+            }}}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/sensor-1/status"] = [
+            """
+            {"components":{"main":{
+              "contactSensor":{"contact":{"value":"closed"}},
+              "temperatureMeasurement":{
+                "temperature":{"value":21,"unit":"C"}},
+              "relativeHumidityMeasurement":{
+                "humidity":{"value":45,"unit":"%"}}
             }}}
             """
         ]
@@ -433,7 +451,25 @@ final class SmartThingsTests: XCTestCase {
               {"deviceId":"camara-1","component":"main",
                "capability":"button","attribute":"button",
                "value":"pushed","epoch":\(hora - 900_000),
-               "hash":7}
+               "hash":7},
+              {"deviceId":"sensor-1","component":"main",
+               "capability":"temperatureMeasurement",
+               "attribute":"temperature",
+               "value":20,"unit":"C","epoch":\(hora - 7_200_000),
+               "hash":8},
+              {"deviceId":"sensor-1","component":"main",
+               "capability":"contactSensor","attribute":"contact",
+               "value":"open","epoch":\(hora - 3_600_000),
+               "hash":9},
+              {"deviceId":"sensor-1","component":"main",
+               "capability":"contactSensor","attribute":"contact",
+               "value":"closed","epoch":\(hora - 1_800_000),
+               "hash":10},
+              {"deviceId":"sensor-1","component":"main",
+               "capability":"relativeHumidityMeasurement",
+               "attribute":"humidity",
+               "value":45,"unit":"%","epoch":\(hora - 3_600_000),
+               "hash":11}
             ]}
             """
         ]
@@ -471,11 +507,116 @@ final class SmartThingsTests: XCTestCase {
             query: consulta)
         XCTAssertNil(noDeclarada)
 
+        // Termómetro y contacto: el mismo histórico da su serie
+        // fechada; contacto 1 = abierta, 0 = cerrada.
+        let sensor = try XCTUnwrap(
+            devices.first { $0.id == "sensor-1" })
+        XCTAssertEqual(sensor.perfil.subtipoSensor,
+                       .termometroYContacto)
+        XCTAssertEqual(sensor.perfil.historiales.count, 3)
+        let temperatura = try await provider.history(
+            deviceID: "sensor-1",
+            code: "main:temperatureMeasurement:temperature",
+            query: consulta)
+        XCTAssertEqual(temperatura?.samples.map(\.value), [20])
+        XCTAssertEqual(temperatura?.unit, "C")
+        let contacto = try await provider.history(
+            deviceID: "sensor-1", code: "main:contactSensor:contact",
+            query: consulta)
+        XCTAssertEqual(contacto?.samples.map(\.value), [1, 0])
+        let humedad = try await provider.history(
+            deviceID: "sensor-1",
+            code: "main:relativeHumidityMeasurement:humidity",
+            query: consulta)
+        XCTAssertEqual(humedad?.samples.map(\.value), [45])
+
         let eventos = try await provider.doorEvents(
             deviceID: "camara-1", query: consulta)
         XCTAssertEqual(eventos.map(\.kind), ["button", "motion"])
         XCTAssertEqual(
             eventos.first?.date, fecha.addingTimeInterval(-900))
+    }
+
+    /// Sensores de seguridad y movimiento de cámara: solo el
+    /// atributo principal de cada capacidad, afirmativo/negativo
+    /// oficiales como sí/no y cualquier otro texto («tested», un
+    /// valor nuevo) como sin dato, nunca como «no». Sin cuenta
+    /// real: transporte falso, no verificado contra Samsung.
+    func testSensoresSeguridadSoloAtributoPrincipal() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = [
+            "{\"items\":[]}"
+        ]
+        transporte.respuestas["GET /v1/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"camara-1","label":"Cámara",
+               "components":[{"id":"main",
+                 "categories":[{"name":"Camera"}],
+                 "capabilities":[{"id":"videoStream"},
+                   {"id":"motionSensor"}]}]},
+              {"deviceId":"sensor-1","label":"Sensor",
+               "components":[{"id":"main",
+                 "capabilities":[{"id":"contactSensor"},
+                   {"id":"waterSensor"},{"id":"smokeDetector"},
+                   {"id":"carbonMonoxideDetector"}]}]}
+            ]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/camara-1/status"] = [
+            """
+            {"components":{"main":{
+              "motionSensor":{"motion":{"value":"active"},
+                "secundario":{"value":"inactive"}}
+            }}}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/sensor-1/status"] = [
+            """
+            {"components":{"main":{
+              "contactSensor":{"contact":{"value":"closed"}},
+              "waterSensor":{"water":{"value":"wet"}},
+              "smokeDetector":{"smoke":{"value":"tested"}},
+              "carbonMonoxideDetector":
+                {"carbonMonoxide":{"value":"clear"}}
+            }}}
+            """
+        ]
+        let provider = proveedor(
+            transporte: transporte, sesion: sesion(expiraEn: 3600))
+        let devices = try await provider.discoverDevices()
+        let camara = try XCTUnwrap(
+            devices.first { $0.id == "camara-1" })
+        XCTAssertTrue(camara.capabilities.contains(
+            .genericBool(
+                code: "main:motionSensor:motion",
+                value: true, writable: false)))
+        // El atributo secundario no entra como dato fingido.
+        XCTAssertFalse(camara.capabilities.contains {
+            if case .genericBool(let codigo, _, _) = $0 {
+                return codigo.contains("secundario")
+            }
+            return false
+        })
+        let sensor = try XCTUnwrap(
+            devices.first { $0.id == "sensor-1" })
+        XCTAssertTrue(sensor.capabilities.contains(
+            .genericBool(
+                code: "main:contactSensor:contact",
+                value: false, writable: false)))
+        XCTAssertTrue(sensor.capabilities.contains(
+            .genericBool(
+                code: "main:waterSensor:water",
+                value: true, writable: false)))
+        // «tested» no es «sin humo»: sin dato.
+        XCTAssertTrue(sensor.capabilities.contains(
+            .genericBool(
+                code: "main:smokeDetector:smoke",
+                value: nil, writable: false)))
+        XCTAssertTrue(sensor.capabilities.contains(
+            .genericBool(
+                code: "main:carbonMonoxideDetector:carbonMonoxide",
+                value: false, writable: false)))
     }
 
     /// TV Samsung como tipo completo: volumen, silencio, fuente,

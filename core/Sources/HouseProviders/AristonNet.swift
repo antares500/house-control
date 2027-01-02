@@ -684,6 +684,19 @@ public actor AristonNetProvider: DeviceProvider {
                 values: names,
                 writable: true
             ))
+            // Código de modo que esta versión no conoce: el selector
+            // saldría sin valor y el número se perdería. Queda como
+            // capacidad extra tal cual, sin traducirlo a un modo
+            // inventado ni deducir encendido/apagado de él.
+            if let codigoActual,
+               !Self.plantModes.contains(where: {
+                   $0.codigo == codigoActual
+               }) {
+                capabilities.append(.unknown(
+                    code: "PlantMode",
+                    type: "código de modo leído sin interpretar",
+                    value: .number(Double(codigoActual))))
+            }
             // Encendido de la planta sobre la misma escritura de
             // PlantMode ya constatada, sin payload nuevo. Solo si
             // el modo actual es conocido (un código desconocido no
@@ -719,6 +732,20 @@ public actor AristonNetProvider: DeviceProvider {
                 mode: nil,
                 availableModes: []
             ))
+        } else {
+            // Sin ACS declarado en `features` (o sin consigna que
+            // enseñar) no se inventa un termostato de agua caliente,
+            // pero si la planta devuelve estos valores son datos
+            // leídos: quedan como extra sin interpretar en vez de
+            // descartarse en silencio.
+            for code in ["DhwTemp", "DhwStorageTemperature"] {
+                if let value = item(code)?["value"]?.numero {
+                    capabilities.append(.unknown(
+                        code: code,
+                        type: "valor leído sin interpretar",
+                        value: .number(value)))
+                }
+            }
         }
         if let outside = item("OutsideTemp")?["value"]?.numero {
             capabilities.append(.temperature(code: "OutsideTemp", value: outside, unit: "°C"))
@@ -754,6 +781,42 @@ public actor AristonNetProvider: DeviceProvider {
                     value: .number(value)))
             }
         }
+        // Items que la nube devuelve fuera de la lista fija que se
+        // pide: era el hueco ORM de GALEVO (una magnitud nueva de
+        // una familia conocida se descartaba en silencio, a
+        // diferencia de BSB/VELIS). Quedan como capacidad extra en
+        // solo lectura con su valor tal cual, en la planta o en su
+        // zona si la zona consta; sin comando ni significado
+        // inventado. No se piden items nuevos: solo se conserva lo
+        // que la respuesta ya traía, sin gastar peticiones contra
+        // el bloqueo 429.
+        var extrasPorZona: [Int: [Capability]] = [:]
+        let itemsDevueltos = plant.items.values.sorted {
+            (($0["zone"]?.numero ?? 0), $0["id"]?.stringValue ?? "")
+                < (($1["zone"]?.numero ?? 0),
+                   $1["id"]?.stringValue ?? "")
+        }
+        for devuelto in itemsDevueltos {
+            guard let code = devuelto["id"]?.stringValue else {
+                continue
+            }
+            let zone = devuelto["zone"]?.numero.map { Int($0) } ?? 0
+            let conocido = zone == 0
+                ? Self.plantItemIDs.contains(code)
+                : zones.contains(zone)
+                    && Self.zoneItemIDs.contains(code)
+            guard !conocido else { continue }
+            let capacidad = Capability.unknown(
+                code: zones.contains(zone) || zone == 0
+                    ? code : "\(code) (zona \(zone))",
+                type: "valor leído sin interpretar",
+                value: devuelto["value"] ?? .null)
+            if zones.contains(zone) {
+                extrasPorZona[zone, default: []].append(capacidad)
+            } else {
+                capabilities.append(capacidad)
+            }
+        }
         // Qué es cada temperatura actual, para que la vista no enseñe
         // dos «Temperatura» sin decir cuál es el acumulador y cuál la
         // exterior (el perfil unificado no conserva el código).
@@ -779,8 +842,9 @@ public actor AristonNetProvider: DeviceProvider {
             let target = Self.zoneTargetItemID(plant, zone: zone)
                 .flatMap { item($0, zone) }
             var zoneCapabilities: [Capability] = []
+            let modeValue = item("ZoneMode", zone)?["value"]?.numero
+                .map { Int($0) }
             if target != nil || item("ZoneMeasuredTemp", zone) != nil {
-                let modeValue = item("ZoneMode", zone)?["value"]?.numero.map { Int($0) }
                 let modeOptions = item("ZoneMode", zone)?["options"]?.arreglo?
                     .compactMap(\.numero).map { Int($0) } ?? []
                 zoneCapabilities.append(.thermostat(
@@ -797,6 +861,21 @@ public actor AristonNetProvider: DeviceProvider {
                         }
                 ))
             }
+            // Código de modo de zona desconocido (o modo leído sin
+            // termostato que lo enseñe): se conserva tal cual como
+            // extra, sin traducirlo a un modo inventado.
+            if let modeValue,
+               (target == nil
+                   && item("ZoneMeasuredTemp", zone) == nil)
+                   || !Self.zoneModes.contains(where: {
+                       $0.codigo == modeValue
+                   }) {
+                zoneCapabilities.append(.unknown(
+                    code: "ZoneMode",
+                    type: "código de modo leído sin interpretar",
+                    value: .number(Double(modeValue))))
+            }
+            zoneCapabilities += extrasPorZona[zone] ?? []
             if let heat = item("ZoneHeatRequest", zone)?["value"]?.numero {
                 zoneCapabilities.append(
                     .genericBool(code: "ZoneHeatRequest", value: heat != 0, writable: false)

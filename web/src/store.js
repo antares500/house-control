@@ -381,7 +381,15 @@ export function createStore(config, { timers = true } = {}) {
     if (!cur) return false;
     const clean = {};
     for (const key of ['on', 'motion', 'record', 'flip', 'led', 'online']) if (key in patch) clean[key] = Boolean(patch[key]);
-    if ('night' in patch && CAMERA_NIGHT.includes(patch.night)) clean.night = patch.night;
+    if ('night' in patch && CAMERA_NIGHT.includes(patch.night)) {
+      // Solo los modos que la cuenta declara (nightModes): a una
+      // cámara de solo encendida/apagada no se le ofrece «auto»
+      // ni se le finge ese estado en el panel. Sin declaración
+      // (demostración o aún sin leer) vale el vocabulario común.
+      const modos = cameraFeatures[id]?.nightModes;
+      if (!cameraCommands(id) || !Array.isArray(modos) || !modos.length
+        || modos.includes(patch.night)) clean.night = patch.night;
+    }
     if ('tracking' in patch) clean.tracking = typeof patch.tracking === 'boolean' ? patch.tracking : null;
     if ('battery' in patch) clean.battery = Number.isFinite(patch.battery) ? clamp(patch.battery, 0, 100) : null;
     // Informó la plataforma (o la persona la tocó en demostración):
@@ -617,10 +625,21 @@ export function createStore(config, { timers = true } = {}) {
 
     objetoCfg,
 
-    /** Identidad declarada de una cámara vinculada (nombre en su cuenta, marca, habitación), o null. */
+    /**
+     * Identidad declarada de una cámara vinculada (nombre en su
+     * cuenta, marca, habitación y casa), o null. Solo texto no
+     * vacío: su objeto 3D conserva quién es aunque el plano la
+     * llame de otra manera, sin pintar valores crudos.
+     */
     cameraIdentity(id) {
       const identidad = cameraFeatures[id]?.identity;
-      return identidad && typeof identidad === 'object' ? identidad : null;
+      if (!identidad || typeof identidad !== 'object') return null;
+      const limpia = {};
+      for (const clave of ['name', 'brand', 'room', 'home']) {
+        const valor = identidad[clave];
+        if (typeof valor === 'string' && valor.trim()) limpia[clave] = valor.trim();
+      }
+      return Object.keys(limpia).length ? limpia : null;
     },
 
     /** True para una cámara que no está vinculada a nada: filma el modelo 3D. */

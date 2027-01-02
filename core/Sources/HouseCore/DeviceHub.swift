@@ -250,7 +250,14 @@ public final class DeviceHub {
             // ducha, sensor, y también luz/aire/cámara si su capacidad
             // los da): viajan aparte, por id del plano.
             if let lectura = readings[link.service]?[link.id],
-               let suyos = lectura.datos {
+               var suyos = lectura.datos {
+                // Sin conexión, el actual es la última lectura, no
+                // el estado de ahora: viaja marcado y el 3D lo
+                // enseña como tal, sin girar la hoja ni encender
+                // la pantalla del termómetro como si constara.
+                if lectura.online == false {
+                    suyos["online"] = false
+                }
                 datos[id] = suyos
             }
             if link.kind == .objeto, let reading = readings[link.service]?[link.id] {

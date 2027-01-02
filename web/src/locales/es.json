@@ -19,6 +19,10 @@
   "Tap again to switch the boiler on": "Toca de nuevo para encender la caldera",
   "The boiler reports an alarm. Check it before switching it on again.": "La caldera informa de una alarma. Revísala antes de volver a encenderla.",
   "{name} · {area} m² segmented": "{name} · {area} m² segmentados",
+  "Cleaning zone when the map was requested": "Zona en limpieza al pedir el mapa",
+  "Unsegmented floor": "Suelo sin segmentar",
+  "Unclassified floor": "Suelo sin clasificar",
+  "{name} · {area} m² on the map": "{name} · {area} m² en el mapa",
   "{n} boilers": {
     "one": "{n} caldera",
     "other": "{n} calderas"
@@ -708,6 +712,7 @@
   "Add an outlet": "Añadir un enchufe",
   "New outlet": "Nuevo enchufe",
   "Outlet": "Enchufe",
+  "Power strip": "Regleta",
   "Shown as": "Se muestra como",
   "An outlet switches on and off. It sits on the wall of its room nearest to where you put it; choose Lamp to show a lamp plugged into it as a lamp.": "Un enchufe se enciende y se apaga. Se coloca en la pared de su habitación más cercana a donde lo pongas; elige Lámpara para mostrar como lámpara una lámpara enchufada a él.",
   "Every accessory its plugins bring: Govee, Xiaomi, Nest, Sonoff…": "Todos los accesorios de sus plugins: Govee, Xiaomi, Nest, Sonoff…",
@@ -761,6 +766,8 @@
   "Real camera": "Cámara real",
   "Recognise by the address": "Reconocer por la dirección",
   "Recording": "Grabando",
+  "Battery {level}%": "Batería {level}%",
+  "Tracking": "Con seguimiento",
   "Snapshot saved": "Captura guardada",
   "Snapshot saved to Pictures": "Captura guardada en Imágenes",
   "Snapshot taken": "Captura hecha",
@@ -1023,9 +1030,12 @@
   "1 event today": "1 evento hoy",
   "events today": "eventos hoy",
   "no closing recorded": "sin cierre registrado",
-  "Object \"{id}\" has unknown type \"{type}\" (use puerta, ventana, termometro, ducha, sensor, altavoz, persiana or lavadora)": "El objeto \"{id}\" tiene un tipo desconocido, \"{type}\" (usa puerta, ventana, termometro, ducha, sensor, altavoz, persiana o lavadora)",
+  "Object \"{id}\" has unknown type \"{type}\" (use puerta, ventana, termometro, ducha, sensor, altavoz, persiana, lavadora, enchufe or regleta)": "El objeto \"{id}\" tiene un tipo desconocido, \"{type}\" (usa puerta, ventana, termometro, ducha, sensor, altavoz, persiana, lavadora, enchufe o regleta)",
   "Openings today": "aperturas hoy",
   "open in total": "abierta en total",
   "low": "mínimo",
-  "high": "máximo"
+  "high": "máximo",
+  "no opening recorded": "sin apertura registrada",
+  "already open at the start of the day": "ya abierta al empezar el día",
+  "last reading": "última"
 }

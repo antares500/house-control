@@ -445,8 +445,14 @@ public actor RingProvider: DeviceProvider {
                 hasActiveEvents: true
             )))
         }
-        if let battery = batteryPercentage(raw) {
-            capabilities.append(.battery(code: "battery_life", percentage: battery))
+        // Batería declarada aunque su valor no conste o no sea un
+        // porcentaje válido: entra «sin dato» en vez de
+        // desaparecer, igual que en Xiaomi y Aqara. Sin el campo
+        // en el listado (cámara cableada) no hay fila que fingir.
+        if raw["battery_life"] != nil || raw["battery_life_2"] != nil {
+            capabilities.append(.battery(
+                code: "battery_life",
+                percentage: batteryPercentage(raw)))
         }
         if let signal = health["latest_signal_strength"]?.numberValue
             ?? raw["wifi_signal_strength"]?.numberValue {

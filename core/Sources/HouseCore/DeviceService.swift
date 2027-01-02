@@ -113,8 +113,12 @@ public struct DeviceReading {
     /// Lo que puede hacer una cámara, solo lo declarado presente: `privacy`, `motion`, `record`,
     /// `night`, `flip`, `led`, `ptz` (con `ptzPan`/`ptzTilt`/`ptzZoom`, rangos en grados
     /// `panRange`/`tiltRange`/`zoomRange` y `presets` si se declaran), `snapshot`, `tracking`,
-    /// `eventHistory`, `activeEvents`, `doorbell`, `detections` e `identity`
-    /// ({`name`, `brand`, `room`, `home`}) para que su objeto 3D conserve quién es.
+    /// `eventHistory`, `activeEvents`, `doorbell`, `doorViewer`, `chime`,
+    /// `nightModes` (valores declarados de visión nocturna), `intercom`,
+    /// `detections`/`detectionsTexto`, `controls` (papel, título, escribible
+    /// y rango/unidad o valores declarados), `batteryDeclared`, `readAt` e
+    /// `identity` ({`name`, `brand`, `room`, `home`}) para que su objeto 3D
+    /// conserve quién es.
     public var cameraFeatures: [String: Any]?
     /// Una aspiradora robot en los términos del panel (ver `VacuumVocabulary`): `status`,
     /// `battery` 0…100, `fan`, `mop`, `area` (m² de la limpieza actual o la última), `time` (sus minutos), `error`.

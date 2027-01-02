@@ -16,7 +16,13 @@
     //          la puerta, agua de la ducha, luz del sensor): sin él, el
     //          3D no finge estado alguno.
 //     // Serie con fechas, como HistorySeries.samples de HouseProviders:
-//     serie: { unidad: '°C', muestras: [{ at, valor }] },
+//     serie: { titulo: 'Temperatura', unidad: '°C',
+//              muestras: [{ at, valor }] },
+//     // Un termómetro puede declarar temperatura y humedad a la
+//     // vez: `series` lleva todas y manda sobre `serie`.
+//     series: [{ titulo, unidad, muestras }],
+//     online: false, // solo si consta sin conexión: el actual es
+//                    // la última lectura, no el estado de ahora
 //     // Cambios de estado con fecha (contacto puerta, presencia, ducha…):
 //     // activo=true abre el intervalo y activo=false lo cierra.
 //     eventos: [{ at, activo }],
@@ -43,10 +49,17 @@ export function normalizarEventos(eventos) {
     limpios.push({ at, activo: evento.activo });
   }
   limpios.sort((a, b) => a.at - b.at);
+  // Dos estados con la misma fecha no son un intervalo de cero
+  // segundos: manda el último que la cuenta dio.
+  const porFecha = [];
+  for (const evento of limpios) {
+    if (porFecha.length && porFecha[porFecha.length - 1].at === evento.at) {
+      porFecha[porFecha.length - 1] = evento;
+    } else porFecha.push(evento);
+  }
   // Repetir el mismo estado no abre ni cierra nada: se queda el primero.
-  return limpios.filter((evento, i) => i === 0
-    || evento.activo !== limpios[i - 1].activo
-    || evento.at === limpios[i - 1].at);
+  return porFecha.filter((evento, i) => i === 0
+    || evento.activo !== porFecha[i - 1].activo);
 }
 
 /**
@@ -103,7 +116,41 @@ export function normalizarSerie(muestras) {
     limpias.push({ at, valor });
   }
   limpias.sort((a, b) => a.at - b.at);
-  return limpias;
+  // Dos valores con la misma fecha: manda el último que la
+  // cuenta dio, no una vertical entre ambos.
+  const porFecha = [];
+  for (const muestra of limpias) {
+    if (porFecha.length && porFecha[porFecha.length - 1].at === muestra.at) {
+      porFecha[porFecha.length - 1] = muestra;
+    } else porFecha.push(muestra);
+  }
+  return porFecha;
+}
+
+/**
+ * Tramos de la serie que se pueden unir con una línea. Un hueco
+ * largo entre muestras (sensor sin conexión, cuenta que no
+ * guardó) no se interpola: la línea se corta y quedan los puntos
+ * reales. Hueco es más de una hora y más de cuatro veces el
+ * intervalo típico de la propia serie.
+ */
+export function segmentosSerie(puntos) {
+  if (!Array.isArray(puntos) || puntos.length < 2) {
+    return puntos?.length ? [puntos] : [];
+  }
+  const huecos = [];
+  for (let i = 1; i < puntos.length; i++) {
+    huecos.push(puntos[i].at - puntos[i - 1].at);
+  }
+  const ordenados = [...huecos].sort((a, b) => a - b);
+  const tipico = ordenados[Math.floor(ordenados.length / 2)];
+  const limite = Math.max(3600000, tipico * 4);
+  const segmentos = [[puntos[0]]];
+  for (let i = 1; i < puntos.length; i++) {
+    if (puntos[i].at - puntos[i - 1].at > limite) segmentos.push([]);
+    segmentos[segmentos.length - 1].push(puntos[i]);
+  }
+  return segmentos;
 }
 
 /**
@@ -138,6 +185,10 @@ export function geometriaDia({ intervalos = [], sueltos = [], serie = [], suceso
       sinCierre: finReal == null,
       recortadoInicio: intervalo.inicio < desde,
       recortadoFin: finReal != null && finReal > hasta,
+      // Parte del intervalo que cae en este día, para que el
+      // total de hoy no sume horas de ayer.
+      visibleDesde: Math.max(intervalo.inicio, desde),
+      visibleHasta: Math.min(finVisible, hasta),
     });
   }
   const puntosSueltos = sueltos
@@ -169,6 +220,37 @@ const hora = (at) => new Date(at).toLocaleTimeString([], {
   hour: '2-digit', minute: '2-digit',
 });
 
+/** Hora si es de hoy; fecha y hora si es de otro día. Una lectura
+ * de ayer no se disfraza de hoy enseñando solo su hora. */
+const fechaHora = (at, ahora) => {
+  const fecha = new Date(at);
+  const hoy = new Date(ahora);
+  const mismoDia = fecha.getFullYear() === hoy.getFullYear()
+    && fecha.getMonth() === hoy.getMonth()
+    && fecha.getDate() === hoy.getDate();
+  return mismoDia ? hora(at) : fecha.toLocaleString([], {
+    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+  });
+};
+
+/** Duración real en s/min/h, sin redondear a minutos un
+ * intervalo de segundos ni fingir precisión que no consta. */
+export function textoDuracion(ms) {
+  const totalSegundos = Math.round(ms / 1000);
+  const horas = Math.floor(totalSegundos / 3600);
+  const minutos = Math.floor((totalSegundos % 3600) / 60);
+  const segundos = totalSegundos % 60;
+  const partes = [];
+  if (horas) partes.push(`${horas} h`);
+  if (minutos) partes.push(`${minutos} min`);
+  if (segundos && partes.length < 2) partes.push(`${segundos} s`);
+  return partes.length ? partes.join(' ') : '0 s';
+}
+
+const formatoValor = (valor) => new Intl.NumberFormat([], {
+  maximumFractionDigits: 2,
+}).format(valor);
+
 function elemento(tag, clase, texto) {
   const el = document.createElement(tag);
   if (clase) el.className = clase;
@@ -190,14 +272,29 @@ function svg(tag, attrs) {
  */
 export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
   if (!datos || typeof datos !== 'object') return null;
-  const { intervalos, sueltos } = emparejarIntervalos(datos.eventos);
-  const serie = normalizarSerie(datos.serie?.muestras);
-  const sucesos = normalizarSucesos(datos.sucesos);
-  const geo = geometriaDia({ intervalos, sueltos, serie, sucesos, dia: ahora, ahora });
-  const actualAt = fechaValida(datos.actual?.at);
+  // Nada fechado en el futuro se pinta como de hoy: una muestra
+  // o un evento con fecha posterior a ahora no consta todavía.
+  const noFuturo = (lista) => lista.filter((item) => item.at <= ahora);
+  const { intervalos, sueltos } = emparejarIntervalos(
+    noFuturo(normalizarEventos(datos.eventos)));
+  const seriesCrudas = Array.isArray(datos.series) && datos.series.length
+    ? datos.series : (datos.serie ? [datos.serie] : []);
+  const series = seriesCrudas.map((serie) => ({
+    titulo: typeof serie?.titulo === 'string' ? serie.titulo : '',
+    unidad: typeof serie?.unidad === 'string' ? serie.unidad : '',
+    geo: geometriaDia({
+      serie: noFuturo(normalizarSerie(serie?.muestras)),
+      dia: ahora, ahora,
+    }),
+  })).filter((serie) => serie.geo.puntos.length > 0);
+  const sucesos = noFuturo(normalizarSucesos(datos.sucesos));
+  const geo = geometriaDia({ intervalos, sueltos, sucesos, dia: ahora, ahora });
+  const actualAtCrudo = fechaValida(datos.actual?.at);
+  const actualAt = actualAtCrudo != null && actualAtCrudo <= ahora
+    ? actualAtCrudo : null;
   const hayActual = typeof datos.actual?.texto === 'string' && datos.actual.texto;
   const hayHistorico = geo.lineas.length > 0 || geo.puntosSueltos.length > 0
-    || geo.puntos.length > 0 || geo.puntosSucesos.length > 0;
+    || series.length > 0 || geo.puntosSucesos.length > 0;
   if (!hayActual && !hayHistorico) return null;
 
   const bloque = elemento('div', 'datos-en-su-sitio');
@@ -205,8 +302,12 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
   const cabecera = elemento('div', 'field-label');
   cabecera.append(elemento('span', null, datos.titulo || textos.hoy || 'Hoy'));
   if (hayActual) {
-    cabecera.append(elemento('span', null,
-      actualAt ? `${datos.actual.texto} · ${hora(actualAt)}` : datos.actual.texto));
+    // Sin conexión es la última lectura, no el estado de ahora.
+    const prefijo = datos.online === false
+      ? `${textos.sinConexion || 'Sin conexión'} · ` : '';
+    cabecera.append(elemento('span', null, prefijo + (actualAt
+      ? `${datos.actual.texto} · ${fechaHora(actualAt, ahora)}`
+      : datos.actual.texto)));
   }
   bloque.append(cabecera);
   if (!hayHistorico) {
@@ -215,14 +316,24 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
   }
 
   const ancho = 320;
-  const alto = geo.puntos.length && geo.lineas.length ? 72 : 44;
+  // Una banda por magnitud (temperatura, humedad) y otra para
+  // los intervalos: mezclarlas en una sola escala fingiría una
+  // relación que los datos no dicen.
+  const hayIntervalos = geo.lineas.length > 0
+    || geo.puntosSueltos.length > 0 || geo.puntosSucesos.length > 0;
+  const alto = 14 + series.length * 38 + (hayIntervalos ? 24 : 0);
   const grafico = svg('svg', {
     viewBox: `0 0 ${ancho} ${alto}`, width: '100%', height: alto,
     role: 'img', 'aria-label': textos.hoy || 'Hoy',
   });
-  // Eje del día: 0 h, 6 h, 12 h, 18 h, 24 h.
+  // Eje del día en hora de reloj: en cambio de hora el día tiene
+  // 23 o 25 h y las 12 h no caen a mitad del ancho.
   for (const h of [0, 6, 12, 18, 24]) {
-    const x = (h / 24) * ancho;
+    const marca = new Date(geo.desde);
+    if (h === 24) marca.setTime(geo.hasta);
+    else marca.setHours(h, 0, 0, 0);
+    const x = ((marca.getTime() - geo.desde)
+      / (geo.hasta - geo.desde)) * ancho;
     grafico.append(svg('line', {
       x1: x, x2: x, y1: 0, y2: alto - 14,
       stroke: 'currentColor', 'stroke-opacity': 0.15,
@@ -234,12 +345,12 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
     etiqueta.textContent = `${h} h`;
     grafico.append(etiqueta);
   }
-  const yIntervalos = geo.puntos.length ? alto - 30 : (alto - 14) / 2;
+  const yIntervalos = series.length * 38 + 12;
   for (const linea of geo.lineas) {
     const titulo = svg('title', {});
     titulo.textContent = linea.sinCierre
-      ? `${hora(linea.inicio)} – ${textos.sinCierre || 'sin cierre registrado'}`
-      : `${hora(linea.inicio)} – ${hora(linea.fin)}`;
+      ? `${fechaHora(linea.inicio, ahora)} – ${textos.sinCierre || 'sin cierre registrado'}`
+      : `${fechaHora(linea.inicio, ahora)} – ${fechaHora(linea.fin, ahora)}`;
     const trazo = svg('line', {
       x1: linea.x1 * ancho, x2: Math.max(linea.x2 * ancho, linea.x1 * ancho + 2),
       y1: yIntervalos, y2: yIntervalos, stroke: 'currentColor',
@@ -270,58 +381,96 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
     punto.append(titulo);
     grafico.append(punto);
   }
-  if (geo.puntos.length) {
-    const altoSerie = geo.lineas.length ? alto - 44 : alto - 22;
-    const coords = geo.puntos.map((p) => [p.x * ancho, 4 + p.y * altoSerie]);
-    if (coords.length > 1) {
-      // Solo une muestras reales consecutivas; ningún punto inventado.
+  series.forEach((serie, indice) => {
+    const arriba = indice * 38;
+    if (serie.titulo) {
+      const etiqueta = svg('text', {
+        x: 0, y: arriba + 9, 'font-size': 9, fill: 'currentColor',
+        'fill-opacity': 0.6,
+      });
+      etiqueta.textContent = serie.unidad
+        ? `${serie.titulo} (${serie.unidad})` : serie.titulo;
+      grafico.append(etiqueta);
+    }
+    const coord = (p) => [p.x * ancho, arriba + 14 + p.y * 20];
+    // Solo une muestras reales sin un hueco largo entre ellas;
+    // ningún punto inventado ni interpolación del hueco.
+    for (const segmento of segmentosSerie(serie.geo.puntos)) {
+      if (segmento.length < 2) continue;
       grafico.append(svg('polyline', {
-        points: coords.map(([x, y]) => `${x},${y}`).join(' '),
+        points: segmento.map((p) => coord(p).join(',')).join(' '),
         fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8,
       }));
     }
-    for (const [i, [x, y]] of coords.entries()) {
+    for (const p of serie.geo.puntos) {
+      const [x, y] = coord(p);
       const titulo = svg('title', {});
-      const unidad = datos.serie?.unidad ? ` ${datos.serie.unidad}` : '';
-      titulo.textContent = `${hora(geo.puntos[i].at)} · ${geo.puntos[i].valor}${unidad}`;
+      const unidad = serie.unidad ? ` ${serie.unidad}` : '';
+      titulo.textContent = `${hora(p.at)} · ${formatoValor(p.valor)}${unidad}`;
       const punto = svg('circle', { cx: x, cy: y, r: 2.6, fill: 'currentColor' });
       punto.append(titulo);
       grafico.append(punto);
     }
-  }
+  });
   bloque.append(grafico);
 
   // Los intervalos de hoy en palabras: cada apertura con su cierre
   // real, y el total solo de los intervalos cerrados que constan
   // (uno sin cierre no suma un tiempo fingido).
-  if (geo.lineas.length) {
+  if (geo.lineas.length || geo.puntosSueltos.length) {
     const activo = datos.etiquetaActivo || textos.activo || 'Activo';
     const inactivo = datos.etiquetaInactivo || textos.inactivo || 'Inactivo';
-    let totalMin = 0;
+    let totalMs = 0;
     let hayCerrados = false;
+    let aperturasHoy = 0;
     for (const linea of geo.lineas) {
-      const minutos = linea.sinCierre ? null
-        : Math.round((linea.fin - linea.inicio) / 60000);
-      if (minutos != null) { totalMin += minutos; hayCerrados = true; }
+      if (linea.inicio >= geo.desde) aperturasHoy += 1;
+      // La duración que se suma a hoy es la parte de hoy; una
+      // apertura de anoche no suma sus horas de ayer al total.
+      const duracionMs = linea.sinCierre ? null
+        : linea.visibleHasta - linea.visibleDesde;
+      if (duracionMs != null) { totalMs += duracionMs; hayCerrados = true; }
+      const yaAbierta = linea.recortadoInicio
+        ? ` · ${textos.yaAbierta || 'ya abierta al empezar el día'}` : '';
       bloque.append(elemento('div', 'sheet-note', linea.sinCierre
-        ? `${activo} ${hora(linea.inicio)} · ${textos.sinCierre || 'sin cierre registrado'}`
-        : `${activo} ${hora(linea.inicio)} · ${inactivo} ${hora(linea.fin)}`
-          + (minutos > 0 ? ` · ${minutos} min` : '')));
+        ? `${activo} ${fechaHora(linea.inicio, ahora)}`
+          + ` · ${textos.sinCierre || 'sin cierre registrado'}${yaAbierta}`
+        : `${activo} ${fechaHora(linea.inicio, ahora)}`
+          + ` · ${inactivo} ${fechaHora(linea.fin, ahora)}`
+          + (duracionMs > 0 ? ` · ${textoDuracion(duracionMs)}` : '')
+          + yaAbierta));
     }
-    if (geo.lineas.length > 1 && hayCerrados && totalMin > 0) {
+    // Un cierre sin apertura registrada se dice tal cual, no se
+    // queda solo como un punto sin explicar en el gráfico.
+    for (const suelto of geo.puntosSueltos) {
       bloque.append(elemento('div', 'sheet-note',
-        `${geo.lineas.length} ${textos.intervalosHoy || 'intervalos hoy'}`
-        + ` · ${totalMin} min ${textos.totalAbierta || 'en total'}`));
+        `${suelto.activo ? activo : inactivo} ${hora(suelto.at)}`
+        + ` · ${textos.sinApertura || 'sin apertura registrada'}`));
+    }
+    if (geo.lineas.length > 1 && hayCerrados && totalMs > 0) {
+      bloque.append(elemento('div', 'sheet-note',
+        `${aperturasHoy} ${textos.intervalosHoy || 'aperturas hoy'}`
+        + ` · ${textoDuracion(totalMs)} ${textos.totalAbierta || 'en total'}`));
     }
   }
-  // Termómetro: mínimo y máximo de hoy salen de las muestras reales
-  // del día, con su unidad declarada; sin muestras no se enseña.
-  if (geo.puntos.length) {
-    const valores = geo.puntos.map((p) => p.valor);
-    const unidad = datos.serie?.unidad ? ` ${datos.serie.unidad}` : '';
+  // Termómetro: mínimo, máximo y última muestra de hoy salen de
+  // las muestras reales del día, cada extremo con su hora y su
+  // unidad declarada; sin muestras no se enseña.
+  for (const serie of series) {
+    const puntos = serie.geo.puntos;
+    const minimo = puntos.reduce((a, b) => (b.valor < a.valor ? b : a));
+    const maximo = puntos.reduce((a, b) => (b.valor > a.valor ? b : a));
+    const ultima = puntos[puntos.length - 1];
+    const unidad = serie.unidad ? ` ${serie.unidad}` : '';
+    const prefijo = serie.titulo ? `${serie.titulo} · ` : '';
     bloque.append(elemento('div', 'sheet-note',
-      `${textos.minimoHoy || 'mínimo'} ${Math.min(...valores)}${unidad}`
-      + ` · ${textos.maximoHoy || 'máximo'} ${Math.max(...valores)}${unidad}`));
+      prefijo
+      + `${textos.minimoHoy || 'mínimo'} ${formatoValor(minimo.valor)}${unidad}`
+      + ` (${hora(minimo.at)})`
+      + ` · ${textos.maximoHoy || 'máximo'} ${formatoValor(maximo.valor)}${unidad}`
+      + ` (${hora(maximo.at)})`
+      + ` · ${textos.ultimaMuestra || 'última'} `
+      + `${formatoValor(ultima.valor)}${unidad} (${hora(ultima.at)})`));
   }
   // Sucesos de hoy en palabras: cuántos y el último con su hora
   // real. Sin sucesos de hoy no se afirma «sin eventos»: puede

@@ -512,6 +512,20 @@ public struct ControlCamara: Codable, Equatable, Sendable {
         self.valorTexto = valorTexto; self.valores = valores
         self.escribible = escribible
     }
+
+    /// Recorrido declarado en una frase («0…300 s»), solo si la
+    /// cuenta declara rango; sin rango no hay recorrido que
+    /// enseñar y no se inventa uno a partir del valor actual.
+    public var textoRango: String? {
+        guard let rango else { return nil }
+        func numero(_ valor: Double) -> String {
+            valor.formatted(.number.precision(.fractionLength(0...2)))
+        }
+        var texto = numero(rango.lowerBound) + "…"
+            + numero(rango.upperBound)
+        if let unidad, !unidad.isEmpty { texto += " " + unidad }
+        return texto
+    }
 }
 
 /// Especificación de la familia cámara como tipo completo, no como
@@ -655,6 +669,97 @@ public struct EstadoCamara: Codable, Equatable, Sendable {
         }
     }
 
+    /// Tipo de detección declarada en español; el código crudo de
+    /// la marca no se enseña y lo no conocido no gana un
+    /// significado inventado («otra detección»).
+    public static func textoDeteccion(_ tipo: String) -> String {
+        switch tipo.lowercased() {
+        case "person", "human", "persona": return "persona"
+        case "vehicle", "car", "vehiculo", "vehículo":
+            return "vehículo"
+        case "package", "paquete": return "paquete"
+        case "animal": return "animal"
+        case "pet", "mascota": return "mascota"
+        case "motion", "movimiento": return "movimiento"
+        case "sound", "sonido": return "sonido"
+        case "baby_crying", "llanto": return "llanto de bebé"
+        default: return "otra detección"
+        }
+    }
+
+    /// Detecciones declaradas ya legibles y sin repetir: dos
+    /// códigos que dicen lo mismo no se enseñan dos veces.
+    public var deteccionesTexto: [String] {
+        var vistas: [String] = []
+        for deteccion in detecciones {
+            let texto = Self.textoDeteccion(deteccion)
+            if !vistas.contains(texto) { vistas.append(texto) }
+        }
+        return vistas
+    }
+
+    /// Intercomunicación declarada en una frase, sin botón: la
+    /// sesión de audio no consta como acción en este cliente y
+    /// no se ofrece un control que fallaría. Nil si la cuenta no
+    /// declara intercomunicación.
+    public var textoIntercomunicacion: String? {
+        guard let intercom else { return nil }
+        switch intercom.session {
+        case .unavailable:
+            return "no disponible ahora"
+        case .connecting:
+            return "conectando"
+        case .active:
+            return intercom.canTalk
+                ? "en llamada, hablar y escuchar"
+                : "en llamada, solo escuchar"
+        case .idle:
+            return intercom.canTalk
+                ? "hablar y escuchar" : "solo escuchar"
+        }
+    }
+
+    /// Ejes de giro declarados en una frase. Giro declarado sin
+    /// ejes detallados se dice tal cual, sin inventar ejes ni
+    /// botones; sin giro declarado es nil y no aparece.
+    public var textoGiro: String? {
+        if let ptz {
+            var ejes: [String] = []
+            if ptz.canPan { ejes.append("gira") }
+            if ptz.canTilt { ejes.append("se inclina") }
+            if ptz.canZoom { ejes.append("acerca la imagen") }
+            return ejes.isEmpty
+                ? "sin ejes de giro declarados"
+                : ejes.joined(separator: " y ")
+        }
+        return giroDeclarado
+            ? "giro declarado, ejes sin dato" : nil
+    }
+
+    /// Recorrido PTZ declarado: giro e inclinación en grados y
+    /// zoom sin unidad inventada (su rango no son grados).
+    /// Solo entran los rangos que la cuenta declara.
+    public var textoRecorridoPTZ: String? {
+        guard let ptz else { return nil }
+        func numero(_ valor: Double) -> String {
+            valor.formatted(.number.precision(.fractionLength(0...1)))
+        }
+        var partes: [String] = []
+        if let rango = ptz.panRange {
+            partes.append("giro " + numero(rango.lowerBound)
+                + "°…" + numero(rango.upperBound) + "°")
+        }
+        if let rango = ptz.tiltRange {
+            partes.append("inclinación " + numero(rango.lowerBound)
+                + "°…" + numero(rango.upperBound) + "°")
+        }
+        if let rango = ptz.zoomRange {
+            partes.append("zoom " + numero(rango.lowerBound)
+                + "…" + numero(rango.upperBound))
+        }
+        return partes.isEmpty ? nil : partes.joined(separator: " · ")
+    }
+
     /// El actual en una frase, solo con lo declarado y conocido:
     /// «En privado», «Viendo · grabando · detección de movimiento
     /// activada», «Movimiento detectado»… Lo desconocido no entra
@@ -682,6 +787,22 @@ public struct EstadoCamara: Codable, Equatable, Sendable {
         if seguimiento == true { partes.append("con seguimiento") }
         if visionNocturna == true {
             partes.append("visión nocturna activada")
+        }
+        if control(.deteccionSonido)?.valorBool == true {
+            partes.append("detección de sonido activada")
+        }
+        if control(.patrulla)?.valorBool == true {
+            partes.append("de patrulla")
+        }
+        if control(.tapaFisica)?.valorBool == true {
+            partes.append("tapa de la lente cerrada")
+        }
+        // Desactivada manda sobre el resto: no está viendo aunque
+        // otros interruptores consten activados.
+        if control(.activa)?.valorBool == false {
+            return "Cámara desactivada"
+                + (partes.isEmpty ? ""
+                    : " · " + partes.joined(separator: " · "))
         }
         return partes.isEmpty ? nil : partes.joined(separator: " · ")
     }
@@ -767,20 +888,60 @@ public struct HistorySeries: Codable, Equatable, Sendable {
         self.resolution = resolution; self.samples = samples
     }
 
+    /// Muestras dentro de un rango, ordenadas y sin duplicar la
+    /// misma fecha: la cuenta puede devolverlas desordenadas o
+    /// fuera del rango pedido, y ni el gráfico del día ni su
+    /// resumen deben pintar una muestra de ayer o de mañana como
+    /// si fuera de hoy. Ante dos valores con la misma fecha manda
+    /// el último que la cuenta dio.
+    public func muestras(
+        desde: Date, hasta: Date
+    ) -> [HistorySample] {
+        var porFecha: [Date: HistorySample] = [:]
+        for muestra in samples
+        where muestra.date >= desde && muestra.date < hasta {
+            porFecha[muestra.date] = muestra
+        }
+        return porFecha.values.sorted { $0.date < $1.date }
+    }
+
     /// Resumen para iPhone y Mac, una sola vez: «1 muestra» en
     /// singular, nunca «1 muestras».
     public var textoResumen: String {
+        textoResumen(de: samples)
+    }
+
+    /// Resumen solo de las muestras del rango (el día en la ficha
+    /// del termómetro), con la hora real de cada extremo: un
+    /// mínimo sin hora no dice cuándo hizo ese frío.
+    public func textoResumen(desde: Date, hasta: Date) -> String {
+        textoResumen(de: muestras(desde: desde, hasta: hasta),
+                     conHora: true)
+    }
+
+    private func textoResumen(
+        de muestras: [HistorySample], conHora: Bool = false
+    ) -> String {
         // Sin muestras no hay mínimo ni máximo: no se inventa un 0.
-        let valores = samples.map(\.value)
-        guard let minimo = valores.min(), let maximo = valores.max()
+        guard let minimo = muestras.min(by: { $0.value < $1.value }),
+              let maximo = muestras.max(by: { $0.value < $1.value })
         else { return "sin muestras" }
         let unidad = unit ?? ""
-        let cantidad = samples.count == 1
-            ? "1 muestra" : "\(samples.count) muestras"
-        return "\(cantidad) · mínimo "
-            + "\(minimo.formatted(.number.precision(.fractionLength(0...2)))) \(unidad)"
-            + " · máximo "
-            + "\(maximo.formatted(.number.precision(.fractionLength(0...2)))) \(unidad)"
+        let cantidad = muestras.count == 1
+            ? "1 muestra" : "\(muestras.count) muestras"
+        func extremo(_ muestra: HistorySample) -> String {
+            var texto = muestra.value.formatted(
+                .number.precision(.fractionLength(0...2)))
+                + " \(unidad)"
+            if conHora {
+                texto += " ("
+                    + muestra.date.formatted(
+                        date: .omitted, time: .shortened) + ")"
+            }
+            return texto
+        }
+        return "\(cantidad) · mínimo " + extremo(minimo)
+            + " · máximo " + extremo(maximo)
     }
 }
 
@@ -1345,6 +1506,10 @@ public struct EstadoCaldera: Codable, Equatable, Sendable {
             || potenciaCodigo != nil || alarma != nil
             || alarmaTexto != nil || !circuitos.isEmpty
             || !medidasTecnicas.isEmpty || sinMapaConfirmado
+            // Solo la fecha de lectura también es contenido: sin
+            // ella en esta cuenta, una caldera leída sin valores
+            // enseñables perdía hasta cuándo se leyó.
+            || fechaLectura != nil
     }
 }
 
@@ -1368,7 +1533,12 @@ public struct MedidaEnchufe: Codable, Equatable, Sendable {
     /// Nombre visible en español de la magnitud, igual en iPhone,
     /// Mac y listado: la potencia histórica no usa este nombre (en
     /// el historial no es «ahora»).
-    public var nombre: String {
+    public var nombre: String { Self.nombre(magnitud) }
+
+    /// Nombre de una magnitud aunque no se declare: las filas
+    /// fijas de consumo (hoy, mes, total) se rotulan igual con
+    /// valor que con «sin dato».
+    public static func nombre(_ magnitud: EnergyKind) -> String {
         switch magnitud {
         case .power: return "Potencia ahora"
         case .voltage: return "Tensión"
@@ -1392,6 +1562,13 @@ public struct HistorialEnchufe: Codable, Equatable, Sendable {
         self.codigo = codigo
         self.magnitud = magnitud
         self.unidad = unidad
+    }
+
+    /// Nombre en el histórico: la potencia de una serie no es
+    /// «Potencia ahora» y el consumo total no se acorta.
+    public var nombre: String {
+        magnitud == .power ? "Potencia"
+            : MedidaEnchufe.nombre(magnitud)
     }
 }
 
@@ -1521,12 +1698,83 @@ public struct EstadoEnchufe: Codable, Equatable, Sendable {
                 historial: [HistorialEnchufe] = []) {
         self.esRegleta = esRegleta
         self.canales = canales
-        self.medidas = medidas
-        self.historial = historial
+        // Una misma medida declarada dos veces (mismo código y
+        // magnitud, p. ej. al fusionar vías de una marca) es una
+        // sola fila: manda la que trae valor y, si ninguna, la
+        // que trae unidad. Un valor no finito no es un dato: se
+        // queda declarado sin valor, «sin dato», nunca «nan W».
+        var medidasUnicas: [MedidaEnchufe] = []
+        for medida in medidas {
+            var medida = medida
+            if let valor = medida.valor, !valor.isFinite {
+                medida.valor = nil
+            }
+            if let indice = medidasUnicas.firstIndex(where: {
+                $0.codigo == medida.codigo
+                    && $0.magnitud == medida.magnitud
+            }) {
+                let previa = medidasUnicas[indice]
+                if previa.valor == nil,
+                   medida.valor != nil || previa.unidad == nil {
+                    medidasUnicas[indice] = medida
+                }
+            } else {
+                medidasUnicas.append(medida)
+            }
+        }
+        self.medidas = medidasUnicas
+        var historialUnico: [HistorialEnchufe] = []
+        for serie in historial
+        where !historialUnico.contains(where: {
+            $0.codigo == serie.codigo
+                && $0.magnitud == serie.magnitud
+        }) {
+            historialUnico.append(serie)
+        }
+        self.historial = historialUnico
     }
 
+    /// Medida de una magnitud: si varios códigos la declaran
+    /// (componentes de una regleta), manda la primera con valor;
+    /// una declarada sin valor no tapa el dato real de otra.
     public func medida(_ magnitud: EnergyKind) -> MedidaEnchufe? {
-        medidas.first { $0.magnitud == magnitud }
+        medidas.first { $0.magnitud == magnitud && $0.valor != nil }
+            ?? medidas.first { $0.magnitud == magnitud }
+    }
+
+    /// Magnitudes de consumo fijas de la familia, en orden de
+    /// lectura: hoy, mes y total salen siempre, con su valor o
+    /// «sin dato», se declaren o no.
+    public static let magnitudesConsumo: [EnergyKind] = [
+        .todayConsumption, .monthConsumption, .totalConsumption,
+    ]
+
+    /// Texto de la fila de canales de una regleta: con dato
+    /// parcial se dice cuántos canales no constan, en vez de
+    /// dar por apagados los que no se han leído.
+    public var textoCanales: String {
+        guard canalesConDato > 0 else {
+            return "\(canales.count) · sin dato"
+        }
+        var texto = "\(canales.count) · "
+            + "\(canalesEncendidos) encendidos"
+        let sinDato = canales.count - canalesConDato
+        if sinDato > 0 {
+            texto += sinDato == 1 ? " · 1 sin dato"
+                : " · \(sinDato) sin dato"
+        }
+        return texto
+    }
+
+    /// Magnitudes con histórico declarado, sin repetir, para la
+    /// fila «Historial por periodo» de la propia sección.
+    public var textoHistorial: String {
+        var nombres: [String] = []
+        for serie in historial where !nombres.contains(serie.nombre) {
+            nombres.append(serie.nombre)
+        }
+        return nombres.isEmpty ? "sin dato"
+            : nombres.joined(separator: " · ")
     }
 
     /// Potencia ahora declarada, con su valor o sin dato.
@@ -1562,9 +1810,16 @@ public struct EstadoEnchufe: Codable, Equatable, Sendable {
     public var resumenListado: [String] {
         var partes: [String] = []
         if canales.count > 1, canalesConDato > 0 {
-            partes.append(canalesEncendidos == 1
+            var texto = canalesEncendidos == 1
                 ? "1 canal encendido"
-                : "\(canalesEncendidos) canales encendidos")
+                : "\(canalesEncendidos) canales encendidos"
+            // Con dato parcial no se da por apagado el resto.
+            let sinDato = canales.count - canalesConDato
+            if sinDato > 0 {
+                texto += sinDato == 1 ? " · 1 sin dato"
+                    : " · \(sinDato) sin dato"
+            }
+            partes.append(texto)
         }
         if let potencia = potenciaAhora, let valor = potencia.valor {
             partes.append("potencia "
@@ -1594,6 +1849,7 @@ public struct EstadoEnchufe: Codable, Equatable, Sendable {
     /// Número con su unidad declarada; sin unidad, solo el número.
     public static func numero(_ valor: Double,
                               unidad: String?) -> String {
+        guard valor.isFinite else { return "sin dato" }
         let texto = valor.formatted(
             .number.precision(.fractionLength(0...1)))
         if let unidad, !unidad.isEmpty { return "\(texto) \(unidad)" }
@@ -1604,6 +1860,7 @@ public struct EstadoEnchufe: Codable, Equatable, Sendable {
     /// «0 kWh» y parecería que no ha consumido nada.
     public static func numeroConsumo(_ valor: Double,
                                      unidad: String?) -> String {
+        guard valor.isFinite else { return "sin dato" }
         let texto = valor.formatted(
             .number.precision(.fractionLength(0...3)))
         if let unidad, !unidad.isEmpty { return "\(texto) \(unidad)" }

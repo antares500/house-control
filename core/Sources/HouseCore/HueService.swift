@@ -344,12 +344,23 @@ public final class HueService: DeviceService {
             guard let id = sensor["id"] as? String, ids.contains(id) else { continue }
             let owner = (sensor["owner"] as? [String: Any])?["rid"] as? String ?? ""
             // El termómetro también va en su sitio: su medida actual
-            // en la hoja del objeto 3D, sin fecha fingida (el bridge
-            // no da historial de sensor; solo el estado actual).
+            // en la hoja del objeto 3D, con la fecha de su último
+            // informe si el bridge la trae (`changed`) y sin fecha
+            // fingida si no (el bridge no da historial de sensor;
+            // solo el estado actual).
             var datos: [String: Any]?
             if let temperatura = Self.temperature(sensor) {
+                var actual: [String: Any] = [
+                    "texto": "\(Self.decimalText(temperatura)) °C",
+                ]
+                let informe = (sensor["temperature"]
+                    as? [String: Any])?["temperature_report"]
+                    as? [String: Any]
+                if let fecha = Self.changedDate(informe) {
+                    actual["at"] = fecha.timeIntervalSince1970 * 1000
+                }
                 datos = [
-                    "actual": ["texto": "\(Self.decimalText(temperatura)) °C"],
+                    "actual": actual,
                     "etiquetaActivo": "Activo",
                     "etiquetaInactivo": "Inactivo",
                 ]

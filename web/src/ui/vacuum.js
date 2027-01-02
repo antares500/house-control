@@ -131,9 +131,12 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
   // El mapa actual en solo lectura, solo si la plataforma lo ofrece (Roborock): se
   // pide al tocar el botón y llega con la siguiente lectura; nunca se sondea.
   const MAP_COLORS = ['#4fa8ff', '#3ce872', '#ffb21f', '#ff7ab6', '#9b8cff', '#2dd4bf', '#f97316', '#a3e635', '#38bdf8', '#fb7185'];
-  // Las restricciones que el mapa ya trae (solo lectura): tipo de bloque Roborock,
+  // Las zonas que el mapa ya trae (solo lectura): tipo de bloque Roborock,
   // color y nombre. La pared virtual (10) es una línea; el resto, polígonos.
+  // La 6 es la zona que se estaba limpiando al pedir el mapa, no una
+  // restricción ni una zona en vivo: el mapa se pide bajo demanda.
   const ZONE_STYLES = {
+    6: { color: '#3ce872', label: t('Cleaning zone when the map was requested') },
     9: { color: '#ff3b4a', label: t('No-go zone') },
     10: { color: '#ff3b4a', label: t('Virtual wall') },
     12: { color: '#4fa8ff', label: t('No-mop zone') },
@@ -157,7 +160,8 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
     if (!map) return;
     const key = JSON.stringify(map.rows) + JSON.stringify(map.zones || [])
       + JSON.stringify(map.robot || null) + JSON.stringify(map.dock || null)
-      + JSON.stringify(map.areas || {}) + JSON.stringify(feats.rooms);
+      + JSON.stringify(map.areas || {}) + JSON.stringify(map.floorAreas || {})
+      + JSON.stringify(feats.rooms);
     if (key === mapKey) return;
     mapKey = key;
     const rows = map.rows;
@@ -166,7 +170,15 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
     mapCanvas.height = rows.length * 4;
     const ctx = mapCanvas.getContext('2d');
     ctx.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
-    const colorOf = (ch) => MAP_COLORS[Math.max(0, (map.segments || '').indexOf(ch)) % MAP_COLORS.length];
+    // Suelo recorrido sin estancia: '*' sin segmentar y '+' sin clasificar
+    // (grises, sin color de habitación que no consta). Sin esto, un mapa
+    // sin segmentar salía en blanco.
+    const FLOOR_STYLES = {
+      '*': { color: '#6b7280', label: t('Unsegmented floor'), areaKey: 'unsegmented' },
+      '+': { color: '#9ca3af', label: t('Unclassified floor'), areaKey: 'unclassified' },
+    };
+    const colorOf = (ch) => FLOOR_STYLES[ch]?.color
+      || MAP_COLORS[Math.max(0, (map.segments || '').indexOf(ch)) % MAP_COLORS.length];
     rows.forEach((row, y) => {
       let x = 0;
       while (x < row.length) {
@@ -177,7 +189,7 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
         x = end;
       }
     });
-    // Encima del suelo, las restricciones en solo lectura: relleno translúcido
+    // Encima del suelo, las zonas en solo lectura: relleno translúcido
     // con borde, y la pared virtual como línea. Sin zonas, no se pinta nada.
     const zones = (map.zones || []).filter((z) => ZONE_STYLES[z.type] && z.points?.length >= 2);
     for (const zone of zones) {
@@ -237,6 +249,13 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
     // Superficie de suelo segmentado por estancia, si el mapa la trae: es lo
     // que el robot ha segmentado, no la superficie real de la habitación.
     const roomLabel = (ch) => {
+      const suelo = FLOOR_STYLES[ch];
+      if (suelo) {
+        const area = map.floorAreas?.[suelo.areaKey];
+        return typeof area === 'number' && area > 0
+          ? t('{name} · {area} m² on the map', { name: suelo.label, area: formatNumber(area, area < 10 ? 1 : 0) })
+          : suelo.label;
+      }
       const id = String((map.segments || '').indexOf(ch));
       const name = names.get(id) || id;
       const area = map.areas?.[id];

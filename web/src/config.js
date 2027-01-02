@@ -516,19 +516,26 @@ export function normalize(raw) {
   });
 
   // Objetos con datos en su sitio: una puerta, una ventana, un
-  // termómetro, una ducha, un sensor, un altavoz, una persiana o una
-  // lavadora del plano enlazados a su dispositivo real (`link`/`tuya`,
-  // como el resto): la identidad de su familia en el objeto 3D, sin
-  // importar la marca. Sin enlace son solo el objeto 3D: no enseñan
-  // dato alguno, porque no hay capacidad real detrás.
-  // `type` es puerta|ventana|termometro|ducha|sensor|altavoz|persiana|lavadora.
+  // termómetro, una ducha, un sensor, un altavoz, una persiana, una
+  // lavadora, un enchufe o una regleta del plano enlazados a su
+  // dispositivo real (`link`/`tuya`, como el resto): la identidad de
+  // su familia en el objeto 3D, sin importar la marca. Sin enlace son
+  // solo el objeto 3D: no enseñan dato alguno, porque no hay capacidad
+  // real detrás. En la regleta, `canales` es el número de tomas que el
+  // plano declara (2–8); sin declararlo se dibuja el mínimo de una
+  // regleta, dos, sin afirmar que el aparato tenga solo esas.
+  // `type` es puerta|ventana|termometro|ducha|sensor|altavoz|persiana|lavadora|enchufe|regleta.
   const objetos = (raw.objetos || []).map((o) => {
     unique(o.id, t('An object is missing an "id"'));
     need(roomIds.has(o.room), t('Object "{id}" refers to unknown room "{room}"', { id: o.id, room: o.room }));
-    need(['puerta', 'ventana', 'termometro', 'ducha', 'sensor', 'altavoz', 'persiana', 'lavadora'].includes(o.type),
-      t('Object "{id}" has unknown type "{type}" (use puerta, ventana, termometro, ducha, sensor, altavoz, persiana or lavadora)', { id: o.id, type: o.type }));
+    need(['puerta', 'ventana', 'termometro', 'ducha', 'sensor', 'altavoz', 'persiana', 'lavadora', 'enchufe', 'regleta'].includes(o.type),
+      t('Object "{id}" has unknown type "{type}" (use puerta, ventana, termometro, ducha, sensor, altavoz, persiana, lavadora, enchufe or regleta)', { id: o.id, type: o.type }));
     need(isPoint(o.pos), t('Object "{id}" needs "pos": [x, z]', { id: o.id }));
-    return { ...o, name: o.name || o.id, rot: Number(o.rot) || 0, level: roomLevel.get(o.room) };
+    const canales = o.type === 'regleta'
+      ? Math.min(8, Math.max(2, Math.round(Number(o.canales)) || 2))
+      : o.type === 'enchufe' ? 1 : undefined;
+    return { ...o, name: o.name || o.id, rot: Number(o.rot) || 0,
+      ...(canales ? { canales } : {}), level: roomLevel.get(o.room) };
   });
 
   const scenes = (raw.scenes || []).map((s) => {

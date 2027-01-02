@@ -1052,6 +1052,16 @@ public actor XiaomiProvider: DeviceProvider {
             guard var device = devices[id], var spec = device.spec else { continue }
             let readable = spec.properties.filter(\.readable)
             guard !readable.isEmpty else { continue }
+            // Sin respuesta no hay actual: lo legible queda «sin
+            // dato» hasta que esta lectura lo confirme, igual que
+            // en Aqara. Enseñar el valor anterior como actual tras
+            // un refresco parcial o fallido sería un dato falso;
+            // la fecha de lectura anterior tampoco se conserva.
+            for indice in spec.properties.indices
+            where spec.properties[indice].readable {
+                spec.properties[indice].value = nil
+                spec.properties[indice].updatedAt = nil
+            }
             let params: [JSONValue] = readable.map {
                 .object([
                     "did": .string(device.did),
@@ -1093,7 +1103,11 @@ public actor XiaomiProvider: DeviceProvider {
                 device.spec = spec
                 devices[id] = device
             } catch {
-                // Región caída: se marca y se sigue con las demás.
+                // Región caída: se marca, el dispositivo queda con
+                // lo legible en «sin dato» (limpiado arriba) y se
+                // sigue con las demás regiones.
+                device.spec = spec
+                devices[id] = device
                 if regionStates[device.region] == .conectado {
                     regionStates[device.region] = .necesitaLogin
                 }
@@ -1197,6 +1211,49 @@ public actor XiaomiProvider: DeviceProvider {
             } else {
                 throw XiaomiError.accionNoDisponible("preset PTZ Xiaomi no declarado")
             }
+        case .setThermostatTarget(let value):
+            // Consigna de clima: la propiedad `target-temperature`
+            // del servicio de clima que la especificación declare,
+            // validada contra su rango declarado en `write`.
+            guard let property = spec.properties.first(where: {
+                $0.name == "target-temperature" && $0.writable
+                    && Self.esServicioClima($0.servicio)
+            }) else {
+                throw XiaomiError.accionNoDisponible("target-temperature")
+            }
+            try await write(device: device, spec: spec,
+                            code: property.code, value: .number(value))
+        case .setThermostatMode(let mode):
+            // Modo de clima: la interfaz elige por etiqueta
+            // declarada y a la nube va el valor de esa opción,
+            // nunca la etiqueta como texto.
+            guard let property = spec.properties.first(where: {
+                $0.name == "mode" && $0.writable
+                    && Self.esServicioClima($0.servicio)
+                    && !$0.valueList.isEmpty
+            }), let declarado = Self.valorEnumerado(
+                en: property, etiqueta: mode
+            ) else {
+                throw XiaomiError.accionNoDisponible(
+                    "modo de clima no declarado en la especificación: \(mode)")
+            }
+            try await write(device: device, spec: spec,
+                            code: property.code, value: declarado)
+        case .setCoverPosition(let value):
+            // Posición de persiana: al objetivo declarado si es
+            // escribible y, si no, a la posición actual solo si
+            // la especificación la declara escribible.
+            guard let property = spec.properties.first(where: {
+                $0.name == "target-position" && $0.writable
+                    && Self.esServicioPersiana($0.servicio)
+            }) ?? spec.properties.first(where: {
+                $0.name == "current-position" && $0.writable
+                    && Self.esServicioPersiana($0.servicio)
+            }) else {
+                throw XiaomiError.accionNoDisponible("target-position")
+            }
+            try await write(device: device, spec: spec,
+                            code: property.code, value: .number(value))
         case .genericBool(let code, let value):
             try await write(device: device, spec: spec, code: code, value: .bool(value))
         case .genericNumber(let code, let value):
@@ -1432,10 +1489,27 @@ public actor XiaomiProvider: DeviceProvider {
         guard property.name == "temperature"
             || property.name == "relative-humidity"
             || property.name == "humidity"
-            || property.name == "contact-state",
-              let sesion = sessions[device.region] else {
+            || property.name == "contact-state" else {
             return nil
         }
+        let muestras = try await serieReportada(
+            device: device, property: property, query: query)
+        guard !muestras.isEmpty else { return nil }
+        return HistorySeries(
+            code: code, unit: unidad,
+            resolution: query.resolution, samples: muestras)
+    }
+
+    /// Muestras reportadas con fecha de una propiedad declarada,
+    /// por la misma vía documentada que el contacto de puerta
+    /// (`app/user/get_user_device_data`, clave `siid.piid`, tipo
+    /// `prop`). Sin sesión de la región o sin muestras legibles,
+    /// vacío: «sin dato», nunca una serie reconstruida.
+    private func serieReportada(
+        device: XiaomiRawDevice, property: XiaomiProperty,
+        query: HistoryQuery
+    ) async throws -> [HistorySample] {
+        guard let sesion = sessions[device.region] else { return [] }
         let json = try await cloud(
             region: device.region,
             path: "app/user/get_user_device_data",
@@ -1452,11 +1526,49 @@ public actor XiaomiProvider: DeviceProvider {
             ],
             isWrite: false
         )
-        let muestras = Self.muestrasReportadas(json)
-        guard !muestras.isEmpty else { return nil }
-        return HistorySeries(
-            code: code, unit: unidad,
-            resolution: query.resolution, samples: muestras)
+        return Self.muestrasReportadas(json)
+    }
+
+    /// Si la propiedad declara presencia con polaridad legible:
+    /// nombre semántico conocido y formato booleano. Otro nombre
+    /// o formato queda genérico, sin semántica de ocupación.
+    static func esPresencia(_ property: XiaomiProperty) -> Bool {
+        ["occupancy", "presence", "human-presence"]
+            .contains(property.name) && property.format == "bool"
+    }
+
+    /// Eventos de presencia desde las muestras reportadas con
+    /// fecha, solo si la especificación declara la propiedad
+    /// legible, booleana y notificable (`notify`: el dispositivo
+    /// reporta cambios a la nube, que es lo que esta vía lee).
+    /// Sin esa declaración no se promete historial y se devuelve
+    /// vacío. Solo 1/0 (o verdadero/falso) constan como estado;
+    /// otro número no se reinterpreta como ocupación, y repetir
+    /// el mismo estado no es un evento nuevo: se queda el
+    /// primero de cada tramo. Sin verificar con cuenta real.
+    public func presenceEvents(
+        deviceID: String, query: HistoryQuery
+    ) async throws -> [PresenceEvent] {
+        guard let device = devices[resolveKey(deviceID)],
+              let spec = device.spec,
+              let property = spec.properties.first(where: {
+                  Self.esPresencia($0) && $0.readable && $0.notifiable
+              }) else {
+            return []
+        }
+        let muestras = try await serieReportada(
+            device: device, property: property, query: query)
+        var eventos: [PresenceEvent] = []
+        for muestra in muestras
+        where muestra.value == 0 || muestra.value == 1 {
+            guard muestra.date >= query.from,
+                  muestra.date <= query.to else { continue }
+            let ocupado = muestra.value == 1
+            if eventos.last?.occupied == ocupado { continue }
+            eventos.append(PresenceEvent(
+                date: muestra.date, occupied: ocupado))
+        }
+        return eventos
     }
 
     /// Magnitudes cuya serie se sabe interpretar sin inventar.
@@ -1464,7 +1576,8 @@ public actor XiaomiProvider: DeviceProvider {
         _ property: XiaomiProperty
     ) -> Bool {
         switch property.name {
-        case "electric-power", "power-consumption", "temperature",
+        case "electric-power", "power-consumption", "voltage",
+             "electric-current", "temperature",
              "relative-humidity", "humidity":
             return true
         case "contact-state":
@@ -1742,8 +1855,90 @@ public actor XiaomiProvider: DeviceProvider {
                     consumidas.insert("night-shot")
                 }
             }
-            for property in spec.properties where !consumidas.contains(property.name) {
+            // Clima y persiana como tipo de familia desde lo
+            // declarado: consigna/modo del servicio de clima y
+            // posición del servicio de persiana salen de «Más
+            // controles» y entran en su sección, con el rango y
+            // las opciones que la especificación declare. Sin
+            // rango declarado la persiana no gana un deslizador
+            // 0–100 inventado: queda genérica, como hasta ahora.
+            // El ventilador del aire (`fan-level` enumerado) no
+            // se consume aquí: lo agrupa el perfil en Clima.
+            var consumidasCodigo: Set<String> = []
+            var capacidadClima: Capability?
+            var capacidadPersiana: Capability?
+            let consigna = spec.properties.first {
+                $0.name == "target-temperature"
+                    && Self.esServicioClima($0.servicio)
+                    && $0.valueList.isEmpty
+                    && $0.format != "bool" && $0.format != "string"
+            }
+            let modoClima = spec.properties.first {
+                $0.name == "mode" && Self.esServicioClima($0.servicio)
+                    && !$0.valueList.isEmpty
+            }
+            if consigna != nil || modoClima != nil {
+                let actual = spec.properties.first {
+                    $0.name == "temperature"
+                        && Self.esServicioClima($0.servicio)
+                }?.value?.numberValue
+                let rango: ClosedRange<Double>? =
+                    if let consigna, let minimo = consigna.minValue,
+                       let maximo = consigna.maxValue, minimo < maximo {
+                        minimo...maximo
+                    } else { nil }
+                let modoActual = modoClima.flatMap { propiedad in
+                    propiedad.value.flatMap { valor in
+                        propiedad.valueList.first {
+                            Self.coincideValorEnumerado($0.valor, valor)
+                        }?.etiqueta
+                    }
+                }
+                capacidadClima = .thermostat(
+                    currentTemperature: actual,
+                    targetTemperature: consigna?.value?.numberValue,
+                    targetRange: rango,
+                    mode: modoActual,
+                    availableModes: modoClima?.valueList
+                        .map(\.etiqueta) ?? [])
+                if let consigna { consumidasCodigo.insert(consigna.code) }
+                if let modoClima { consumidasCodigo.insert(modoClima.code) }
+            }
+            let objetivoPersiana = spec.properties.first {
+                $0.name == "target-position"
+                    && Self.esServicioPersiana($0.servicio)
+                    && $0.valueList.isEmpty
+            }
+            let actualPersiana = spec.properties.first {
+                $0.name == "current-position"
+                    && Self.esServicioPersiana($0.servicio)
+                    && $0.valueList.isEmpty
+            }
+            if let principal = objetivoPersiana ?? actualPersiana,
+               let minimo = principal.minValue,
+               let maximo = principal.maxValue, minimo < maximo {
+                capacidadPersiana = .cover(
+                    code: principal.code,
+                    position: actualPersiana?.value?.numberValue
+                        ?? objetivoPersiana?.value?.numberValue,
+                    range: minimo...maximo,
+                    writable: objetivoPersiana?.writable
+                        ?? actualPersiana?.writable ?? false)
+                if let objetivoPersiana {
+                    consumidasCodigo.insert(objetivoPersiana.code)
+                }
+                if let actualPersiana {
+                    consumidasCodigo.insert(actualPersiana.code)
+                }
+            }
+            for property in spec.properties
+            where !consumidas.contains(property.name)
+                && !consumidasCodigo.contains(property.code) {
                 capabilities.append(capability(for: property))
+            }
+            if let capacidadClima { capabilities.append(capacidadClima) }
+            if let capacidadPersiana {
+                capabilities.append(capacidadPersiana)
             }
             if esCamara {
                 func boolProp(_ nombre: String) -> Bool? {
@@ -1802,19 +1997,27 @@ public actor XiaomiProvider: DeviceProvider {
                 .number(fecha.timeIntervalSince1970)
         }
         // Historial consultable solo para magnitudes con serie
-        // interpretable: energía del enchufe, temperatura, humedad
-        // y contacto de puerta. Que se ofrezca no promete datos: si
-        // la cuenta no guarda serie de ese modelo, la respuesta es
-        // «sin dato», nunca una serie inventada.
+        // interpretable: energía del enchufe (potencia, consumo,
+        // tensión y corriente, cada una con su magnitud y la
+        // unidad declarada junto a su valor actual), temperatura,
+        // humedad y contacto de puerta. Que se ofrezca no promete
+        // datos: si la cuenta no guarda serie de ese modelo, la
+        // respuesta es «sin dato», nunca una serie inventada.
         if let spec = device.spec {
             for property in spec.properties where property.readable {
                 switch property.name {
-                case "electric-power", "power-consumption":
+                case "electric-power", "power-consumption",
+                     "voltage", "electric-current":
+                    let magnitud: EnergyKind = switch property.name {
+                    case "electric-power": .power
+                    case "power-consumption": .totalConsumption
+                    case "voltage": .voltage
+                    default: .current
+                    }
                     capabilities.append(.energyHistory(
                         EnergyHistoryState(
                             code: property.code,
-                            kinds: [property.name == "electric-power"
-                                ? .power : .totalConsumption],
+                            kinds: [magnitud],
                             resolutions: [.hour, .day, .month])))
                 case "temperature", "relative-humidity", "humidity":
                     capabilities.append(.sensorHistory(
@@ -1954,9 +2157,15 @@ public actor XiaomiProvider: DeviceProvider {
                 doorOpen: property.value?.boolValue ?? number.map { $0 != 0 }
             ))
         case "occupancy", "presence", "human-presence":
+            // Historial solo si la especificación declara la
+            // propiedad legible, booleana y notificable: es lo
+            // que `presenceEvents` sabe leer de las muestras
+            // reportadas. Sin `notify` no se promete serie.
             return .presence(PresenceState(
                 code: property.code,
-                occupied: property.value?.boolValue ?? number.map { $0 != 0 }
+                occupied: property.value?.boolValue ?? number.map { $0 != 0 },
+                hasHistory: property.readable && property.notifiable
+                    && property.format == "bool"
             ))
         case "electric-power":
             // Potencia instantánea que declara la especificación MIoT.
@@ -1983,6 +2192,21 @@ public actor XiaomiProvider: DeviceProvider {
         default:
             return capacidadGenerica(for: property)
         }
+    }
+
+    /// Servicio MIoT de clima: la semántica se decide por
+    /// servicio y propiedad, nunca solo por propiedad (un
+    /// `mode` de aspiradora no es modo de clima).
+    static func esServicioClima(_ servicio: String) -> Bool {
+        servicio.contains("air-conditioner")
+            || servicio.contains("thermostat")
+            || servicio.contains("climate")
+    }
+
+    /// Servicio MIoT de persiana/cortina, con el mismo criterio.
+    static func esServicioPersiana(_ servicio: String) -> Bool {
+        servicio.contains("curtain") || servicio.contains("blind")
+            || servicio.contains("shade") || servicio.contains("cover")
     }
 
     /// Capacidad genérica por tipo declarado (enumerado con su

@@ -1,5 +1,6 @@
 // Objetos con datos en su sitio en el modelo 3D: puerta, ventana,
-// termómetro, ducha, sensor, altavoz, persiana y lavadora del plano
+// termómetro, ducha, sensor, altavoz, persiana, lavadora, enchufe y
+// regleta del plano
 // (`objetos` en config.js), cada uno enlazado a su dispositivo real:
 // la identidad de la familia en el objeto, sin importar la marca. El
 // objeto se dibuja siempre —es parte de la casa— pero su estado solo
@@ -12,7 +13,10 @@
 // consta en marcha. Sin dato (`actual.activo` ausente, ver
 // ui/datos-en-su-sitio.js) todo queda en reposo y neutro: no se finge
 // ni abierto ni cerrado, ni una medida, ni en uso ni libre, ni
-// sonando ni en marcha.
+// sonando ni en marcha. En el enchufe y la regleta la luz de estado es
+// verde solo si consta encendido (por canal si `datos.canales` trae
+// cada canal con true/false/null, en el orden de las tomas); apagado
+// consta en gris tenue y sin dato queda apagada, nunca verde fingido.
 import * as THREE from 'three';
 import { box, cyl, mat, at, shadows } from './kit.js';
 
@@ -257,7 +261,52 @@ function lavadora() {
   return { grupo, luz, tambor, alto: 0.95, ancho: 0.7 };
 }
 
-const CONSTRUCTORES = { puerta, ventana, termometro, ducha, sensor, altavoz, persiana, lavadora };
+// Toma de pared europea: placa con su pocillo redondo, dos agujeros y
+// la luz de estado arriba. Cuelga a 0,35 m; `pos` es su pie en el suelo.
+function toma(x, y, luces) {
+  const grupo = new THREE.Group();
+  const pocillo = at(cyl(0.032, 0.032, 0.014, mat('#d8d5cf', { rough: 0.45 }), 24), x, y, 0.012);
+  pocillo.rotation.x = Math.PI / 2;
+  grupo.add(pocillo);
+  for (const dx of [-0.011, 0.011]) {
+    const agujero = at(cyl(0.004, 0.004, 0.006, mat('#2c2f36', { rough: 0.6 }), 10), x + dx, y, 0.02);
+    agujero.rotation.x = Math.PI / 2;
+    grupo.add(agujero);
+  }
+  const luz = new THREE.MeshStandardMaterial({
+    color: '#3a3f47', roughness: 0.4, emissive: '#000000', emissiveIntensity: 0,
+  });
+  luces.push(luz);
+  grupo.add(at(box(0.018, 0.008, 0.008, luz, { r: 0.003 }), x, y + 0.045, 0.016));
+  return grupo;
+}
+
+function enchufe() {
+  const grupo = new THREE.Group();
+  const luces = [];
+  grupo.add(at(box(0.11, 0.11, 0.025, mat(BLANCO, { rough: 0.45 }), { r: 0.018 }), 0, 0.35, 0));
+  grupo.add(toma(0, 0.35, luces));
+  return { grupo, luces, alto: 0.55, ancho: 0.35 };
+}
+
+// Regleta: cuerpo alargado con una toma por canal declarado en el
+// plano (`canales`, 2–8; ver config.js), apoyada a ras de suelo contra
+// la pared. Cada toma lleva su luz; sin dato por canal solo se mueve
+// la primera con el estado general, el resto queda apagado.
+function regleta(cfg) {
+  const canales = Math.min(8, Math.max(2, Math.round(Number(cfg?.canales)) || 2));
+  const ancho = 0.09 * canales + 0.05;
+  const grupo = new THREE.Group();
+  const luces = [];
+  grupo.add(at(box(ancho, 0.07, 0.09, mat(BLANCO, { rough: 0.45 }), { r: 0.02 }), 0, 0.035, 0));
+  for (let i = 0; i < canales; i++) {
+    const x = -ancho / 2 + 0.07 + i * 0.09;
+    grupo.add(toma(x, 0.045, luces));
+  }
+  return { grupo, luces, alto: 0.35, ancho: Math.max(ancho, 0.4) };
+}
+
+const CONSTRUCTORES = { puerta, ventana, termometro, ducha, sensor, altavoz, persiana, lavadora, enchufe, regleta };
 
 /**
  * Una unidad seleccionable del modelo: `group` para la planta, `hit` para
@@ -268,7 +317,7 @@ const CONSTRUCTORES = { puerta, ventana, termometro, ducha, sensor, altavoz, per
 export class ObjetoUnit {
   constructor(cfg) {
     this.cfg = cfg;
-    const piezas = CONSTRUCTORES[cfg.type]();
+    const piezas = CONSTRUCTORES[cfg.type](cfg);
     this.piezas = piezas;
     this.group = new THREE.Group();
     this.group.position.set(cfg.pos[0], 0, cfg.pos[1]);
@@ -297,14 +346,19 @@ export class ObjetoUnit {
 
   /** Estado real informado por su dispositivo; null retira el estado. */
   apply(datos) {
-    const activo = typeof datos?.actual?.activo === 'boolean'
+    // Sin conexión el actual es la última lectura: la hoja no
+    // gira ni la pantalla se enciende como si constara ahora.
+    const sinConexion = datos?.online === false;
+    const activo = !sinConexion
+      && typeof datos?.actual?.activo === 'boolean'
       ? datos.actual.activo : null;
     this.activo = activo;
     const { luz, agua, pantalla } = this.piezas;
     if (pantalla) {
       // Pantalla encendida solo si la medida consta; apagada y
       // neutra sin dato, sin número fingido en el modelo.
-      const hayMedida = typeof datos?.actual?.texto === 'string'
+      const hayMedida = !sinConexion
+        && typeof datos?.actual?.texto === 'string'
         && datos.actual.texto.length > 0;
       pantalla.emissive.set(hayMedida ? '#7fd4c1' : '#000000');
       pantalla.emissiveIntensity = hayMedida ? 0.55 : 0;
@@ -316,6 +370,25 @@ export class ObjetoUnit {
       luz.emissive.set(activo == null ? '#000000' : activo ? '#f5a623' : '#2fd85c');
       luz.emissiveIntensity = activo == null ? 0 : 1.4;
       luz.color.set(activo == null ? '#3a3f47' : activo ? '#f5a623' : '#2fd85c');
+    }
+    if (this.piezas.luces) {
+      // Enchufe/regleta: verde solo encendido que consta, gris
+      // tenue apagado que consta y apagada sin dato. Por canal
+      // solo si `datos.canales` los trae todos en orden; si no,
+      // el estado general mueve solo la primera toma y no se
+      // reparte a canales que no constan.
+      const porCanal = Array.isArray(datos?.canales)
+        && datos.canales.length === this.piezas.luces.length
+        ? datos.canales : null;
+      this.piezas.luces.forEach((luzCanal, i) => {
+        const estado = porCanal
+          ? (typeof porCanal[i] === 'boolean' ? porCanal[i] : null)
+          : (i === 0 ? activo : null);
+        luzCanal.emissive.set(estado === true ? '#62f0a2' : '#000000');
+        luzCanal.emissiveIntensity = estado === true ? 1.4 : 0;
+        luzCanal.color.set(estado === true ? '#62f0a2'
+          : estado === false ? '#6b7280' : '#3a3f47');
+      });
     }
   }
 

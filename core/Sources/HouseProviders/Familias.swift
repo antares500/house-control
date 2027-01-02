@@ -450,6 +450,12 @@ public struct PerfilDispositivo: Equatable, Sendable {
     /// Abierta o cerrada según el contacto declarado; nil sin
     /// estado que conste. Nunca sale de un código sin polaridad.
     public let contactoAbierta: Bool?
+    /// Fecha de la última lectura si el proveedor la declara en
+    /// `raw` (`ultimaLectura` en ISO 8601 o `ultima_lectura` en
+    /// epoch en segundos, las dos claves que ya usan las vistas);
+    /// nil si no consta, y entonces ninguna pantalla enseña una
+    /// hora de lectura inventada junto al termómetro o la puerta.
+    public let fechaLectura: Date?
 
     public init(dispositivo: ProviderDevice) {
         let familiaDispositivo = dispositivo.familia
@@ -463,7 +469,8 @@ public struct PerfilDispositivo: Equatable, Sendable {
         var medidasEnchufe: [MedidaEnchufe] = []
         var cuentasAtras: [CuentaAtrasEnchufe] = []
         var energiaPorCodigo: [String: (EnergyKind, String?)] = [:]
-        var codigosHistorialEnergia: [String] = []
+        var historialEnergiaDeclarado: [(codigo: String,
+                                          magnitudes: [EnergyKind])] = []
         var temperatura: (Double?, String?)?
         var humedad: Double?
         var humedadDeclarada = false
@@ -809,8 +816,21 @@ public struct PerfilDispositivo: Equatable, Sendable {
                     valor: Self.textoValorExtra(valor)))
             case .energyHistory(let estado):
                 if let codigo = estado.code {
-                    if !codigosHistorialEnergia.contains(codigo) {
-                        codigosHistorialEnergia.append(codigo)
+                    // Las magnitudes declaradas del histórico se
+                    // conservan: un mismo código puede declarar
+                    // potencia y consumo, y quedarse solo con el
+                    // código dejaba la segunda sin pantalla.
+                    if let indice = historialEnergiaDeclarado
+                        .firstIndex(where: { $0.codigo == codigo }) {
+                        for magnitud in estado.kinds
+                        where !historialEnergiaDeclarado[indice]
+                            .magnitudes.contains(magnitud) {
+                            historialEnergiaDeclarado[indice]
+                                .magnitudes.append(magnitud)
+                        }
+                    } else {
+                        historialEnergiaDeclarado.append(
+                            (codigo, estado.kinds))
                     }
                     historiales.append((codigo, nil))
                 }
@@ -829,8 +849,13 @@ public struct PerfilDispositivo: Equatable, Sendable {
         // genérica de siempre con ese código declarado.
         var climaAgrupado: EstadoClima?
         func papel(_ codigo: String) -> String {
+            // El mismo papel se escribe distinto por marca
+            // (`inputSource`, `input-source`, `input_source`):
+            // se compara sin guiones ni guiones bajos, sin
+            // cambiar el código que se envía al escribir.
             (codigo.split(separator: ":").last.map(String.init)
                 ?? codigo).lowercased()
+                .filter { $0 != "-" && $0 != "_" && $0 != " " }
         }
         if familiaDispositivo == .television
             || familiaDispositivo == .altavoz {
@@ -949,7 +974,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
                         estado.modoEscribible = escribible
                         agrupada = true
                     case "fanmode", "thermostatfanmode",
-                         "fan_speed_enum", "windspeed"
+                         "fanspeedenum", "windspeed", "fanlevel"
                         where estado.codigoModoVentilador == nil:
                         estado.modoVentilador = valor
                         estado.modosVentilador = valores
@@ -975,12 +1000,36 @@ public struct PerfilDispositivo: Equatable, Sendable {
         self.energia = energia
         // Solo con código y unidad declarados en la magnitud
         // correspondiente; el resto no se ofrece por periodo.
-        let historialEnergia = codigosHistorialEnergia.compactMap {
-            codigo -> (codigo: String, magnitud: EnergyKind,
-                       unidad: String)? in
-            guard let (magnitud, unidad) = energiaPorCodigo[codigo],
-                  let unidad, !unidad.isEmpty else { return nil }
-            return (codigo, magnitud, unidad)
+        // Una serie por magnitud declarada, con la unidad de la
+        // medida de ese mismo código y magnitud. Sin unidad
+        // declarada no se ofrece por periodo (queda «sin dato»
+        // en el historial genérico); la unidad de otra magnitud
+        // o de otro código no se presta.
+        var historialEnergia: [(codigo: String,
+                                 magnitud: EnergyKind,
+                                 unidad: String)] = []
+        for declarado in historialEnergiaDeclarado {
+            // Sin magnitudes declaradas manda la de la medida de
+            // ese código, como hasta ahora.
+            let magnitudes = declarado.magnitudes.isEmpty
+                ? energiaPorCodigo[declarado.codigo]
+                    .map { [$0.0] } ?? []
+                : declarado.magnitudes
+            for magnitud in magnitudes {
+                let unidad = medidasEnchufe.first {
+                    $0.codigo == declarado.codigo
+                        && $0.magnitud == magnitud
+                }?.unidad ?? (energiaPorCodigo[declarado.codigo]?.0
+                    == magnitud
+                    ? energiaPorCodigo[declarado.codigo]?.1 : nil)
+                guard let unidad, !unidad.isEmpty,
+                      !historialEnergia.contains(where: {
+                          $0.codigo == declarado.codigo
+                              && $0.magnitud == magnitud
+                      }) else { continue }
+                historialEnergia.append(
+                    (declarado.codigo, magnitud, unidad))
+            }
         }
         self.historialEnergia = historialEnergia
         self.temperatura = temperatura
@@ -1027,6 +1076,22 @@ public struct PerfilDispositivo: Equatable, Sendable {
         self.capacidadesExtra = capacidadesExtra
         self.contactoDeclarado = contactoDeclarado
         self.contactoAbierta = contactoAbierta
+        // Una sola lectura de la fecha declarada para todo el
+        // perfil: la ficha, el actual en su sitio del 3D y las
+        // secciones de cámara/caldera dicen la misma hora.
+        let fechaLecturaDeclarada: Date?
+        if let texto = dispositivo.raw["ultimaLectura"]?
+            .stringValue {
+            fechaLecturaDeclarada =
+                ISO8601DateFormatter().date(from: texto)
+        } else if let epoch = dispositivo.raw["ultima_lectura"]?
+            .numberValue, epoch > 0 {
+            fechaLecturaDeclarada =
+                Date(timeIntervalSince1970: epoch)
+        } else {
+            fechaLecturaDeclarada = nil
+        }
+        self.fechaLectura = fechaLecturaDeclarada
         // Termómetro es temperatura o humedad declaradas, haya o
         // no valor ahora; sin ninguna de las dos ni contacto, el
         // sensor no gana una identidad que no declara.
@@ -1075,19 +1140,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
             estado.bateria = bateria
             estado.bateriaDeclarada = bateriaDeclarada
             estado.controles = controlesCamara
-            // Fecha de la última lectura con éxito si el proveedor
-            // la declara (ISO 8601 o epoch en segundos, las dos
-            // claves que ya usan las vistas); otra cosa no se
-            // interpreta como fecha del dato.
-            if let texto = dispositivo.raw["ultimaLectura"]?
-                .stringValue {
-                estado.fechaLectura =
-                    ISO8601DateFormatter().date(from: texto)
-            } else if let epoch = dispositivo.raw["ultima_lectura"]?
-                .numberValue, epoch > 0 {
-                estado.fechaLectura =
-                    Date(timeIntervalSince1970: epoch)
-            }
+            estado.fechaLectura = fechaLecturaDeclarada
             self.estadoCamara = estado.tieneContenido ? estado : nil
         } else {
             self.estadoCamara = nil
@@ -1115,12 +1168,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
             }
             estado.unidadConsigna =
                 dispositivo.raw["unidadConsigna"]?.stringValue
-            // Fecha de la última lectura con éxito si el proveedor
-            // la declara en ISO 8601; otra cosa no se interpreta.
-            if let texto = dispositivo.raw["ultimaLectura"]?.stringValue {
-                estado.fechaLectura =
-                    ISO8601DateFormatter().date(from: texto)
-            }
+            estado.fechaLectura = fechaLecturaDeclarada
             estado.potenciaCodigo = potenciaCodigo
             estado.potenciaValor = potenciaValor
             estado.potenciaTexto = potenciaTexto
