@@ -971,6 +971,79 @@ final class TapoTests: XCTestCase {
             }
         }
     }
+    /// `camera_id` sin identificador no convierte un enchufe en
+    /// cámara: nulo, falso y texto vacío conservan su medición
+    /// (se pide `get_energy_usage`) y no enseñan controles de
+    /// cámara. Con identificador de verdad sí es cámara y no se
+    /// le pide medición de enchufe.
+    func testCameraIdSinValorNoConvierteEnchufeEnCamara() async throws {
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json("""
+                {"error_code":0,"result":{"total":4,"deviceList":[
+                  {"deviceId":"enchufe-nulo","alias":"RW5jaHVmZQ==","deviceType":"SMART.TAPOPLUG","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"},
+                  {"deviceId":"enchufe-falso","alias":"RW5jaHVmZQ==","deviceType":"SMART.TAPOPLUG","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"},
+                  {"deviceId":"enchufe-vacio","alias":"RW5jaHVmZQ==","deviceType":"SMART.TAPOPLUG","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"},
+                  {"deviceId":"camara-real","alias":"Q2FtYXJh","deviceType":"SMART.GENERICO","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if body.contains("passthrough") {
+                if body.contains("get_child_device_list") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{}}"}}"#)
+                }
+                if body.contains("get_energy_usage") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"current_power\":5000,\"voltage_mv\":230000,\"current_ma\":21,\"today_energy\":100,\"month_energy\":200}}"}}"#)
+                }
+                if body.contains("camara-real") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"camera_id\":\"cam-1\",\"privacy_mode\":true,\"model\":\"C200\"}}"}}"#)
+                }
+                if body.contains("enchufe-falso") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"device_on\":true,\"camera_id\":false,\"model\":\"P110\"}}"}}"#)
+                }
+                if body.contains("enchufe-vacio") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"device_on\":true,\"camera_id\":\"\",\"model\":\"P110\"}}"}}"#)
+                }
+                return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"device_on\":true,\"camera_id\":null,\"model\":\"P110\"}}"}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        _ = try await provider.discoverDevices()
+        let refreshed = try await provider.refresh(deviceIDs: [])
+        for id in ["enchufe-nulo", "enchufe-falso", "enchufe-vacio"] {
+            let enchufe = refreshed.first { $0.id == id }
+            XCTAssertFalse(enchufe?.capabilities.contains {
+                if case .camera(_, _, _, _, _) = $0 { return true }
+                return false
+            } ?? true, "\(id) no es una cámara")
+            XCTAssertTrue(enchufe?.capabilities.contains {
+                if case .energy(let code, _, let value, _) = $0 {
+                    return code == "voltage_mv" && value == 230
+                }
+                return false
+            } ?? false, "\(id) conserva su medición")
+            XCTAssertTrue(transport.requests.contains {
+                $0.body.contains("get_energy_usage")
+                    && $0.body.contains(id)
+            }, "a \(id) se le pide la medición")
+        }
+        let camara = refreshed.first { $0.id == "camara-real" }
+        XCTAssertTrue(camara?.capabilities.contains {
+            if case .camera(let privacidad, _, _, _, _) = $0 {
+                return privacidad == true
+            }
+            return false
+        } ?? false, "con camera_id de verdad sí es cámara")
+        XCTAssertFalse(transport.requests.contains {
+            $0.body.contains("get_energy_usage")
+                && $0.body.contains("camara-real")
+        }, "a la cámara no se le pide medición de enchufe")
+    }
 
 }
 

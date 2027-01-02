@@ -794,6 +794,31 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
 
     // MARK: - Estado y capacidades
 
+    /// Cámara solo si el tipo lo dice o `camera_id` trae un
+    /// identificador de verdad. La clave presente sin valor
+    /// (nulo, falso, cero o texto vacío) no convierte un enchufe
+    /// en cámara: antes bastaba que la clave existiera para
+    /// perder la medición de energía y enseñar controles de
+    /// cámara en un aparato que no lo es.
+    private func esCamaraDeclarada(
+        deviceType: String?,
+        state: [String: JSONValue]
+    ) -> Bool {
+        let tipo = (deviceType ?? "").uppercased()
+        if tipo.contains("CAMERA") || tipo.contains("IPC") {
+            return true
+        }
+        switch state["camera_id"] {
+        case .some(.string(let id)):
+            return !id.trimmingCharacters(
+                in: .whitespacesAndNewlines).isEmpty
+        case .some(.number(let id)):
+            return id != 0 && id.isFinite
+        default:
+            return false
+        }
+    }
+
     public func refresh(deviceIDs: [String]) async throws -> [ProviderDevice] {
         if records.isEmpty {
             _ = try await discoverDevices()
@@ -878,9 +903,8 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             // Una cámara no es un enchufe con medición: no se le
             // pide get_energy_usage en cada refresco (llamadas de
             // más contra el presupuesto anti-bloqueo).
-            let tipo = (record.deviceType ?? "").uppercased()
-            let esCamara = tipo.contains("CAMERA") || tipo.contains("IPC")
-                || record.state["camera_id"] != nil
+            let esCamara = esCamaraDeclarada(
+                deviceType: record.deviceType, state: record.state)
             // Declarada sin número (null o texto) también es
             // incompleta: antes la clave presente bloqueaba pedir
             // get_energy_usage y la magnitud desaparecía, porque
@@ -960,9 +984,8 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
     private func capabilities(of record: TapoDeviceRecord) -> [Capability] {
         let state = record.state
         var capabilities: [Capability] = []
-        let type = (record.deviceType ?? "").uppercased()
-        let isCamera = type.contains("CAMERA") || type.contains("IPC")
-            || state["camera_id"] != nil
+        let isCamera = esCamaraDeclarada(
+            deviceType: record.deviceType, state: state)
 
         if isCamera {
             // Solo se enseña el interruptor que este cliente sabe
