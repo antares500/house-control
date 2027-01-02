@@ -162,13 +162,21 @@ public enum ProviderCapabilityMapper {
 
             switch code {
             case "switch", "switch_led", "switch_power":
+                // Declarado con otro tipo (enumerado de modos,
+                // entero…): no es un sí/no aunque el código se
+                // llame interruptor. Forzarlo a `power` enseñaba
+                // «sin dato» y al tocarlo se enviaba un booleano a
+                // un punto que no lo declara; queda genérico con
+                // su tipo, valores y rango declarados.
+                if descriptor.type != .boolean {
+                    result.append(genericCapability(for: descriptor))
                 // Interruptor declarado de solo lectura en la
                 // especificación (enchufe/regleta que solo informa):
                 // dato legible, no un encendido accionable. La
                 // capacidad `power` no lleva escribible y la vista
                 // lo ofrecería como interruptor que escribe contra
                 // lo declarado.
-                if descriptor.writable {
+                } else if descriptor.writable {
                     result.append(.power(
                         code: code, channel: nil, isOn: bool))
                 } else {
@@ -490,10 +498,16 @@ public enum ProviderCapabilityMapper {
                 )))
             default:
                 if let channel = channelNumber(in: code) {
+                    // Canal declarado con otro tipo que booleano:
+                    // como el interruptor simple, genérico con su
+                    // tipo declarado y sin hijo de canal accionable.
+                    if descriptor.type != .boolean {
+                        result.append(
+                            genericCapability(for: descriptor))
                     // Canal de regleta declarado de solo lectura:
                     // como el interruptor simple, dato y no control;
                     // tampoco nace hijo de canal accionable.
-                    if descriptor.writable {
+                    } else if descriptor.writable {
                         result.append(.power(
                             code: code, channel: channel, isOn: bool))
                     } else {

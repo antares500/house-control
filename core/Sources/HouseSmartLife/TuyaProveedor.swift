@@ -926,6 +926,16 @@ public final class ProveedorTuya: DeviceProvider {
         func declaradoSoloLectura(_ codigo: String) -> Bool {
             descriptor(codigo)?.writable == false
         }
+        // Declarado con otro tipo que booleano (enumerado de
+        // modos, entero…): un booleano ahí es un payload contra
+        // lo que la especificación declara, aunque el código se
+        // llame interruptor. Sin descriptor no bloquea.
+        func declaradoNoBooleano(_ codigo: String) -> Bool {
+            if let tipo = descriptor(codigo)?.type {
+                return tipo != .boolean
+            }
+            return false
+        }
         func numeroCrudo(_ codigo: String, _ valor: Double) -> Int {
             let escala = descriptor(codigo)?.scale ?? 0
             return Int((valor * pow(10.0, Double(escala))).rounded())
@@ -947,15 +957,16 @@ public final class ProveedorTuya: DeviceProvider {
             } else if let canal {
                 codigo = primero(["switch_\(canal)"])
             } else {
-                // Primer alias presente que no conste de solo
-                // lectura: un alias que solo informa no tapa a otro
-                // escribible del mismo dispositivo.
+                // Primer alias presente escribible y booleano: un
+                // alias que solo informa o que declara otro tipo
+                // no tapa a otro escribible del mismo dispositivo.
                 let candidatos = [
                     "switch_led", "switch", "switch_power", "switch_1",
                     "power",
                 ]
                 codigo = candidatos.first {
                     codigos.contains($0) && !declaradoSoloLectura($0)
+                        && !declaradoNoBooleano($0)
                 } ?? primero(candidatos)
             }
             guard let codigo else {
@@ -968,6 +979,10 @@ public final class ProveedorTuya: DeviceProvider {
             guard !declaradoSoloLectura(codigo) else {
                 throw ErrorProveedorTuya.accionNoDisponible(
                     "no declara interruptor escribible")
+            }
+            guard !declaradoNoBooleano(codigo) else {
+                throw ErrorProveedorTuya.accionNoDisponible(
+                    "no declara interruptor booleano")
             }
             return [comando(codigo, encendido)]
         case .setBrightness(let valor):

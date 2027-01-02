@@ -860,4 +860,119 @@ final class TuyaProveedorTests: XCTestCase {
             accion: .genericBool(code: "switch_2", value: true),
             codigoCanal: nil, codigos: codigos))
     }
+
+    /// Interruptor o canal declarado con otro tipo que booleano
+    /// (enumerado de modos, entero): no es un encendido. Se
+    /// ofrece genérico con su tipo y valores declarados, sin
+    /// hijo de canal accionable, y escribirle un booleano se
+    /// rechaza; un alias booleano escribible sigue valiendo.
+    func testInterruptorYCanalNoBooleanosNoSonEncendido() throws {
+        let descriptores = [
+            ProviderFunctionDescriptor(
+                code: "switch_1", type: .enumeration,
+                writable: true, values: ["0", "1", "2"]),
+            ProviderFunctionDescriptor(
+                code: "switch_2", type: .boolean, writable: true),
+        ]
+        let dispositivos = ProveedorTuya.dispositivos(
+            desde: [[
+                "id": "regleta-1", "name": "Regleta",
+                "category": "pc", "online": true,
+                "status": [punto("switch_1", "1"),
+                           punto("switch_2", true)],
+            ]], estados: [:],
+            descriptores: ["regleta-1": descriptores])
+        // Un solo canal booleano: no nace hijo del enumerado ni
+        // se duplica el booleano.
+        XCTAssertEqual(dispositivos.count, 1)
+        let regleta = dispositivos[0]
+        XCTAssertTrue(regleta.capabilities.contains {
+            if case .genericEnum(let codigo, let valor, let valores,
+                                 let esc) = $0 {
+                return codigo == "switch_1" && valor == "1"
+                    && valores == ["0", "1", "2"] && esc
+            }
+            return false
+        })
+        XCTAssertFalse(regleta.capabilities.contains {
+            if case .power(let codigo, _, _) = $0 {
+                return codigo == "switch_1"
+            }
+            return false
+        })
+        XCTAssertTrue(regleta.capabilities.contains {
+            if case .power(let codigo, let canal, let encendido) = $0 {
+                return codigo == "switch_2" && canal == 2
+                    && encendido == true
+            }
+            return false
+        })
+
+        let codigos: Set<String> = ["switch_1", "switch_2"]
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .setPower(channel: 1, isOn: false),
+            codigoCanal: nil, codigos: codigos,
+            descriptores: descriptores))
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .setPower(channel: nil, isOn: false),
+            codigoCanal: "switch_1", codigos: codigos,
+            descriptores: descriptores))
+        // El enumerado se escribe con su valor declarado y el
+        // canal booleano como siempre.
+        let comandos = try ProveedorTuya.comandos(
+            accion: .genericEnum(code: "switch_1", value: "2"),
+            codigoCanal: nil, codigos: codigos,
+            descriptores: descriptores)
+        XCTAssertEqual(comandos.first?["value"] as? String, "2")
+        XCTAssertNoThrow(try ProveedorTuya.comandos(
+            accion: .setPower(channel: 2, isOn: false),
+            codigoCanal: nil, codigos: codigos,
+            descriptores: descriptores))
+
+        // Enchufe con `switch` entero declarado: número genérico
+        // con su rango, no capacidad de encendido, y `setPower`
+        // sin canal no le manda un booleano.
+        let entero = [
+            ProviderFunctionDescriptor(
+                code: "switch", type: .integer, writable: true,
+                range: 0...2),
+        ]
+        let enchufe = ProveedorTuya.dispositivos(
+            desde: [[
+                "id": "enchufe-1", "name": "Enchufe",
+                "category": "cz", "online": true,
+                "status": [punto("switch", 1)],
+            ]], estados: [:],
+            descriptores: ["enchufe-1": entero])[0]
+        XCTAssertTrue(enchufe.capabilities.contains {
+            if case .genericNumber(let codigo, let valor, let rango,
+                                   _, let esc) = $0 {
+                return codigo == "switch" && valor == 1
+                    && rango?.lowerBound == 0
+                    && rango?.upperBound == 2 && esc
+            }
+            return false
+        })
+        XCTAssertFalse(enchufe.capabilities.contains {
+            if case .power = $0 { return true }
+            return false
+        })
+        XCTAssertThrowsError(try ProveedorTuya.comandos(
+            accion: .setPower(channel: nil, isOn: true),
+            codigoCanal: nil, codigos: ["switch"],
+            descriptores: entero))
+        // Un alias no booleano no tapa a otro booleano escribible.
+        let alias = try ProveedorTuya.comandos(
+            accion: .setPower(channel: nil, isOn: true),
+            codigoCanal: nil, codigos: ["switch", "switch_1"],
+            descriptores: entero + [
+                ProviderFunctionDescriptor(
+                    code: "switch_1", type: .boolean, writable: true),
+            ])
+        XCTAssertEqual(alias.first?["code"] as? String, "switch_1")
+        // Sin especificación se sigue escribiendo como hasta ahora.
+        XCTAssertNoThrow(try ProveedorTuya.comandos(
+            accion: .setPower(channel: nil, isOn: true),
+            codigoCanal: nil, codigos: ["switch"]))
+    }
 }
