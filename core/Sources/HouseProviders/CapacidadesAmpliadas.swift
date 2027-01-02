@@ -405,7 +405,7 @@ public struct ControlCamara: Codable, Equatable, Sendable {
         case sensibilidadSonido, sensibilidadDeteccion, almacenamiento
         case tapaFisica, zonaPrivacidad, marcaHora, rangoDinamico
         case correccionDistorsion, intervaloAvisos, horarioDeteccion
-        case grabacionRestante, captura, activa
+        case grabacionRestante, captura, activa, grabacionesDisponibles
 
         /// Título visible en español, el mismo sea la marca que sea.
         public var titulo: String {
@@ -438,6 +438,8 @@ public struct ControlCamara: Codable, Equatable, Sendable {
                 return "Grabación restante en la tarjeta"
             case .captura: return "Captura de la cámara"
             case .activa: return "Cámara activa"
+            case .grabacionesDisponibles:
+                return "Grabaciones disponibles"
             }
         }
 
@@ -460,6 +462,12 @@ public struct ControlCamara: Codable, Equatable, Sendable {
                  "motion_detection":
                 return .deteccionMovimiento
             case "record_switch": return .grabacion
+            // La cuenta declara mostrar grabaciones del
+            // dispositivo (Ring `features.show_recordings`): no
+            // es «grabando ahora» ni un interruptor, es si hay
+            // grabaciones que reproducir.
+            case "ring_show_recordings":
+                return .grabacionesDisponibles
             case "recording-mode": return .modoGrabacion
             case "motion_tracking", "human_tracking",
                  "tracking_switch", "human-tracking", "motion-tracking":

@@ -431,7 +431,13 @@ public actor RingProvider: DeviceProvider {
                 privacy: nil,
                 nightVision: nil,
                 motionDetection: settings["motion_detection_enabled"]?.boolValue,
-                recording: objectValue(raw["features"])["show_recordings"]?.boolValue,
+                // `features.show_recordings` no dice que esté
+                // grabando ahora: declara que la cuenta muestra
+                // grabaciones de este dispositivo. Como
+                // `recording` se enseñaba «grabando» en presente,
+                // un dato falso; va aparte, en solo lectura,
+                // justo debajo.
+                recording: nil,
                 panTilt: false
             ))
             // Instantánea e historial ya los sabe pedir el cliente
@@ -444,6 +450,21 @@ public actor RingProvider: DeviceProvider {
                 hasEventHistory: true, hasSnapshot: true,
                 hasActiveEvents: true
             )))
+            // Grabaciones que la cuenta declara mostrar
+            // (`features.show_recordings`): dato de solo lectura
+            // con su papel en la sección Cámara; es lo que
+            // habilita reproducir el vídeo de un evento, no un
+            // estado de grabación actual. Campo presente sin
+            // booleano entra «sin dato»; sin el campo, no hay
+            // fila ni se ofrece reproducción por esta vía.
+            let caracteristicas = objectValue(raw["features"])
+            if caracteristicas["show_recordings"] != nil {
+                capabilities.append(.genericBool(
+                    code: "ring_show_recordings",
+                    value: caracteristicas["show_recordings"]?.boolValue,
+                    writable: false
+                ))
+            }
         }
         // Batería declarada aunque su valor no conste o no sea un
         // porcentaje válido: entra «sin dato» en vez de

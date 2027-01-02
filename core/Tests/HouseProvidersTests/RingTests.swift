@@ -387,6 +387,71 @@ final class RingTests: XCTestCase {
         })
     }
 
+
+    /// `features.show_recordings` declara que la cuenta muestra
+    /// grabaciones, no que la cámara esté grabando ahora: no
+    /// entra como estado actual de grabación y sí como dato de
+    /// solo lectura con su papel, que es lo que habilita
+    /// reproducir el vídeo de un evento. Sin booleano, «sin
+    /// dato»; sin el campo, no hay fila.
+    func testGrabacionesDisponiblesNoEsGrabandoAhora() async throws {
+        let listado = """
+        {"doorbots": [
+          {"id": 101, "description": "Puerta", "kind": "lpd_v4",
+           "settings": {"motion_detection_enabled": true},
+           "features": {"show_recordings": true}},
+          {"id": 102, "description": "Otra", "kind": "lpd_v4",
+           "settings": {"motion_detection_enabled": true},
+           "features": {"show_recordings": null}},
+          {"id": 103, "description": "Sin campo", "kind": "lpd_v4",
+           "settings": {"motion_detection_enabled": true}}
+        ]}
+        """
+        let transporte = TransporteFalso { [self] _, url in
+            switch true {
+            case url.contains("oauth.ring.com"):
+                return respuesta(200, tokenJSON(refresco: "refresco-1"))
+            case url.hasSuffix("/clients_api/ring_devices"):
+                return respuesta(200, listado)
+            default:
+                return respuesta(200, "{}")
+            }
+        }
+        let proveedor = hacerProveedor(transporte)
+        try await proveedor.login(
+            username: "persona@ejemplo.es", password: "secreta")
+        let dispositivos = try await proveedor.discoverDevices()
+
+        let puerta = try XCTUnwrap(dispositivos.first { $0.id == "101" })
+        XCTAssertTrue(puerta.capabilities.contains(.genericBool(
+            code: "ring_show_recordings", value: true,
+            writable: false)))
+        // Ni la capacidad de cámara ni el perfil afirman que
+        // esté grabando ahora.
+        XCTAssertFalse(puerta.capabilities.contains {
+            if case .camera(_, _, _, let grabando, _) = $0 {
+                return grabando != nil
+            }
+            return false
+        })
+        let estado = try XCTUnwrap(puerta.perfil.estadoCamara)
+        XCTAssertNil(estado.grabacion)
+        XCTAssertEqual(
+            estado.control(.grabacionesDisponibles)?.valorBool, true)
+        XCTAssertEqual(
+            estado.control(.grabacionesDisponibles)?.escribible, false)
+
+        let otra = try XCTUnwrap(dispositivos.first { $0.id == "102" })
+        XCTAssertTrue(otra.capabilities.contains(.genericBool(
+            code: "ring_show_recordings", value: nil,
+            writable: false)))
+
+        let sin = try XCTUnwrap(dispositivos.first { $0.id == "103" })
+        XCTAssertFalse(sin.capabilities.contains {
+            $0.code == "ring_show_recordings"
+        })
+    }
+
     // MARK: - Acciones
 
     func testAccionesVerificadas() async throws {

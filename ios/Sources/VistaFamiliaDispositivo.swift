@@ -385,11 +385,15 @@ struct VistaFamiliaDispositivo: View {
                                         time: .shortened))
                                         .foregroundStyle(Theme.muted)
                                     // Grabación de este evento, solo
-                                    // si la cuenta declara que el
-                                    // dispositivo graba.
+                                    // si la cuenta declara grabación
+                                    // o grabaciones disponibles.
                                     if perfil.estadoCamara?.grabacion == true
                                         || perfil.estadoCamara?
                                             .control(.grabacion)?
+                                            .valorBool == true
+                                        || perfil.estadoCamara?
+                                            .control(
+                                                .grabacionesDisponibles)?
                                             .valorBool == true {
                                         Button {
                                             cargarGrabacion(evento: evento)
@@ -408,10 +412,15 @@ struct VistaFamiliaDispositivo: View {
                     }
                     // Reproductor común: la grabación elegida del
                     // historial o la última, solo si la cuenta
-                    // declara que este dispositivo graba.
+                    // declara grabación o grabaciones
+                    // disponibles de este dispositivo.
                     if perfil.estadoCamara?.grabacion == true
                                         || perfil.estadoCamara?
                                             .control(.grabacion)?
+                                            .valorBool == true
+                                        || perfil.estadoCamara?
+                                            .control(
+                                                .grabacionesDisponibles)?
                                             .valorBool == true {
                         if let reproductorGrabacion {
                             VideoPlayer(player: reproductorGrabacion)
