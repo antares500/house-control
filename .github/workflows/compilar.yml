@@ -19,6 +19,8 @@ name: Compilar
 on:
   push:
     branches: [espanol-integraciones-directas]
+  pull_request:
+    branches: [espanol-integraciones-directas]
   workflow_dispatch:
 
 permissions:
