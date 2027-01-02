@@ -146,10 +146,9 @@ struct VistaFamiliaDispositivo: View {
         } else if perfil.bateriaDeclarada {
             partes.append("batería sin dato")
         }
-        if let lectura = dispositivo.raw["ultima_lectura"]?
-            .numberValue {
+        if let lectura = perfil.fechaLectura {
             partes.append("lectura de "
-                + Date(timeIntervalSince1970: lectura).formatted(
+                + lectura.formatted(
                     date: .abbreviated, time: .shortened))
         }
         return partes.joined(separator: " · ")
@@ -638,11 +637,10 @@ struct VistaFamiliaDispositivo: View {
             } else if perfil.bateriaDeclarada {
                 filaDato(titulo: "Batería", valor: "sin dato")
             }
-            if let lectura = dispositivo.raw["ultima_lectura"]?
-                .numberValue {
+            if let lectura = perfil.fechaLectura {
                 filaDato(
                     titulo: "Última lectura",
-                    valor: Date(timeIntervalSince1970: lectura)
+                    valor: lectura
                         .formatted(date: .abbreviated, time: .shortened))
             }
             filaDato(titulo: "Capacidades",
@@ -687,9 +685,10 @@ struct VistaFamiliaDispositivo: View {
     /// sea: canales, potencia ahora, consumos e histórico solo
     /// con datos declarados y cuenta atrás por canal solo si la
     /// cuenta la declara. Las filas fijas de la familia (potencia
-    /// ahora, consumo total e historial por periodo) salen con
-    /// valor o «sin dato», nunca omitidas ni con un cero fingido;
-    /// hoy/mes, tensión y corriente solo si se declaran. El
+    /// ahora, consumo de hoy, del mes y total e historial por
+    /// periodo) salen con valor o «sin dato», nunca omitidas ni
+    /// con un cero fingido; tensión y corriente solo si se
+    /// declaran. El
     /// encendido por canal va en «Encendido», como el resto de
     /// familias, y el histórico declarado se consulta en
     /// «Historial de energía».
@@ -697,22 +696,19 @@ struct VistaFamiliaDispositivo: View {
         if let enchufe = perfil.enchufe {
             seccion(perfil.familia.nombre) {
                 if enchufe.canales.count > 1 {
-                    filaDato(
-                        titulo: "Canales",
-                        valor: enchufe.canalesConDato > 0
-                            ? "\(enchufe.canales.count) · "
-                                + "\(enchufe.canalesEncendidos) encendidos"
-                            : "\(enchufe.canales.count) · sin dato")
+                    filaDato(titulo: "Canales",
+                             valor: enchufe.textoCanales)
                 }
                 filaDato(titulo: "Potencia ahora",
                          valor: textoMedidaEnchufe(enchufe.potenciaAhora))
-                ForEach(Array(enchufe.consumos.enumerated()),
-                        id: \.offset) { _, consumo in
-                    filaDato(titulo: consumo.nombre,
-                             valor: textoMedidaEnchufe(consumo))
-                }
-                if enchufe.medida(.totalConsumption) == nil {
-                    filaDato(titulo: "Consumo total", valor: "sin dato")
+                // Hoy, mes y total siempre: el que no se declare
+                // o no tenga valor sale «sin dato», no se omite.
+                ForEach(Array(EstadoEnchufe.magnitudesConsumo
+                    .enumerated()), id: \.offset) { _, magnitud in
+                    filaDato(
+                        titulo: MedidaEnchufe.nombre(magnitud),
+                        valor: textoMedidaEnchufe(
+                            enchufe.medida(magnitud)))
                 }
                 ForEach(Array(enchufe.medidas.filter {
                     $0.magnitud == .voltage || $0.magnitud == .current
@@ -720,10 +716,11 @@ struct VistaFamiliaDispositivo: View {
                     filaDato(titulo: medida.nombre,
                              valor: textoMedidaEnchufe(medida))
                 }
-                if enchufe.historial.isEmpty {
-                    filaDato(titulo: "Historial por periodo",
-                             valor: "sin dato")
-                }
+                // Con histórico declarado se nombran sus
+                // magnitudes aquí y la serie se consulta en
+                // «Historial de energía»; sin él, «sin dato».
+                filaDato(titulo: "Historial por periodo",
+                         valor: enchufe.textoHistorial)
                 ForEach(Array(enchufe.cuentasAtras.enumerated()),
                         id: \.offset) { _, cuenta in
                     filaCuentaAtras(
@@ -812,6 +809,21 @@ struct VistaFamiliaDispositivo: View {
                             + " · " + ultimo.date.formatted(
                                 date: .abbreviated, time: .shortened))
                 }
+                if let presencia = estado.presencia,
+                   let desde = presencia.since {
+                    filaDato(
+                        titulo: presencia.occupied == true
+                            ? "Hay alguien desde"
+                            : "Sin nadie desde",
+                        valor: desde.formatted(
+                            date: .abbreviated, time: .shortened))
+                }
+                if let fecha = estado.fechaLectura {
+                    filaDato(
+                        titulo: "Datos leídos",
+                        valor: fecha.formatted(
+                            date: .abbreviated, time: .shortened))
+                }
                 if estado.privacidadDeclarada {
                     filaInterruptor(titulo: "Privacidad",
                                     encendido: estado.privacidad) {
@@ -819,23 +831,41 @@ struct VistaFamiliaDispositivo: View {
                     }
                 }
                 if let control = estado.control(.visionNocturna),
-                   !control.valores.isEmpty {
+                   !control.valores.isEmpty, control.escribible {
                     // Modo enumerado declarado (auto/on/off): se
-                    // elige entre sus valores, con su código.
+                    // elige entre sus valores, con su código. Sin
+                    // valor consta «sin dato» y elegirlo no envía
+                    // un valor vacío que la marca rechazaría.
                     Picker("Visión nocturna", selection: Binding(
                         get: { control.valorTexto ?? "" },
                         set: {
-                            pedir(.genericEnum(
-                                code: control.codigo, value: $0),
-                                sensible: true)
+                            if !$0.isEmpty {
+                                pedir(.genericEnum(
+                                    code: control.codigo, value: $0),
+                                    sensible: true)
+                            }
                         })) {
+                        if control.valorTexto == nil {
+                            Text(verbatim: "sin dato").tag("")
+                        }
                         ForEach(control.valores, id: \.self) {
                             Text(verbatim: etiquetaValorGenerico(
                                 codigo: control.codigo,
                                 valor: $0)).tag($0)
                         }
                     }
-                    .disabled(!control.escribible || ocupado)
+                    .disabled(ocupado)
+                } else if let control = estado.control(.visionNocturna),
+                          !control.valores.isEmpty {
+                    // Declarada pero no escribible: dato legible,
+                    // no un selector deshabilitado que parezca
+                    // editable.
+                    filaDato(
+                        titulo: "Visión nocturna",
+                        valor: control.valorTexto.map {
+                            etiquetaValorGenerico(
+                                codigo: control.codigo, valor: $0)
+                        } ?? "sin dato")
                 } else if let nocturna = estado.visionNocturna {
                     filaInterruptor(titulo: "Visión nocturna",
                                     encendido: nocturna) {
@@ -874,7 +904,7 @@ struct VistaFamiliaDispositivo: View {
                 }
                 if !estado.detecciones.isEmpty {
                     filaDato(titulo: "Detecta",
-                             valor: estado.detecciones
+                             valor: estado.deteccionesTexto
                                 .joined(separator: ", "))
                 }
                 ForEach(estado.automatizaciones, id: \.id) { auto in
@@ -904,7 +934,7 @@ struct VistaFamiliaDispositivo: View {
                                      pan: 0, tilt: 0, zoom: 1)
                         }
                     }
-                    if let rangos = textoRangosPTZ(estado.ptz) {
+                    if let rangos = estado.textoRecorridoPTZ {
                         filaDato(titulo: "Recorrido", valor: rangos)
                     }
                     ForEach(ptz.presets, id: \.id) { preset in
@@ -913,6 +943,12 @@ struct VistaFamiliaDispositivo: View {
                         }
                         .disabled(ocupado)
                     }
+                }
+                if dispositivo.variantesCamara.ptz == nil,
+                   let giro = estado.textoGiro {
+                    // Giro declarado sin ejes detallados: se dice
+                    // y no aparecen botones que fallarían.
+                    filaDato(titulo: "Giro", valor: giro)
                 }
                 if dispositivo.variantesCamara.formatoVideo
                     != .desconocido {
@@ -929,8 +965,11 @@ struct VistaFamiliaDispositivo: View {
                         valor: textoAlmacenamiento(
                             dispositivo.variantesCamara.almacenamiento))
                 }
-                if dispositivo.variantesCamara.intercomunicacion
-                    != .desconocida {
+                if let intercom = estado.textoIntercomunicacion {
+                    filaDato(titulo: "Intercomunicación",
+                             valor: intercom)
+                } else if dispositivo.variantesCamara
+                    .intercomunicacion != .desconocida {
                     filaDato(
                         titulo: "Intercomunicación",
                         valor: textoIntercom(
@@ -966,34 +1005,62 @@ struct VistaFamiliaDispositivo: View {
                          } ?? "sin dato")
             }
         } else if control.valorNumero != nil || control.rango != nil {
-            if control.escribible, let rango = control.rango {
-                filaDeslizador(titulo: control.papel.titulo,
-                               valor: control.valorNumero,
-                               rango: rango,
-                               unidad: control.unidad) {
-                    pedir(.genericNumber(
-                        code: control.codigo, value: $0),
-                        sensible: true)
+            if control.escribible, let rango = control.rango,
+               control.valorNumero != nil {
+                VStack(alignment: .leading, spacing: 2) {
+                    filaDeslizador(titulo: control.papel.titulo,
+                                   valor: control.valorNumero,
+                                   rango: rango,
+                                   unidad: control.unidad) {
+                        pedir(.genericNumber(
+                            code: control.codigo, value: $0),
+                            sensible: true)
+                    }
+                    if let recorrido = control.textoRango {
+                        Text(verbatim: "Recorrido declarado: "
+                            + recorrido)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(Theme.muted)
+                    }
                 }
             } else {
-                filaDato(titulo: control.papel.titulo,
-                         valor: textoNumero(control.valorNumero,
-                                            unidad: control.unidad))
+                // Sin valor no se pinta un deslizador en el
+                // mínimo como si constara; el recorrido, si se
+                // declara, acompaña al «sin dato».
+                filaDato(
+                    titulo: control.papel.titulo,
+                    valor: textoNumero(control.valorNumero,
+                                       unidad: control.unidad)
+                        + (control.textoRango.map {
+                            " · recorrido " + $0
+                        } ?? ""))
             }
-        } else if !control.valores.isEmpty {
+        } else if !control.valores.isEmpty, control.escribible {
             Picker(control.papel.titulo, selection: Binding(
                 get: { control.valorTexto ?? "" },
                 set: {
-                    pedir(.genericEnum(
-                        code: control.codigo, value: $0),
-                        sensible: true)
+                    if !$0.isEmpty {
+                        pedir(.genericEnum(
+                            code: control.codigo, value: $0),
+                            sensible: true)
+                    }
                 })) {
+                if control.valorTexto == nil {
+                    Text(verbatim: "sin dato").tag("")
+                }
                 ForEach(control.valores, id: \.self) {
                     Text(verbatim: etiquetaValorGenerico(
                         codigo: control.codigo, valor: $0)).tag($0)
                 }
             }
-            .disabled(!control.escribible || ocupado)
+            .disabled(ocupado)
+        } else if !control.valores.isEmpty {
+            filaDato(
+                titulo: control.papel.titulo,
+                valor: control.valorTexto.map {
+                    etiquetaValorGenerico(
+                        codigo: control.codigo, valor: $0)
+                } ?? "sin dato")
         } else {
             filaDato(titulo: control.papel.titulo,
                      valor: control.valorTexto.map {
@@ -1001,25 +1068,6 @@ struct VistaFamiliaDispositivo: View {
                              codigo: control.codigo, valor: $0)
                      } ?? "sin dato")
         }
-    }
-
-    /// Rangos PTZ declarados en grados, solo los que constan.
-    private func textoRangosPTZ(_ ptz: PTZState?) -> String? {
-        guard let ptz else { return nil }
-        var partes: [String] = []
-        func grados(_ rango: ClosedRange<Double>) -> String {
-            "\(formato(rango.lowerBound))°…\(formato(rango.upperBound))°"
-        }
-        if let rango = ptz.panRange {
-            partes.append("giro " + grados(rango))
-        }
-        if let rango = ptz.tiltRange {
-            partes.append("inclinación " + grados(rango))
-        }
-        if let rango = ptz.zoomRange {
-            partes.append("zoom " + grados(rango))
-        }
-        return partes.isEmpty ? nil : partes.joined(separator: " · ")
     }
 
     private func botonPTZ(_ simbolo: String, pan: Double,
@@ -1039,11 +1087,13 @@ struct VistaFamiliaDispositivo: View {
             seccion("Clima") {
                 if let actual = termostato.actual {
                     filaDato(titulo: tituloTemperaturaActual,
-                             valor: "\(formato(actual)) °C")
+                             valor: textoNumero(
+                                actual, unidad: unidadClima))
                 }
                 if let consigna = termostato.consigna {
-                    if marca == .aqara, termostato.rango == nil {
-                        // Aqara sin rango declarado: dato legible,
+                    if marca == .aqara || marca == .xiaomi,
+                       termostato.rango == nil {
+                        // Sin rango declarado: dato legible,
                         // sin stepper con recorrido inventado.
                         filaDato(titulo: "Consigna",
                                  valor: textoNumero(consigna,
@@ -1076,11 +1126,14 @@ struct VistaFamiliaDispositivo: View {
             }
         }
         if perfil.caldera == nil, let clima = perfil.clima,
-           perfil.termostato == nil || perfil.termostato?.modos.isEmpty == true {
-            // Aire sin termostato tipado (o sin modos en él): modo
-            // y ventilador agrupados en Clima, no genéricos crudos
-            // en «Más controles». Solo valores declarados; el
-            // enviado no se traduce.
+           perfil.termostato == nil
+               || perfil.termostato?.modos.isEmpty == true
+               || clima.codigoModoVentilador != nil {
+            // Aire sin termostato tipado (o sin modos en él), o
+            // con ventilador declarado junto al termostato:
+            // modo y ventilador agrupados en Clima, no genéricos
+            // crudos en «Más controles» ni perdidos por agrupar.
+            // Solo valores declarados; el enviado no se traduce.
             seccion("Clima") {
                 if perfil.termostato == nil,
                    let temperatura = perfil.temperatura,
@@ -1089,7 +1142,8 @@ struct VistaFamiliaDispositivo: View {
                              valor: textoNumero(
                                 valor, unidad: temperatura.unidad))
                 }
-                if let codigo = clima.codigoModo,
+                if perfil.termostato?.modos.isEmpty != false,
+                   let codigo = clima.codigoModo,
                    clima.modoEscribible, clima.modos.count > 1 {
                     Picker("Modo", selection: Binding(
                         get: { clima.modo ?? "" },
@@ -1102,7 +1156,8 @@ struct VistaFamiliaDispositivo: View {
                         }
                     }
                     .disabled(ocupado)
-                } else if let modo = clima.modo {
+                } else if perfil.termostato?.modos.isEmpty != false,
+                          let modo = clima.modo {
                     filaDato(titulo: "Modo",
                              valor: EstadoClima.nombreModo(modo))
                 }
@@ -1373,11 +1428,13 @@ struct VistaFamiliaDispositivo: View {
                 }
                 ForEach(Array(caldera.medidasTecnicas.enumerated()),
                         id: \.offset) { _, medida in
-                    if let valor = medida.valor {
-                        filaDato(titulo: tituloGenerico(medida.codigo),
-                                 valor: textoNumero(
-                                     valor, unidad: medida.unidad))
-                    }
+                    // Medida declarada sin valor: se dice «sin
+                    // dato», no se omite en silencio como si la
+                    // placa no la declarara.
+                    filaDato(titulo: tituloGenerico(medida.codigo),
+                             valor: medida.valor.map {
+                                 textoNumero($0, unidad: medida.unidad)
+                             } ?? "sin dato")
                 }
                 // Fecha de la última lectura con éxito de la
                 // cuenta, solo si el proveedor la declara: es
@@ -2020,7 +2077,7 @@ struct VistaFamiliaDispositivo: View {
                                 // inicio y fin de la misma línea, con
                                 // la polaridad de su código; un
                                 // extremo sin fecha es «sin dato».
-                                let intervalos = intervalosContacto(
+                                let intervalos = intervalosDeHoy(
                                     serie: serie,
                                     codigo: magnitud.codigo)
                                 if intervalos.isEmpty {
@@ -2039,8 +2096,13 @@ struct VistaFamiliaDispositivo: View {
                             } else {
                                 filaDato(
                                     titulo: "Hoy",
-                                    valor: serie.textoResumen)
-                                ForEach(Array(serie.samples.suffix(5)
+                                    valor: serie.textoResumen(
+                                        desde: Calendar.current
+                                            .startOfDay(for: Date()),
+                                        hasta: Date()
+                                            .addingTimeInterval(1)))
+                                ForEach(Array(muestrasDeHoy(serie)
+                                    .suffix(5)
                                     .enumerated()), id: \.offset) {
                                     _, muestra in
                                     filaDato(
@@ -2086,6 +2148,34 @@ struct VistaFamiliaDispositivo: View {
         return IntervaloApertura.intervalos(desde: muestras)
     }
 
+    /// Intervalos que solapan hoy: la serie del contacto se pide
+    /// desde ayer para emparejar una apertura de anoche, pero un
+    /// intervalo cerrado ayer no es una apertura de hoy ni se
+    /// dibuja como una marca en la medianoche.
+    private func intervalosDeHoy(
+        serie: HistorySeries, codigo: String
+    ) -> [IntervaloApertura] {
+        let inicioDia = Calendar.current.startOfDay(for: Date())
+        let finDia = Calendar.current.date(
+            byAdding: .day, value: 1, to: inicioDia) ?? inicioDia
+        return intervalosContacto(serie: serie, codigo: codigo)
+            .filter { intervalo in
+                let desde = intervalo.apertura ?? inicioDia
+                let hasta = intervalo.cierre ?? Date()
+                return desde < finDia && hasta > inicioDia
+            }
+    }
+
+    /// Muestras de hoy hasta ahora, ordenadas y sin duplicados:
+    /// una muestra futura o de ayer no entra en el resumen.
+    private func muestrasDeHoy(
+        _ serie: HistorySeries
+    ) -> [HistorySample] {
+        serie.muestras(
+            desde: Calendar.current.startOfDay(for: Date()),
+            hasta: Date().addingTimeInterval(1))
+    }
+
     /// Gráfico del día (0–24 h): la serie real del termómetro como
     /// línea entre sus muestras, o los intervalos apertura-cierre
     /// del contacto como trazos. Solo se dibuja lo que la cuenta
@@ -2102,10 +2192,10 @@ struct VistaFamiliaDispositivo: View {
         let duracion = max(finDia.timeIntervalSince(inicioDia), 1)
         let esContacto = ContactoPuertaVentana.esCodigo(codigo)
         let intervalos = esContacto
-            ? intervalosContacto(serie: serie, codigo: codigo) : []
-        let muestras = serie.samples
-            .filter { $0.date >= inicioDia && $0.date < finDia }
-            .sorted { $0.date < $1.date }
+            ? intervalosDeHoy(serie: serie, codigo: codigo) : []
+        let muestras = serie.muestras(
+            desde: inicioDia,
+            hasta: min(finDia, Date().addingTimeInterval(1)))
         if esContacto ? !intervalos.isEmpty : !muestras.isEmpty {
             VStack(spacing: 2) {
                 Canvas { contexto, tamano in
@@ -2157,11 +2247,29 @@ struct VistaFamiliaDispositivo: View {
                                 y: 4 + CGFloat(fraccion)
                                     * (tamano.height - 8))
                         }
+                        // Un hueco largo entre muestras no se
+                        // interpola: la línea se corta y quedan
+                        // los puntos reales. Hueco es más de una
+                        // hora y más de cuatro veces el intervalo
+                        // típico de la propia serie.
                         if muestras.count > 1 {
+                            let huecos = zip(
+                                muestras.dropFirst(), muestras
+                            ).map { par in
+                                par.0.date.timeIntervalSince(par.1.date)
+                            }.sorted()
+                            let tipico = huecos[huecos.count / 2]
+                            let limite = max(3600, tipico * 4)
                             var linea = Path()
                             linea.move(to: punto(muestras[0]))
-                            for muestra in muestras.dropFirst() {
-                                linea.addLine(to: punto(muestra))
+                            for (muestra, anterior) in zip(
+                                muestras.dropFirst(), muestras) {
+                                if muestra.date.timeIntervalSince(
+                                    anterior.date) > limite {
+                                    linea.move(to: punto(muestra))
+                                } else {
+                                    linea.addLine(to: punto(muestra))
+                                }
                             }
                             contexto.stroke(
                                 linea, with: .color(.accentColor),
@@ -2201,14 +2309,27 @@ struct VistaFamiliaDispositivo: View {
         Task { @MainActor in
             defer { cargandoHistorial.remove(codigo) }
             let hasta = Date()
+            // Contacto: desde ayer, para que una apertura de
+            // anoche cerrada hoy empareje con su apertura real;
+            // gráfico y lista recortan a hoy.
+            let inicioDia = Calendar.current.startOfDay(for: hasta)
+            let desde = ContactoPuertaVentana.esCodigo(codigo)
+                ? Calendar.current.date(
+                    byAdding: .day, value: -1, to: inicioDia)
+                    ?? inicioDia
+                : inicioDia
             do {
                 let serie = try await gestor.historico(
                     marca: marca, dispositivoID: dispositivo.id,
                     codigo: codigo,
                     consulta: HistoryQuery(
-                        from: Calendar.current.startOfDay(for: hasta),
+                        from: desde,
                         to: hasta, resolution: .minute))
-                if let serie, !serie.samples.isEmpty {
+                // Solo cuenta si hay muestras del rango pedido:
+                // una serie de otro día es «sin dato» de hoy.
+                if let serie, !serie.muestras(
+                    desde: desde,
+                    hasta: hasta.addingTimeInterval(1)).isEmpty {
                     seriesHistorial[codigo] = serie
                     sinDatoHistorial.remove(codigo)
                 } else {
@@ -2417,11 +2538,13 @@ struct VistaFamiliaDispositivo: View {
         }
     }
 
-    /// Unidad de clima: en Aqara solo la que declare el trait de
-    /// temperatura actual; sin declaración no se inventa «°C». En el
-    /// resto de marcas la consigna del contrato común va en °C.
+    /// Unidad de clima: en Aqara y Xiaomi solo la que declare
+    /// la temperatura actual; sin declaración no se inventa
+    /// «°C». En el resto de marcas la consigna del contrato
+    /// común va en °C.
     private var unidadClima: String? {
-        marca == .aqara ? perfil.temperatura?.unidad : "°C"
+        marca == .aqara || marca == .xiaomi
+            ? perfil.temperatura?.unidad : "°C"
     }
 
     /// Límites del stepper cuando la marca no declara rango de consigna.
@@ -2612,7 +2735,13 @@ struct VistaFamiliaDispositivo: View {
         case "relative-humidity", "humidity": return "Humedad"
         case "not-closed-duration": return "Tiempo sin cerrar"
         case "Occupancy": return "Presencia"
-        case "MotionDetected": return "Movimiento"
+        case "MotionDetected", "motion": return "Movimiento"
+        // Sensores SmartThings: el código es
+        // «componente:capacidad:atributo» y se enseña el atributo
+        // principal en español; el código no cambia.
+        case "water": return "Agua"
+        case "smoke": return "Humo"
+        case "carbonMonoxide": return "Monóxido de carbono"
         case "LeakState": return "Fuga de agua"
         // Sensores hijos de hub Tapo (código tapo:<campo nativo>).
         case "open": return "Puerta / ventana"
@@ -2703,6 +2832,12 @@ struct VistaFamiliaDispositivo: View {
             return "Modo de agua caliente (código sin interpretar)"
         case "Holiday":
             return "Vacaciones (código sin interpretar)"
+        case "ZoneMode":
+            return "Modo de la zona (código sin interpretar)"
+        case "DhwTemp":
+            return "Consigna de agua caliente (sin interpretar)"
+        case "DhwStorageTemperature":
+            return "Agua caliente del acumulador (sin interpretar)"
 
         default: break
         }
@@ -2801,7 +2936,7 @@ struct VistaFamiliaDispositivo: View {
             return valor ? "cerrado" : "abierto"
         case "Occupancy":
             return valor ? "hay alguien" : "sin nadie"
-        case "MotionDetected":
+        case "MotionDetected", "motion":
             return valor ? "detectado" : "sin movimiento"
         case "open":
             // Hijo de hub Tapo: el campo nativo ya dice abierta.
@@ -2810,6 +2945,16 @@ struct VistaFamiliaDispositivo: View {
             return valor ? "detectado" : "sin movimiento"
         case "in_alarm":
             return valor ? "en alarma" : "sin alarma"
+        case "contact" where codigo.contains(":contactSensor:contact"):
+            // SmartThings: afirmativo es «open», al contrario que
+            // el contacto MIoT de arriba.
+            return valor ? "abierta" : "cerrada"
+        case "water":
+            return valor ? "agua detectada" : "sin agua"
+        case "smoke":
+            return valor ? "humo detectado" : "sin humo"
+        case "carbonMonoxide":
+            return valor ? "detectado" : "sin detección"
         case "LeakState":
             return valor ? "fuga detectada" : "sin fuga"
         case "SmokeDetected":

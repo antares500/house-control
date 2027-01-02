@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 @testable import HouseProviders
 
@@ -681,5 +682,260 @@ extension FamiliasTests {
             codigo: "doorcontact_state", valorNumerico: 2))
         XCTAssertNil(ContactoPuertaVentana.abierta(
             codigo: "otro_contacto", valor: true))
+    }
+
+    /// Lectura fechada y serie del día: la fecha solo consta si
+    /// el proveedor la declara, y el resumen de hoy no mezcla
+    /// muestras de ayer, de mañana ni duplicadas.
+    func testSensorFechaLecturaYSerieDelDia() {
+        let puerta = ProviderDevice(
+            provider: .xiaomi, id: "puerta-1", name: "Puerta",
+            capabilities: [
+                .genericBool(code: "2:1012:contact-state",
+                             value: true, writable: false),
+            ],
+            raw: ["ultima_lectura": .number(1_700_000_120)])
+        XCTAssertEqual(
+            puerta.perfil.fechaLectura,
+            Date(timeIntervalSince1970: 1_700_000_120))
+        let termometro = ProviderDevice(
+            provider: .aqara, id: "termo-1", name: "Termómetro",
+            capabilities: [
+                .temperature(code: "CurrentTemperature",
+                             value: 21, unit: "°C"),
+            ],
+            raw: ["ultimaLectura": .string("2027-01-02T01:00:00Z")])
+        XCTAssertNotNil(termometro.perfil.fechaLectura)
+        // Sin fecha declarada no se inventa ninguna.
+        XCTAssertNil(dispositivo(.tuya, categoria: "wsdcg",
+                                 capacidades: [
+            .temperature(code: "va_temperature", value: 20,
+                         unit: "°C"),
+        ]).perfil.fechaLectura)
+
+        let inicio = Date(timeIntervalSince1970: 1_700_000_000)
+        let serie = HistorySeries(
+            code: "temperature", unit: "°C", resolution: .hour,
+            samples: [
+                HistorySample(date: inicio.addingTimeInterval(-3600),
+                              value: 5),
+                HistorySample(date: inicio.addingTimeInterval(7200),
+                              value: 24),
+                HistorySample(date: inicio.addingTimeInterval(3600),
+                              value: 18),
+                // Duplicada con la misma fecha: manda la última.
+                HistorySample(date: inicio.addingTimeInterval(3600),
+                              value: 19),
+                HistorySample(date: inicio.addingTimeInterval(90_000),
+                              value: 30),
+            ])
+        let deHoy = serie.muestras(
+            desde: inicio, hasta: inicio.addingTimeInterval(86_400))
+        XCTAssertEqual(deHoy.map(\.value), [19, 24])
+        let resumen = serie.textoResumen(
+            desde: inicio, hasta: inicio.addingTimeInterval(86_400))
+        XCTAssertTrue(resumen.hasPrefix("2 muestras"))
+        XCTAssertTrue(resumen.contains("mínimo 19"))
+        XCTAssertTrue(resumen.contains("máximo 24"))
+    }
+}
+
+extension FamiliasTests {
+    /// Caldera 4HEAT: una medida técnica declarada sin valor se
+    /// conserva (la vista la enseña «sin dato», no la omite) y la
+    /// fecha de lectura por sí sola ya es contenido de la sección
+    /// Caldera, para no perder cuándo se leyó una placa sin
+    /// valores enseñables.
+    func testCalderaMedidaSinValorYFechaLectura() {
+        let perfil = dispositivo(.fourHeat, capacidades: [
+            .power(code: "power", channel: nil, isOn: false),
+            .sensor(code: "presion", value: nil, unit: "bar"),
+        ]).perfil
+        XCTAssertEqual(perfil.caldera?.medidasTecnicas.count, 1)
+        XCTAssertEqual(
+            perfil.caldera?.medidasTecnicas.first?.codigo, "presion")
+        XCTAssertNil(perfil.caldera?.medidasTecnicas.first?.valor)
+        XCTAssertTrue(
+            EstadoCaldera(fechaLectura: Date()).tieneContenido)
+        XCTAssertFalse(EstadoCaldera().tieneContenido)
+    }
+}
+
+extension FamiliasTests {
+    /// Narrativa de cámara sin marca: detecciones legibles sin
+    /// repetir ni enseñar códigos crudos, intercomunicación y
+    /// giro solo si se declaran, recorrido PTZ con el zoom sin
+    /// grados inventados, rango de control solo si se declara y
+    /// desactivada/tapa/sonido/patrulla en el actual. Lo no
+    /// declarado sigue sin aparecer.
+    func testNarrativaCamaraSinMarca() {
+        var estado = EstadoCamara(
+            privacidad: false, giroDeclarado: true,
+            ptz: PTZState(canPan: true, canTilt: false,
+                          canZoom: true, panRange: -90...90,
+                          zoomRange: 1...4),
+            intercom: IntercomState(session: .idle, canTalk: false),
+            detecciones: ["person", "human", "vehicle", "codigo_raro"],
+            controles: [
+                ControlCamara(papel: .intervaloAvisos,
+                              codigo: "alarm-interval",
+                              valorNumero: 30, rango: 0...300,
+                              unidad: "s", escribible: true),
+                ControlCamara(papel: .deteccionSonido,
+                              codigo: "decibel_switch",
+                              valorBool: true, escribible: true),
+                ControlCamara(papel: .patrulla,
+                              codigo: "cruise_switch",
+                              valorBool: true, escribible: true),
+            ])
+        XCTAssertEqual(estado.deteccionesTexto,
+                       ["persona", "vehículo", "otra detección"])
+        XCTAssertEqual(estado.textoIntercomunicacion,
+                       "solo escuchar")
+        XCTAssertEqual(estado.textoGiro,
+                       "gira y acerca la imagen")
+        XCTAssertEqual(estado.textoRecorridoPTZ,
+                       "giro -90°…90° · zoom 1…4")
+        XCTAssertEqual(
+            estado.control(.intervaloAvisos)?.textoRango,
+            "0…300 s")
+        XCTAssertEqual(
+            estado.resumenActual,
+            "Viendo · detección de sonido activada · de patrulla")
+
+        // Giro declarado sin ejes: se dice, sin ejes inventados.
+        estado.ptz = nil
+        XCTAssertEqual(estado.textoGiro,
+                       "giro declarado, ejes sin dato")
+        XCTAssertNil(estado.textoRecorridoPTZ)
+        // Sin giro ni intercomunicación declarados: nada.
+        estado.giroDeclarado = false
+        estado.intercom = nil
+        XCTAssertNil(estado.textoGiro)
+        XCTAssertNil(estado.textoIntercomunicacion)
+        // Sin rango declarado no hay recorrido que enseñar.
+        XCTAssertNil(ControlCamara(
+            papel: .sensibilidadMovimiento,
+            codigo: "motion_sensitivity",
+            valorNumero: 1).textoRango)
+        // Desactivada manda en el actual aunque conste viendo.
+        estado.controles.append(ControlCamara(
+            papel: .activa, codigo: "CameraActiveStatus",
+            valorBool: false))
+        XCTAssertTrue(estado.resumenActual?
+            .hasPrefix("Cámara desactivada") == true)
+    }
+}
+
+extension FamiliasTests {
+    /// Filas fijas e histórico del enchufe sin datos falsos: hoy,
+    /// mes y total se rotulan aunque no se declaren, una medida
+    /// sin valor no tapa el dato de otro código, lo duplicado no
+    /// se repite, un valor no finito es «sin dato», los canales
+    /// sin leer no cuentan como apagados y un código con dos
+    /// magnitudes de histórico ofrece las dos series.
+    func testEnchufeFilasFijasEHistorialPorMagnitud() {
+        XCTAssertEqual(EstadoEnchufe.magnitudesConsumo.map {
+            MedidaEnchufe.nombre($0)
+        }, ["Consumo de hoy", "Consumo del mes", "Consumo total"])
+
+        let perfil = dispositivo(.smartThings, categoria: "Plug",
+                                 capacidades: [
+            .power(code: "main:switch:switch", channel: 1, isOn: true),
+            .power(code: "outlet2:switch:switch", channel: 2,
+                   isOn: nil),
+            // Misma medida dos veces y otra sin valor delante del
+            // dato real de otro componente.
+            .energy(code: "main:powerMeter:power", kind: .power,
+                    value: nil, unit: "W"),
+            .energy(code: "main:powerMeter:power", kind: .power,
+                    value: nil, unit: "W"),
+            .energy(code: "outlet2:powerMeter:power", kind: .power,
+                    value: 7, unit: "W"),
+            .energy(code: "main:energyMeter:energy",
+                    kind: .totalConsumption, value: .nan, unit: "kWh"),
+            .energyHistory(EnergyHistoryState(
+                code: "main:powerMeter:power",
+                kinds: [.power, .totalConsumption])),
+            .energy(code: "main:powerMeter:total",
+                    kind: .totalConsumption, value: 3, unit: "kWh"),
+        ]).perfil
+        let enchufe = perfil.enchufe
+        XCTAssertEqual(enchufe?.medidas.count, 4)
+        XCTAssertEqual(enchufe?.potenciaAhora?.valor, 7)
+        // El total con valor manda sobre el no finito, que queda
+        // declarado sin valor y nunca se pinta «nan kWh».
+        XCTAssertEqual(enchufe?.medida(.totalConsumption)?.valor, 3)
+        XCTAssertEqual(EstadoEnchufe.numeroConsumo(
+            .nan, unidad: "kWh"), "sin dato")
+        XCTAssertNil(enchufe?.medida(.todayConsumption))
+        XCTAssertNil(enchufe?.medida(.monthConsumption))
+        XCTAssertEqual(enchufe?.textoCanales,
+                       "2 · 1 encendidos · 1 sin dato")
+        XCTAssertTrue(enchufe?.resumenListado.contains {
+            $0.contains("1 sin dato")
+        } ?? false)
+        // Histórico: potencia con su unidad; el consumo total del
+        // mismo código no tiene medida de ese código y magnitud
+        // con unidad (la suya es otro código), así que no se le
+        // presta la unidad ni se ofrece serie inventada.
+        XCTAssertEqual(enchufe?.historial.map(\.nombre), ["Potencia"])
+        XCTAssertEqual(enchufe?.textoHistorial, "Potencia")
+
+        // Con las dos magnitudes medidas bajo el código del
+        // histórico, las dos series se ofrecen.
+        let completo = dispositivo(.tuya, categoria: "cz",
+                                   capacidades: [
+            .power(code: "switch_1", channel: 1, isOn: true),
+            .energy(code: "cur_power", kind: .power,
+                    value: 10, unit: "W"),
+            .energy(code: "cur_power", kind: .totalConsumption,
+                    value: 2, unit: "kWh"),
+            .energyHistory(EnergyHistoryState(
+                code: "cur_power",
+                kinds: [.power, .totalConsumption])),
+        ]).perfil
+        XCTAssertEqual(completo.enchufe?.historial.map(\.nombre),
+                       ["Potencia", "Consumo total"])
+        XCTAssertEqual(completo.historialEnergia.count, 2)
+        XCTAssertEqual(completo.enchufe?.textoHistorial,
+                       "Potencia · Consumo total")
+        XCTAssertTrue(completo.historiales.isEmpty)
+    }
+
+    /// Papeles con guiones (dialecto MIoT: `input-source`,
+    /// `fan-level`) se agrupan igual que sin ellos, sin cambiar
+    /// el código de escritura; y el ventilador del aire convive
+    /// con el termostato tipado en vez de perderse al agrupar.
+    func testPapelesConGuionesYVentiladorConTermostato() {
+        let tv = dispositivo(.xiaomi, modelo: "ejemplo.tv.1",
+                             capacidades: [
+            .genericEnum(code: "2:1:input-source", value: "HDMI1",
+                         values: ["HDMI1", "HDMI2"], writable: true),
+            .genericEnum(code: "2:2:playback-status",
+                         value: "playing",
+                         values: ["playing", "paused"],
+                         writable: true),
+        ]).perfil
+        XCTAssertEqual(tv.reproductor?.fuente, "HDMI1")
+        XCTAssertEqual(tv.reproductor?.reproduciendo, true)
+        XCTAssertTrue(tv.genericos.isEmpty)
+
+        let aire = dispositivo(.xiaomi,
+                               modelo: "ejemplo.aircondition.1",
+                               capacidades: [
+            .thermostat(currentTemperature: 24,
+                        targetTemperature: 22, targetRange: 16...30,
+                        mode: "Cool", availableModes: ["Cool", "Heat"]),
+            .genericEnum(code: "2:5:fan-level", value: "Auto",
+                         values: ["Auto", "Low", "High"],
+                         writable: true),
+        ]).perfil
+        XCTAssertEqual(aire.familia, .clima)
+        XCTAssertEqual(aire.termostato?.consigna, 22)
+        XCTAssertEqual(aire.clima?.modoVentilador, "Auto")
+        XCTAssertEqual(aire.clima?.codigoModoVentilador,
+                       "2:5:fan-level")
+        XCTAssertTrue(aire.genericos.isEmpty)
     }
 }
