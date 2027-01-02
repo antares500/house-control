@@ -678,8 +678,8 @@ public final class HueService: DeviceService {
         let bloque = resource["relative_rotary"] as? [String: Any]
         let report = (bloque?["rotary_report"] as? [String: Any])
             ?? (resource["rotary_report"] as? [String: Any])
-        let direccion = (report?["rotation"] as? [String: Any])?
-            ["direction"] as? String
+        let rotacion = report?["rotation"] as? [String: Any]
+        let direccion: String? = rotacion?["direction"] as? String
         let sentido: String?
         switch direccion {
         case "clock_wise": sentido = "a la derecha"
