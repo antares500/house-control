@@ -514,10 +514,14 @@ public actor RingProvider: DeviceProvider {
             // Sirena declarada sin segundos que consten: «sin
             // dato» en solo lectura (sin código escribible), no
             // apagada fingida ni fila desaparecida; la vista la
-            // enseña como dato y `perform` la rechaza.
+            // enseña como dato y `perform` la rechaza. Un
+            // `seconds_remaining` negativo tampoco es un estado
+            // válido (0 sí: apagada): no se pinta apagada ni se
+            // ofrece escribible.
+            let segundos = siren.flatMap { $0 >= 0 ? $0 : nil }
             capabilities.append(.siren(SirenState(
-                code: "ring_siren", encendida: siren.map { $0 > 0 },
-                codigo: siren == nil ? nil : "ring_siren"
+                code: "ring_siren", encendida: segundos.map { $0 > 0 },
+                codigo: segundos == nil ? nil : "ring_siren"
             )))
         }
         if settings["motion_detection_enabled"] != nil, !isVideoFamily {
@@ -962,9 +966,11 @@ public actor RingProvider: DeviceProvider {
                 path: "/clients_api/doorbots/\(record.id)/floodlight_light_\(isOn ? "on" : "off")"
             )
         case .genericBool(let code, let value) where code == "ring_siren":
-            // Sin `seconds_remaining` numérico la sirena consta
-            // «sin dato» en solo lectura: se rechaza sin enviar.
-            guard objectValue(record.raw["siren_status"])["seconds_remaining"]?.numberValue != nil else {
+            // Sin `seconds_remaining` numérico no negativo la
+            // sirena consta «sin dato» en solo lectura: se
+            // rechaza sin enviar.
+            guard let segundos = objectValue(record.raw["siren_status"])["seconds_remaining"]?.numberValue,
+                  segundos >= 0 else {
                 throw RingError.accionNoDisponible("este dispositivo no declara sirena")
             }
             let path = value

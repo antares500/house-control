@@ -577,6 +577,9 @@ final class RingTests: XCTestCase {
         {"stickup_cams": [
           {"id": 201, "description": "Jardín", "kind": "hp_cam_v1",
            "led_status": "desconocido", "siren_status": {},
+           "settings": {"motion_detection_enabled": true}},
+          {"id": 203, "description": "Patio", "kind": "hp_cam_v1",
+           "siren_status": {"seconds_remaining": -5},
            "settings": {"motion_detection_enabled": true}}
         ]}
         """
@@ -593,7 +596,17 @@ final class RingTests: XCTestCase {
         let proveedor = hacerProveedor(transporte)
         try await proveedor.login(
             username: "persona@ejemplo.es", password: "secreta")
-        _ = try await proveedor.discoverDevices()
+        let dispositivos = try await proveedor.discoverDevices()
+        // Segundos negativos no son «apagada»: «sin dato» sin
+        // código escribible, igual que sin segundos.
+        let patio = try XCTUnwrap(dispositivos.first { $0.id == "203" })
+        XCTAssertTrue(patio.capabilities.contains {
+            if case .siren(let estado) = $0 {
+                return estado.encendida == nil
+                    && estado.codigo == nil
+            }
+            return false
+        })
         let antes = transporte.peticiones.count
         do {
             try await proveedor.perform(
@@ -608,6 +621,15 @@ final class RingTests: XCTestCase {
             try await proveedor.perform(
                 .genericBool(code: "ring_siren", value: true), on: "201")
             XCTFail("Sirena sin dato no se escribe")
+        } catch let error as RingError {
+            guard case .accionNoDisponible = error else {
+                return XCTFail("Error inesperado: \(error)")
+            }
+        }
+        do {
+            try await proveedor.perform(
+                .genericBool(code: "ring_siren", value: true), on: "203")
+            XCTFail("Sirena con segundos negativos no se escribe")
         } catch let error as RingError {
             guard case .accionNoDisponible = error else {
                 return XCTFail("Error inesperado: \(error)")
