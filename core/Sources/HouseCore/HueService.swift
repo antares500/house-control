@@ -43,6 +43,10 @@ public final class HueService: DeviceService {
     /// El rango de blanco que cada lámpara declara (`mirek_schema`), recordado al listar o leer:
     /// al escribir hay que limitar el mirek a ese rango, y el envío solo trae el id y el cambio.
     private var mirekRanges: [String: (min: Double, max: Double)] = [:]
+    /// Los ids que el bridge declara enchufes (arquetipo «plug»), recordados al listar o
+    /// leer: el envío solo trae el id y el cambio, y un enchufe no debe recibir brillo,
+    /// blanco ni color aunque el panel los pida por error.
+    private var enchufes: Set<String> = []
 
     public init(vault: SecretStore) {
         self.vault = vault
@@ -182,7 +186,13 @@ public final class HueService: DeviceService {
         var out: [ServiceDevice] = []
         for light in lightList {
             guard var device = Self.device(fromLight: light) else { continue }
-            if let range = Self.mirekRange(light) { mirekRanges[device.id] = range }
+            if device.outlet {
+                enchufes.insert(device.id)
+                mirekRanges[device.id] = nil
+            } else {
+                enchufes.remove(device.id)
+                if let range = Self.mirekRange(light) { mirekRanges[device.id] = range }
+            }
             let owner = (light["owner"] as? [String: Any])?["rid"] as? String ?? ""
             device.room = roomOf[owner]
             device.online = !offline.contains(owner)
@@ -332,7 +342,13 @@ public final class HueService: DeviceService {
         for light in lightList {
             guard let id = light["id"] as? String, ids.contains(id) else { continue }
             var features: [String: Any]?
-            if let range = Self.mirekRange(light) {
+            if Self.esEnchufe(light) {
+                enchufes.insert(id)
+                mirekRanges[id] = nil
+            } else {
+                enchufes.remove(id)
+            }
+            if !Self.esEnchufe(light), let range = Self.mirekRange(light) {
                 mirekRanges[id] = range
                 let kelvin = Self.kelvinRange(mirek: range)
                 features = ["tempMin": kelvin.min, "tempMax": kelvin.max]
@@ -402,7 +418,10 @@ public final class HueService: DeviceService {
 
     public func send(kind: DeviceKind, id: String, patch: [String: Any], state: [String: Any]) async throws {
         guard kind == .light else { throw ServiceFailure("Hue no tiene aires acondicionados") }
-        let body = Self.lightBody(patch: DeviceKind.withPower(patch, state: state), mirekRange: mirekRanges[id])
+        // Un enchufe declarado solo enciende y apaga: brillo, blanco y color se quedan
+        // fuera del envío aunque vengan en el cambio, sin payload inventado al bridge.
+        let cambio = enchufes.contains(id) ? patch.filter { $0.key == "on" } : patch
+        let body = Self.lightBody(patch: DeviceKind.withPower(cambio, state: state), mirekRange: mirekRanges[id])
         guard !body.isEmpty else { return }
         let answer = try await call("PUT", "/clip/v2/resource/light/\(id)", body: body)
         if let errors = answer["errors"] as? [[String: Any]], let first = errors.first {
@@ -436,7 +455,7 @@ public final class HueService: DeviceService {
         // El enchufe inteligente Hue entra como recurso de luz, pero el bridge lo declara:
         // con arquetipo «plug» es un enchufe del plano (solo encendido/apagado, sin
         // deslizador ni color), se llame como se llame; sin esa declaración no se adivina.
-        device.outlet = archetype == "plug"
+        device.outlet = Self.esEnchufe(light)
         if device.outlet {
             // Un enchufe no atenúa ni cambia de color aunque su recurso de luz traiga esos
             // bloques: sin capacidades, para que ninguna vista le invente un deslizador.
@@ -495,9 +514,18 @@ public final class HueService: DeviceService {
         return "al volver la corriente: " + partes.joined(separator: ", ")
     }
 
+    /// Verdadero solo si el bridge declara el recurso como enchufe (arquetipo «plug»);
+    /// sin esa declaración no se adivina por el nombre ni por los bloques que traiga.
+    static func esEnchufe(_ light: [String: Any]) -> Bool {
+        (light["metadata"] as? [String: Any])?["archetype"] as? String == "plug"
+    }
+
     static func lightState(_ light: [String: Any]) -> [String: Any] {
         var out: [String: Any] = [:]
         if let on = (light["on"] as? [String: Any])?["on"] as? Bool { out["on"] = on }
+        // Un enchufe no tiene brillo, blanco ni color que enseñar aunque su recurso de
+        // luz traiga esos bloques: su estado es solo encendido/apagado, como en el listado.
+        if esEnchufe(light) { return out }
         if let b = (light["dimming"] as? [String: Any])?.double("brightness") { out["brightness"] = max(0.05, min(1, b / 100)) }
         let ct = light["color_temperature"] as? [String: Any]
         if ct?["mirek_valid"] as? Bool == true, let mirek = ct?.double("mirek") {
