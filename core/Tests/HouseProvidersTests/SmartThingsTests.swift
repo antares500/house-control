@@ -634,6 +634,99 @@ final class SmartThingsTests: XCTestCase {
         XCTAssertNil(delta)
     }
 
+    /// Histórico de tensión y corriente del enchufe: el actual ya
+    /// se enseñaba, pero `history()` no las declaraba y su código
+    /// devolvía `nil`, y el perfil no las ofrecía por periodo.
+    /// Ahora cada una tiene su serie con su unidad (V/A, también
+    /// sin unidad en el evento: nunca la de otra magnitud).
+    /// Sin cuenta real: transporte falso, no verificado contra
+    /// Samsung.
+    func testHistorialTensionYCorriente() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = [
+            "{\"items\":[{\"locationId\":\"casa-1\",\"name\":\"Casa\"}]}"
+        ]
+        transporte.respuestas["GET /v1/locations/casa-1/rooms"] = [
+            "{\"items\":[]}"
+        ]
+        transporte.respuestas["GET /v1/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"enchufe-1","label":"Enchufe",
+               "locationId":"casa-1",
+               "components":[{"id":"main",
+                 "categories":[{"name":"Plug"}],
+                 "capabilities":[{"id":"switch"},
+                   {"id":"powerMeter"},
+                   {"id":"voltageMeasurement"},
+                   {"id":"currentMeasurement"}]}]}
+            ]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/enchufe-1/status"] = [
+            """
+            {"components":{"main":{
+              "switch":{"switch":{"value":"on"}},
+              "powerMeter":{"power":{"value":80,"unit":"W"}},
+              "voltageMeasurement":{"voltage":{"value":230,"unit":"V"}},
+              "currentMeasurement":{"current":{"value":0.4,"unit":"A"}}
+            }}}
+            """
+        ]
+        let hora = Int64(fecha.timeIntervalSince1970 * 1000)
+        transporte.respuestas["GET /v1/history/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"enchufe-1","component":"main",
+               "capability":"voltageMeasurement",
+               "attribute":"voltage",
+               "value":228,"epoch":\(hora - 3_600_000),"hash":1},
+              {"deviceId":"enchufe-1","component":"main",
+               "capability":"voltageMeasurement",
+               "attribute":"voltage",
+               "value":231,"unit":"V","epoch":\(hora),"hash":2},
+              {"deviceId":"enchufe-1","component":"main",
+               "capability":"currentMeasurement",
+               "attribute":"current",
+               "value":0.3,"epoch":\(hora - 3_600_000),"hash":3},
+              {"deviceId":"enchufe-1","component":"main",
+               "capability":"currentMeasurement",
+               "attribute":"current",
+               "value":0.4,"unit":"A","epoch":\(hora),"hash":4}
+            ]}
+            """
+        ]
+        let provider = proveedor(
+            transporte: transporte, sesion: sesion(expiraEn: 3600))
+        let devices = try await provider.discoverDevices()
+        let enchufe = try XCTUnwrap(
+            devices.first { $0.id == "enchufe-1" })
+        // Potencia, tensión y corriente ofrecidas por periodo,
+        // cada una con su magnitud y unidad.
+        XCTAssertEqual(
+            enchufe.perfil.historialEnergia.map(\.magnitud),
+            [.power, .voltage, .current])
+        XCTAssertEqual(
+            enchufe.perfil.historialEnergia.map(\.unidad),
+            ["W", "V", "A"])
+
+        let consulta = HistoryQuery(
+            from: fecha.addingTimeInterval(-86_400), to: fecha,
+            resolution: .hour)
+        let tension = try await provider.history(
+            deviceID: "enchufe-1",
+            code: "main:voltageMeasurement:voltage",
+            query: consulta)
+        XCTAssertEqual(tension?.unit, "V")
+        XCTAssertEqual(tension?.samples.map(\.value), [228, 231])
+        let corriente = try await provider.history(
+            deviceID: "enchufe-1",
+            code: "main:currentMeasurement:current",
+            query: consulta)
+        XCTAssertEqual(corriente?.unit, "A")
+        XCTAssertEqual(corriente?.samples.map(\.value), [0.3, 0.4])
+    }
+
     /// Sensores de seguridad y movimiento de cámara: solo el
     /// atributo principal de cada capacidad, afirmativo/negativo
     /// oficiales como sí/no y cualquier otro texto («tested», un

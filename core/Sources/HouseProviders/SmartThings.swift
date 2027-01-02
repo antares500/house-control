@@ -1468,8 +1468,9 @@ public actor SmartThingsProvider: DeviceProvider {
 
     /// Serie histórica de la magnitud declarada que pide `code`
     /// («componente:capacidad:atributo»), o de la primera declarada
-    /// si no se pide ninguna: potencia/consumo de
-    /// `powerMeter`/`energyMeter`/`powerConsumptionReport` y
+    /// si no se pide ninguna: potencia/consumo/tensión/corriente de
+    /// `powerMeter`/`energyMeter`/`voltageMeasurement`/
+    /// `currentMeasurement`/`powerConsumptionReport` y
     /// temperatura/humedad/contacto del termómetro y la puerta.
     /// Un código no declarado devuelve `nil`, sin serie inventada.
     /// Las muestras son los eventos del histórico tal cual, sin
@@ -1510,6 +1511,16 @@ public actor SmartThingsProvider: DeviceProvider {
             }
             if comp.capabilities.contains("energyMeter") {
                 declarar("energyMeter", "energy")
+            }
+            // Tensión y corriente también tienen serie en el mismo
+            // histórico: el estado actual ya las enseñaba, pero sin
+            // declararlas aquí su código devolvía `nil` y el enchufe
+            // quedaba sin su histórico fechado.
+            if comp.capabilities.contains("voltageMeasurement") {
+                declarar("voltageMeasurement", "voltage")
+            }
+            if comp.capabilities.contains("currentMeasurement") {
+                declarar("currentMeasurement", "current")
             }
             if comp.capabilities.contains("powerConsumptionReport") {
                 declarar("powerConsumptionReport", "powerConsumption",
@@ -1583,8 +1594,16 @@ public actor SmartThingsProvider: DeviceProvider {
             default:
                 valor = evento.value.numberValue
                     ?? evento.value.stringValue.flatMap(Double.init)
-                unidad = unidad ?? evento.unit
-                    ?? (objetivo.cap == "powerMeter" ? "W" : "kWh")
+                // Unidad del evento si la trae; si no, la de la
+                // propia capacidad, nunca la de otra magnitud
+                // (tensión en «kWh» sería un dato falso).
+                let unidadCapacidad: String = switch objetivo.cap {
+                case "powerMeter": "W"
+                case "voltageMeasurement": "V"
+                case "currentMeasurement": "A"
+                default: "kWh"
+                }
+                unidad = unidad ?? evento.unit ?? unidadCapacidad
             }
             if let valor {
                 muestras.append(HistorySample(
@@ -2224,6 +2243,12 @@ public actor SmartThingsProvider: DeviceProvider {
                     case "energyMeter":
                         return [("\(comp.id):energyMeter:energy",
                                  .totalConsumption)]
+                    case "voltageMeasurement":
+                        return [("\(comp.id):voltageMeasurement:voltage",
+                                 .voltage)]
+                    case "currentMeasurement":
+                        return [("\(comp.id):currentMeasurement:current",
+                                 .current)]
                     case "powerConsumptionReport":
                         // Las dos magnitudes del informe, cada una
                         // con su código, salvo la que ya declara
