@@ -248,6 +248,19 @@ final class TapoTests: XCTestCase {
             if case .brightness(_, _, let value) = $0 { return value == 80 }
             return false
         } ?? false)
+        // Sin color_temp_range declarado no hay deslizador de blanco
+        // con rango inventado: el valor queda en solo lectura.
+        XCTAssertFalse(light?.capabilities.contains {
+            if case .colorTemperature = $0 { return true }
+            return false
+        } ?? true)
+        XCTAssertTrue(light?.capabilities.contains {
+            if case .genericNumber(let code, let value, let range, let unit, let writable) = $0 {
+                return code == "color_temp" && value == 4000
+                    && range == nil && unit == "K" && !writable
+            }
+            return false
+        } ?? false)
         let strip = refreshed.first { $0.id == "regleta1" }
         XCTAssertTrue(strip?.capabilities.contains {
             if case .energy(_, .power, let value, _) = $0 { return value == 12.5 }
@@ -366,6 +379,38 @@ final class TapoTests: XCTestCase {
         }
         XCTAssertEqual(
             transport.requests.filter { $0.url.path.contains("nbu/homes") }.count, 1)
+    }
+
+    /// Con color_temp_range declarado, el blanco sí es deslizador y
+    /// su recorrido es exactamente el declarado, ni más ni menos.
+    func testBlancoConRangoDeclarado() async throws {
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json("""
+                {"error_code":0,"result":{"total":1,"deviceList":[
+                  {"deviceId":"luz1","alias":"THV6","deviceType":"SMART.TAPOBULB","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if body.contains("passthrough") {
+                return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"device_on\":true,\"color_temp\":4000,\"color_temp_range\":[2700,6500],\"model\":\"L530\"}}"}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        _ = try await provider.discoverDevices()
+        let refreshed = try await provider.refresh(deviceIDs: [])
+        let light = refreshed.first { $0.id == "luz1" }
+        XCTAssertTrue(light?.capabilities.contains {
+            if case .colorTemperature(let code, let range, let value) = $0 {
+                return code == "color_temp" && range == 2700...6500 && value == 4000
+            }
+            return false
+        } ?? false)
     }
 
     func testURLNoConfiableNoRecibeToken() {

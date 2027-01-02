@@ -982,16 +982,24 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             ))
         }
         if let colorTemp = state["color_temp"]?.numberValue, colorTemp > 0 {
-            var range: ClosedRange<Double> = 2500...6500
+            // Deslizador solo con el rango que la cuenta declara en
+            // color_temp_range: sin declaración no se impone el
+            // 2500–6500 K de antes y el valor queda en solo lectura,
+            // visible en «Más controles» con su unidad, sin fingir
+            // un recorrido que la lámpara quizá no tiene.
             if case .array(let bounds) = state["color_temp_range"] ?? .null,
                bounds.count == 2,
                let low = bounds[0].numberValue, let high = bounds[1].numberValue,
                low < high {
-                range = low...high
+                capabilities.append(.colorTemperature(
+                    code: "color_temp", range: low...high, value: colorTemp
+                ))
+            } else {
+                capabilities.append(.genericNumber(
+                    code: "color_temp", value: colorTemp, range: nil,
+                    unit: "K", writable: false
+                ))
             }
-            capabilities.append(.colorTemperature(
-                code: "color_temp", range: range, value: colorTemp
-            ))
         }
         if state["hue"] != nil || state["saturation"] != nil {
             // Valor actual solo si constan tono y saturación: sin los
