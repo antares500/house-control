@@ -1,4 +1,5 @@
 import XCTest
+import Security
 @testable import HouseProviders
 
 /// Reloj falso controlable.
@@ -375,6 +376,53 @@ final class AqaraTests: XCTestCase {
         XCTAssertFalse(perfil.privacidadCamaraDeclarada)
     }
 
+    /// Seguridad vía privada: sin clave RSA inyectada o con una no
+    /// válida, cifrar lanza y el login ni siquiera toca la red; el
+    /// MD5 en claro nunca se envía con encryptType 2.
+    func testCuentaSinRSAFallaSinEnviarMD5() async {
+        for clave in ["", "   ", "no-es-base64!!",
+                      Data("no es una clave".utf8).base64EncodedString()] {
+            XCTAssertThrowsError(
+                try AqaraCuentaProvider.cifrar(
+                    "secreto", clavePublicaRSA: clave)
+            ) { error in
+                XCTAssertTrue(
+                    "\(error)".contains("no se envió la contraseña"),
+                    "error sin aviso claro: \(error)")
+            }
+        }
+        let transporte = AqaraTransporteFalso()
+        let proveedor = AqaraCuentaProvider(
+            cuenta: "persona@ejemplo.es", contrasena: "secreto",
+            identidad: AqaraIdentidadCuenta(
+                appId: "app-de-prueba", appKey: "clave-de-prueba"),
+            transport: transporte)
+        do {
+            try await proveedor.connect()
+            XCTFail("connect() sin RSA debe fallar antes de la red")
+        } catch {
+            XCTAssertTrue("\(error)".contains("no se envió la contraseña"))
+        }
+        XCTAssertTrue(transporte.intents.isEmpty,
+                      "sin RSA no debe salir ninguna petición")
+    }
+
+    /// Con RSA inyectada válida se mantiene el comportamiento:
+    /// encryptType 2 lleva el MD5 cifrado en base64, no el MD5.
+    func testCuentaConRSAValidaCifraElMD5() throws {
+        var error: Unmanaged<CFError>?
+        let privada = try XCTUnwrap(SecKeyCreateRandomKey([
+            kSecAttrKeyType: kSecAttrKeyTypeRSA,
+            kSecAttrKeySizeInBits: 2048,
+        ] as CFDictionary, &error))
+        let publica = try XCTUnwrap(SecKeyCopyPublicKey(privada))
+        let der = try XCTUnwrap(
+            SecKeyCopyExternalRepresentation(publica, &error) as Data?)
+        let cifrada = try AqaraCuentaProvider.cifrar(
+            "secreto", clavePublicaRSA: der.base64EncodedString())
+        XCTAssertNotEqual(cifrada, AqaraCuentaProvider.md5("secreto"))
+        XCTAssertEqual(Data(base64Encoded: cifrada)?.count, 256)
+    }
 
     /// Auditoría sin datos falsos: texto no booleano, porcentaje
     /// imposible y rango no declarado quedan «sin dato» o genéricos,

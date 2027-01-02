@@ -6,9 +6,10 @@ import Security
 // Andres, aqara.md). Identidad de app y clave pública RSA inyectadas fuera
 // del repo (Info.plist/xcconfig): ningún secreto ni identidad de ejemplo
 // entra en git. Sin identidad, error claro sin pedir claves al usuario.
-// Contraseña: MD5 en hex minúscula y, si hay clave pública inyectada, RSA
-// PKCS#1 v1.5 sobre ese MD5 en base64 (encryptType 2). Sin clave RSA se
-// envía el MD5 tal cual y Aqara puede rechazarlo: se dice, no se finge.
+// Contraseña: MD5 en hex minúscula cifrado con RSA PKCS#1 v1.5 sobre ese
+// MD5 en base64 (encryptType 2). Sin clave pública RSA inyectada, o si el
+// cifrado falla, no se hace login: nunca se envía el MD5 en claro, que es
+// reutilizable como credencial, ni en silencio ni como degradación.
 public struct AqaraIdentidadCuenta: Equatable, Sendable {
     public var appId: String; public var appKey: String
     public var area: String; public var host: URL
@@ -57,10 +58,20 @@ public actor AqaraCuentaProvider: DeviceProvider {
         Insecure.MD5.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined()
     }
     /// encryptType 2: RSA PKCS#1 v1.5 sobre el MD5 hex, en base64.
-    static func cifrar(_ p: String, clavePublicaRSA: String) -> String {
+    /// Falla cerrado: sin clave inyectada, con clave no válida o si el
+    /// cifrado no sale, lanza antes de cualquier petición y el MD5 en
+    /// claro no sale de la app. No hay modo degradado ni opt-in: en el
+    /// código no consta ningún uso legítimo de encryptType 2 sin RSA.
+    static func cifrar(_ p: String, clavePublicaRSA: String) throws -> String {
+        let limpia = clavePublicaRSA.filter { !$0.isWhitespace }
+        guard !limpia.isEmpty else {
+            throw AqaraError.respuestaInvalida(
+                "falta la clave pública RSA de la identidad de aplicación "
+                + "inyectada; no se envió la contraseña a Aqara y no tienes "
+                + "que conseguir nada")
+        }
         let resumen = md5(p)
-        guard !clavePublicaRSA.isEmpty,
-              let der = Data(base64Encoded: clavePublicaRSA),
+        guard let der = Data(base64Encoded: limpia),
               let clave = SecKeyCreateWithData(der as CFData, [
                   kSecAttrKeyType: kSecAttrKeyTypeRSA,
                   kSecAttrKeyClass: kSecAttrKeyClassPublic,
@@ -68,7 +79,12 @@ public actor AqaraCuentaProvider: DeviceProvider {
               SecKeyIsAlgorithmSupported(clave, .encrypt, .rsaEncryptionPKCS1),
               let cifrado = SecKeyCreateEncryptedData(
                   clave, .rsaEncryptionPKCS1, Data(resumen.utf8) as CFData, nil)
-        else { return resumen }
+        else {
+            throw AqaraError.respuestaInvalida(
+                "la clave pública RSA inyectada no es válida o no se pudo "
+                + "cifrar la contraseña; no se envió la contraseña a Aqara "
+                + "y no tienes que conseguir nada")
+        }
         return (cifrado as Data).base64EncodedString()
     }
     private func peticion(_ ruta: String, payload: String, metodo: String,
@@ -131,9 +147,17 @@ public actor AqaraCuentaProvider: DeviceProvider {
                 .flatMap { String(data: $0, encoding: .utf8) }
                 .map { String($0.dropFirst().dropLast()) } ?? "\"\""
         }
-        let clave = identidad?.clavePublicaRSA ?? ""
+        guard let identidad, identidad.completa else {
+            throw AqaraError.respuestaInvalida(
+                "falta la identidad de aplicación inyectada; no se envió "
+                + "la contraseña a Aqara y no tienes que conseguir nada")
+        }
+        // Cifrar antes de construir la petición: si falta la RSA o el
+        // cifrado falla, connect() lanza sin tocar la red.
+        let cifrada = try Self.cifrar(
+            contrasena, clavePublicaRSA: identidad.clavePublicaRSA)
         let payload = "{\"account\": \(esc(cuenta)), \"encryptType\": 2, "
-            + "\"password\": \(esc(Self.cifrar(contrasena, clavePublicaRSA: clave)))}"
+            + "\"password\": \(esc(cifrada))}"
         let r = resultado(try await peticion(
             "app/v1.0/lumi/user/login", payload: payload, metodo: "POST", firmada: false))
         guard let token = r["token"] as? String, !token.isEmpty,
