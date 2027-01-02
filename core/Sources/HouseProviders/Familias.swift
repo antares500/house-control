@@ -628,11 +628,11 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 // declarado con su magnitud: sin esto
                 // `historialEnergia` quedaba siempre vacío y ninguna
                 // pantalla ofrecía la serie (SmartThings, Tuya…).
-                // Si un mismo código trae dos magnitudes (el informe
-                // `powerConsumptionReport` de SmartThings: potencia
-                // en W y acumulado en kWh bajo el mismo código), la
-                // primera manda, que es la que su `history()`
-                // devuelve como serie; la segunda no la pisa.
+                // Si un mismo código trajera dos magnitudes, la
+                // primera manda en este mapa y la segunda no la
+                // pisa; el informe `powerConsumptionReport` de
+                // SmartThings ya distingue potencia y acumulado
+                // con códigos propios, así que ambas tienen serie.
                 if energiaPorCodigo[codigo] == nil {
                     energiaPorCodigo[codigo] = (magnitud, unidad)
                 }

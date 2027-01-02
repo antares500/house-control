@@ -537,6 +537,103 @@ final class SmartThingsTests: XCTestCase {
             eventos.first?.date, fecha.addingTimeInterval(-900))
     }
 
+    /// Informe `powerConsumptionReport` sin medidores: potencia y
+    /// consumo acumulado tienen serie histórica propia, cada una
+    /// con su código y unidad (el acumulado en kWh desde los Wh
+    /// del objeto); `deltaEnergy` no es consumo total y su código
+    /// no devuelve serie. Sin cuenta real: transporte falso, no
+    /// verificado contra Samsung.
+    func testHistorialConsumoTotalInforme() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = [
+            "{\"items\":[{\"locationId\":\"casa-1\",\"name\":\"Casa\"}]}"
+        ]
+        transporte.respuestas["GET /v1/locations/casa-1/rooms"] = [
+            "{\"items\":[]}"
+        ]
+        transporte.respuestas["GET /v1/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"enchufe-1","label":"Enchufe",
+               "locationId":"casa-1",
+               "components":[{"id":"main",
+                 "categories":[{"name":"Plug"}],
+                 "capabilities":[{"id":"switch"},
+                   {"id":"powerConsumptionReport"}]}]}
+            ]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/enchufe-1/status"] = [
+            """
+            {"components":{"main":{
+              "switch":{"switch":{"value":"on"}},
+              "powerConsumptionReport":{"powerConsumption":{"value":
+                {"power":80,"energy":2000,"deltaEnergy":50}}}
+            }}}
+            """
+        ]
+        let hora = Int64(fecha.timeIntervalSince1970 * 1000)
+        transporte.respuestas["GET /v1/history/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"enchufe-1","component":"main",
+               "capability":"powerConsumptionReport",
+               "attribute":"powerConsumption",
+               "value":{"power":60,"energy":1500,"deltaEnergy":40},
+               "epoch":\(hora - 3_600_000),"hash":1},
+              {"deviceId":"enchufe-1","component":"main",
+               "capability":"powerConsumptionReport",
+               "attribute":"powerConsumption",
+               "value":{"power":80,"deltaEnergy":50},
+               "epoch":\(hora - 1_800_000),"hash":2},
+              {"deviceId":"enchufe-1","component":"main",
+               "capability":"powerConsumptionReport",
+               "attribute":"powerConsumption",
+               "value":{"power":70,"energy":2000,"deltaEnergy":50},
+               "epoch":\(hora),"hash":3}
+            ]}
+            """
+        ]
+        let provider = proveedor(
+            transporte: transporte, sesion: sesion(expiraEn: 3600))
+        let devices = try await provider.discoverDevices()
+        let enchufe = try XCTUnwrap(
+            devices.first { $0.id == "enchufe-1" })
+        // Las dos magnitudes en el perfil, sin pisarse.
+        XCTAssertEqual(enchufe.perfil.historialEnergia.count, 2)
+        XCTAssertEqual(enchufe.perfil.historialEnergia.first?.magnitud,
+                       .power)
+        XCTAssertEqual(enchufe.perfil.historialEnergia.last?.magnitud,
+                       .totalConsumption)
+        XCTAssertEqual(enchufe.perfil.historialEnergia.last?.unidad,
+                       "kWh")
+
+        let consulta = HistoryQuery(
+            from: fecha.addingTimeInterval(-86_400), to: fecha,
+            resolution: .hour)
+        let potencia = try await provider.history(
+            deviceID: "enchufe-1",
+            code: "main:powerConsumptionReport:powerConsumption",
+            query: consulta)
+        XCTAssertEqual(potencia?.unit, "W")
+        XCTAssertEqual(potencia?.samples.map(\.value), [60, 80, 70])
+        // Acumulado: Wh del objeto a kWh; el informe sin `energy`
+        // no aporta muestra y `deltaEnergy` no se cuela como total.
+        let consumo = try await provider.history(
+            deviceID: "enchufe-1",
+            code: "main:powerConsumptionReport:energy",
+            query: consulta)
+        XCTAssertEqual(consumo?.code,
+                       "main:powerConsumptionReport:energy")
+        XCTAssertEqual(consumo?.unit, "kWh")
+        XCTAssertEqual(consumo?.samples.map(\.value), [1.5, 2])
+        let delta = try await provider.history(
+            deviceID: "enchufe-1",
+            code: "main:powerConsumptionReport:deltaEnergy",
+            query: consulta)
+        XCTAssertNil(delta)
+    }
+
     /// Sensores de seguridad y movimiento de cámara: solo el
     /// atributo principal de cada capacidad, afirmativo/negativo
     /// oficiales como sí/no y cualquier otro texto («tested», un

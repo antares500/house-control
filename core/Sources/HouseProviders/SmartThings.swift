@@ -1486,41 +1486,53 @@ public actor SmartThingsProvider: DeviceProvider {
         guard let device = devices[deviceID],
               device.locationID != nil
         else { return nil }
-        // Magnitudes declaradas, en orden de componente.
-        var declaradas: [(comp: String, cap: String, attr: String)] = []
+        // Magnitudes declaradas, en orden de componente. El código
+        // pedido distingue la magnitud: el informe
+        // `powerConsumptionReport` trae dos en el mismo atributo
+        // objeto (potencia en W y acumulado en Wh) y con un solo
+        // código la serie del acumulado quedaba inalcanzable y se
+        // pisaba con la de potencia en la pantalla. La potencia
+        // conserva su código `…:powerConsumption` y el acumulado
+        // va como `…:energy`, el campo del objeto, igual que
+        // `deltaEnergy` ya nombra su campo en su código.
+        var declaradas: [(comp: String, cap: String, attr: String,
+                          codigo: String, campo: String?)] = []
         for comp in device.components {
+            func declarar(_ cap: String, _ attr: String,
+                          campo: String? = nil,
+                          codigo: String? = nil) {
+                declaradas.append((
+                    comp.id, cap, attr,
+                    codigo ?? "\(comp.id):\(cap):\(attr)", campo))
+            }
             if comp.capabilities.contains("powerMeter") {
-                declaradas.append((comp.id, "powerMeter", "power"))
+                declarar("powerMeter", "power")
             }
             if comp.capabilities.contains("energyMeter") {
-                declaradas.append((comp.id, "energyMeter", "energy"))
+                declarar("energyMeter", "energy")
             }
             if comp.capabilities.contains("powerConsumptionReport") {
-                declaradas.append((
-                    comp.id, "powerConsumptionReport", "powerConsumption"))
+                declarar("powerConsumptionReport", "powerConsumption",
+                         campo: "power")
+                declarar("powerConsumptionReport", "powerConsumption",
+                         campo: "energy",
+                         codigo: "\(comp.id):powerConsumptionReport:energy")
             }
             if comp.capabilities.contains("temperatureMeasurement") {
-                declaradas.append((
-                    comp.id, "temperatureMeasurement", "temperature"))
+                declarar("temperatureMeasurement", "temperature")
             }
             if comp.capabilities.contains(
                 "relativeHumidityMeasurement") {
-                declaradas.append((
-                    comp.id, "relativeHumidityMeasurement", "humidity"))
+                declarar("relativeHumidityMeasurement", "humidity")
             }
             if comp.capabilities.contains("contactSensor") {
-                declaradas.append((comp.id, "contactSensor", "contact"))
+                declarar("contactSensor", "contact")
             }
         }
-        let objetivo: (comp: String, cap: String, attr: String)?
+        let objetivo: (comp: String, cap: String, attr: String,
+                       codigo: String, campo: String?)?
         if let code {
-            let partes = code.split(separator: ":").map(String.init)
-            objetivo = partes.count == 3
-                ? declaradas.first {
-                    $0.comp == partes[0] && $0.cap == partes[1]
-                        && $0.attr == partes[2]
-                }
-                : nil
+            objetivo = declaradas.first { $0.codigo == code }
         } else {
             objetivo = declaradas.first
         }
@@ -1537,12 +1549,21 @@ public actor SmartThingsProvider: DeviceProvider {
             switch objetivo.cap {
             case "powerConsumptionReport":
                 // El informe trae potencia (W) y energía acumulada
-                // (Wh) en el mismo objeto: la serie es de la potencia
-                // si el componente no declara powerMeter, y si lo
-                // declara el código pedido ya sería el de powerMeter.
+                // (Wh) en el mismo objeto: cada código pide su
+                // campo. El acumulado se pasa a kWh como en el
+                // estado actual y en `energyMeter`; un informe sin
+                // ese campo no aporta muestra a esa serie, y
+                // `deltaEnergy` (solo el periodo) nunca entra como
+                // consumo total.
                 if case .object(let informe) = evento.value {
-                    valor = informe["power"]?.numberValue
-                    unidad = unidad ?? "W"
+                    if objetivo.campo == "energy" {
+                        valor = informe["energy"]?.numberValue
+                            .map { $0 / 1000 }
+                        unidad = unidad ?? "kWh"
+                    } else {
+                        valor = informe["power"]?.numberValue
+                        unidad = unidad ?? "W"
+                    }
                 } else {
                     valor = nil
                 }
@@ -1571,7 +1592,7 @@ public actor SmartThingsProvider: DeviceProvider {
             }
         }
         return HistorySeries(
-            code: "\(objetivo.comp):\(objetivo.cap):\(objetivo.attr)",
+            code: objetivo.codigo,
             unit: unidad, resolution: query.resolution,
             samples: muestras
         )
@@ -1783,8 +1804,12 @@ public actor SmartThingsProvider: DeviceProvider {
                         }
                         if !comp.capabilities.contains("energyMeter"),
                            let energia = informe["energy"]?.numberValue {
+                            // Código propio del campo `energy`, como
+                            // `deltaEnergy` nombra el suyo: compartir
+                            // el de la potencia dejaba el acumulado
+                            // sin serie histórica propia.
                             capabilities.append(.energy(
-                                code: code("powerConsumption"),
+                                code: code("energy"),
                                 kind: .totalConsumption,
                                 value: energia / 1000, unit: "kWh"
                             ))
@@ -2191,18 +2216,33 @@ public actor SmartThingsProvider: DeviceProvider {
         // cual, sin agregar por hora/día ni inventar un rango máximo.
         let magnitudesEnergia: [(String, EnergyKind)] =
             device.components.flatMap { comp in
-                comp.capabilities.compactMap { capacidad in
+                comp.capabilities.flatMap { capacidad
+                    -> [(String, EnergyKind)] in
                     switch capacidad {
                     case "powerMeter":
-                        return ("\(comp.id):powerMeter:power", .power)
+                        return [("\(comp.id):powerMeter:power", .power)]
                     case "energyMeter":
-                        return ("\(comp.id):energyMeter:energy",
-                                .totalConsumption)
+                        return [("\(comp.id):energyMeter:energy",
+                                 .totalConsumption)]
                     case "powerConsumptionReport":
-                        return ("\(comp.id):powerConsumptionReport"
-                            + ":powerConsumption", .power)
+                        // Las dos magnitudes del informe, cada una
+                        // con su código, salvo la que ya declara
+                        // el mismo componente con su medidor: esa
+                        // manda y no se duplica la serie.
+                        var magnitudes: [(String, EnergyKind)] = []
+                        if !comp.capabilities.contains("powerMeter") {
+                            magnitudes.append((
+                                "\(comp.id):powerConsumptionReport"
+                                    + ":powerConsumption", .power))
+                        }
+                        if !comp.capabilities.contains("energyMeter") {
+                            magnitudes.append((
+                                "\(comp.id):powerConsumptionReport"
+                                    + ":energy", .totalConsumption))
+                        }
+                        return magnitudes
                     default:
-                        return nil
+                        return []
                     }
                 }
             }

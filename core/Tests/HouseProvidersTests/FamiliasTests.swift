@@ -269,20 +269,30 @@ final class FamiliasTests: XCTestCase {
                        .totalConsumption)
         XCTAssertTrue(enchufe.historiales.isEmpty)
 
-        // Mismo código con dos magnitudes (informe SmartThings):
-        // manda la primera, la potencia en W que devuelve la serie.
+        // Informe SmartThings: potencia y acumulado con códigos
+        // propios, las dos series en el perfil, cada una con su
+        // unidad (antes compartían código y el acumulado quedaba
+        // sin serie).
         let informe = dispositivo(.smartThings, capacidades: [
             .energy(code: "main:powerConsumptionReport:powerConsumption",
                     kind: .power, value: 80, unit: "W"),
-            .energy(code: "main:powerConsumptionReport:powerConsumption",
+            .energy(code: "main:powerConsumptionReport:energy",
                     kind: .totalConsumption, value: 2, unit: "kWh"),
             .energyHistory(EnergyHistoryState(
                 code: "main:powerConsumptionReport:powerConsumption",
                 kinds: [.power])),
+            .energyHistory(EnergyHistoryState(
+                code: "main:powerConsumptionReport:energy",
+                kinds: [.totalConsumption])),
         ]).perfil
-        XCTAssertEqual(informe.historialEnergia.count, 1)
+        XCTAssertEqual(informe.historialEnergia.count, 2)
         XCTAssertEqual(informe.historialEnergia.first?.magnitud, .power)
         XCTAssertEqual(informe.historialEnergia.first?.unidad, "W")
+        XCTAssertEqual(informe.historialEnergia.last?.magnitud,
+                       .totalConsumption)
+        XCTAssertEqual(informe.historialEnergia.last?.unidad, "kWh")
+        XCTAssertEqual(informe.historialEnergia.last?.codigo,
+                       "main:powerConsumptionReport:energy")
 
         // Sin unidad declarada: no se ofrece por periodo.
         let sinUnidad = dispositivo(.smartThings, capacidades: [
