@@ -914,6 +914,64 @@ final class TapoTests: XCTestCase {
         XCTAssertEqual(sesiones.last?.token, "token-ejemplo")
     }
 
+    /// Un código de error ilegible no es éxito: texto, fraccionario
+    /// o enorme en el sobre de la nube, y texto/enorme en el
+    /// interior SMART/IOT, lanzan respuesta inválida en vez de
+    /// confirmar la acción o tumbar la app en `Int(...)`.
+    func testCodigoErrorIlegibleNoEsExito() async throws {
+        for sobre in [
+            #"{"error_code":"error","result":{}}"#,
+            #"{"error_code":0.5,"result":{}}"#,
+            #"{"error_code":1e30,"result":{}}"#,
+            #"{"result":{}}"#,
+        ] {
+            let transport = TapoFakeTransport { url, body in
+                if let base = Self.baseHandler(url, body) { return base }
+                if url.path.contains("getDeviceListByPage") {
+                    return Self.json(sobre)
+                }
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+            }
+            do {
+                _ = try await provider(transport: transport)
+                    .discoverDevices()
+                XCTFail("sobre ilegible dado por éxito: \(sobre)")
+            } catch let error as TapoError {
+                guard case .respuestaInvalida = error else {
+                    return XCTFail("error inesperado: \(error)")
+                }
+            }
+        }
+        // Interior SMART con error_code de texto al refrescar.
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json("""
+                {"error_code":0,"result":{"total":1,"deviceList":[
+                  {"deviceId":"enchufe1","alias":"RW5jaHVmZQ==","deviceType":"SMART.TAPOPLUG","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if body.contains("passthrough") {
+                return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":\"error\",\"result\":{\"device_on\":true}}"}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        _ = try await provider.discoverDevices()
+        do {
+            _ = try await provider.refresh(deviceIDs: [])
+            XCTFail("interior ilegible dado por éxito")
+        } catch let error as TapoError {
+            guard case .respuestaInvalida = error else {
+                return XCTFail("error inesperado: \(error)")
+            }
+        }
+    }
+
 }
 
 /// Contador seguro para el transporte falso.

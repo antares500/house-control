@@ -1546,15 +1546,31 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
         return try unwrapInner(innerResult, isSmart: record.isSmart)
     }
 
+    /// Código de error declarado: ausente es `nil`; presente debe
+    /// ser un entero exacto. Un texto, un fraccionario o un número
+    /// enorme no es éxito (antes el texto caía a 0, el fraccionario
+    /// se truncaba a 0 y el enorme tumbaba la app en `Int(...)`):
+    /// es una respuesta ilegible.
+    private static func codigoErrorDeclarado(
+        _ value: JSONValue?
+    ) throws -> Int? {
+        guard let value else { return nil }
+        guard let numero = value.numberValue,
+              let codigo = Int(exactly: numero)
+        else { throw TapoError.respuestaInvalida }
+        return codigo
+    }
+
     /// Desempaqueta el resultado interno y convierte su error, si lo hay.
     private func unwrapInner(
         _ inner: [String: JSONValue],
         isSmart: Bool
     ) throws -> [String: JSONValue] {
         if isSmart {
-            if let code = inner["error_code"]?.numberValue, code != 0 {
+            if let code = try Self.codigoErrorDeclarado(
+                inner["error_code"]), code != 0 {
                 throw TapoError.dispositivo(
-                    codigo: Int(code),
+                    codigo: code,
                     mensaje: inner["msg"]?.stringValue
                 )
             }
@@ -1568,9 +1584,10 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             guard case .object(let module) = value else { continue }
             for (_, commandValue) in module {
                 guard case .object(let command) = commandValue else { continue }
-                if let code = command["err_code"]?.numberValue, code != 0 {
+                if let code = try Self.codigoErrorDeclarado(
+                    command["err_code"]), code != 0 {
                     throw TapoError.dispositivo(
-                        codigo: Int(code),
+                        codigo: code,
                         mensaje: command["err_msg"]?.stringValue
                     )
                 }
@@ -1671,7 +1688,11 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
         else {
             throw TapoError.respuestaInvalida
         }
-        let errorCode = Int(envelope["error_code"]?.numberValue ?? 0)
+        // Sin código entero declarado no hay éxito que dar por
+        // hecho: un sobre ilegible no confirma la acción.
+        guard let errorCode = try Self.codigoErrorDeclarado(
+            envelope["error_code"])
+        else { throw TapoError.respuestaInvalida }
         var result: [String: JSONValue] = [:]
         if case .object(let resultObject) = envelope["result"] ?? .null {
             result = resultObject
