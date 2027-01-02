@@ -28,10 +28,14 @@ recicla.
    pegar la nueva dirección en la IA del móvil. Sin caducidad
    silenciosa ni rotación automática; la parada automática queda
    como opción del usuario, con defecto «nunca».
-3. **Prompt/guía versionados**: la guía y las instrucciones MCP
-   llevan versión (`house-control-mcp/1`) y solo cambian de forma
-   compatible hacia atrás dentro de la versión; un cambio que rompa
-   clientes sube la versión y se anuncia en la pantalla.
+3. **Prompt/guía versionados y reciclados solo por el usuario**: la
+   guía y las instrucciones MCP llevan versión
+   (`house-control-mcp/1`) y solo cambian de forma compatible hacia
+   atrás dentro de la versión. Aclaración de Andres: se reciclan el
+   prompt y el acceso, y ambos solo cuando el usuario lo decida;
+   nada de reciclado automático de ninguno de los dos. Una versión
+   nueva del prompt se ofrece en la pantalla y no sustituye a la
+   que el usuario ya pegó en su IA hasta que él la recicle.
 4. **Compatibilidad**: las rutas actuales (`/<token>/mcp`,
    `/api/tools`, `/openapi.json`) se mantienen; lo nuevo se añade,
    no se renombra.
