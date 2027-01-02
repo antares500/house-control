@@ -680,6 +680,61 @@ final class XiaomiTests: XCTestCase {
         }
     }
 
+    /// Las acciones PTZ declaradas tienen control propio con su
+    /// operación como argumento: no se duplican como botón
+    /// genérico que las enviaría sin argumentos. El resto de
+    /// acciones declaradas sí sigue como botón.
+    func testAccionesPTZNoSeDuplicanGenericas() async throws {
+        let spec = """
+        {"type":"urn:camara-ptz","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:camera-control:00007820","properties":[
+            {"iid":2,"type":"urn:miot-spec-v2:property:ptz-camera:00000007","format":"bool","access":["read","notify"]}
+          ],"actions":[
+            {"iid":1,"type":"urn:miot-spec-v2:action:ptz-move:00000001"},
+            {"iid":2,"type":"urn:miot-spec-v2:action:ptz-stop:00000002"},
+            {"iid":3,"type":"urn:miot-spec-v2:action:ptz-calibrate:00000003"},
+            {"iid":4,"type":"urn:miot-spec-v2:action:start-hls-stream:00000004"},
+            {"iid":5,"type":"urn:miot-spec-v2:action:play-alarm:00000005"}
+          ]}
+        ]}
+        """
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, #"{"result":{"list":[{"did":"cam-ptz","name":"PTZ","model":"ejemplo.camera.1","spec_urn":"urn:camara-ptz"}]}}"#)
+            case "/miot-spec-v2/instance":
+                return (200, spec)
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[{"did":"cam-ptz","siid":2,"piid":2,"value":true}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "42", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"),
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_000_000)))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 1)
+        let genericas = devices[0].capabilities.compactMap {
+            capacidad -> String? in
+            if case .genericText(let code, _, _) = capacidad {
+                return code
+            }
+            return nil
+        }
+        XCTAssertEqual(genericas, ["action:2:5:play-alarm"])
+        XCTAssertTrue(devices[0].capabilities.contains {
+            if case .cameraControl(let control) = $0 {
+                return control.ptz?.presets.map(\.id) == ["calibrar"]
+            }
+            return false
+        })
+    }
+
     /// Historial completo de lo ya declarado, por las mismas vías
     /// documentadas: tensión y corriente del enchufe por
     /// estadísticas (antes solo potencia y consumo, aunque la
@@ -939,5 +994,393 @@ final class XiaomiTests: XCTestCase {
         } catch {
             XCTAssertEqual(escrituras().count, 3)
         }
+    }
+
+
+    /// Ventilador suelto desde lo declarado: servicio `fan` con
+    /// `fan-level` numérico y rango entra como familia ventilador
+    /// con velocidad; enumerado o sin rango queda genérico, sin
+    /// velocidad inventada.
+    func testVentiladorDesdeEspecificacion() async throws {
+        let fanSpec = """
+        {"type":"urn:ventilador","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:fan:00007801","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:on:00000006","format":"bool","access":["read","write","notify"]},
+            {"iid":2,"type":"urn:miot-spec-v2:property:fan-level:00000021","format":"uint8","access":["read","write","notify"],"unit":"percentage","value-range":{"min":1,"max":100,"step":1}}
+          ],"actions":[]}
+        ]}
+        """
+        let fanEnumSpec = """
+        {"type":"urn:ventilador2","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:fan:00007801","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:on:00000006","format":"bool","access":["read","write","notify"]},
+            {"iid":2,"type":"urn:miot-spec-v2:property:fan-level:00000021","format":"uint8","access":["read","write","notify"],"value-list":[{"value":1,"description":"Low"},{"value":2,"description":"High"}]}
+          ],"actions":[]}
+        ]}
+        """
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, #"{"result":{"list":[{"did":"fan-1","name":"Ventilador salón","model":"ejemplo.fan.1","spec_urn":"urn:ventilador"},{"did":"fan-2","name":"Ventilador estudio","model":"ejemplo.fan.2","spec_urn":"urn:ventilador2"}]}}"#)
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                return (200, query.contains("ventilador2")
+                    ? fanEnumSpec : fanSpec)
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[{"did":"fan-1","siid":2,"piid":1,"value":true},{"did":"fan-1","siid":2,"piid":2,"value":40},{"did":"fan-2","siid":2,"piid":1,"value":false},{"did":"fan-2","siid":2,"piid":2,"value":2}]}"#)
+            case "/app/miotspec/prop/set":
+                return (200, #"{"result":[{"code":0}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "1", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"),
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_000_000)))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 2)
+        XCTAssertEqual(devices[0].familia, .ventilador)
+        XCTAssertTrue(devices[0].capabilities.contains {
+            $0 == .fan(isOn: true, speed: 40, speedRange: 1...100)
+        })
+        // Enumerado: sin capacidad ventilador numérica inventada.
+        XCTAssertFalse(devices[1].capabilities.contains {
+            if case .fan = $0 { return true }
+            return false
+        })
+        try await provider.perform(
+            .setFanSpeed(60), on: "de|fan-1")
+        try await provider.perform(
+            .setFanPower(isOn: false), on: "de|fan-1")
+        let cuerpos = transport.requests
+            .filter { $0.url?.path == "/app/miotspec/prop/set" }
+            .map {
+                ($0.httpBody.flatMap {
+                    String(data: $0, encoding: .utf8)
+                } ?? "").removingPercentEncoding ?? ""
+            }
+        XCTAssertEqual(cuerpos.count, 2)
+        XCTAssertTrue(cuerpos[0].contains("\"piid\":2"), cuerpos[0])
+        XCTAssertTrue(cuerpos[0].contains("\"value\":60"), cuerpos[0])
+        XCTAssertTrue(cuerpos[1].contains("\"piid\":1"), cuerpos[1])
+        // Fuera del rango declarado no se escribe.
+        do {
+            try await provider.perform(
+                .setFanSpeed(140), on: "de|fan-1")
+            XCTFail("fuera de rango no debe escribir")
+        } catch {
+            XCTAssertEqual(
+                transport.requests.filter {
+                    $0.url?.path == "/app/miotspec/prop/set"
+                }.count, 2)
+        }
+    }
+
+
+    /// Eventos y clips de cámara por el servicio cifrado de
+    /// eventos: dos páginas con continuación y duplicado, evento
+    /// sin fecha descartado, grabación solo con `videoStoreId`, y
+    /// clip devuelto solo si la lista HLS responde. El transporte
+    /// falso cifra como el servicio real (nonce firmado + RC4 con
+    /// descarte) para que firma y descifrado queden probados sin
+    /// red ni cuenta real.
+    func testEventosYClipsCamaraCifrados() async throws {
+        final class Paginas: @unchecked Sendable {
+            var eventos = 0
+        }
+        let paginas = Paginas()
+        let spec = """
+        {"type":"urn:camara-eventos","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:camera-control:00007820","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:on:00000006","format":"bool","access":["read","write","notify"]}
+          ],"actions":[]}
+        ]}
+        """
+        func respuestaCifrada(
+            _ request: URLRequest, _ json: String
+        ) -> (Int, String) {
+            guard let url = request.url,
+                  let nonce = XiaomiProvider.nonceDeURL(url)
+            else { return (500, "{}") }
+            let firmado = XiaomiProvider.nonceFirmado(
+                ssecurity: "secreto-prueba", nonce: nonce)
+            let cifrado = XiaomiProvider.rc4Xiaomi(
+                key: firmado, data: Data(json.utf8))
+            return (200, cifrado.base64EncodedString())
+        }
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, #"{"result":{"list":[{"did":"cam-1","name":"Salón","model":"ejemplo.camera.1","spec_urn":"urn:camara-eventos"}]}}"#)
+            case "/miot-spec-v2/instance":
+                return (200, spec)
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[]}"#)
+            case "/common/app/get/eventlist":
+                paginas.eventos += 1
+                if paginas.eventos == 1 {
+                    return respuestaCifrada(request, #"""
+                    {"code":0,"data":{"isContinue":true,"nextTime":1699996400000,"thirdPartPlayUnits":[
+                      {"fileId":"clip-2","createTime":1699999200000,"videoStoreId":"store-2","channel":"0","eventType":"Motion","isAlarm":true},
+                      {"fileId":"sin-fecha","videoStoreId":"store-x","eventType":"Motion","isAlarm":true},
+                      {"fileId":"clip-1","createTime":1699996400000,"videoStoreId":"","channel":"0","eventType":"Person","isAlarm":false}
+                    ]}}
+                    """#)
+                }
+                return respuestaCifrada(request, #"""
+                {"code":0,"data":{"isContinue":false,"thirdPartPlayUnits":[
+                  {"fileId":"clip-1","createTime":1699996400000,"videoStoreId":"","channel":"0","eventType":"Person","isAlarm":false},
+                  {"fileId":"clip-0","createTime":1699992800000,"videoStoreId":"store-0","channel":"0","eventType":"","isAlarm":1}
+                ]}}
+                """#)
+            case "/common/app/m3u8":
+                return (200, "#EXTM3U\n#EXT-X-VERSION:3\nclip.ts\n")
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "42", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"),
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_000_000)))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.first?.raw["historialEventosCamara"]?.boolValue, true)
+
+        let eventos = try await provider.doorEvents(
+            deviceID: "de|cam-1",
+            query: HistoryQuery(
+                from: Date(timeIntervalSince1970: 1_699_990_000),
+                to: Date(timeIntervalSince1970: 1_700_000_000),
+                resolution: .day))
+        XCTAssertEqual(eventos.count, 3)
+        XCTAssertEqual(eventos.map(\.kind), ["Motion", "Person", "evento"])
+        XCTAssertEqual(eventos.map(\.hasRecording), [true, false, true])
+        XCTAssertFalse(eventos.contains { $0.hasSnapshot })
+        XCTAssertEqual(
+            eventos.first?.date,
+            Date(timeIntervalSince1970: 1_699_999_200))
+
+        // La petición va al host regional de cámara, cifrada y
+        // firmada; el `data` descifrado lleva did, modelo y rango.
+        let peticiones = transport.requests.filter {
+            $0.url?.path == "/common/app/get/eventlist"
+        }
+        XCTAssertEqual(peticiones.count, 2)
+        XCTAssertEqual(
+            peticiones.first?.url?.host,
+            "de.business.smartcamera.api.io.mi.com")
+        XCTAssertEqual(
+            peticiones.first?.value(
+                forHTTPHeaderField: "MIOT-ENCRYPT-ALGORITHM"),
+            "ENCRYPT-RC4")
+        let primera = try XCTUnwrap(peticiones.first?.url)
+        let nonce = try XCTUnwrap(XiaomiProvider.nonceDeURL(primera))
+        let firmado = XiaomiProvider.nonceFirmado(
+            ssecurity: "secreto-prueba", nonce: nonce)
+        let consulta = URLComponents(
+            url: primera, resolvingAgainstBaseURL: false)?
+            .queryItems ?? []
+        let datosCifrados = try XCTUnwrap(
+            consulta.first { $0.name == "data" }?.value)
+        let datos = XiaomiProvider.rc4Xiaomi(
+            key: firmado,
+            data: try XCTUnwrap(Data(base64Encoded: datosCifrados)))
+        let texto = String(decoding: datos, as: UTF8.self)
+        XCTAssertTrue(texto.contains("\"did\":\"cam-1\""), texto)
+        XCTAssertTrue(texto.contains("\"model\":\"ejemplo.camera.1\""), texto)
+        XCTAssertTrue(consulta.contains { $0.name == "signature" })
+        XCTAssertTrue(consulta.contains { $0.name == "rc4_hash__" })
+
+        // Clip del evento con vídeo: URL firmada validada contra
+        // la lista HLS. Un identificador ajeno no pide nada.
+        let clip = try await provider.recordingURL(
+            deviceID: "de|cam-1", eventID: eventos[0].id)
+        XCTAssertEqual(clip?.path, "/common/app/m3u8")
+        XCTAssertTrue(
+            clip?.absoluteString.contains("yetAnotherServiceToken=")
+                ?? false)
+        let ajeno = try await provider.recordingURL(
+            deviceID: "de|cam-1", eventID: "clip-2")
+        XCTAssertNil(ajeno)
+
+        // Última grabación: el evento con vídeo más reciente.
+        let ultima = try await provider.lastRecordingURL(
+            deviceID: "de|cam-1")
+        XCTAssertEqual(ultima?.path, "/common/app/m3u8")
+    }
+
+    /// Sin cámara declarada no se pide el servicio de eventos.
+    func testEventosCamaraSoloEnCamaraDeclarada() async throws {
+        let (provider, transport) = makeProvider()
+        _ = try await provider.discoverDevices()
+        let eventos = try await provider.doorEvents(
+            deviceID: "de|luz-1",
+            query: HistoryQuery(
+                from: Date(timeIntervalSince1970: 1_699_990_000),
+                to: Date(timeIntervalSince1970: 1_700_000_000),
+                resolution: .day))
+        XCTAssertTrue(eventos.isEmpty)
+        XCTAssertFalse(transport.requests.contains {
+            $0.url?.path == "/common/app/get/eventlist"
+        })
+    }
+
+    /// El refresco agrupa por región en lotes de 50 parámetros:
+    /// 30 luces con 2 propiedades legibles son 60 parámetros y
+    /// salen en 2 peticiones `prop/get`, no en 30. La respuesta
+    /// se reparte por `did` y cada luz recibe su brillo.
+    func testRefrescoAgrupaPorRegionEnLotes() async throws {
+        let spec = lightSpec
+        let lista = (0..<30).map {
+            #"{"did":"luz-\#($0)","name":"Luz \#($0)","model":"ejemplo.light.1"}"#
+        }.joined(separator: ",")
+        let lecturas = (0..<30).map {
+            #"{"did":"luz-\#($0)","siid":2,"piid":1,"value":true},{"did":"luz-\#($0)","siid":2,"piid":2,"value":\#($0 + 10)}"#
+        }.joined(separator: ",")
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, "{\"result\":{\"list\":[\(lista)]}}")
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                if query.contains("model=") {
+                    return (200, #"{"type":"urn:miot-spec-v2:device:light:0000A001:ejemplo-1:1"}"#)
+                }
+                return (200, spec)
+            case "/app/miotspec/prop/get":
+                return (200, "{\"result\":[\(lecturas)]}")
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "1", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"),
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_000_000)))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 30)
+        let peticiones = transport.requests.filter {
+            $0.url?.path == "/app/miotspec/prop/get"
+        }
+        // 60 parámetros en lotes de 50: 2 peticiones en el listado.
+        XCTAssertEqual(peticiones.count, 2)
+        XCTAssertTrue(devices[0].capabilities.contains {
+            if case .brightness(_, _, let value) = $0 {
+                return value == 10
+            }
+            return false
+        })
+        XCTAssertTrue(devices[29].capabilities.contains {
+            if case .brightness(_, _, let value) = $0 {
+                return value == 39
+            }
+            return false
+        })
+        // Un refresco completo repite los mismos 2 lotes.
+        _ = try await provider.refresh(deviceIDs: [])
+        XCTAssertEqual(
+            transport.requests.filter {
+                $0.url?.path == "/app/miotspec/prop/get"
+            }.count, 4)
+    }
+
+    /// Mezcla de regiones: una llamada por región, el error por
+    /// propiedad deja solo esa propiedad «sin dato», una respuesta
+    /// sin `did` en lote multi-dispositivo no se reparte a ojo y
+    /// la región caída queda «sin dato» sin tumbar la otra.
+    func testRefrescoRegionesErrorParcialYRespuestaAmbigua() async throws {
+        let spec = lightSpec
+        let transport = XiaomiFakeTransport { request in
+            let host = request.url?.host ?? ""
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                if host.hasPrefix("sg.") {
+                    return (200, #"{"result":{"list":[{"did":"luz-sg","name":"Luz Singapur","model":"ejemplo.light.1"}]}}"#)
+                }
+                return (200, #"{"result":{"list":[{"did":"luz-a","name":"Luz A","model":"ejemplo.light.1"},{"did":"luz-b","name":"Luz B","model":"ejemplo.light.1"}]}}"#)
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                if query.contains("model=") {
+                    return (200, #"{"type":"urn:miot-spec-v2:device:light:0000A001:ejemplo-1:1"}"#)
+                }
+                return (200, spec)
+            case "/app/miotspec/prop/get":
+                if host.hasPrefix("sg.") {
+                    return (500, "{}")
+                }
+                // luz-a: brillo con error de lectura. luz-b: solo
+                // encendido; su brillo llega sin `did`, ambiguo en
+                // un lote de dos dispositivos, y no debe asignarse.
+                return (200, #"{"result":[{"did":"luz-a","siid":2,"piid":1,"value":true,"code":0},{"did":"luz-a","siid":2,"piid":2,"value":70,"code":-1},{"did":"luz-b","siid":2,"piid":1,"value":false,"code":0},{"siid":2,"piid":2,"value":33,"code":0},{"did":"otra","siid":2,"piid":2,"value":99,"code":0}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            configuration: XiaomiConfiguration(regions: [.europa, .singapur]),
+            sessions: [
+                XiaomiSession(
+                    userID: "42", serviceToken: "token-de",
+                    ssecurity: "secreto-de", region: .europa),
+                XiaomiSession(
+                    userID: "42", serviceToken: "token-sg",
+                    ssecurity: "secreto-sg", region: .singapur),
+            ],
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_000_000)))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(
+            devices.map(\.id), ["de|luz-a", "de|luz-b", "sg|luz-sg"])
+        // Una petición por región, no una por dispositivo.
+        let peticiones = transport.requests.filter {
+            $0.url?.path == "/app/miotspec/prop/get"
+        }
+        XCTAssertEqual(peticiones.count, 2)
+        XCTAssertEqual(
+            Set(peticiones.compactMap { $0.url?.host }),
+            ["de.api.io.mi.com", "sg.api.io.mi.com"])
+        // Error por propiedad: brillo de luz-a «sin dato», su
+        // encendido sí llega.
+        XCTAssertTrue(devices[0].capabilities.contains {
+            if case .brightness(_, _, let value) = $0 {
+                return value == nil
+            }
+            return false
+        })
+        XCTAssertTrue(devices[0].capabilities.contains {
+            if case .power(_, _, let isOn) = $0 {
+                return isOn == true
+            }
+            return false
+        })
+        // Sin `did` en lote multi-dispositivo: el brillo de luz-b
+        // no se inventa repartiendo la respuesta ambigua.
+        XCTAssertTrue(devices[1].capabilities.contains {
+            if case .brightness(_, _, let value) = $0 {
+                return value == nil
+            }
+            return false
+        })
+        // Región caída: luz-sg «sin dato» y la otra región intacta.
+        XCTAssertTrue(devices[2].capabilities.contains {
+            if case .brightness(_, _, let value) = $0 {
+                return value == nil
+            }
+            return false
+        })
+        let states = await provider.regionStates
+        XCTAssertEqual(states[.singapur], .necesitaLogin)
+        XCTAssertEqual(states[.europa], .conectado)
     }
 }

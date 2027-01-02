@@ -39,15 +39,24 @@ public enum FabricaProveedores {
 
     /// Si hay algo guardado con lo que intentar conectar sin pedir nada.
     public static func estaConfigurada(
-        _ marca: ProviderID, almacen: any AlmacenSeguro
+        _ marca: ProviderID, almacen: any AlmacenSeguro,
+        identidadCuentaAqara: AqaraIdentidadCuenta? =
+            AqaraIdentidadCuenta.desdeInfoPlist()
     ) -> Bool {
         switch marca {
         case .aqara:
             // Entrando con la cuenta (OAuth) puede no haber cuenta guardada:
             // basta la identidad que firma, como al construir el proveedor.
-            return (try? almacen.leerCodable(
+            if (try? almacen.leerCodable(
                 CredencialesAqara.self, marca: marca,
-                nombre: GuardadoProveedor.credenciales))?.identidadCompleta == true
+                nombre: GuardadoProveedor.credenciales))?.identidadCompleta == true {
+                return true
+            }
+            // Nube privada: sesión guardada e identidad (guardada por
+            // la persona o inyectada en compilación) bastan para
+            // reconectar sin pedir la contraseña otra vez.
+            return identidadCuentaAqara(almacen, inyectada: identidadCuentaAqara) != nil
+                && sesionCuentaAqara(almacen) != nil
         case .tapo:
             guard let credenciales = try? almacen.leerCodable(
                 CredencialesTapo.self, marca: marca,
@@ -99,7 +108,136 @@ public enum FabricaProveedores {
 
     // MARK: - Cada marca
 
-    private static func construirAqara(
+    /// Identidad de la nube privada de Aqara que manda: primero la
+    /// guardada por la persona en el almacén seguro desde la
+    /// pantalla; si no hay o está incompleta, la inyectada en
+    /// compilación. Nunca un valor del repositorio.
+    static func identidadCuentaAqara(
+        _ almacen: any AlmacenSeguro,
+        inyectada: AqaraIdentidadCuenta? = AqaraIdentidadCuenta.desdeInfoPlist()
+    ) -> AqaraIdentidadCuenta? {
+        if let guardada = try? almacen.leerCodable(
+            IdentidadAqaraCuentaGuardada.self, marca: .aqara,
+            nombre: GuardadoProveedor.identidadCuenta),
+           let identidad = guardada.identidad() {
+            return identidad
+        }
+        return inyectada?.completa == true ? inyectada : nil
+    }
+
+    /// Si la identidad privada que manda viene de lo guardado por la
+    /// persona o de la compilación, sin revelar ningún valor.
+    static func fuenteIdentidadCuentaAqara(
+        _ almacen: any AlmacenSeguro,
+        inyectada: AqaraIdentidadCuenta? = AqaraIdentidadCuenta.desdeInfoPlist()
+    ) -> String {
+        if let guardada = try? almacen.leerCodable(
+            IdentidadAqaraCuentaGuardada.self, marca: .aqara,
+            nombre: GuardadoProveedor.identidadCuenta),
+           guardada.estaCompleta {
+            return "guardada"
+        }
+        return inyectada?.completa == true ? "compilacion" : "ninguna"
+    }
+
+    /// Guarda la identidad privada aportada en pantalla. Los campos
+    /// secretos vacíos conservan los ya guardados, para poder cambiar
+    /// solo la región sin volver a pegar las claves. Devuelve si la
+    /// identidad efectiva cambió: si cambió, la sesión privada
+    /// anterior deja de valer y el gestor la invalida.
+    @discardableResult
+    static func guardarIdentidadCuentaAqara(
+        _ nueva: IdentidadAqaraCuentaGuardada,
+        almacen: any AlmacenSeguro
+    ) throws -> Bool {
+        let anterior = try? almacen.leerCodable(
+            IdentidadAqaraCuentaGuardada.self, marca: .aqara,
+            nombre: GuardadoProveedor.identidadCuenta)
+        var fusionada = nueva
+        if fusionada.appId.trimmingCharacters(in: .whitespaces).isEmpty {
+            fusionada.appId = anterior?.appId ?? ""
+        }
+        if fusionada.appKey.trimmingCharacters(in: .whitespaces).isEmpty {
+            fusionada.appKey = anterior?.appKey ?? ""
+        }
+        if fusionada.clavePublicaRSA.filter({ !$0.isWhitespace }).isEmpty {
+            fusionada.clavePublicaRSA = anterior?.clavePublicaRSA ?? ""
+        }
+        guard fusionada.estaCompleta else {
+            throw ProveedorNoConfigurado.faltaIdentidad(
+                marca: .aqara,
+                detalle: "La identidad de aplicación de Aqara está "
+                    + "incompleta: hacen falta appId, appKey, región, "
+                    + "host https y clave pública RSA. Sin ella no se "
+                    + "envía tu contraseña a Aqara.")
+        }
+        let cambio = anterior?.identidad() != fusionada.identidad()
+        try almacen.guardarCodable(
+            fusionada, marca: .aqara,
+            nombre: GuardadoProveedor.identidadCuenta)
+        return cambio
+    }
+
+    /// Borra la identidad privada guardada. Si la compilación trae
+    /// una inyectada, esa vuelve a mandar y la pantalla lo dice.
+    static func borrarIdentidadCuentaAqara(_ almacen: any AlmacenSeguro) throws {
+        try almacen.borrar(clave: almacen.claveDe(
+            marca: .aqara, nombre: GuardadoProveedor.identidadCuenta))
+    }
+
+    /// Sesión guardada de la nube privada de Aqara, si la hay.
+    static func sesionCuentaAqara(
+        _ almacen: any AlmacenSeguro
+    ) -> SesionAqaraCuentaGuardada? {
+        try? almacen.leerCodable(
+            SesionAqaraCuentaGuardada.self, marca: .aqara,
+            nombre: GuardadoProveedor.sesionCuenta)
+    }
+
+    /// Guarda o borra la sesión de la nube privada según avise su
+    /// proveedor, con la cuenta a la que pertenece. La contraseña
+    /// nunca se guarda.
+    static func guardarSesionCuentaAqara(
+        _ sesion: AqaraSesionCuenta?, cuenta: String,
+        almacen: any AlmacenSeguro
+    ) {
+        if let sesion {
+            try? almacen.guardarCodable(
+                SesionAqaraCuentaGuardada(cuenta: cuenta, sesion: sesion),
+                marca: .aqara, nombre: GuardadoProveedor.sesionCuenta)
+        } else {
+            try? almacen.borrar(clave: almacen.claveDe(
+                marca: .aqara, nombre: GuardadoProveedor.sesionCuenta))
+        }
+    }
+
+    /// Autoconexión Aqara: si hay sesión de la nube privada guardada y
+    /// identidad (guardada en pantalla o inyectada), esa vía manda
+    /// (fue la última elegida al entrar con usuario y contraseña;
+    /// conectar por la Open API la borra). Sin ella, la Open API.
+    static func construirAqara(
+        _ almacen: any AlmacenSeguro,
+        identidadCuenta: AqaraIdentidadCuenta? =
+            AqaraIdentidadCuenta.desdeInfoPlist()
+    ) throws -> any DeviceProvider {
+        if let identidadCuenta = identidadCuentaAqara(
+                almacen, inyectada: identidadCuenta),
+           let guardada = sesionCuentaAqara(almacen) {
+            return AqaraCuentaProvider(
+                cuenta: guardada.cuenta, contrasena: "",
+                identidad: identidadCuenta, sesion: guardada.sesion,
+                onSesion: { nueva in
+                    guardarSesionCuentaAqara(
+                        nueva, cuenta: guardada.cuenta, almacen: almacen)
+                })
+        }
+        return try construirAqaraOpenAPI(almacen)
+    }
+
+    /// Solo la vía Open API, para las pantallas que la conectan: la
+    /// autoconexión puede devolver la nube privada y no debe colarse
+    /// en un paso guiado de código u OAuth.
+    static func construirAqaraOpenAPI(
         _ almacen: any AlmacenSeguro
     ) throws -> AqaraProvider {
         guard let credenciales = try almacen.leerCodable(

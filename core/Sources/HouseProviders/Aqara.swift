@@ -1082,6 +1082,15 @@ public actor AqaraProvider: DeviceProvider {
         // modelo declara varios endpoints de ocupación, el primero va
         // a presencia y el resto queda genérico legible, sin perderlo.
         var hayPresencia = false
+        // Persiana: objetivo y actual son dos traits del mismo tipo,
+        // no dos persianas. Se recogen y se emite una sola capacidad
+        // (posición actual si consta, objetivo si no; escribible solo
+        // si el objetivo lo es). Un segundo par de otro endpoint
+        // queda genérico legible, sin perderlo.
+        var posicionObjetivo: (trait: AqaraTrait, valor: Double?,
+                               rango: ClosedRange<Double>)?
+        var posicionActual: (trait: AqaraTrait, valor: Double?,
+                             rango: ClosedRange<Double>)?
 
         for trait in device.traits {
             if codigosDeColor.contains(trait.code) { continue }
@@ -1210,9 +1219,16 @@ public actor AqaraProvider: DeviceProvider {
                 ))
             case "TargetPositionPercentage", "CurrentPositionPercentage":
                 if let rango = rangoDeclarado(trait) {
-                    capabilities.append(.cover(
-                        code: trait.code, position: number,
-                        range: rango, writable: trait.writable))
+                    if trait.traitCode == "TargetPositionPercentage",
+                       posicionObjetivo == nil {
+                        posicionObjetivo = (trait, number, rango)
+                    } else if trait.traitCode == "CurrentPositionPercentage",
+                              posicionActual == nil {
+                        posicionActual = (trait, number, rango)
+                    } else {
+                        capabilities.append(genericCapability(
+                            trait, number: number, bool: bool))
+                    }
                 } else {
                     capabilities.append(genericCapability(
                         trait, number: number, bool: bool))
@@ -1273,6 +1289,14 @@ public actor AqaraProvider: DeviceProvider {
             }
             capabilities.append(.color(
                 code: parDeColor.tono.code, value: actual))
+        }
+        if posicionObjetivo != nil || posicionActual != nil {
+            let principal = posicionObjetivo ?? posicionActual!
+            capabilities.append(.cover(
+                code: principal.trait.code,
+                position: posicionActual?.valor ?? posicionObjetivo?.valor,
+                range: principal.rango,
+                writable: posicionObjetivo?.trait.writable ?? false))
         }
         if hayConsigna || hayModoTermostato {
             capabilities.append(.thermostat(

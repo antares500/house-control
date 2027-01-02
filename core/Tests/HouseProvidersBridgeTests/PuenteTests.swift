@@ -46,6 +46,140 @@ final class PuenteTests: XCTestCase {
             try FabricaProveedores.construir(marca: .xiaomi, almacen: almacen))
     }
 
+    /// Sesión privada de Aqara persistida: con identidad inyectada la
+    /// autoconexión construye la nube privada sin contraseña; sin
+    /// identidad no se finge configurada, y su nombre guardado no pisa
+    /// la sesión de la Open API.
+    func testSesionPrivadaAqaraPersistida() throws {
+        let almacen = AlmacenSeguroEnMemoria()
+        let identidad = AqaraIdentidadCuenta(appId: "app", appKey: "clave")
+        FabricaProveedores.guardarSesionCuentaAqara(
+            AqaraSesionCuenta(token: "token", userId: "u1", phoneId: "p1"),
+            cuenta: "a@b.c", almacen: almacen)
+        XCTAssertEqual(
+            FabricaProveedores.sesionCuentaAqara(almacen)?.cuenta, "a@b.c")
+        XCTAssertNil(try almacen.leerCodable(
+            AqaraSession.self, marca: .aqara,
+            nombre: GuardadoProveedor.sesion))
+        XCTAssertTrue(FabricaProveedores.estaConfigurada(
+            .aqara, almacen: almacen, identidadCuentaAqara: identidad))
+        XCTAssertFalse(FabricaProveedores.estaConfigurada(
+            .aqara, almacen: almacen, identidadCuentaAqara: nil))
+        let proveedor = try FabricaProveedores.construirAqara(
+            almacen, identidadCuenta: identidad)
+        XCTAssertTrue(proveedor is AqaraCuentaProvider)
+        // Sin identidad inyectada ni claves Open API no se construye.
+        XCTAssertThrowsError(try FabricaProveedores.construirAqara(
+            almacen, identidadCuenta: nil))
+        // Al borrarla (conectar por Open API o desconectar) deja de
+        // contar como configurada por la vía privada.
+        FabricaProveedores.guardarSesionCuentaAqara(
+            nil, cuenta: "", almacen: almacen)
+        XCTAssertNil(FabricaProveedores.sesionCuentaAqara(almacen))
+        XCTAssertFalse(FabricaProveedores.estaConfigurada(
+            .aqara, almacen: almacen, identidadCuentaAqara: identidad))
+    }
+
+    /// Identidad privada de Aqara guardada en pantalla: se guarda en
+    /// el almacén seguro, manda sobre la inyectada, no se filtra en
+    /// descripción ni resumen, y borrarla deja la inyectada o nada.
+    @MainActor
+    func testIdentidadCuentaAqaraGuardadaSinFiltrar() async throws {
+        let almacen = AlmacenSeguroEnMemoria()
+        let guardada = IdentidadAqaraCuentaGuardada(
+            appId: "app-que-no-sale", appKey: "clave-que-no-sale",
+            area: "EU", host: "https://rpc-ger.aqara.com",
+            clavePublicaRSA: "cnNhLXF1ZS1uby1zYWxl")
+        XCTAssertFalse(guardada.description.contains("app-que-no-sale"))
+        XCTAssertFalse(guardada.description.contains("clave-que-no-sale"))
+        XCTAssertFalse(guardada.description.contains("cnNhLXF1ZS1uby1zYWxl"))
+        XCTAssertTrue(try FabricaProveedores.guardarIdentidadCuentaAqara(
+            guardada, almacen: almacen))
+        // Guardar lo mismo no es un cambio: no invalida sesión.
+        XCTAssertFalse(try FabricaProveedores.guardarIdentidadCuentaAqara(
+            guardada, almacen: almacen))
+        let inyectada = AqaraIdentidadCuenta(
+            appId: "otra", appKey: "otra", clavePublicaRSA: "b3RyYQ==")
+        XCTAssertEqual(
+            FabricaProveedores.identidadCuentaAqara(
+                almacen, inyectada: inyectada)?.appId,
+            "app-que-no-sale")
+        XCTAssertEqual(
+            FabricaProveedores.fuenteIdentidadCuentaAqara(
+                almacen, inyectada: inyectada), "guardada")
+        // Incompleta (sin RSA) no se guarda como si lo fuera.
+        XCTAssertThrowsError(try FabricaProveedores.guardarIdentidadCuentaAqara(
+            IdentidadAqaraCuentaGuardada(
+                appId: "a", appKey: "b", clavePublicaRSA: "  "),
+            almacen: almacen))
+        // El resumen para la pantalla solo da estado, región y host.
+        let gestor = GestorProveedoresDirectos(
+            almacen: almacen,
+            organizacionURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("casas-\(UUID().uuidString).json"),
+            fuentes: [])
+        let resumen = gestor.resumenConfiguracion(.aqara)
+        XCTAssertEqual(resumen["identidadCuentaConfigurada"], "si")
+        XCTAssertEqual(resumen["identidadCuentaFuente"], "guardada")
+        XCTAssertEqual(resumen["identidadCuentaArea"], "EU")
+        XCTAssertFalse(resumen.values.contains("app-que-no-sale"))
+        XCTAssertFalse(resumen.values.contains("clave-que-no-sale"))
+        XCTAssertFalse(resumen.values.contains("cnNhLXF1ZS1uby1zYWxl"))
+        // Cambiarla invalida la sesión privada y conserva la Open API.
+        FabricaProveedores.guardarSesionCuentaAqara(
+            AqaraSesionCuenta(token: "token", userId: "u1", phoneId: "p1"),
+            cuenta: "a@b.c", almacen: almacen)
+        try almacen.guardarCodable(
+            CredencialesAqara(appId: "open", keyId: "key",
+                              appKey: "open-secreta", cuenta: "a@b.c"),
+            marca: .aqara, nombre: GuardadoProveedor.credenciales)
+        try await gestor.guardarIdentidadAqaraCuenta(
+            appId: "", appKey: "", area: "EU",
+            host: "https://rpc-ger.aqara.com", clavePublicaRSA: "bnVldmE=")
+        XCTAssertNil(FabricaProveedores.sesionCuentaAqara(almacen))
+        XCTAssertEqual(
+            try almacen.leerCodable(
+                CredencialesAqara.self, marca: .aqara,
+                nombre: GuardadoProveedor.credenciales)?.appId, "open")
+        // Borrarla: sin inyectada no queda identidad ni se finge.
+        try await gestor.borrarIdentidadAqaraCuenta()
+        XCTAssertNil(FabricaProveedores.identidadCuentaAqara(
+            almacen, inyectada: nil))
+        XCTAssertEqual(
+            FabricaProveedores.fuenteIdentidadCuentaAqara(
+                almacen, inyectada: nil), "ninguna")
+    }
+
+    /// Sin identidad privada no se construye la vía de cuenta ni se
+    /// toca la red: conectar devuelve «faltan claves» sin pedir nada.
+    @MainActor
+    func testAqaraCuentaSinIdentidadNoTocaRed() async throws {
+        let almacen = AlmacenSeguroEnMemoria()
+        // Sesión guardada pero sin identidad: no cuenta configurada
+        // por la privada y la fábrica no construye esa vía.
+        FabricaProveedores.guardarSesionCuentaAqara(
+            AqaraSesionCuenta(token: "token", userId: "u1", phoneId: "p1"),
+            cuenta: "a@b.c", almacen: almacen)
+        XCTAssertFalse(FabricaProveedores.estaConfigurada(
+            .aqara, almacen: almacen, identidadCuentaAqara: nil))
+        XCTAssertThrowsError(try FabricaProveedores.construirAqara(
+            almacen, identidadCuenta: nil))
+        let gestor = GestorProveedoresDirectos(
+            almacen: almacen,
+            organizacionURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("casas-\(UUID().uuidString).json"),
+            fuentes: [])
+        // Sin identidad guardada ni inyectada en el bundle de tests,
+        // conectar no envía la contraseña a ninguna parte.
+        if FabricaProveedores.identidadCuentaAqara(almacen) == nil {
+            let paso = try await gestor.conectarAqaraCuenta(
+                cuenta: "a@b.c", contrasena: "secreta")
+            guard case .necesitaClaves = paso else {
+                return XCTFail("debía faltar identidad, llegó \(paso)")
+            }
+        }
+    }
+
     /// Tapo con cuenta pero sin identidad: falta identidad, dicho claro.
     func testTapoSinIdentidad() throws {
         let almacen = AlmacenSeguroEnMemoria()
