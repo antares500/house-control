@@ -56,20 +56,56 @@
 - **No consta**: la función o su vía no consta en las fuentes revisadas.
 - **Fuera de alcance**: no se cierra ni se persigue (asistentes de voz).
 
+## Auditoría 2027-01-01 contra la cabeza `e9c83bc`
+
+- Las secciones de abajo se verificaron contra cabezas anteriores
+  (`be08bd9`, `256a9f8`, `91e2f4b`, `c7718b6`…) y describen muchos
+  cierres como «en local», «cierre local» o «pendiente de integrar /
+  de push». Esos cierres **ya están integrados** en la cadena que
+  termina en `e9c83bc`: Ring `a383842`, Xiaomi `408431e` (con
+  `fe85f84` y `5b702f6`), Aqara `46c7273` (con `140d9b6` y
+  `39ea4a7`), Tapo `7385b9b` (con `ef82d19` y `73af78c`), Tuya
+  `05c3166` (con `45785c2` y `810f888`), SmartThings `602de5c` (con
+  `4054add` y `87ffeec`), Hue `64e778e` (con `aa562d3`), Ariston
+  `91d1f06` (con `80d253c`), 4HEAT `fd57b11` (con `0282e89`),
+  Roborock `e2fcceb`, reparación de historiales `ca59eb6` y datos
+  en su sitio del 3D `e9c83bc`. Donde una fila diga «pendiente de
+  integrar», léase «integrado en esa cadena, pendiente de compilar
+  y de cuenta real». Sin cuenta real sigue sin estar verificado
+  nada contra la nube de ninguna marca.
+- La auditoría encontró en esa cabeza, por tandas simultáneas, que
+  la sección «Historial» y la sección «Historial de energía» del
+  supercomponente de familia compartían nombres de estado
+  incompatibles en iOS y en Mac (`sinDatoHistorial` sin declarar y
+  `cargandoHistorial`/`problemaHistorial` usados como conjunto y
+  diccionario estando declarados como booleano y texto): la vista
+  no compilaba. También que `historialEnergia` salía siempre vacío
+  porque `energiaPorCodigo` nunca se rellenaba en `Familias.swift`,
+  y que una magnitud de energía con unidad declarada habría salido
+  dos veces (en «Historial de energía» y en «Historial»). Las tres
+  cosas quedan corregidas en la tanda de auditoría, pendiente de
+  integrar y de compilar; los conteos por marca no cambian.
+- Sin marcadores de conflicto ni definiciones repetidas en los
+  proveedores Xiaomi, Aqara y Tapo ni en el supercomponente
+  revisados en esta auditoría; los duplicados de capacidad
+  conocidos (color, desbloqueo remoto y privacidad de cámara en
+  Aqara; campos consumidos en Tapo; propiedades de cámara en
+  Xiaomi) ya se suprimen en el mapeo, como dicen sus filas.
+
 ## Índice de marcas (orden de Andres)
 
 | # | Marca | Estado de su sección |
 |---|---|---|
-| 1 | Ring | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: eventos activos de cámara/timbre dentro de la app; sirena tipada ya en código; cierre local 2027-01-01 (tanda historiales): grabación de cada evento del historial y auditoría de datos falsos retirada; pendiente integrar, compilar y cuenta real |
+| 1 | Ring | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: eventos activos de cámara/timbre dentro de la app; sirena tipada ya en código; grabación de cada evento del historial y auditoría de datos falsos integradas en `a383842`; cierre local 2027-01-01 sobre `e9c83bc`: detección avanzada de movimiento y «detectar solo personas» si la cuenta los declara; pendiente integrar, compilar y cuenta real |
 | 2 | Xiaomi | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: medición completa del enchufe (potencia, consumo acumulado, tensión, corriente); modos MIoT enumerados ya en código; pendiente compilar y cuenta real |
-| 3 | Aqara | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: sensores de puerta/presencia y seguridad legibles; color Hue/Saturation ya en código; actuales sin datos falsos en local e historial ausente sin vía constatada; pendiente compilar, identidad y cuenta real |
-| 4 | Roborock | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: mapa en solo lectura en la hoja del aspirador; pendiente compilar y cuenta/robot reales |
-| 5 | Philips Hue | Sección completa abajo, reverificada contra `256a9f8` el 2027-01-01: el índice anterior daba el enchufe por arquetipo como integrado y en la cabeza no lo estaba; cierre local (arquetipo «plug» → enchufe del plano, del editor y de la hoja) y estado actual real de enchufe/sensor en esta pasada: movimiento, luz ambiental en lux y batería solo si el bridge los da por válidos, con fecha del último informe cuando la trae, sin historial (el bridge no lo expone); pendiente de push y de bridge real; sin cuenta Hue, excepción local anotada, decisión cuenta/nube de Andres pendiente |
-| 6 | Tapo | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: extras declarados no mapeados siempre visibles en solo lectura con aviso; detección/privacidad/PTZ ya en código; pendiente compilar y cuenta real |
-| 7 | Tuya | Sección completa abajo, reverificada contra `91e2f4b` el 2027-01-01: cuenta atrás y grabación/patrulla ya en la cabeza; «al volver la corriente» (`relay_status`) NO estaba en esa cabeza pese a lo que decía este índice y queda cerrada en local en esta pasada, pendiente de integrar, compilar y cuenta real |
-| 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: directo de cámara `videoStream` en iOS y Mac; persiana `windowShadeLevel` ya en código; pendiente compilar, identidad/plan y cuenta real |
-| 9 | Ariston NET | Sección completa abajo (27 funciones), verificada contra `be08bd9` e integrada el 2027-01-01: impulsión, reducida y exterior enseñadas y títulos legibles; pendiente compilar y cuenta real |
-| 10 | 4HEAT | Sección completa abajo; cierre local 2027-01-01 sobre la base sin subir de potencia/alarma (cabeza `c7718b6` según la tanda): actuales reales con fecha de lectura, unidades solo declaradas, código de alarma conservado, «en línea» ya no fingido sin dato e historial declarado ausente sin gráfico inventado; pendiente de integrar, compilar y cuenta/caldera reales |
+| 3 | Aqara | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: sensores de puerta/presencia y seguridad legibles; color Hue/Saturation ya en código; actuales sin datos falsos integrados en `46c7273` e historial ausente sin vía constatada; firmware en Datos y privacidad de cámara sin dato visible en local sobre `e9c83bce`; pendiente compilar, identidad y cuenta real |
+| 4 | Roborock | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: mapa en solo lectura en la hoja del aspirador; paredes virtuales y zonas prohibidas en solo lectura en local sobre `e9c83bc`; pendiente integrar, compilar y cuenta/robot reales |
+| 5 | Philips Hue | Sección completa abajo, reverificada contra `256a9f8` el 2027-01-01: arquetipo «plug» → enchufe del plano, del editor y de la hoja, y estado actual real de enchufe/sensor, integrados en `64e778e`: movimiento, luz ambiental en lux y batería solo si el bridge los da por válidos, con fecha del último informe cuando la trae, sin historial (el bridge no lo expone); pasada local sobre `e9c83bc`: sensor de contacto Secure en solo lectura (abierto/cerrado con fecha y batería, fuera del selector de termómetro); pendiente integrar y bridge real; sin cuenta Hue, excepción local anotada, decisión cuenta/nube de Andres pendiente |
+| 6 | Tapo | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: extras declarados no mapeados siempre visibles en solo lectura con aviso; detección/privacidad/PTZ ya en código; casas/habitaciones por URL NBU opcional en local sobre `e9c83bc`; pendiente integrar, compilar y cuenta real |
+| 7 | Tuya | Sección completa abajo, reverificada contra `e9c83bc` el 2027-01-01: cuenta atrás, grabación/patrulla, «al volver la corriente» (`relay_status`, integrado en `810f888`), giro/LED de cámara y energía/histórico solo con unidad declarada ya en la cabeza; cierre local: detección de sonido y sensibilidades de movimiento/sonido de cámara legibles y con confirmación, solo sobre puntos declarados; pendiente integrar, compilar y cuenta real |
+| 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: directo de cámara `videoStream` en iOS y Mac; persiana `windowShadeLevel` ya en código; cierre local sobre `e9c83bc`: pantalla de historial (energía por periodo y eventos de cámara, «sin dato» sin serie) e instantánea de cámara desde `imageCapture` declarada; pendiente integrar, compilar, identidad/plan y cuenta real |
+| 9 | Ariston NET | Sección completa abajo (27 funciones), verificada contra `be08bd9` e integrada el 2027-01-01: impulsión, reducida y exterior enseñadas y títulos legibles; cierre local sobre `e9c83bc`: encendido de planta GALEVO como modo `PlantMode` con confirmación y vuelta al modo anterior en sesión, y consigna de zona escrita en el item que se enseña; pendiente integrar, compilar y cuenta real |
+| 10 | 4HEAT | Sección completa abajo; actuales reales con fecha de lectura, unidades solo declaradas, código de alarma conservado, «en línea» ya no fingido sin dato e historial declarado ausente sin gráfico inventado, integrados en `fd57b11`; cierre local sobre `e9c83bc`: alarma afirmativa visible en la fila del listado (iOS y Mac) con su código tal cual, resumen de fila por el perfil caldera y asignación `sinMapaConfirmado` restaurada; Chrono/24Heating/gráficos siguen sin formato constatado; pendiente integrar, compilar y cuenta/caldera reales |
 
 ---
 
@@ -141,7 +177,13 @@ House Control; puede cambiar sin aviso y no hay control local.
   valores declarados `ding`/`motion`; intercom → `.lock` con código
   `ring_intercom_open`; `subscribed_motions` → genérico de solo lectura
   `ring_motion_events` (capacidad que la API declara y la interfaz solo
-  cataloga en «Más controles», sin escritura inventada).
+  cataloga en «Más controles», sin escritura inventada);
+  `settings.advanced_motion_detection_enabled` → genérico escribible
+  `ring_advanced_motion_detection` y
+  `settings.advanced_motion_detection_human_only_mode` →
+  `ring_people_only_motion`, solo si constan como booleanos en una
+  familia de vídeo (cierre local 2027-01-01 sobre `e9c83bc`, pendiente
+  de integrar y de cuenta real).
 - **Acciones solo si constan:** `perform` (`Ring.swift:729`) rechaza con
   error claro lo que el payload no declara (luz sin `led_status`, sirena
   sin `siren_status`, volumen fuera de 0–11 en Chime, cerrar el intercom).
@@ -165,7 +207,7 @@ House Control; puede cambiar sin aviso y no hay control local.
 | Grabaciones (ver el vídeo de un evento) | Reproducir, compartir y guardar los vídeos de eventos con plan Ring | Cuenta en la nube con suscripción Ring del usuario | **Parcial, con grabación por evento en local** (2027-01-01, tanda historiales, pendiente de integración y de cuenta real). Nueva vía genérica `DeviceProvider.recordingURL(deviceID:eventID:)` (default `nil` en `Proveedor.swift`, puente `GestorProveedores.grabacionURL`): Ring la implementa (`Ring.swift:744`) con la misma vía ya conocida `GET /clients_api/dings/<id>/share/play` y el identificador tal como lo lista el historial de ese dispositivo —si el evento no consta en ese historial no se pide nada, y solo se acepta la `url` que declare la cuenta, sin campos inventados—. La pantalla de familia (iOS y Mac) pone botón de reproducción en cada evento del historial solo si la cuenta declara grabación (`features.show_recordings`) y enseña junto al reproductor la fecha real de ese evento. «Ver última grabación» sigue, pero la más reciente ya se elige por la fecha declarada de cada evento (`lastRecordingURL`, `Ring.swift:761`), no por el orden de la lista: sin fecha legible en ningún evento devuelve `nil` y la interfaz lo dice, en vez de enseñar otra como última. Compartir/guardar: no consta vía revisada | Integrarlo, compilar y probar con cuenta real con plan que `share/play` responde así por evento; compartir/guardar cuando conste su vía |
 | Notificaciones de movimiento y timbre | Avisos en el teléfono cuando llaman o hay movimiento; llamadas de timbre a pantalla completa con plan | Cuenta en la nube; el push exige registrar el cliente en el servicio de notificaciones de Ring | **Parcial en local, pendiente de integración y de cuenta real** (2027-01-01, sobre `be08bd9`). Los eventos activos ya se enseñan dentro de la app: Ring declara `hasActiveEvents` en `.doorViewer` para familias de vídeo e Intercom con vídeo (`Ring.swift:435`) e implementa la vía genérica `DeviceProvider.activeDoorEvents(deviceID:)` (`Ring.swift:559`, default vacío en `Proveedor.swift`) sobre el sondeo ya existente `pollEvents()` (`GET /clients_api/dings/active`, intervalo mínimo 60 s, `Ring.swift:532`), con puente `GestorProveedores.eventosActivosPuerta` y bloque «Ahora mismo» en `VistaFamiliaDispositivo` (iOS) y `VistaFamiliaDispositivoMac` (Mac), que se consulta al abrir y con «Actualizar» y dice que no es un aviso en el teléfono/ordenador; desde el cierre local de historiales (2027-01-01) el vacío ya no afirma «sin llamada ni movimiento activo», sino que la cuenta no ha devuelto ninguno con fecha legible, porque un activo sin fecha legible se descarta de la lista. Sin inventar campos: un evento solo se atribuye si su `doorbot_id` coincide con el dispositivo y solo se enseña si su fecha consta en formato conocido; `pollEvents` ahora sustituye la lista activa en vez de acumularla, para que una llamada terminada no siga como activa. Sigue sin push: `RingPushEventSource` e `ingestPushEvent` (`Ring.swift:170`, `:572`) son solo contrato, sin registro ni notificación fuera de la app, y sin llamada a pantalla completa | Integrarlo, compilar en Xcode y probar con cuenta real que `dings/active` trae `doorbot_id` y fecha legible así; el push real después, con su registro. Sin push, House Control solo enseña la llamada si la app está abierta en ese dispositivo |
 | Zonas de movimiento | Hasta tres zonas por dispositivo para detectar solo donde importa | Cuenta en la nube | **Ausente.** Buscado «zone» en `Ring.swift`: nada. Tampoco hay editor de zonas en la pantalla de familia | Leer y editar zonas sobre la instantánea; exige conocer el formato de ajustes de la cuenta, hoy no consta en el código |
-| Ajustes de movimiento | Activar/desactivar detección, sensibilidad, frecuencia, alertas inteligentes (personas/paquetes/vehículos), horarios de silencio | Cuenta en la nube; alertas inteligentes con plan Ring | **Parcial.** Solo encender/apagar detección: capacidad `.camera(motionDetection:)` desde `settings.motion_detection_enabled` (`Ring.swift:425`) y acción `setCameraMotionDetection` con `PATCH /devices/v1/devices/<id>/settings` (`:767`), con interruptor en la pantalla de familia. Sensibilidad, frecuencia, alertas inteligentes y horarios: buscados en `Ring.swift`, no están | Sensibilidad y demás ajustes cuando conste su formato en la cuenta; no inventar rangos |
+| Ajustes de movimiento | Activar/desactivar detección, sensibilidad, frecuencia, alertas inteligentes (personas/paquetes/vehículos), horarios de silencio | Cuenta en la nube; alertas inteligentes con plan Ring | **Parcial, con detección avanzada y solo personas en local** (2027-01-01, sobre `e9c83bc`, pendiente de integrar, compilar y cuenta real). Encender/apagar detección: capacidad `.camera(motionDetection:)` desde `settings.motion_detection_enabled` y acción `setCameraMotionDetection` con `PATCH /devices/v1/devices/<id>/settings`, con interruptor en la pantalla de familia. Nuevo: si el listado declara como booleanos `settings.advanced_motion_detection_enabled` y/o `settings.advanced_motion_detection_human_only_mode` en una familia de vídeo, entran como genéricos escribibles `ring_advanced_motion_detection` / `ring_people_only_motion` en «Más controles» del supercomponente único (iOS y Mac, etiquetas «Detección avanzada de movimiento» y «Detectar solo personas») y se escriben por ese mismo PATCH dentro de `motion_settings` con el nombre de campo declarado (`setMotionSetting` en `Ring.swift`, que rechaza el campo si el listado no lo declara booleano). Vía constatada en los tipos públicos de ring-client-api (`CameraData.settings` los declara; `CameraDeviceSettingsData.motion_settings` los escribe), no inventada; sin declaración no se ofrece interruptor. Sensibilidad, frecuencia, paquetes/vehículos y horarios: no están; la sensibilidad consta como número en ajustes pero sin rango declarado, así que no se ofrece deslizador | Integrarlo, compilar y probar con cuenta real que el PATCH acepta ambos campos así; sensibilidad/frecuencia/horarios cuando conste su rango/formato, sin inventar rangos |
 | Sirena | Activar la sirena de la cámara desde la app (25 s en el directo oficial) | Cuenta en la nube | **Hecho en código con capacidad tipada, en local y pendiente de integración y de cuenta real** (2027-01-01, tanda paralela). Si la cuenta declara `siren_status.seconds_remaining`, se emite `.siren(SirenState(code: "ring_siren", encendida: segundos > 0, codigo: "ring_siren"))` (`Ring.swift:449`), la misma capacidad común que emite el mapeador de funciones; el código no cambia, así que la acción sigue siendo `PUT .../siren_on?duration=30` / `siren_off` (`Ring.swift:723`) sin payload nuevo. Ya no cae en «Más controles» como genérico: sale en la sección «Sirena» del supercomponente de familia con confirmación previa (`VistaFamiliaDispositivo.swift:717` y gemela de Mac `:651`, `pedir(..., sensible: true)`), y `VariantesCamara` lee la sirena también del caso tipado (`VariantesCamara.swift:143`). `seconds_remaining` solo prueba si está sonando, no la duración configurada: `duracionSegundos` queda sin declarar | Integrarlo, compilar en Xcode y probar con cuenta real que `siren_status` llega así y la duración real al activarla |
 | Luz / foco | Encender el foco de las cámaras Floodlight/Spotlight | Cuenta en la nube | **Hecho en código.** Capacidad `.power(code: "ring_light")` si la cuenta declara `led_status` (`Ring.swift:447`) y acción `PUT .../floodlight_light_on|off` (`:721`); se ofrece como interruptor de encendido de la familia. Desde la tanda paralela del 2027-01-01 (en local, pendiente de integración) `VariantesCamara` reconoce además ese encendido como luz integrada de la cámara (`VariantesCamara.swift:152`); antes solo miraba genéricos booleanos y `ring_light` no contaba como variante | Probar con cuenta real; ajustes de luz por movimiento de la app oficial: no están y no consta su formato; el interruptor se sigue llamando «Encendido», no «Foco» |
 | Respuestas rápidas | Contestador del videotimbre/Intercom: mensaje preestablecido y buzón de la visita; también reproducirlas en el directo | Cuenta en la nube; sin suscripción para activarlas, grabación de la visita con plan | **Ausente.** Buscado «quick» en `Ring.swift`: nada; ninguna pantalla las menciona | Activar/desactivar, mensaje y tiempo de respuesta (inmediato o 2–20 s según la ayuda oficial) cuando conste el formato en la cuenta |
@@ -224,7 +266,14 @@ afirma que no haya llamada, y la cerradura sin estado (intercom) ya
 no se pinta abierta ni bloquea el botón de abrir—. La instantánea ya
 era honesta: enseña la hora de carga y avisa de que puede ser la
 última imagen guardada; la cuenta no devuelve su fecha de captura en
-la vía revisada y no se fabrica.
+la vía revisada y no se fabrica. Cierre local posterior
+(2027-01-01, sobre `e9c83bc`, pendiente de integrar, compilar y
+cuenta real): detección avanzada de movimiento y «detectar solo
+personas» en «Más controles» del supercomponente único, solo si la
+cuenta declara ambos booleanos en `settings`, escritos por el PATCH
+de ajustes ya conocido dentro de `motion_settings`; es el siguiente
+cierre de cámara sin inventar payload (push y WebRTC siguen siendo
+los huecos mayores, sin vía cerrada en esta tanda).
 
 ### Fuentes Ring
 
@@ -294,7 +343,24 @@ En esta tanda la ficha enseña esos intervalos y la serie; el
 pintado por proximidad en el 3D queda preparado en el modelo
 (intervalos con extremos `nil` = sin dato) y depende de que la
 API dé muestras de contacto con fecha, que es lo que falta
-confirmar con cuenta real.
+confirmar con cuenta real. Tanda de cámara sobre la cabeza
+`e9c83bce04c520a15b48e9af418bb4ab84778843` (sin compilar, sin
+cuenta real): la cámara se reconoce por lo que declara su
+especificación (servicio `camera-control` o propiedades/acciones
+de cámara), no solo por «.camera.» en el modelo; `ptz-camera` en
+falso ya no enseña PTZ en una cámara fija; y la visión nocturna
+se lee y se escribe por la descripción declarada de cada valor
+de `night-shot`, porque hay especificaciones con
+0 = encendido/1 = apagado/2 = auto y otras con
+0 = apagado/1 = encendido/2 = auto —el código anterior trataba
+0 como apagado y escribía 0/2 fijos, así que en el primer
+dialecto apagar encendía—. Sin lista declarada identificable,
+`night-shot` queda genérico con sus opciones y el interruptor
+no inventa ningún número. Títulos en español en iOS y Mac para
+lo genérico declarado de cámara/enchufe (`recording-mode`,
+`detection-sensitivity`, `default-power-on-state`, etc.); las
+opciones enumeradas no se traducen porque la etiqueta casa con
+el valor declarado que se escribe.
 
 Hecho de partida: Xiaomi no ofrece a terceros una API de cuenta de usuario
 equivalente a Mi Home en las fuentes revisadas. El cliente habla con la nube
@@ -340,8 +406,13 @@ depende de lo que declare esa especificación, no de una lista de modelos.
   puerta. La familia sensor también se deduce de `magnet` en el modelo o
   del código `:contact-state` (`Familias.swift:167`, `:211`), para que un
   sensor sin batería porcentual no caiga en genérico; la cámara se agrupa en
-  `camera`/`cameraControl` si declara privacidad, visión nocturna, detección,
-  seguimiento o PTZ (`providerDevice`, `:1162`). Todo lo demás declarado entra
+  `camera`/`cameraControl` si su especificación declara el servicio
+  `camera-control` o propiedades/acciones de cámara (`night-shot`,
+  `recording-mode`, seguimiento, `ptz-camera`, `ptz-calibrate`,
+  `ptz-move`, `start-hls-stream`), sin depender de «.camera.» en el
+  modelo y sin lista cerrada de modelos. Solo se consumen en la
+  sección Cámara los interruptores declarados booleanos y
+  `night-shot` con lista identificable; el resto queda genérico. Todo lo demás declarado entra
   genérico por tipo (bool/número con rango y unidad/enumerado/texto) en «Más
   controles» del supercomponente único iOS+Mac, y las acciones declaradas
   como botón con confirmación. La familia se deduce de modelo y capacidades
@@ -367,9 +438,9 @@ depende de lo que declare esa especificación, no de una lista de modelos.
 | Luz | Encendido, brillo, temperatura de color, color y escenas de luz según modelo | Cuenta en la nube | **Parcial.** Encendido/brillo/temperatura de color semánticos con rango de la especificación (`capability`, `:1247`); sin rango declarado no se inventa 0–100 / 1700–6500 K: entra genérico en solo lectura (auditoría de datos falsos de esta tanda). Los modos de luz enumerados entran enumerados con valor y etiqueta declarados. Color: no hay caso semántico en `capability` (buscado «color» en `Xiaomi.swift`: solo temperatura de color), cae a genérico. Escenas de luz: no están | Color semántico cuando conste su formato MIoT en un modelo real |
 | Clima y ventilador | Aire acondicionado (consigna, modo, ventilador), ventilador (velocidad, oscilación), purificador/humidificador | Cuenta en la nube | **Parcial.** Todo llega como propiedades genéricas MIoT: no se emite capacidad de termostato ni de ventilador en `capability`/`providerDevice` (buscado en `Xiaomi.swift`), así que no hay sección Clima/Ventilador de la familia; los modos enumerados siguen en «Más controles» sin semántica de clima/ventilador con valor y etiqueta declarados | Mapear consigna/modo/velocidad a las capacidades de familia usando solo lo declarado |
 | Enchufe y energía | Encendido, horarios y estadística de consumo en modelos compatibles | Cuenta en la nube | **Parcial, con la medición cerrada en esta pasada** (sin compilar, no verificado con cuenta real). Encendido semántico y medición completa si la especificación la declara (`capability`, `:1281`): `electric-power` como potencia instantánea, `power-consumption` como consumo acumulado —antes se pintaba también como potencia, pese a coexistir con `electric-power` como propiedad distinta en los enchufes MIoT—, `voltage` como tensión y `electric-current` como corriente, conservando la unidad declarada y el código `siid:piid:nombre`; la pantalla de familia ya sabía pintar las cuatro magnitudes (`nombreEnergia`, iOS `VistaFamiliaDispositivo.swift:1212`). Los modos enumerados que declare (p. ej. estado tras corte) entran con valor y etiqueta declarados. Histórico de potencia/consumo: `history()` (`Xiaomi.swift`) pide `app/v2/user/statistics` con clave `siid.piid` y `stat_hour_v3`/`stat_day_v3`/`stat_month_v3`, vía documentada por Xiaomi; solo hay serie si el fabricante configuró esa estadística para ese modelo, y si no, la ficha dice «sin dato». Entradas mínimo/máximo (`"[a,b]"`) no se resumen en un número fingido. Potencia ahora y consumo con error de lectura se pintan «sin dato», no cero, y sin unidad declarada se dice «unidad no declarada» | Probar con un enchufe real que declare las cuatro magnitudes y confirmar si su modelo tiene estadística configurada; sin eso, histórico es «sin dato» y no se reconstruye desde lecturas sueltas |
-| Cámara: controles | Privacidad/reposo, visión nocturna, detección de movimiento/personas y seguimiento según modelo | Cuenta en la nube vía MIoT | **Parcial.** Capacidad de cámara con privacidad, nocturna (`night-shot` 0/2, validado contra la lista declarada si la hay), movimiento y seguimiento humano/movimiento si la especificación los declara (`providerDevice`, `:1195`); los demás ajustes enumerados que declare (p. ej. sensibilidad de detección, modo de grabación) entran genéricos enumerados con valor y etiqueta declarados. Grabación siempre `nil` y reposo solo si coincide con `privacy` | Probar con cámara real qué propiedades declara su especificación; zonas: no están |
+| Cámara: controles | Privacidad/reposo, visión nocturna, detección de movimiento/personas y seguimiento según modelo | Cuenta en la nube vía MIoT | **Parcial, con la visión nocturna según lo declarado cerrada en esta tanda** (sin compilar, no verificado con cuenta real). La cámara se reconoce por su especificación (servicio `camera-control` o propiedades/acciones de cámara), no solo por el modelo. Privacidad, detección y seguimiento solo si se declaran booleanos; si se declaran de otro formato quedan genéricos, no desaparecen ni reciben un booleano inventado. Visión nocturna: el estado sale de la descripción declarada del valor actual y al escribir se manda el valor descrito como apagado o, al encender, el de «auto» si consta y si no el de «encendido» (`estadoNocturna`/`valorNocturna`), porque el dialecto cambia por modelo (0 = encendido/1 = apagado en unas especificaciones y al revés en otras); sin lista identificable queda genérica y no se escribe ningún número fijo. Los demás ajustes que declare (sensibilidad de detección, modo de grabación, intervalo entre avisos, giro de imagen, tapa física, zona de privacidad…) entran genéricos con título en español en iOS y Mac y opciones declaradas sin traducir. Grabación siempre `nil` (no promete última grabación) y reposo solo si coincide con `privacy` | Probar con una cámara real de cada dialecto de `night-shot` qué declara su especificación y que apagar apaga; zonas de detección: solo el interruptor declarado, sin dibujar áreas |
 | Cámara: vídeo en directo | Directo, captura y llamada bidireccional en la app oficial | Cuenta en la nube solo si el modelo declara HLS; el resto es P2P cifrado (MISS) | **Parcial.** `videoURL` (`:1024`) pide la acción `start-hls-stream` si la especificación la declara y devuelve su URL; si no, error claro `videoPendienteP2P`. Sin captura/instantánea (`snapshotImage` no implementado, hereda `nil`) y sin audio bidireccional (buscado en `Xiaomi.swift`: ningún símbolo de audio) | Directo P2P MISS es el hueco mayor de la marca; instantánea solo si constara vía en la cuenta |
-| Cámara PTZ | Girar/inclinar, seguir movimiento y calibrar | Cuenta en la nube si hay acción MIoT; el movimiento real de muchos modelos va por la sesión de vídeo | **Parcial.** Seguimiento y calibración (`ptz-calibrate`) si se declaran (`providerDevice`, `:1204`); mover usa acción MIoT `ptz-move` y afines si existe y, si no, error explícito de que va por MISS (`moverPTZ`, `:1007`). Sin presets salvo «Calibrar» | Va con el directo P2P; presets solo si la especificación los declara |
+| Cámara PTZ | Girar/inclinar, seguir movimiento y calibrar | Cuenta en la nube si hay acción MIoT; el movimiento real de muchos modelos va por la sesión de vídeo | **Parcial.** Seguimiento y calibración (`ptz-calibrate`) si se declaran; `ptz-camera` en falso es cámara fija y ya no enseña botones PTZ ni control vacío; mover usa acción MIoT `ptz-move` y afines si existe y, si no, error explícito de que va por MISS (`moverPTZ`, `:1007`). Sin presets salvo «Calibrar» | Va con el directo P2P; presets solo si la especificación los declara |
 | Grabaciones y reproducción | Reproducir historial de microSD o nube (Xiaomi Home Secure), eventos y descarga | Nube con suscripción o tarjeta en la cámara; en comunidad consta una lista de eventos de cámara en la nube (`common/app/get/eventlist` sobre el procesador smartcamera, con clips HLS cifrados), pero no constan en las fuentes revisadas sus parámetros ni su firma GET cifrada | **Ausente, sin inventar payload.** `lastRecordingURL` no implementado (hereda `nil`), sin eventos de cámara (`doorEvents` hereda vacío) y ninguna llamada de grabación en `Xiaomi.swift`; la ficha no promete grabaciones ni eventos Xiaomi | Constatar parámetros y firma de `eventlist` con cuenta/cámara real antes de implementarlo; mientras, decir que se ve en Xiaomi Home |
 | Aspirador | Iniciar/pausar/base, succión, fregado, mapa con habitaciones/zonas, historial y horarios | Cuenta en la nube para control básico; mapa cifrado sin vía constatada | **Parcial.** Sin capacidad de aspirador emitida (buscado `VacuumState` en `Xiaomi.swift`: no está): estado y ajustes como genéricos MIoT —succión y modos enumerados con valor y etiqueta declarados— y acciones (iniciar/base si se declaran) con botón. Mapa, habitaciones, zonas e historial: ausentes, coincide con `docs/catalogo-ramas-producto.md` («mapa cifrado pendiente») | Sección Aspirador de la familia desde lo declarado; mapa solo con vía constatada y cuenta real |
 | Cerradura y acceso | Estado, eventos y gestión de huella/PIN/tarjeta según modelo | Cuenta en la nube para estado; credenciales exigen proximidad/identidad, no consta vía | **Parcial.** Sin capacidad de cerradura emitida (buscado `.lock` en `Xiaomi.swift`: no está): lo que declare la especificación entra genérico —enumerados con valor y etiqueta declarados—, incluidas acciones con botón y confirmación. Credenciales: ausentes | Mapear estado sin tocar credenciales; nunca desbloquear sin confirmación (ya la hay en acciones) |
@@ -399,7 +470,11 @@ depende de lo que declare esa especificación, no de una lista de modelos.
   tampoco cambia el conteo: enchufe y sensores ganan `history()` y
   «sin dato» honesto, pero siguen parciales hasta probarlos con
   cuenta real (estadística configurada por modelo y serie reportada
-  de puerta por confirmar).
+  de puerta por confirmar). En la tanda de cámara sobre `e9c83bc`
+  tampoco cambia el conteo: controles de cámara ganan
+  reconocimiento por especificación y visión nocturna según la
+  lista declarada, pero la fila sigue parcial por vídeo,
+  grabaciones, zonas y falta de cámara real.
 - **Cliente sin interfaz (0).**
 - **Ausente (9):** añadir dispositivo, grabaciones, automatización/escenas,
   horarios, notificaciones, compartir, renombrar/eliminar en la cuenta,
@@ -413,7 +488,8 @@ porcentual según modelo, `updateTime`, serie reportada de contacto
 con fecha para los intervalos apertura–cierre en su sitio del 3D e
 histórico del termómetro en su habitación), dispositivos en dos
 regiones, un enchufe que declare las cuatro magnitudes de energía
-con su estadística de consumo, y un modo enumerado que cambiar y
+con su estadística de consumo, una cámara de cada dialecto de
+`night-shot` (que apagar apague y que la fija no enseñe PTZ), y un modo enumerado que cambiar y
 releer— y mapear a semántica de familia solo lo que la
 especificación declare (clima/ventilador, aspirador, cerradura, color).
 El directo P2P MISS vale más a la larga, pero es trabajo grande y va
@@ -430,6 +506,9 @@ Ayuda, producto y ficha oficiales (URLs literales de la búsqueda, 2027-01-01):
 - Cámara C201: directo, seguimiento, línea de tiempo y almacenamiento: https://www.mi.com/uk/product/xiaomi-smart-camera-c201/
 - Aspirador H50 Pro: mapa editable, modos y firmware desde la app: https://www.mi.com/my/support/faq/details/KA-673648/
 - Aspirador X20 Pro: mapa, zonas, firmware y horarios: https://www.mi.com/pk/support/faq/details/KA-445208/
+- Especificaciones MIoT de cámara con `night-shot` 0 = encendido, 1 = apagado, 2 = auto, `recording-mode` y `detection-sensitivity` declarados (p. ej. `chuangmi.camera.039c04`): https://home.miot-spec.com/en/spec/chuangmi.camera.039c04
+- Especificación MIoT de cámara con `night-shot` 0 = apagado, 1 = encendido, 2 = auto y más modos (p. ej. `chuangmi.camera.055c02`): https://home.miot-spec.com/en/spec/chuangmi.camera.055c02
+- Especificación MIoT de enchufe con `default-power-on-state` y `fault` enumerados declarados (p. ej. `xiaomi.plug.04`): https://home.miot-spec.com/en/spec/xiaomi.plug.04
 - Especificación MIoT del sensor de puerta `xiaomi.magnet.03` (servicio `magnet-sensor`, `contact-state` booleano y batería enumerada 0 = llena, 1 = baja): https://home.miot-spec.com/en/spec/xiaomi.magnet.03
 - Especificación MIoT del termómetro `miaomiaoce.sensor_ht.t2` (`temperature` en celsius, `relative-humidity` y `battery-level` en porcentaje): https://home.miot-spec.com/en/spec/miaomiaoce.sensor_ht.t2
 - Interfaz de estadísticas de dispositivo documentada por Xiaomi (`app/v2/user/statistics`, `data_type` `stat_hour_v3`/`stat_day_v3`/`stat_month_v3`, clave `siid.piid`, respuesta `result` con `time` y `value` `"[valor]"` o `"[mínimo,máximo]"`, y estadística solo si el fabricante la configuró para el modelo): https://iot.mi.com/new/doc/accesses/direct-access/extension-development/extension-functions/statistical-interface
@@ -499,7 +578,7 @@ código de la Open API queda en «Avanzado (opcional)» en ambas.
 | Botones, mandos y cubo | Pulsación corta/larga/doble, giro y gestos como disparadores | Cuenta en la nube en la oficial para automatizar; como estado consultable no consta | **Ausente.** Ningún mapeo de pulsación/gesto en `mapDevice` (buscado en `Aqara.swift`: solo los traitCode citados en esta sección); si un modelo declara algún trait de evento entrará genérico o `unknown` sin significado. Sin automatización propia de Aqara (fila siguiente) un botón aquí no hace nada | No prometerlo sin vía de eventos constatada; como mucho, enseñar lo que declare sin inventar el gesto |
 | Cerradura: estado y desbloqueo a distancia | Ver si está cerrada y abrir/cerrar desde la app | Cuenta en la nube vía traits, con confirmación expresa | **Parcial, en código en `be08bd9` y pendiente de cuenta real.** Ya existía: `LockState` a capacidad de cerradura y `setLock(false)` usando `RemoteUnlock` (`Aqara.swift:843`), con confirmación en la familia y rechazo del proveedor sin ella (`isSensitive`, `:224`; `perform`, `:782`). Defectos ya corregidos en esa cabeza: los genéricos sensibles (`RemoteUnlock` sin estado, `P2PCaptureEnabled`) se pintaban sin confirmación y el proveedor los rechazaba siempre, porque `raw["accionesSensibles"]` (`:1040`) no lo consumía nadie; «Más controles» en iOS y Mac pide confirmación si el código está en esa lista, con título legible. Además la cerradura es escribible si solo declara `RemoteUnlock` escribible, y `CameraActiveStatus`/`RemoteUnlock` no se duplican como genéricos cuando ya están en su sección. En la privada una cerradura entra `unknown` | Compilar y probar con cerradura real; cerrar cuando solo hay desbloqueo puede fallar y debe decirse claro |
 | Cerradura: credenciales y usuarios | Huella, PIN, tarjeta NFC, contraseñas temporales y gestión de usuarios con permisos | No consta vía; exige proximidad e identidad, y es lo más sensible de la cuenta | **Ausente.** Ninguna llamada de credenciales en ambos proveedores (buscado «fingerprint», «PIN», «NFC», «password» de cerradura: nada). Coincide con el catálogo: «credenciales fuera» | No tocarlo sin vía constatada y revisión de seguridad; decir que se gestiona en Aqara Home |
-| Cámara: controles | Privacidad, captura, visión nocturna, detección y seguimiento según modelo | Cuenta en la nube vía traits para lo declarado | **Parcial, en código en `be08bd9`.** Privacidad: `CameraActiveStatus` a sección Cámara con confirmación (`mapDevice`, `Aqara.swift:994`; `setCameraPrivacy`, `:860`), ya sin duplicado genérico. Captura: `P2PCaptureEnabled` genérico sensible, con confirmación en «Más controles». Visión nocturna y detección de movimiento: `setCameraNightVision`/`setCameraMotionDetection` lanzan «sin trait de cámara equivalente» (`:861`) y la capacidad de cámara los emite siempre `nil`; PTZ y seguimiento sin mapeo (`panTilt: false` fijo, afirmación que el contrato común obliga a dar y que la vista no usa para ofrecer botones; queda anotada como no declarada) aunque haya modelos PTZ; privacidad con valor no booleano queda «sin dato» y sin fila de interruptor apagado | Mapear solo traits que un modelo real declare, con su nombre comprobado; no inventar equivalencias |
+| Cámara: controles | Privacidad, captura, visión nocturna, detección y seguimiento según modelo | Cuenta en la nube vía traits para lo declarado | **Parcial, en código en `be08bd9`.** Privacidad: `CameraActiveStatus` a sección Cámara con confirmación (`mapDevice`, `Aqara.swift:994`; `setCameraPrivacy`, `:860`), ya sin duplicado genérico. Captura: `P2PCaptureEnabled` genérico sensible, con confirmación en «Más controles». Visión nocturna y detección de movimiento: `setCameraNightVision`/`setCameraMotionDetection` lanzan «sin trait de cámara equivalente» (`:861`) y la capacidad de cámara los emite siempre `nil`; PTZ y seguimiento sin mapeo (`panTilt: false` fijo, afirmación que el contrato común obliga a dar y que la vista no usa para ofrecer botones; queda anotada como no declarada) aunque haya modelos PTZ; privacidad con valor no booleano queda «sin dato» y sin fila de interruptor apagado; corregido en local el 2027-01-01 sobre `e9c83bce` que esa fila desaparecía de la vista: `CameraActiveStatus` declarado se marca `privacidadCamaraDeclarada` (`Aqara.swift`, perfil en `Familias.swift`) y Cámara en iOS y Mac enseña «Privacidad: sin dato» en vez de ocultarla, sin prometer el control cuando no se declara | Mapear solo traits que un modelo real declare, con su nombre comprobado; no inventar equivalencias |
 | Cámara y videoportero: vídeo en directo | Directo, audio bidireccional y llamada al timbre en la app oficial | No consta vía en la nube para terceros: la Open API no da vídeo y la privada tampoco; RTSP/ONVIF de algunos modelos es vía local, descartada por la regla de nada en local | **Ausente, y dicho en la interfaz.** `videoURL` lanza `AqaraError.videoNoDisponible` en ambos proveedores (`Aqara.swift:893`, `AqaraCuenta.swift:286`); el texto de conexión avisa «La API oficial no ofrece vídeo en directo» (`ProveedoresDirectosView.swift:667`). Sin instantánea (`snapshotImage` no implementado, hereda `nil`) ni audio | Es el hueco mayor de la marca junto a la identidad; solo con vía en la nube constatada, sin fingir imagen |
 | Grabaciones, eventos e historial de cámara | Reproducir microSD o nube, línea de tiempo y descargar clips | Tarjeta en la cámara o nube con plan; vía para terceros no consta | **Ausente.** `lastRecordingURL` y `doorEvents` no implementados (heredan vacío/`nil` de `Proveedor.swift`); ninguna llamada de grabación en ambos proveedores (buscado «record», «playback», «timeline»: nada) | No prometerlo sin vía constatada; decir que se ve en Aqara Home |
 | Sistema de alerta y sirena del hub | Modos 24/7, en casa, fuera y noche, con sensores disparadores y sirena | Cuenta en la nube en la oficial; vía para terceros no consta en las fuentes revisadas | **Ausente.** Sin capacidad de alarma ni sirena emitida por Aqara (buscado «alarm», «siren», «security» en ambos proveedores: nada); si un hub declara algún trait de modo entrará genérico sin semántica, y la familia ya tiene sección Alarma/Sirena que Aqara nunca alimenta | Solo con trait de modo comprobado en cuenta real; armar/desarmar siempre con confirmación |
@@ -508,7 +587,7 @@ código de la Open API queda en «Avanzado (opcional)» en ambas.
 | Notificaciones e historial de eventos | Avisos de movimiento, puerta, fuga y batería en el teléfono | Push exige registrar el cliente en Aqara; no consta vía | **Ausente.** Sin registro push ni eventos sondeados visibles (buscado «notification» en ambos proveedores: nada); el sondeo de estado con cuota (`intervaloSondeoRecomendado`, `Aqara.swift:495`) no genera avisos | Primero avisos dentro de la app desde el sondeo, si se decide; push real sin vía constatada no se promete |
 | Compartir hogar y miembros | Invitar a familia con rol administrador/miembro y permisos de dispositivos de seguridad | Cuenta en la nube en la oficial; no consta vía | **Ausente.** Ninguna llamada de compartir en ambos proveedores (buscado «share», «invite», «member»: nada). Lo compartido *con* el usuario puede venir en el listado, sin distinguirlo | Decir que se comparte en Aqara Home; invitar desde aquí solo con vía constatada |
 | Renombrar, mover y eliminar en la cuenta | Cambiar nombre/habitación y dar de baja el accesorio | Cuenta en la nube en la oficial; no consta vía | **Ausente en la cuenta.** Ninguna escritura de nombre/baja en ambos proveedores. En House Control sí se reorganiza en casas propias sin tocar la cuenta (`Casas.swift`) | No confundir organización propia con la de la cuenta en la interfaz |
-| Firmware | Ver versión y actualizar hub y accesorios desde la app | Cuenta en la nube en la oficial; no consta vía segura para terceros | **Ausente.** La versión se lee (`firmwareVersion` en `parseDevice`, `Aqara.swift:561`, y entra en la clave de caché de configuración) pero no se enseña en Datos ni hay actualización (buscado «firmware» en ambos proveedores: solo esa lectura) | Enseñar la versión ya leída es cerrable sin inventar nada; actualizar, guiar a Aqara Home |
+| Firmware | Ver versión y actualizar hub y accesorios desde la app | Cuenta en la nube en la oficial; no consta vía segura para terceros | **Parcial, mejorado en local y pendiente de integrar y de cuenta real** (2027-01-01, sobre `e9c83bce`). La versión ya leída del listado Open API (`firmwareVersion` en `parseDevice`, `Aqara.swift`) se conserva normalizada en `raw`, el perfil la expone como `firmware` solo si consta texto no vacío (`Familias.swift`) y Datos del supercomponente la enseña en iOS y Mac (en Mac la sección Datos no existía y se añade sin duplicar batería ni última lectura); vale igual para cámara, enchufe, termómetro y sensor de puerta. Sin declaración no hay fila ni versión inventada, y la vía privada no la enseña porque en el código no consta el campo que la trae. Actualizar sigue sin vía: no se promete ni se inventa payload. Test en `testSinDatosFalsosNiHistorialInventado` (firmware declarado en enchufe/puerta/cámara y ausente sin declaración) | Probar con cuenta real que el listado trae `firmwareVersion` en esos modelos; actualizar, guiar a Aqara Home |
 | Hub, hijos y Matter de terceros | El hub enlaza Zigbee/Thread y dispositivos Matter de otras marcas en Aqara Home | Cuenta en la nube para lo que la cuenta liste | **Parcial.** Hijos con `parentDid` (`parseDevice`) y configuración Matter por did (`spec.query.specdevice.config`, `loadConfigurations`) entran como dispositivos con sus traits; no hay vista de hub con sus hijos ni de salud de la malla, y un Matter de terceros solo tendrá los traits que la Open API declare. En la privada todo entra plano por modelo | Agrupar hijos bajo su hub en la interfaz si el listado real lo confirma |
 | Voz y terceros | Alexa, Google Home, Apple Home y demás enlaces desde la cuenta | Acuerdo/identidad de cada tercero | **Ausente y fuera de alcance.** Ningún enlace en el código; House Control no sustituye el enlace de la cuenta Aqara con esos ecosistemas | Decirlo si se pregunta; no es función cerrable aquí |
 
@@ -519,11 +598,12 @@ código de la Open API queda en «Avanzado (opcional)» en ambas.
   API, queda parcial por no ser la vía principal en iOS ni estar
   verificado con cuenta real (los rangos de reserva ya se retiraron
   en local).
-- **Parcial (17):** inicio de sesión, código de verificación, sesión
+- **Parcial (18):** inicio de sesión, código de verificación, sesión
   guardada, listado, casas/habitaciones, control por traits, luz, color,
   interruptores/enchufes, energía, cortina, termostato, sensores
   ambientales, sensores de seguridad, cerradura estado/desbloqueo, cámara
-  controles y hub/hijos/Matter. Aparte, **sensores de seguridad y
+  controles, firmware (versión enseñada, sin actualizar) y
+  hub/hijos/Matter. Aparte, **sensores de seguridad y
   presencia legibles hechos en local** el 2027-01-01 sobre `be08bd9` y
   pendientes de push, dentro de la fila de sensores de seguridad, y
   **color de luz por Hue/Saturation ya en `be08bd9`**, dentro de la fila de color, y **termómetro legible con unidades solo
@@ -532,17 +612,20 @@ código de la Open API queda en «Avanzado (opcional)» en ambas.
   2027-01-01 sobre `c7718b6` (booleanos estrictos, sin rangos ni
   caducidades inventadas, sin valores viejos tras refrescar, «sin
   dato» visible; historial de termómetro/puerta/enchufe/cámara sigue
-  ausente por no constar vía), pendientes de integrar. Los controles sensibles con confirmación ya están
+  ausente por no constar vía), pendientes de integrar, y **firmware enseñado en Datos y privacidad de
+  cámara declarada sin dato visible hechos en local** el 2027-01-01
+  sobre `e9c83bce` y pendientes de integrar, dentro de las filas de
+  firmware y cámara controles. Los controles sensibles con confirmación ya están
   en `be08bd9`. Todo sin verificar con cuenta real.
 - **Cliente sin interfaz (0):** tras el cierre local, lo que el cliente
   sabe escribir ya se puede pedir desde la familia; falta subirlo.
-- **Ausente (14):** añadir dispositivo, AC por infrarrojos, botones,
+- **Ausente (13):** añadir dispositivo, AC por infrarrojos, botones,
   credenciales de cerradura, vídeo en directo, grabaciones, sistema de
   alerta, automatización/escenas, horarios, notificaciones, compartir,
-  renombrar/eliminar en la cuenta, firmware y voz/terceros. Dentro de
+  renombrar/eliminar en la cuenta y voz/terceros. Dentro de
   filas parciales quedan además ausentes el histórico de energía, el
   historial de sensores y la llamada de videoportero, sin fila propia.
-  0 + 17 + 14 = 31 filas contadas mecánicamente.
+  0 + 18 + 13 = 31 filas contadas mecánicamente.
 
 ### Siguiente paso de mayor valor en Aqara
 
@@ -552,11 +635,14 @@ legible con unidades solo declaradas, con esta sección de matriz),
 compilar en Xcode y probarlo con una cuenta Aqara real con identidad
 inyectada, una luz RGB, un sensor de puerta (polaridad de
 `ContactSensorState`) y un termómetro (traits y unidades que declara
-cada vía). El siguiente
-cierre sin inventar payload es enseñar la versión de firmware ya leída
-(`firmwareVersion`, hoy solo en la clave de caché) en Datos del
-supercomponente de familia. Después, quitar los rangos de reserva no
-declarados. El bloqueo de fondo sigue siendo la
+cada vía). El cierre sin inventar payload de enseñar la versión de firmware ya
+leída en Datos quedó hecho en local el 2027-01-01 sobre `e9c83bce`
+(junto a la privacidad de cámara declarada sin dato visible); falta
+integrarlo, compilar y verlo con cuenta real. Después, el siguiente
+cierre sin inventar payload es una sola capacidad de cortina cuando el
+modelo declara objetivo y actual (hoy la vista se queda con la última)
+y traducir los modos de termostato conocidos sin cambiar el valor
+enviado. El bloqueo de fondo sigue siendo la
 identidad: sin identidad propia o inyectada, Aqara no entra solo con la
 cuenta, y la vía privada además no restaura sesión al reiniciar; decidir
 una sola vía principal entre iOS y Mac vale más que cualquier control
@@ -644,9 +730,9 @@ dueño.
 | Potencia de succión | Ajustar la aspiración | Cuenta en la nube | **Parcial.** Cuatro niveles del panel (quiet/balanced/turbo/max) → `set_custom_mode` con código 101–104 o porcentaje 38/60/75/100 según lo que el robot informe (`fanValue`/`isPercentFan`, `RoborockProtocol.swift:217`; `send`, `RoborockService.swift:622`). `features` ofrece siempre los cuatro (`features`, `:277`) aunque el modelo tenga más o menos niveles, y un nivel intermedio real se redondea al más cercano al leer (`fan`, `:212`) | Ofrecer solo niveles que el modelo declare, cuando conste cómo los declara; probar modelos de porcentaje y de código |
 | Caudal de agua de fregado | Ajustar el agua o apagar el fregado | Cuenta en la nube si el robot friega | **Parcial.** `set_water_box_custom_mode` 200–203 (off/low/medium/high, `mopValue`, `RoborockProtocol.swift:237`; `send`, `:627`), y la hoja solo lo ofrece si el robot informa `water_box_mode` (`features`, `:278`). El código 207 se lee como medium y cualquier otro como «—» (`mop`, `:229`); frecuencia de lavado y ruta de fregado de la oficial no están | Probar con modelo que friegue; no ofrecer niveles que el robot no informe |
 | Plan por habitación | Succión, agua, frecuencia y ruta distintas por estancia | Cuenta en la nube en la oficial; vía no constatada en el código | **Ausente.** Ningún ajuste por segmento en `RoborockService.swift`, `VacuumVocabulary` ni la hoja; la limpieza por habitaciones manda solo los ids de segmento | Solo con payload constatado; es de lo que más separa de la oficial tras horarios y rutinas |
-| Mapa y ruta en tiempo real | Ver el mapa, dónde está el robot y por dónde ha limpiado | Cuenta en la nube: el mapa ya se pide aquí | **Parcial.** `get_map_v1` se pide y se analiza entero (`callMapa`, `RoborockService.swift:721`; `RoborockMapa.analizar`, `RoborockMapa.swift:237`, con rejilla, segmentos, base, robot y zonas), pero solo para importar el plano y crear la casa (`importarMapa`, `:579`; `importarPlanoRoborock`, `AppModel.swift:954`), eligiendo el primer robot compatible. En la hoja del aspirador no hay mapa ni ruta, y no se sondea en vivo | Enseñar el mapa ya analizado en la hoja (solo lectura primero) sin sondeo agresivo; ruta solo si el mapa la trae constatada |
+| Mapa y ruta en tiempo real | Ver el mapa, dónde está el robot y por dónde ha limpiado | Cuenta en la nube: el mapa ya se pide aquí | **Parcial.** `get_map_v1` se pide y se analiza entero (`RoborockMapa.analizar`, con rejilla, segmentos, base, robot y zonas) para importar el plano y, bajo demanda en la hoja del aspirador, pintarlo en solo lectura por habitaciones (`paraPanel` + `drawMap` en `web/src/ui/vacuum.js`, botón «Ver el mapa», nunca en el sondeo). Sin posición del robot ni de la base, sin ruta y sin refresco en vivo | Compilar y probarlo con robot real (orientación y nombres); robot/base/ruta solo con la conversión de coordenadas constatada y probada |
 | Editar el mapa | Dividir/fusionar habitaciones, nombrar habitaciones, umbrales, alfombras, muebles y tipos de suelo | Cuenta en la nube en la oficial; vía de escritura no constatada en el código | **Ausente.** Los nombres se leen (`rooms`, `:555`) y los segmentos se importan, pero ninguna escritura de mapa en `RoborockService.swift` (buscado: solo `get_map_v1` y `get_room_mapping` de lectura) | No inventar el formato de escritura; nombrar en House Control no es paridad con la cuenta |
-| Paredes virtuales y zonas prohibidas | Ver y poner zonas de no ingreso, paredes y zonas sin fregona | Cuenta en la nube en la oficial; aquí el mapa ya las trae | **Cliente sin interfaz.** El analizador recoge las zonas del mapa con su tipo y esquinas (`Zona`, `RoborockMapa.swift:36`; bloques 6/9/10/12/19 en `analizar`, `:274`), pero nadie las pinta: buscado `.zonas` en el subconjunto, sin consumidor en iOS ni en la hoja. Crearlas o editarlas: ausente, sin payload constatado | Pintarlas en solo lectura sobre el mapa importado o en la hoja; editar solo con payload constatado |
+| Paredes virtuales y zonas prohibidas | Ver y poner zonas de no ingreso, paredes y zonas sin fregona | Cuenta en la nube en la oficial; aquí el mapa ya las trae | **Parcial, con cierre local el 2027-01-01 pendiente de push.** El analizador ya recogía las zonas (`Zona`, bloques 9/10/12/19 en `analizar`) y nadie las pintaba. Ahora `paraPanel` las emite en `zones` con la conversión documentada por los proyectos abiertos citados en la cabecera de `RoborockMapa.swift` (mm del robot a celdas de 50 mm restando `izquierda`/`arriba` de la imagen, misma escala reducida que `rows`) y la hoja las pinta en solo lectura sobre el mapa: no ingreso (9, rojo), pared virtual (10, línea), sin fregona (12) y sin alfombra (19), con leyenda solo de los tipos presentes (`ZONE_STYLES`/`drawMap` en `web/src/ui/vacuum.js`). El bloque 6 (zona que se está limpiando) no es restricción y no se enseña. Crearlas o editarlas: ausente, sin payload constatado | Compilar y probarlo con un robot real que tenga zonas puestas en la oficial (posición y orientación); editar solo con payload constatado |
 | Varios pisos / varios mapas | Mapas por planta y cambio de mapa | Cuenta en la nube en la oficial; vía no constatada en el código | **Ausente.** `importarMapa` pide el mapa actual del primer robot compatible (`:579`) y `get_room_mapping` el del mapa activo; no hay listado de mapas ni cambio de planta en el código revisado | Solo con vía constatada; mientras, decir que se importa el mapa activo |
 | Limpieza programada | Horarios con días, hora, modo y habitaciones | Cuenta en la nube en la oficial; vía no constatada en el código | **Ausente.** Ningún símbolo de horario en `RoborockService.swift`, `RoborockProtocol.swift` ni la hoja (buscado «timer»/«schedule»: solo temporizadores internos de MQTT) | Es función central de la oficial: buscar vía constatada antes que pulido; no inventar el payload de temporizadores |
 | Rutinas de un toque | Guardar tareas frecuentes y lanzarlas con un toque | Cuenta en la nube en la oficial; vía no constatada en el código | **Ausente.** Ninguna rutina en el servicio ni en la hoja (buscado «routine»/«scene»: nada) | Igual que horarios: vía constatada primero |
@@ -665,30 +751,34 @@ dueño.
 - **Hecho en código (7):** sesión guardada y compartida, estado/batería/
   progreso, limpiar toda la casa, pausar y seguir, parar, volver a la base
   y encontrar el robot. Todo sin verificar con cuenta real.
-- **Parcial (10):** inicio de sesión, listado, errores (con el cierre local
-  de esta pasada dentro), habitaciones, zonas (solo reanudar), modos,
-  succión, agua, mapa (solo importar plano) y compartir (solo recibir).
-- **Cliente sin interfaz (1):** paredes virtuales y zonas prohibidas, que
-  el analizador de mapa ya recoge y nadie pinta.
+- **Parcial (11):** inicio de sesión, listado, errores, habitaciones,
+  zonas (solo reanudar), modos, succión, agua, mapa (solo lectura bajo
+  demanda en la hoja), paredes virtuales y zonas prohibidas (solo lectura
+  sobre ese mapa, cierre local pendiente de push) y compartir (solo
+  recibir).
+- **Cliente sin interfaz (0):** las paredes y zonas, que era la única, ya
+  se pintan en la hoja.
 - **Ausente (15):** añadir robot, limpieza localizada, plan por habitación,
   editar mapa, varios pisos, horarios, rutinas, carga fuera de pico,
   consumibles, historial, base multifunción, vista remota/cámara, firmware,
   notificaciones y otros productos de la app.
-  7 + 10 + 1 + 15 = 33 filas contadas mecánicamente.
+  7 + 11 + 0 + 15 = 33 filas contadas mecánicamente.
 
 ### Siguiente paso de mayor valor en Roborock
 
-Subir en commit independiente lo de esta pasada (error del robot visible en
-cualquier estado y limpiado al desaparecer, en `RoborockProtocol.swift`,
-`DeviceService.swift` y `web/src/ui/vacuum.js`, con esta sección de matriz),
-compilar en Xcode y probarlo con una cuenta y un robot Roborock reales
-provocando un fallo en pausa. El siguiente cierre sin inventar payload es
-enseñar lo ya leído y hoy tirado: el mapa analizado con sus zonas en solo
-lectura en la hoja del aspirador, y el modo «solo fregona / personalizado /
-inteligente» como dato en vez de «—». Después, las funciones centrales que
-faltan (horarios, rutinas, zona nueva, plan por habitación, consumibles)
-exigen vía y payload constatados antes de tocar la interfaz; y de fondo,
-los protocolos `A01`/`B01`, que hoy dejan robots nuevos listados sin control.
+Subir en commit independiente lo de esta pasada (paredes virtuales y zonas
+prohibidas en solo lectura sobre el mapa de la hoja, en `RoborockMapa.swift`,
+`web/src/ui/vacuum.js`, `web/src/locales/es.json` y esta sección; regenerar
+`web/src/locales/en.keys.json` con `tools/l10n/web-keys.mjs`, que ya no
+recogía ni «Show the map»), compilar en Xcode y probarlo con una cuenta y un
+robot Roborock reales con zonas puestas en la oficial. El siguiente cierre
+sin inventar payload es enseñar lo ya leído y hoy tirado: el modo «solo
+fregona / personalizado / inteligente» como dato en vez de «—» y las claves
+extra de `get_status` como genéricos de solo lectura con aviso. Después, las
+funciones centrales que faltan (horarios, rutinas, zona nueva, plan por
+habitación, consumibles, historial) exigen vía y payload constatados antes
+de tocar la interfaz; y de fondo, los protocolos `A01`/`B01`, que hoy dejan
+robots nuevos listados sin control.
 
 ### Fuentes Roborock
 
@@ -723,7 +813,14 @@ cual y solo la matriz se empalma sobre la actual, sin pisar otras marcas.
 Encima, pasada local de las 14:46 (sin push) sobre ese cierre: estado
 actual real de enchufe/sensor y auditoría de datos falsos; los conflictos
 de fusión que traía la base en esta sección se resolvieron quedándose con
-el lado de la cabeza `256a9f8`. Hue sigue como bridge local, excepción
+el lado de la cabeza `256a9f8`. Y pasada local de las 15:00 (sin push)
+sobre la cabeza `e9c83bce04c520a15b48e9af418bb4ab84778843`, con los
+archivos editados descargados de esa cabeza (blobs comprobados local =
+remoto: esta matriz `4ec1e5e`, `HueService.swift` `d1596e2`,
+`web/src/editor/connections.js` `182e418`, `ios/Sources/DevicesView.swift`
+`a0cabed`, `web/src/locales/es.json` `4de9206`; el código Hue de la cabeza
+es idéntico al de la base de las 14:46): sensor de contacto Secure en
+solo lectura. Hue sigue como bridge local, excepción
 anotada frente a la regla de cuenta/nube, cuya decisión de Andres sigue
 pendiente y no se resuelve aquí.
 Descargado en esta pasada con `get_file_contents`, solo lectura y con blob
@@ -760,11 +857,14 @@ ORM de la API que el cliente lee hoy (sin lista cerrada de la marca: esto es
 lo que el código pide, no el catálogo CLIP v2 entero). Listado en
 `devices()` (`HueService.swift:142`): `GET /clip/v2/resource/light`,
 `room`, `temperature`, `device` y `zigbee_connectivity` obligatorios, y
-`motion`, `light_level` y `device_power` con `try?` (si el bridge no los
+`motion`, `light_level`, `device_power` y `contact` con `try?` (si el bridge no los
 da, el listado sigue y esa lectura no se enseña); al emparejar se leen además `bridge` y `device` (`pair`, `:96`).
 Ramas: cada `light` es una luz o un enchufe (arquetipo «plug» en
 `metadata.archetype`), cada `temperature` es un sensor al que se unen por
-`owner.rid` su `motion`, su `light_level` y su batería de `device_power`, y `room` solo da el
+`owner.rid` su `motion`, su `light_level` y su batería de `device_power`,
+cada `contact` es un sensor de contacto (estado en
+`contact_report.state`/`changed`, batería por `owner.rid`, capacidad
+«contact» para no ofrecerlo como termómetro), y `room` solo da el
 nombre de habitación propuesto por `children[].rid`; `device` solo aporta
 nombres. Propiedades leídas de la luz: `id`, `owner.rid`,
 `metadata.name`/`archetype`, presencia de `dimming`, `color_temperature` y
@@ -783,8 +883,8 @@ enchufe. No conservados: el mínimo de atenuación declarado (el deslizador
 impone 5–100 % del panel, `panel.js:858`), la gama `color.gamut` y cualquier
 otra propiedad de la luz (efectos, degradado, comportamiento al encender…)
 se descartan en silencio. Lo desconocido no entra genérico ni avisa: un tipo
-de recurso no pedido (escena, zona, botón, contacto…) es
-invisible, un sensor sin `temperature` no aparece aunque informe movimiento (el listado se ancla en ese recurso, que es el que hace de termómetro de un aire),
+de recurso no pedido (escena, zona, botón…) es
+invisible, un sensor de movimiento sin `temperature` no aparece aunque informe movimiento (ese listado se ancla en ese recurso, que es el que hace de termómetro de un aire; el de contacto entra por su propio recurso),
 y una propiedad nueva dentro de una luz conocida se ignora sin aviso de
 capacidades extra. El mapeo a la interfaz es el del panel
 (`on`/`brightness` 0–1/`temp` kelvin/`color` hex y capacidades
@@ -834,7 +934,7 @@ cual y no disfrazado de paridad.
 | Sensor de luz ambiental | Nivel de luz que mide el sensor de movimiento | En local para leer | **Hecho en código en esta pasada, pendiente de push y de sensor real.** `devices()` pide `resource/light_level` (con `try?`), lo une por `owner.rid` y enseña lux convertidos del nivel logarítmico que declara Hue (`10000·log10(lux)+1`; el cero es el «sin luz» del bridge y se enseña 0 lux, no el ~1 que daría la fórmula), solo si `light_level_valid`/`enabled` no están en falso y con la fecha del último informe (`light_level_report.changed`) cuando viene. Nivel fuera de 0–65535: no se enseña | Compilar y probarlo con un sensor real; si el bridge diera otro nombre de bloque que `light`/`light_level_report`, la lectura simplemente no aparecería (no se inventa) |
 | Interruptores, botones y dial | Configurar qué hace cada pulsación o giro | En local en la oficial; no consta en el código | **Ausente.** Ni se listan: `devices()` solo devuelve luces y sensores de temperatura (`:136`), así que un interruptor Hue es invisible aquí y su batería tampoco se ve | Listarlos como dato (con batería) antes que configurarlos; configurar solo con vía constatada |
 | Cámaras Secure | Directo, grabaciones y avisos de cámaras y videoportero Hue Secure | Cuenta en la nube en la oficial; no consta vía para terceros | **Ausente.** Ningún símbolo de cámara en `HueService.swift`; la familia cámara del panel no recibe nada de Hue | No prometerlo sin vía constatada; es además lo más sensible en privacidad |
-| Sensor de contacto Secure | Apertura de puertas y ventanas con avisos | Cuenta en la oficial; no consta vía | **Ausente.** `resource/contact` ni se pide ni se lista | Solo con vía constatada |
+| Sensor de contacto Secure | Apertura de puertas y ventanas con avisos | En local para leer el estado (el bridge lo expone en CLIP v2); los avisos son de la cuenta en la oficial | **Parcial, estado actual real en código en esta pasada** (pendiente de push y de sensor real). `devices()` pide `resource/contact` (con `try?`, `HueService.swift:156`) y lo lista como sensor en solo lectura con capacidad «contact»: «contacto · cerrado» si `contact_report.state` es `contact` y «contacto · abierto» si es `no_contact`, con la fecha del último informe (`contact_report.changed`) en hora local cuando el bridge la trae (`contactText`, `:421`); desactivado (`enabled` en falso) se dice tal cual, sin informe o con estado desconocido no se afirma ni abierto ni cerrado, y la batería se une por `owner.rid` igual que en el sensor de movimiento. En el editor/Mac sale en su grupo «Sensores de contacto» (`connections.js`, `deviceList`), no bajo los de temperatura, y queda fuera del selector de termómetro del editor y de iOS (`DevicesView.swift`) para no fingir que mide la habitación. No se coloca en el plano, no avisa al abrir y en el iPhone no tiene lista propia: su estado se ve al refrescar el listado del editor. La manipulación (tamper) no se lee | Compilar y probarlo con un sensor de contacto real (nombres de campo incluidos); avisos y colocación en el plano, después y solo con vía constatada; el aviso de manipulación, si consta su recurso |
 | Centro de seguridad | Armar/desarmar, alarmas de luz y sonido y avisos | Cuenta en la oficial; no consta vía | **Ausente.** Ningún símbolo de seguridad/alarma en el servicio | No prometerlo sin vía constatada |
 | Sincronización con TV, música y juegos | Luces al ritmo de pantalla o sonido (HDMI sync box, Spotify) | Exige hardware/servicio de la oficial; no consta vía | **Ausente.** Nada de sincronización ni entretenimiento en el código revisado | No prometerlo: es de la oficial y su hardware |
 | Comportamiento al encender | Qué hace la luz al volver la corriente (último estado, encendida, personalizado) | En local en la oficial; no consta en el código | **Ausente.** Ningún ajuste de encendido en `HueService.swift` ni en la hoja | Solo con vía constatada, enseñando solo lo que la luz declare |
@@ -854,31 +954,34 @@ cual y no disfrazado de paridad.
   inteligente como enchufe por arquetipo declarado con su estado actual,
   sensor de luz ambiental en lux con fecha del último informe, y cambios en
   vivo. Todo en local, pendiente de push y sin verificar con bridge real.
-- **Parcial (6):** listado, color (sin gama declarada), control de habitación (solo nombre
+- **Parcial (7):** listado, color (sin gama declarada), control de habitación (solo nombre
   propuesto), sensor de movimiento (estado actual real; configurar, no),
-  estado de conexión (el «en línea» por defecto del modelo común no es dato
-  del bridge) y varios bridges (uno solo, compartido entre dispositivos
-  propios).
+  sensor de contacto Secure (abierto/cerrado con fecha y batería en solo
+  lectura; avisos, no), estado de conexión (el «en línea» por defecto del
+  modelo común no es dato del bridge) y varios bridges (uno solo,
+  compartido entre dispositivos propios).
 - **Cliente sin interfaz (0):** ninguna como fila propia; lo que el cliente
   podría leer y hoy descarta (la gama de color declarada; el rango de blanco
   ya viaja hasta la hoja) está dentro de su fila parcial.
-- **Ausente (20):** cuenta y control fuera de casa, Bluetooth sin bridge,
+- **Ausente (19):** cuenta y control fuera de casa, Bluetooth sin bridge,
   añadir dispositivos, escenas aplicar, escenas crear, luz natural, efectos,
   degradado, zonas, automatizaciones, despertar/dormir, llegada/salida,
-  interruptores, cámaras Secure, contacto, centro de seguridad,
+  interruptores, cámaras Secure, centro de seguridad,
   sincronización, comportamiento al encender, identificar, historial de
   enchufe/sensor (no expuesto por el bridge) y firmware,
   y 1 fuera de alcance (voz/terceros).
-  8 + 6 + 0 + 20 + 1 fuera de alcance = 35 filas contadas mecánicamente.
+  8 + 7 + 0 + 19 + 1 fuera de alcance = 35 filas contadas mecánicamente.
 
 ### Siguiente paso de mayor valor en Philips Hue
 
-Subir en commit independiente el cierre local de esta pasada (enchufe Hue
-como enchufe por arquetipo «plug» con su estado actual, sensor con
-movimiento/luz en lux/batería solo válidos y con fecha del bridge, sin
-historial porque el bridge no lo expone, con esta sección de matriz),
-compilar en Xcode y probarlo con un bridge, un enchufe Hue, un sensor de
-movimiento y lámparas de blanco distinto reales. Las altas de dispositivos
+Subir en commit independiente el cierre local de esta pasada (sensor de
+contacto Secure en solo lectura con abierto/cerrado, fecha del último
+informe y batería, fuera del selector de termómetro, con esta sección de
+matriz), compilar en Xcode y probarlo con un bridge y un sensor de
+contacto reales, junto a lo anterior aún sin verificar (enchufe Hue por
+arquetipo «plug» y sensor de movimiento con luz en lux). El siguiente
+cierre de accesorio es listar interruptores/botones/dial como dato con su
+batería, antes que configurarlos. Las altas de dispositivos
 siguen en la app oficial de Philips Hue; lo dado de alta allí aparece aquí
 al refrescar el listado.
 Después, lo central que falta (escenas, zonas, control de
@@ -903,6 +1006,16 @@ Fichas y página oficiales (URLs literales de la búsqueda, 2027-01-01):
   temperatura y color por habitación/zona): https://play.google.com/store/apps/details?id=com.philips.lighting.hue2&hl=es_UY
 - Página oficial de la app Hue en inglés (centro de seguridad con armar/
   desarmar y alarma de luz/sonido, automatizaciones y sensores): https://acc.philips-hue.com/en-hk/explore-hue/apps/bridge
+
+Vía del sensor de contacto en CLIP v2 (URLs literales de la búsqueda,
+2027-01-01; no es documentación oficial de Signify, que exige cuenta de
+desarrollador, así que los nombres de campo quedan sin verificar contra un
+bridge real): el recurso `GET /clip/v2/resource/contact` y su
+`contact_report.state`, constatados en el soporte del sensor en Home
+Assistant, https://github.com/home-assistant/core/issues/100470 , y la
+forma del recurso (`enabled`, `contact_report` con `changed` y `state`
+`contact`/`no_contact`) en
+https://docs.rs/crate/hues/0.1.2/source/src/service/sensor.rs .
 
 Del repositorio: `docs/connections.md` (bridge en red local, botón, sin cuenta
 ni internet, certificado fijado, sensores de movimiento como termómetro),
@@ -936,7 +1049,12 @@ periodo «sin dato» por no constar payload ni unidad de serie en este
 cliente, y eventos/grabaciones/instantánea/directo de cámara
 «sin dato» sin fecha inventada (retirado el botón de directo Tapo en
 iOS, que siempre fallaba, y el formato de vídeo genérico para Tapo).
-Sin cuenta ni
+Pasada 1500 (cabeza `e9c83bce04c520a15b48e9af418bb4ab84778843`, sin
+push): casas y habitaciones de la cuenta ya llegan por la interfaz —
+campo NBU opcional en la identidad avanzada de iOS y Mac, paso a
+`conectar()`, relleno desde lo guardado y validación https; la vía del
+cliente (`applyHomesAndRooms`) ya existía y ninguna pantalla la
+alimentaba. Sin cuenta ni
 dispositivo Tapo reales: **nada de lo siguiente está verificado contra
 una cuenta TP-Link real**, solo contra el código, y sin compilar aquí
 (no hay `swiftc`, `xtool` ni `swift`, comprobado con `which`).
@@ -961,7 +1079,7 @@ el hueco mayor de la marca, no un detalle.
 | Cuenta TP-Link y control fuera de casa | Entrar con correo y contraseña y controlar desde cualquier sitio; código MFA por correo si la cuenta lo exige | Cuenta en la nube, pero identidad de aplicación necesaria: TP-Link no la ofrece a terceros | **Parcial.** Login dual Tapo+Kasa en `connect()` (`Tapo.swift:346`), MFA por correo en `completeMFA` (`:392`, `getEmailVC4TerminalMFA`/`checkMFACodeAndLogin`), renovación de sesión y terminal estable; la pantalla pide correo y contraseña como la oficial más la identidad plegada en «avanzado» (`ProveedoresDirectosView.swift:409`), que la oficial no pide. Sin identidad no hay conexión | Identidad propia o acuerdo con TP-Link para entrar solo con la cuenta; mientras, decirlo como se dice y no prometer entrada solo con correo y contraseña |
 | Añadir un dispositivo | Alta guiada por Bluetooth/Wi-Fi/QR Matter, con la red de casa y proximidad | Imposible aquí sin aprovisionamiento: exige proximidad física y el flujo de la oficial | **Ausente.** Ningún alta en `Tapo.swift` (buscado «add»/«pair»/«provision»: nada); lo añadido en la oficial aparece aquí al refrescar el listado | Guiar a dar de alta en la oficial; no inventar el alta |
 | Listado de dispositivos Tapo y Kasa | Ver todos los dispositivos de la cuenta, también los Kasa sincronizados | Cuenta en la nube, con identidad | **Hecho en código.** `discoverDevices()` (`:580`) une ambas nubes deduplicando por id (gana el registro SMART), `listDevices` (`:626`) pagina Tapo (`getDeviceListByPage`) y lista Kasa (`getDeviceList`), alias base64 decodificado una vez (`displayName`, `:756`) e hijos de regleta/pasarela al refrescar (`refreshRecord`, `:820`) | Probar con cuenta real con dispositivos en ambas nubes; la caché de 30 min (`listCacheSeconds`, `:314`) retrasa ver un alta reciente |
-| Casas y habitaciones | Organizar por casas y habitaciones y ver cada dispositivo en la suya | Cuenta en la nube si la identidad trae la base NBU; no consta sin ella | **Parcial.** `applyHomesAndRooms` (`:700`) lee casas/habitaciones del app-server NBU solo si `identity.nbuBaseURL` viene en la identidad, y ninguna pantalla pide esa URL (`IdentidadTapoGuardada.urlNBU` existe en `CredencialesProveedores.swift:56` pero `conectar()` en iOS/Mac no la rellena): por la interfaz actual nunca llega. La casa/habitación propias de House Control sí se asignan, pero no son las de Tapo | Pedir la base NBU en la identidad avanzada o constatar otra vía; crear/editar casas Tapo, ausente |
+| Casas y habitaciones | Organizar por casas y habitaciones y ver cada dispositivo en la suya | Cuenta en la nube si la identidad trae la base NBU; no consta sin ella | **Parcial, cerrado el hueco de interfaz en local (pasada 1500).** `applyHomesAndRooms` (`Tapo.swift:700`, `api/v2/nbu/homes`) coloca cada dispositivo en su casa/habitación si la identidad trae `nbuBaseURL`, y ahora la identidad avanzada la pide como campo opcional en iOS (`ProveedoresDirectosView.swift:436`) y Mac (`ProveedoresDirectosMac.swift:491`), `conectar()` la pasa recortada a `IdentidadTapoGuardada.urlNBU`, `resumenConfiguracion` la rellena desde lo guardado (`GestorProveedores.swift:361`) para no pisarla al reconectar, y `estaCompleta` exige https con host si viene (`CredencialesProveedores.swift:79`); el cliente además solo envía el token a dominios TP-Link. Vacía se conecta igual y la organización es la propia de House Control, dicho en la propia pantalla y en la nota honesta. Prueba nueva `testCasasYHabitacionesNBU` (`TapoTests.swift:328`) con el formato que ya espera el cliente. Crear/editar casas Tapo sigue ausente | Probar con identidad y cuenta reales que el formato NBU es el esperado; crear/editar casas Tapo, ausente; la oficial no pide esta URL, así que sigue siendo dato de la identidad avanzada, no de la cuenta |
 | Grupos y control en lote | Agrupar dispositivos y controlarlos juntos con un toque | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún grupo Tapo leído ni escrito en `Tapo.swift` (buscado «group»: nada); los grupos propios de House Control no son los de la cuenta Tapo | Solo con vía constatada; no fingirlo con envíos uno a uno sin decirlo |
 | Encender y apagar | Enchufe, interruptor, luz o tira desde cualquier sitio | Cuenta en la nube, con identidad | **Hecho en código.** Capacidad `power` solo si el estado trae `device_on`/`relay_state`/`state` de hijo (`capabilities`, `:908`), interruptor en el supercomponente de familia (`VistaFamiliaDispositivo.swift`, `encendido`, y gemela de Mac) y escritura en ambos dialectos: SMART `set_device_info` (`performSmart`, `:1067`) e IOT `set_relay_state` (`performIOT`, `:1126`) | Probar con enchufe e interruptor reales de ambos dialectos |
 | Tomas de regleta por separado | Cada toma de una regleta con su nombre y su interruptor | Cuenta en la nube, con identidad | **Hecho en código.** Hijos SMART por `get_child_device_list` y control con `control_child`; hijos IOT desde `children` de sysinfo y `child_ids` en `set_relay_state` (`refreshRecord`, `:820`; `performSmart`/`performIOT`) | Probar con regleta real; el nombre del hijo SMART sale de su `nickname` y el IOT puede salir genérico |
@@ -1004,7 +1122,9 @@ el hueco mayor de la marca, no un detalle.
   temperatura/humedad/batería. Todo por la nube y sin verificar con
   cuenta real; todo exige la identidad de aplicación.
 - **Parcial (12):** cuenta y control fuera de casa (identidad
-  necesaria), casas/habitaciones (NBU sin pantalla que lo pida),
+  necesaria), casas/habitaciones (base NBU opcional ya pedida en la
+  identidad avanzada de iOS/Mac en la pasada 1500, sin probar con
+  cuenta real y sin crear/editar casas Tapo),
   temperatura de blanco (rango fijo si no declara), historial de
   energía (hoy/mes/total si se declaran y «sin dato» si no, historial
   por periodo «sin dato» sin payload de serie constatado, sin tarifa;
@@ -1046,10 +1166,14 @@ enchufe con medición y cámara reales de la cuenta de Andres: sin
 identidad de aplicación ni cuenta real, nada de eso está verificado
 contra TP-Link, y con cuenta real se verá qué claves devuelve
 `get_energy_usage` en cada modelo y si `month_energy` viene en Wh. El
-siguiente hueco de cámara/enchufe sin inventar payload es casas y
-habitaciones: la vía NBU existe en el cliente (`applyHomesAndRooms`)
-pero ninguna pantalla pide la base NBU de la identidad avanzada, así
-que por la interfaz nunca llega. De fondo quedan la identidad de
+hueco de casas y habitaciones quedó cerrado en la pasada 1500 en
+local (campo NBU opcional en iOS/Mac, relleno y validación); falta
+integrarlo, compilar y probarlo con identidad y cuenta reales. El
+siguiente hueco de cámara/enchufe sin inventar payload es la
+temperatura de blanco sin rango declarado (suelo fijo 2500–6500 K del
+cliente): enseñar solo el valor en solo lectura cuando
+`color_temp_range` no conste, en vez de un deslizador con rango
+inventado. De fondo quedan la identidad de
 aplicación (sin ella no hay entrada solo con la cuenta, contra la
 regla de no pedir más que la oficial) y el vídeo de cámaras, ambos sin
 vía constatada en el código.
@@ -1089,11 +1213,16 @@ identidad inyectada sin constantes reales, vídeo de cámaras pendiente).
 ## 7. Tuya (apps Tuya Smart y Smart Life)
 
 Reverificado contra el código en la cabeza
-`c7718b6f0240ec306ee737f510178342ca9369c5`
+`e9c83bce04c520a15b48e9af418bb4ab84778843`
 (rama `espanol-integraciones-directas`). Descargado en esta pasada, solo
 lectura y con blob SHA comprobado local = remoto:
-`core/Sources/HouseSmartLife/TuyaProveedor.swift` (1031 líneas, blob
-`3e8deaf69af4415a082e9f948a0dee9958881e49`), `TuyaMovil.swift` (1151),
+`core/Sources/HouseSmartLife/TuyaProveedor.swift` (1037 líneas, blob
+`2cd5206535f6bd45be5d469c7c3d96a30a57d32c`), las dos vistas de familia
+(blobs `0e8363aaec3f984a16f9627d6e60da733cf7c7c3` y
+`701ef03a906c933b564b20364bb8b6c1421cfab1`), `MapeadorFunciones.swift`,
+`CapacidadesAmpliadas.swift`, `Familias.swift`, `VariantesCamara.swift` y
+esta matriz (blob `4ec1e5e5a8cadf08a91f1011335fb05a0a2c9197`); de la
+reverificación anterior constan además `TuyaMovil.swift` (1151),
 `SmartLifeService.swift` (535), `SmartLifePlatform.swift` (362) y
 `TuyaService.swift` (604), además de las dos vistas de familia
 (`VistaFamiliaDispositivo.swift` y `VistaFamiliaDispositivoMac.swift`),
@@ -1155,11 +1284,11 @@ pertenencia al enumerado declarado antes de enviar (`comandos`).
 | Temperatura de blanco | Blanco cálido a frío según la lámpara | Cuenta en la nube, solo si declara `temp_value(_v2)` | **Parcial.** Rango de la especificación si llega; si no, suelo inferido 0–1000/0–255 del cliente (`descriptorInferido`), contra la regla de rangos presentes. La escritura pone `work_mode=white` si el dispositivo lo declara (`comandos`, `.setColorTemperature`) | Sin rango declarado, enseñar solo el valor o acotar con lo constatado; probar con lámpara real |
 | Color | Elegir color en bombillas y tiras RGB | Cuenta en la nube, solo si declara `colour_data(_v2)` | **Hecho en código.** Verificado lo anotado en Tapo: el color Tuya llega como JSON `{"h","s","v"}` y `valorJSON`/`hexDesdeColorTuya` lo convierte a `#rrggbb` (escala 255 o 1000 según magnitud), así que el selector del supercomponente arranca en el color actual; la escritura invierte la conversión y pone `work_mode=colour` si consta (`comandos`, `.setColor`). Queda un comentario viejo en ambas vistas que aún habla del JSON sin convertir: el código ya lo convierte | Probar con bombilla RGB v1 y v2 reales; corregir el comentario viejo de las vistas |
 | Efectos y escenas de luz | Modos y efectos dinámicos de tiras y bombillas | Cuenta en la nube, solo lo que cada luz declare | **Parcial.** `work_mode` se ofrece como enum genérico con sus valores declarados; `scene_data` y efectos propios caen a genérico de texto/solo lectura en «Más controles», sin editor de efectos ni escritura constatada de la escena | Ofrecer solo modos declarados con nombre legible; efectos solo con escritura constatada por modelo |
-| Energía en tiempo real | Potencia, tensión, corriente y consumo acumulado de enchufes con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código, con cierre local el 2027-01-01 pendiente de integrar.** `cur_power`/`cur_voltage`/`cur_current`/`add_ele` a filas de energía del supercomponente (iOS y Mac) con la escala y la unidad que declare el punto (schema móvil o especificación QR); sin declaración (proyecto cloud) se enseña el valor crudo sin unidad, sin escala ni W/V/mA/kWh supuestos, que antes se inventaban en `descriptorInferido` y en el mapeador común. Lo no declarado no se enseña | Integrar, compilar y probar con enchufe con medición real en las tres vías, comprobando que schema/especificación traen escala y unidad; sin eso el número crudo es lo único honesto |
-| Historial de energía y coste | Consumo por días/semanas/meses y estimación | Cuenta en la nube en la oficial; aquí solo consta lo local | **Parcial, con cierre local el 2027-01-01 pendiente de integrar.** Histórico local en memoria desde que se abrió la app (`registrarMuestras`, `history` en `ProveedorTuya`), ahora en pantalla en iOS y Mac por periodo (24 horas/7/30 días) solo para magnitudes con histórico y unidad declarados (`PerfilDispositivo.historialEnergia`), con número de muestras, mínimo–máximo con su unidad y fechas primera/última reales de las muestras, diciendo que es local y no el de la cuenta. Sin endpoint histórico de Tuya en el código, sin periodos de la cuenta y sin tarifa ni coste; `raw["historico"]` solo se declara si hay histórico | Historial de la cuenta solo con vía constatada; no presentar el local como el de Tuya; probar con enchufe real que la unidad llega declarada |
+| Energía en tiempo real | Potencia, tensión, corriente y consumo acumulado de enchufes con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código y ya en la cabeza `e9c83bc`.** `cur_power`/`cur_voltage`/`cur_current`/`add_ele` a filas de energía del supercomponente (iOS y Mac) con la escala y la unidad que declare el punto (schema móvil o especificación QR); sin declaración (proyecto cloud) se enseña el valor crudo sin unidad, sin escala ni W/V/mA/kWh supuestos, que antes se inventaban en `descriptorInferido` y en el mapeador común. Lo no declarado no se enseña | Compilar y probar con enchufe con medición real en las tres vías, comprobando que schema/especificación traen escala y unidad; sin eso el número crudo es lo único honesto |
+| Historial de energía y coste | Consumo por días/semanas/meses y estimación | Cuenta en la nube en la oficial; aquí solo consta lo local | **Parcial, ya en la cabeza `e9c83bc`.** Histórico local en memoria desde que se abrió la app (`registrarMuestras`, `history` en `ProveedorTuya`), ahora en pantalla en iOS y Mac por periodo (24 horas/7/30 días) solo para magnitudes con histórico y unidad declarados (`PerfilDispositivo.historialEnergia`), con número de muestras, mínimo–máximo con su unidad y fechas primera/última reales de las muestras, diciendo que es local y no el de la cuenta. Sin endpoint histórico de Tuya en el código, sin periodos de la cuenta y sin tarifa ni coste; `raw["historico"]` solo se declara si hay histórico | Historial de la cuenta solo con vía constatada; no presentar el local como el de Tuya; probar con enchufe real que la unidad llega declarada |
 | Horarios | Encender/apagar a horas y días, guardados en el dispositivo o la nube | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún horario leído ni escrito en `HouseSmartLife` (buscado horario/schedule/timer: nada); los temporizadores propios de House Control no son los del dispositivo. La ayuda oficial da límites de horarios locales y en la nube, así que es función central | Vía constatada primero; mientras, decir que se programa en la oficial |
 | Temporizador y cuenta atrás | Apagar/encender tras un tiempo | Cuenta en la nube, solo si el dispositivo declara el punto | **Hecho en código y ya en la cabeza `256a9f8`.** Antes un `countdown_1` declarado caía a deslizador genérico sin nombre ni unidad (y con rango inventado 0–100 si no declaraba). Ahora el supercomponente (iOS y Mac) lo ofrece como «Cuenta atrás» (con canal en regletas, y la cuenta atrás de cada canal viaja también con su hijo en `TuyaProveedor.dispositivos`): estado como duración legible y atajos Cancelar/1/5/15/30 min/1/2 h solo si el descriptor lo declara escribible, con rango que los contiene y unidad de segundos declarada (`s` en especificación QR o schema móvil); cada atajo confirma antes de enviarse y `comandos` rechaza valores fuera del rango declarado. Sin rango o unidad declarados (p. ej. proyecto cloud sin especificación) queda en solo lectura con su valor, sin programar nada inventado; `countdown` a secas sigue siendo tiempo restante de electrodoméstico | Compilar y probarlo con enchufe y luz Tuya reales que declaren `countdown_1` (y regleta con varios canales), comprobando que la unidad llega declarada en la vía móvil; sin punto declarado sigue ausente, como debe |
-| Al volver la corriente | Qué hace el enchufe/regleta/interruptor tras un corte: encendido, apagado o como estaba | Cuenta en la nube, solo si declara `relay_status` y sus valores | **Hecho en código, con cierre local el 2027-01-01 pendiente de integrar.** En la cabeza `256a9f8` no estaba, pese a que el índice lo daba por integrado: con especificación caía a enum genérico con título y valores crudos (`power_on`/`last`…) y sin confirmación, y sin especificación a texto crudo de solo lectura. Ahora el supercomponente único (iOS y Mac) lo enseña como «Al volver la corriente» con valores legibles en los dos dialectos conocidos (`power_on`/`power_off`/`last` y `on`/`off`/`memory`; un valor no conocido se enseña tal cual), solo ofrece los valores que cada dispositivo declara, confirma antes de cambiarlo por decidir si algo se enciende solo tras un corte, y el valor enviado sigue siendo el declarado sin traducir (`comandos`, `.genericEnum`, que ya rechazaba valores fuera del enumerado). Sin declaración escribible queda en solo lectura legible; en regletas vive en el padre, no en cada canal | Integrar el cierre, compilar y probarlo con enchufe Tuya real en ambos dialectos; sin cuenta real no está verificado |
+| Al volver la corriente | Qué hace el enchufe/regleta/interruptor tras un corte: encendido, apagado o como estaba | Cuenta en la nube, solo si declara `relay_status` y sus valores | **Hecho en código y ya en la cabeza `e9c83bc`.** En la cabeza `256a9f8` no estaba, pese a que el índice lo daba por integrado: con especificación caía a enum genérico con título y valores crudos (`power_on`/`last`…) y sin confirmación, y sin especificación a texto crudo de solo lectura. Ahora el supercomponente único (iOS y Mac) lo enseña como «Al volver la corriente» con valores legibles en los dos dialectos conocidos (`power_on`/`power_off`/`last` y `on`/`off`/`memory`; un valor no conocido se enseña tal cual), solo ofrece los valores que cada dispositivo declara, confirma antes de cambiarlo por decidir si algo se enciende solo tras un corte, y el valor enviado sigue siendo el declarado sin traducir (`comandos`, `.genericEnum`, que ya rechazaba valores fuera del enumerado). Sin declaración escribible queda en solo lectura legible; en regletas vive en el padre, no en cada canal | Compilar y probarlo con enchufe Tuya real en ambos dialectos; sin cuenta real no está verificado |
 | Escenas Tap-to-Run | Ejecutar un conjunto de acciones con un toque | Cuenta en la nube; aquí solo por la vía QR | **Cliente sin interfaz.** `SmartLifeService.scenes` lista las escenas de cada casa y `triggerScene` las ejecuta, pero solo se usan para teclas IR aprendidas (`InfraredTV`, `SceneSwitch`) y para responder al panel web (`smartLifeScenes`); ninguna pantalla propia las ofrece, y la vía móvil principal no las lee: `smartLifeScenes()` exige la sesión QR (`smartLife.isConfigured`) y ni siquiera hay envoltorio público de ejecución en `SmartLifePlatform` (el disparo solo es interno, para IR). `deviceAutomations` devuelve vacío a propósito: no se presentan como automatizaciones del dispositivo | Ofrecerlas en una pantalla propia solo si la vía activa las lee; hoy exigiría envoltorio público, inyección por el puente compartido y pantallas iOS/Mac solo para la vía QR secundaria, así que no es un cierre acotado honesto: con login móvil, antes constatar la lectura o decir que exigen la vía QR |
 | Automatizaciones | Si-entonces por hora, clima, ubicación o estado de dispositivo | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ninguna automatización Tuya leída, creada ni activada en `HouseSmartLife`; las propias de House Control no son las de la cuenta | Es de lo central de la oficial: vía constatada antes de tocar la interfaz |
 | Notificaciones instantáneas | Avisos de sensores, cámaras y estado en el teléfono | Cuenta en la nube en la oficial; no consta vía para terceros | **Ausente.** Ningún registro de avisos ni flujo de eventos en `HouseSmartLife`; House Control solo se entera al sondear | No prometer avisos Tuya sin vía constatada |
@@ -1173,11 +1302,11 @@ pertenencia al enumerado declarado antes de enviar (`comandos`).
 | Robot aspirador | Limpiar, pausar, volver a la base, succión, mapa y habitaciones | Cuenta en la nube, solo códigos declarados escribibles | **Parcial.** Empezar/pausar/base/succión como botones del supercomponente solo si el descriptor declara cada código escribible (mapeador común, `codigoEmpezar` y afines); el panel del hub usa `TuyaMapper.vacuumCommands`. Sin mapa ni limpieza por habitaciones constatados en Tuya | Probar con robot real; mapa solo con vía constatada |
 | Cámara en directo | Ver la cámara en vivo desde cualquier sitio | Cuenta en la nube por QR o proyecto cloud; por login móvil no consta | **Parcial.** HLS por `stream/actions/allocate` en QR (`SmartLifeService.streamURL`) y proyecto cloud (`TuyaService.streamURL`), reproducido en el supercomponente; la vía móvil devuelve `nil` sin fingir vídeo (`TuyaMovilService.streamURL`). Es decir: con la vía principal recomendada no hay directo | Constatar el directo por la vía móvil o decir en pantalla que exige QR/proyecto; probar con cámara real |
 | Grabaciones en la nube y tarjeta | Historial grabado, eventos con vídeo y reproducción | Cuenta en la nube con suscripción o tarjeta en la oficial; no consta vía en el código | **Ausente, auditado el 2027-01-01.** Ni listado de grabaciones ni eventos con fecha ni reproducción en `HouseSmartLife` (buscado alarm/message/record/playback/cloud/event en los tres backends: solo `record_switch` y el directo HLS); `doorEvents` devuelve vacío, sin instantánea ni última grabación (`snapshotImage`/`lastRecordingURL` heredan `nil`) y ninguna pantalla promete eventos de cámara Tuya. Falsos retirados en local: la fila «Vídeo HLS» salía del formato esperado por marca aunque la vía móvil no dé directo (ahora solo si el proveedor lo declara para ese dispositivo) y «Grabación: sin grabación» salía de `record_switch` apagado, que solo dice que ahora no graba | No prometerlo sin vía constatada y sin suscripción del usuario; eventos/grabaciones solo con endpoint y fecha que consten en la respuesta |
-| Privacidad, visión nocturna, movimiento, seguimiento, giro de imagen y LED | Tapar lente, infrarrojos, detección, seguimiento, girar la imagen y LED de estado de la cámara | Cuenta en la nube, solo si declara cada punto | **Hecho en código, con cierre local el 2027-01-01 pendiente de integrar.** `basic_private`, `basic_nightvision` (enum 0/1/2 traducido a interruptor en `valorJSON`), `motion_switch` y `motion_tracking` con interruptores con confirmación en el supercomponente y escritura en `comandos`; a diferencia de Tapo, aquí el proveedor sí trata las acciones que la interfaz envía. `basic_flip` y `basic_indicator` ya llegaban como genéricos escribibles (códigos semánticos conocidos en `codigosEscribiblesConocidos`, escritura `genericBool` ya constatada) pero con título crudo («Basic flip»/«Basic indicator») y sin confirmación: ahora se enseñan como «Girar la imagen de la cámara» y «LED de estado de la cámara» y confirman como el resto de interruptores de cámara, en iOS y Mac, sin cambiar el código enviado; si el descriptor los declara de solo lectura quedan como dato legible, sin interruptor | Integrar el cierre y probar con cámara real; la visión nocturna automática (0) se enseña como encendida, sin distinguirla |
+| Privacidad, visión nocturna, movimiento, seguimiento, giro de imagen y LED | Tapar lente, infrarrojos, detección, seguimiento, girar la imagen y LED de estado de la cámara | Cuenta en la nube, solo si declara cada punto | **Hecho en código y ya en la cabeza `e9c83bc`.** `basic_private`, `basic_nightvision` (enum 0/1/2 traducido a interruptor en `valorJSON`), `motion_switch` y `motion_tracking` con interruptores con confirmación en el supercomponente y escritura en `comandos`; a diferencia de Tapo, aquí el proveedor sí trata las acciones que la interfaz envía. `basic_flip` y `basic_indicator` ya llegaban como genéricos escribibles (códigos semánticos conocidos en `codigosEscribiblesConocidos`, escritura `genericBool` ya constatada) pero con título crudo («Basic flip»/«Basic indicator») y sin confirmación: ahora se enseñan como «Girar la imagen de la cámara» y «LED de estado de la cámara» y confirman como el resto de interruptores de cámara, en iOS y Mac, sin cambiar el código enviado; si el descriptor los declara de solo lectura quedan como dato legible, sin interruptor | Probar con cámara real; la visión nocturna automática (0) se enseña como encendida, sin distinguirla |
 | Grabación y patrulla de cámara | Activar la grabación y la patrulla PTZ | Cuenta en la nube, solo si declara `record_switch`/`cruise_switch` | **Hecho en código y ya en la cabeza `256a9f8`.** Antes era capacidad presente sin interruptor: el mapeador común resumía `record_switch` en la capacidad de cámara y `cruise_switch` en la presencia de PTZ, y ninguna pantalla los ofrecía. Ahora `capacidadesExtra` los ofrece como controles genéricos escribibles solo si el descriptor los declara escribibles, con título legible y confirmación como el resto de interruptores de cámara en iOS y Mac; la escritura ya constaba (`genericBool` sobre códigos conocidos, sin inventar payload) | Compilar y probarlo con cámara Tuya real con grabación y patrulla; si el descriptor los declara de solo lectura, el interruptor sale deshabilitado y debe verse así |
 | Giro, posiciones y calibración PTZ | Mover la cámara, ir a posiciones marcadas y calibrar | Cuenta en la nube, solo si declara PTZ | **Hecho en código.** `ptz_control` en 8 direcciones, `zoom_control`, parada, posiciones declaradas en `ptz_preset` y calibración como posición «Calibrar» (`comandos`, `.ptzMove/.ptzStop/.ptzGoToPreset`), botones solo por ejes declarados en el supercomponente. Crear posiciones nuevas: ausente | Probar con cámara PTZ real y comprobar el sentido de giro por modelo |
 | Audio bidireccional | Hablar y escuchar por la cámara o el timbre | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** `intercom` solo se lee como estado en el mapeador común y se enseña como dato; `startIntercom` cae en el defecto de `comandos` y se rechaza con error claro | Solo con sesión de audio constatada; no enseñar un botón que falla |
-| Tipos de detección, zonas y sensibilidad | Persona/mascota, zonas de actividad y sensibilidad | Cuenta en la nube en la oficial; no consta en el código | **Ausente.** Ningún tipo, zona ni sensibilidad leídos en `HouseSmartLife`; solo el interruptor general de movimiento | Leer solo lo que cada cámara declare, con sus valores reales |
+| Tipos de detección, zonas y sensibilidad | Persona/mascota, zonas de actividad y sensibilidad | Cuenta en la nube, solo si la cámara declara cada punto | **Parcial, con cierre local el 2027-01-01 pendiente de integrar.** Antes `motion_sensitivity`, `decibel_switch` y `decibel_sensitivity` caían a genérico crudo («Motion sensitivity», valores «0»/«1»/«2») sin confirmación, y sin especificación (proyecto cloud) la detección de sonido quedaba en solo lectura. Ahora el supercomponente único (iOS y Mac) los enseña como «Sensibilidad de detección de movimiento», «Detección de sonido de la cámara» y «Sensibilidad de detección de sonido», con valores legibles del conjunto estándar de cámara Tuya (movimiento 0/1/2 = baja/media/alta; sonido 0/1 = baja/alta; un valor no conocido se enseña tal cual) y confirmación como el resto de interruptores de cámara. Solo se ofrecen los valores que cada dispositivo declara (`comandos`, `.genericEnum`, que ya rechazaba valores fuera del enumerado) y el valor enviado sigue siendo el declarado sin traducir; sin valores declarados las sensibilidades quedan en solo lectura legible, sin rango supuesto, y `decibel_switch` entra como código semántico conocido escribible (`codigosEscribiblesConocidos`), como ya lo eran `basic_flip`/`basic_indicator`. Tipos persona/mascota y zonas de actividad siguen sin código constatado en el cliente: ausentes, sin inventar | Integrar, compilar y probar con cámara Tuya real que declare los tres puntos (y en la vía móvil, que el schema traiga los valores del enumerado); tipos/zonas solo con código y valores que consten |
 | Mando infrarrojo (aire y TV) | Emitir infrarrojos aprendidos o de base de datos para aire, TV y otros | Cuenta en la nube por el emisor; teclas aprendidas, solo por QR | **Parcial.** Aire IR y TV IR funcionan desde el panel del hub (`InfraredRemote`, `InfraredTV`, `SmartLifePlatform.command`), con teclas aprendidas envueltas en escenas Tap-to-Run que exigen la sesión QR; no están en el supercomponente de familia ni se pueden aprender teclas nuevas aquí | Llevarlo al supercomponente solo con capacidades presentes; aprender teclas, en la oficial |
 | Electrodomésticos | Programa, fase, tiempo restante y arranque de lavadora/horno/etc. | Cuenta en la nube, solo lo declarado | **Parcial.** Programa/fase/tiempo se mapean en el mapeador común y los genéricos declarados se ofrecen en «Más controles»; arranque y pausa solo si el código consta escribible, sin pantalla propia por tipo | Confirmación sensible al arrancar y nombres legibles solo sobre lo declarado |
 | Controles genéricos declarados | Todo punto de datos que el dispositivo declare y no tenga familia propia | Cuenta en la nube, según la especificación de cada dispositivo | **Hecho en código.** Descriptores de especificación (QR) o schema (móvil) con tipo, rango, escala, unidad, valores y escribible; lo desconocido inferido solo es escribible en códigos semánticos conocidos y RAW/fault quedan en solo lectura (`descriptoresConValor`, `descriptorInferido`, `comandos`). Sin especificación (proyecto cloud) manda la inferencia | Probar con un dispositivo raro real; un genérico con título crudo debe ganar nombre legible sin cambiar el código enviado |
@@ -1193,46 +1322,51 @@ pertenencia al enumerado declarado antes de enviar (`comandos`).
   color (JSON `colour_data` convertido a hex, verificado), energía en tiempo
   real, temporizador/cuenta atrás (ya en `256a9f8`, solo sobre el punto,
   rango y unidad declarados), al volver la corriente, giro de imagen/LED
-  de cámara y energía sin unidad inventada (cierres locales pendientes de
-  integrar), sensores de
+  de cámara y energía sin unidad inventada (ya en `e9c83bc`), sensores de
   clima/aire, sensores de seguridad, termostato/aire,
   persiana, privacidad/nocturna/movimiento/seguimiento, grabación y patrulla
   (ya en `256a9f8`), PTZ/posiciones/calibración y
   controles genéricos declarados. Todo por la nube y sin verificar con
   cuenta real; la vía principal exige la identidad de aplicación.
-- **Parcial (13):** cuenta (identidad necesaria), casas/habitaciones (solo
+- **Parcial (14):** cuenta (identidad necesaria), casas/habitaciones (solo
   lectura), temperatura de blanco (rango inferido si no declara), efectos de
   luz, historial de energía (local, por periodo en pantalla) y de clima (solo
   local), alarma/sirena,
   cerradura, robot, directo de cámara
-  (sin vía móvil), mando IR, electrodomésticos y estado en tiempo real
+  (sin vía móvil), sensibilidad y detección de sonido de cámara (cierre
+  local pendiente de integrar; tipos/zonas siguen ausentes), mando IR,
+  electrodomésticos y estado en tiempo real
   (sondeo sin eventos).
 - **Cliente sin interfaz (1):** escenas Tap-to-Run (listadas y ejecutables
   por QR, solo usadas para teclas IR y el panel web; ninguna pantalla propia
   las ofrece y la vía móvil no las lee).
-- **Ausente (11):** añadir dispositivo, grupos, horarios, automatizaciones,
-  notificaciones, grabaciones, audio bidireccional, tipos/zonas de
-  detección, compartir/miembros, renombrar/eliminar, firmware y 1 fuera de alcance (voz/terceros).
-  16 + 13 + 1 + 11 + 1 fuera de alcance = 42 filas contadas mecánicamente.
+- **Ausente (10):** añadir dispositivo, grupos, horarios, automatizaciones,
+  notificaciones, grabaciones, audio bidireccional,
+  compartir/miembros, renombrar/eliminar, firmware y 1 fuera de alcance (voz/terceros).
+  16 + 14 + 1 + 10 + 1 fuera de alcance = 42 filas contadas mecánicamente.
 
 ### Siguiente paso de mayor valor en Tuya
 
-Integrar en commit independiente lo local sin subir («al volver la
-corriente» legible y con confirmación, giro de imagen/LED de cámara
-nombrados y con confirmación, y energía/histórico solo con unidad
-declarada con histórico local por periodo, en ambas vistas de familia,
-con esta sección de matriz), compilar en Xcode y probarlo con la cuenta
-y un enchufe con medición y una cámara Tuya reales de Andres que
-declaren `relay_status`, `basic_flip`, `basic_indicator`, `cur_power` y
-`add_ele` con unidad (y de paso `countdown_1`), comprobando el login
-móvil completo (`dp.publish`, RSA y `chKey` siguen sin verificar) y que
-las unidades llegan declaradas por esa vía. Eventos y grabaciones de
-cámara siguen ausentes: sin endpoint constatado no se inventan. El siguiente cierre sin inventar payload es la
-fila de cliente sin interfaz: ofrecer las escenas Tap-to-Run en una
-pantalla propia cuando la vía activa las lee (hoy solo QR secundario,
-sin envoltorio público de ejecución), diciendo claro cuando la vía móvil
-no puede. De fondo quedan la identidad de aplicación, el directo por la
-vía móvil y horarios/automatizaciones, sin vía constatada en el código.
+Integrar en commit independiente el cierre local de esta pasada
+(detección de sonido y sensibilidades de movimiento/sonido de cámara
+legibles y con confirmación en ambas vistas de familia, con esta
+sección de matriz), compilar en Xcode y probarlo con la cuenta y una
+cámara Tuya real de Andres que declare `motion_sensitivity`,
+`decibel_switch` y `decibel_sensitivity`, comprobando que el schema de
+la vía móvil trae los valores del enumerado y que el login móvil
+completo funciona (`dp.publish`, RSA y `chKey` siguen sin verificar);
+de paso, un enchufe con medición que declare `relay_status`,
+`countdown_1`, `cur_power` y `add_ele` con unidad, ya en la cabeza
+`e9c83bc` sin probar. Eventos y grabaciones de cámara siguen
+ausentes: sin endpoint constatado no se inventan, y tipos
+persona/mascota y zonas de actividad tampoco tienen código
+constatado en el cliente. El siguiente cierre sin inventar payload es
+la fila de cliente sin interfaz: ofrecer las escenas Tap-to-Run en
+una pantalla propia cuando la vía activa las lee (hoy solo QR
+secundario, sin envoltorio público de ejecución), diciendo claro
+cuando la vía móvil no puede. De fondo quedan la identidad de
+aplicación, el directo por la vía móvil y
+horarios/automatizaciones, sin vía constatada en el código.
 
 ### Fuentes Tuya
 
@@ -1256,6 +1390,10 @@ Fichas y ayuda oficiales (URLs literales de la búsqueda, 2027-01-01):
 - Ayuda oficial Tuya sobre descubrimiento y emparejamiento Wi-Fi (alta de
   dispositivos en la oficial):
   https://support.tuya.com/en/help/_detail/Ka9r544lacnk3
+- Conjunto estándar de instrucciones de cámara Tuya (códigos y valores de
+  `motion_sensitivity` 0/1/2, `decibel_switch` y `decibel_sensitivity`
+  0/1), documentación oficial de desarrollador consultada el 2027-01-01:
+  https://developer.tuya.com/en/docs/iot/f?id=K9gf47qbzhnj3
 
 Del repositorio: `docs/catalogo-ramas-producto.md`,
 `docs/matriz-paridad-familias.md` y
@@ -1288,7 +1426,12 @@ sí `node`). Cierre local del 2027-01-01 sobre el subconjunto de la cabeza
 `c7718b6` (definición de capacidad ya en ese árbol, sin subir): enchufes y
 cámaras, actuales e históricos, con auditoría de falsos en sus filas;
 pendiente de integrar por el coordinador, sin push. Los demás archivos
-citados se leyeron de esa cabeza por `get_file_contents`.
+citados se leyeron de esa cabeza por `get_file_contents`. Cierres locales
+posteriores (2027-01-01, sobre la cabeza `e9c83bce04c520a15b48e9af418bb4ab84778843`,
+sin subir): pantalla de historial en el supercomponente de familia iOS y
+Mac e instantánea de cámara desde `imageCapture` declarado; archivos
+descargados de esa cabeza con blob comprobado. Sin compilar aquí ni
+cuenta real: no verificado.
 
 Hecho de partida que condiciona toda la tabla: SmartThings sí tiene API
 oficial para terceros, pero no es «entrar con la cuenta y ya». La
@@ -1386,7 +1529,7 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
   | `lock` (`lock`; `lock`/`unlock`, con confirmación) | `lock` | `locked`/`unlocked` |
   | `windowShadeLevel` (`shadeLevel`; `setShadeLevel`) y `windowShade` (estado `open`/`closed`…) | `cover` | 0–100 (0 cerrada, 100 abierta); escribible solo si declara `windowShadeLevel`, a la que va la escritura y de la que se relee la confirmación; solo `windowShade` se enseña sin escribir y sin duplicar si el componente declara ambas |
   | `fanSpeed` (`fanSpeed`; `setFanSpeed`) | `fan` | rango de la definición oficial si se pudo pedir, 0–4 impuesto solo como respaldo |
-  | `videoCamera`/`videoStream`/`imageCapture` (+ `motionSensor`/`button`) | `camera` (sin ajustes) + `doorViewer(hasEventHistory)` si declara movimiento/botón y ubicación | directo HTTPS del objeto `stream` (`OutHomeURL`/`InHomeURL`) o tras `startStream`; RTSP no se devuelve como reproducible |
+  | `videoCamera`/`videoStream`/`imageCapture` (+ `motionSensor`/`button`) | `camera` (sin ajustes) + `doorViewer` tras ella: `hasSnapshot` si declara `imageCapture`, `hasEventHistory` si declara movimiento/botón y ubicación | directo HTTPS del objeto `stream` (`OutHomeURL`/`InHomeURL`) o tras `startStream`; RTSP no se devuelve como reproducible; instantánea con `imageCapture.take` y la URL HTTPS de su atributo `image` |
   | `thermostat*` (consigna calefacción/refrigeración, modo, estado) | `thermostat` | consigna impuesta 5–35; modos solo si `supportedThermostatModes` viene en el estado |
   | `presenceSensor` (`presence`) | `presence` | `present`/`not present` |
   | `washer/dryer/dishwasher/ovenOperatingState`, `*Mode`, `custom.*Cycle`, `refrigerator` | `appliance` (programa, fase, compartimentos) | texto del estado; sin arranque/pausa mapeados |
@@ -1408,7 +1551,7 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
 | Brillo | Regular intensidad de luces y dimmers | Cuenta en la nube, solo si declara `switchLevel` | **Hecho en código.** `brightness` 0–100 y deslizador en la hoja de luz; escritura `switchLevel.setLevel` acotada a 0–100 | Probar con luz real; transición gradual de la oficial: no está |
 | Temperatura de blanco | Blanco cálido a frío según la lámpara | Cuenta en la nube, solo si declara `colorTemperature` | **Parcial.** Deslizador y escritura `setColorTemperature` en Kelvin, y el rango sale de la definición oficial de la capacidad si se pudo pedir (cierre ORM local pendiente de push), con 2200–6500 impuesto solo como respaldo; la definición es genérica de la capacidad, no el rango exacto de cada luz | Probar con luz real si el rango genérico ofrece valores que la luz rechaza; rango por dispositivo solo con vía constatada |
 | Color | Elegir color en luces RGB | Cuenta en la nube, solo si declara `colorControl` | **Hecho en código, con cierre local el 2027-01-01 pendiente de push.** Antes el selector del supercomponente enviaba #RRGGBB y el proveedor solo aceptaba «tono,saturación», así que aplicar color fallaba siempre, y el color actual llegaba como «tono,saturación» y el selector no arrancaba en él. Ahora el proveedor convierte #RRGGBB a tono/saturación 0–100 para `colorControl.setColor` (sin inventar payload: es el comando ya existente) y enseña el color actual en #RRGGBB, del atributo `color` si viene en hex o convertido desde tono/saturación | Subir el cierre, compilar y probarlo con una luz RGB real; un color oscuro o gris elegido manda solo tono/saturación: el brillo sigue siendo `switchLevel`, como en Samsung |
-| Energía en tiempo real | Potencia, consumo acumulado, tensión y corriente de enchufes y electrodomésticos con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código, con cierre local el 2027-01-01 pendiente de integrar.** `powerMeter`/`energyMeter`/`voltageMeasurement`/`currentMeasurement` a filas de energía del supercomponente con la unidad del estado (W/kWh/V/A solo como defecto de la capacidad si el estado no trae unidad); lo no declarado no se enseña. Auditoría de falsos de esta pasada: `powerConsumptionReport` caía a `unknown` por ser objeto y la medición de electrodomésticos/TV sin `powerMeter` no se enseñaba; ahora su `power` (W) y su `energy` acumulada (Wh, pasada a kWh) salen como energía actual si el componente no declara ya esas magnitudes, y `deltaEnergy` va genérico en Wh de solo lectura sin presentarlo como consumo total. Histórico: `history()` lee `GET history/devices` (consta en el SDK oficial `SmartThingsCommunity/smartthings-core-sdk`, `src/endpoint/history.ts`: `locationId` obligatorio, `deviceId`, `limit`, `oldestFirst`, paginación `pagingAfterEpoch`/`pagingAfterHash`; no consta en la referencia pública) solo para la magnitud declarada pedida por código, filtrando dispositivo/componente/capacidad/atributo y rango, con tope de 5 páginas de 200 por cuota y sin agregar a la resolución pedida; se emite `energyHistory` sin resoluciones ni rango máximo inventados. **Cliente sin interfaz para el histórico:** ninguna pantalla iOS/Mac consume aún `historico`/`energyHistory` (comprobado en las vistas de familia de `c7718b6`), así que el valor actual sí se ve y la serie todavía no | Integrar, compilar y probar con enchufe/electrodoméstico reales: unidades por modelo, que el ámbito OAuth concedido permita `history/devices` con el plan contratado y que `oldestFirst`/paginación respondan así; pantalla de histórico en el supercomponente antes de darlo por visible |
+| Energía en tiempo real | Potencia, consumo acumulado, tensión y corriente de enchufes y electrodomésticos con medición | Cuenta en la nube, solo si el estado los trae | **Hecho en código, con cierre local el 2027-01-01 pendiente de integrar.** `powerMeter`/`energyMeter`/`voltageMeasurement`/`currentMeasurement` a filas de energía del supercomponente con la unidad del estado (W/kWh/V/A solo como defecto de la capacidad si el estado no trae unidad); lo no declarado no se enseña. Auditoría de falsos de esta pasada: `powerConsumptionReport` caía a `unknown` por ser objeto y la medición de electrodomésticos/TV sin `powerMeter` no se enseñaba; ahora su `power` (W) y su `energy` acumulada (Wh, pasada a kWh) salen como energía actual si el componente no declara ya esas magnitudes, y `deltaEnergy` va genérico en Wh de solo lectura sin presentarlo como consumo total. Histórico: `history()` lee `GET history/devices` (consta en el SDK oficial `SmartThingsCommunity/smartthings-core-sdk`, `src/endpoint/history.ts`: `locationId` obligatorio, `deviceId`, `limit`, `oldestFirst`, paginación `pagingAfterEpoch`/`pagingAfterHash`; no consta en la referencia pública) solo para la magnitud declarada pedida por código, filtrando dispositivo/componente/capacidad/atributo y rango, con tope de 5 páginas de 200 por cuota y sin agregar a la resolución pedida; se emite un `energyHistory` por magnitud declarada sin resoluciones ni rango máximo inventados. **Pantalla cableada en local (2027-01-01, pendiente de integrar):** el corte estaba en `PerfilDispositivo`, que nunca rellenaba `energiaPorCodigo` y dejaba `historialEnergia` siempre vacío, y en el estado compartido de ambas vistas (`cargandoHistorial`/`problemaHistorial` con tipos distintos para energía e historial genérico y `sinDatoHistorial` sin declarar: la cabeza `e9c83bc` no compilaba en esas secciones). Corregido eso, la sección «Historial de energía» del supercomponente iOS y Mac pide la serie por periodo (24 horas/7/30 días) a `gestor.historico` por código de magnitud, enseña número de muestras, mínimo–máximo con unidad, fechas primera/última y las últimas muestras con su fecha real; sin serie o sin muestras en el periodo dice «sin dato», sin serie inventada ni agregación, y la magnitud ya ofrecida por periodo no se repite en el «Historial» genérico | Integrar, compilar y probar con enchufe/electrodoméstico reales: unidades por modelo, que el ámbito OAuth concedido permita `history/devices` con el plan contratado y que `oldestFirst`/paginación respondan así; la pantalla ya está cableada en local; darlo por visible solo tras compilar y verlo con datos reales |
 | SmartThings Energy | Historial y coste por periodos, modo ahorro con IA y programación en horas valle | Servicio de la oficial; el histórico de eventos del SDK no es Energy | **Ausente como servicio.** Sin tarifa, coste, ahorro ni programación en horas valle. El histórico de la fila anterior son eventos de potencia/consumo del dispositivo, no los periodos/costes de SmartThings Energy, y no se presenta como tal | No presentar el histórico de eventos como Energy; solo con vía constatada del servicio |
 | Sensores de clima y batería | Temperatura, humedad y nivel de batería | Cuenta en la nube, solo si el estado los trae | **Hecho en código.** `temperatureMeasurement`/`relativeHumidityMeasurement`/`battery` en el supercomponente, con unidad del estado | Probar con sensor real; historial/gráficas de la oficial: no están |
 | Sensores de seguridad y presencia | Contacto, movimiento, humo, CO, agua y presencia | Cuenta en la nube, solo si el estado los trae | **Parcial.** Presencia tipada («hay alguien/sin nadie»); el resto cae a interruptores genéricos de solo lectura por atributo, con título crudo tipo «Main:motionSensor:motion» en «Más controles» y sin distinguir el atributo principal de los secundarios. Sin avisos (fila de notificaciones) | Nombre legible por capacidad/atributo sin cambiar el código enviado y solo el atributo principal; probar con sensores reales |
@@ -1422,13 +1565,13 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
 | TV y altavoz: volumen y silencio | Volumen y silencio de TV, barra de sonido y altavoces | Cuenta en la nube, solo si declara `audioVolume`/`audioMute` | **Parcial.** Volumen 0–100 como deslizador «Volumen» y escritura `audioVolume.setVolume`; silencio como genérico escribible con título crudo y valores `muted`/`unmuted` sin traducir, escritura `audioMute.mute/unmute` | Título y valores legibles sin cambiar lo enviado; probar con TV/altavoz real |
 | TV: fuente, reproducción y entradas | Cambiar fuente/entrada, reproducir/pausar y mando | Cuenta en la nube en la oficial; no consta mapeo en el código | **Ausente.** `mediaPlayback`, `mediaInputSource`, `keypadInput` y afines no se mapean: genérico de solo lectura o `unknown` | Solo con capacidades declaradas y comandos constatados por tipo; no enseñar un mando que falla |
 | Cámara en directo | Ver la cámara o el timbre en vivo | Cuenta en la nube solo si entrega una URL HTTPS reproducible | **Parcial, con cierre local el 2027-01-01 pendiente de integrar.** Auditoría de falsos: la definición de `videoStream` declara `stream` como objeto y el código solo miraba un valor de texto HTTPS, así que el directo de una cámara real no salía; ahora se leen `OutHomeURL`/`InHomeURL` de ese objeto (prefiere `.m3u8`) y, si el estado no trae URL, se manda una vez el comando declarado `startStream` y se relee el estado una vez. Un RTSP no se devuelve como si AVPlayer lo reprodujera; si solo hay RTSP o nada, error claro sin fingir vídeo. Sin `stopStream` al cerrar: ninguna pantalla avisa del cierre | Integrar, compilar y probar con cámara/timbre reales qué entrega el estado tras `startStream` (HLS HTTPS o solo RTSP) y si el plan/ámbito permite el comando |
-| Cámara: grabaciones, eventos y ajustes | Historial grabado, eventos, privacidad, visión nocturna y detección | Eventos de movimiento/botón por el histórico del SDK oficial; grabaciones y ajustes no constan | **Parcial, con cierre local el 2027-01-01 pendiente de integrar.** Si la cámara declara `motionSensor` o `button` y se conoce la ubicación, se emite `doorViewer(hasEventHistory: true)` tras `.camera` (una cámara normal sigue siendo cámara, no mirilla) y la sección «Instantánea y eventos» ya existente en iOS/Mac lista los últimos 30 días desde `doorEvents()`: movimiento activo como «Movimiento detectado» y botón pulsado como otro evento, sin presentarlo como llamada de timbre si la cuenta no lo declara así. Fecha solo del `epoch` del evento; evento de otro dispositivo o sin fecha legible se descarta. Sin instantánea ni grabación por evento (`hasSnapshot`/`hasActiveEvents` a falso, `hasRecording` a falso) y la capacidad de cámara sigue sin ajustes: privacidad/nocturna/detección se rechazan con «ajustes de cámara no expuestos por la cuenta»; el estado actual de movimiento se enseña como genérico de solo lectura, no como «detección activada» | Integrar, compilar y probar con cámara/timbre reales que el histórico trae esos eventos con el ámbito/plan contratados; grabaciones, instantánea (`imageCapture.take` declarado pero sin lectura constatada) y ajustes solo con vía constatada por modelo |
+| Cámara: grabaciones, eventos y ajustes | Historial grabado, eventos, privacidad, visión nocturna y detección | Eventos de movimiento/botón por el histórico del SDK oficial; grabaciones y ajustes no constan | **Parcial, con cierre local el 2027-01-01 pendiente de integrar.** Si la cámara declara `motionSensor` o `button` y se conoce la ubicación, se emite `doorViewer(hasEventHistory: true)` tras `.camera` (una cámara normal sigue siendo cámara, no mirilla) y la sección «Instantánea y eventos» ya existente en iOS/Mac lista los últimos 30 días desde `doorEvents()`: movimiento activo como «Movimiento detectado» y botón pulsado como «Botón pulsado» (cierre local de pantalla 2027-01-01), sin presentarlo como llamada de timbre si la cuenta no lo declara así; sin eventos en 30 días la sección dice «Sin dato». Fecha solo del `epoch` del evento; evento de otro dispositivo o sin fecha legible se descarta. Instantánea con cierre local el 2027-01-01 pendiente de integrar: si un componente declara `imageCapture` se emite `hasSnapshot: true` (también en cámara normal sin movimiento/botón ni ubicación, tras `.camera` para seguir siendo cámara) y `snapshotImage()` manda una vez su comando declarado `take`, relee el estado una vez y descarga la URL HTTPS del atributo `image` (texto u objeto con `value`) sin enviar el token de la cuenta a ese destino, aceptando solo JPEG/PNG por cabecera y hasta 10 MB; sin `imageCapture` declarado devuelve nil y no se inventa desde el directo. La imagen puede ser la última guardada si la cámara aún no publicó la nueva y la interfaz ya lo dice con la hora de carga. Sin grabación por evento (`hasActiveEvents` a falso, `hasRecording` a falso) y la capacidad de cámara sigue sin ajustes: privacidad/nocturna/detección se rechazan con «ajustes de cámara no expuestos por la cuenta»; el estado actual de movimiento se enseña como genérico de solo lectura, no como «detección activada» | Integrar, compilar y probar con cámara/timbre reales que el histórico trae esos eventos con el ámbito/plan contratados; que la instantánea responde así en una cámara que declare `imageCapture` (forma del atributo `image`, si `take` publica la captura nueva o la anterior y si la URL exige algo más); grabaciones y ajustes solo con vía constatada por modelo |
 | Escenas: ejecutar | Ejecutar una escena de la ubicación con un toque | Cuenta en la nube (`x:scenes:*` pedido; leerlas pide `r:scenes:*`, no pedido) | **Cliente sin interfaz.** `listarEscenas()` y `ejecutarEscena(id:)` existen (`GET scenes` paginado, `POST scenes/<id>/execute`), pero ninguna pantalla las ofrece y el ámbito de lectura de escenas no se solicita, así que listar puede fallar por autorización | Añadir `r:scenes:*` y ofrecerlas en pantalla propia por ubicación; probar con cuenta real |
 | Escenas: crear, editar y borrar | Crear una escena con dispositivos y estados, editarla y borrarla | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ninguna escritura de escenas en `SmartThings.swift` | Solo con vía constatada; ejecutar lo creado en la oficial es la fila anterior |
 | Rutinas y reglas | Automatizaciones por hora, clima, ubicación o estado, con acciones y avisos | Cuenta en la nube en la oficial; la API de reglas existe pero exige ámbitos `r:rules:*`/`w:rules:*` no pedidos | **Ausente.** Ninguna regla leída, creada ni activada; las automatizaciones propias de House Control no son las de la cuenta | Es de lo central de la oficial: ámbitos y vía constatados antes de tocar la interfaz |
 | Servicios Life y SmartApps | Energy, Cooking, Find, Monitor, cuidado de ropa/familia/mascotas y SmartApps preconfiguradas | Servicios de la oficial; no consta vía en el código | **Ausente.** Ningún servicio ni SmartApp leído ni ofrecido | No prometerlos: se usan en la oficial |
 | Miembros y compartir | Invitar a otras cuentas a la ubicación y gestionar miembros | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Ningún símbolo de miembros en proveedor ni puente | No prometerlo sin vía constatada; compartir la casa propia de House Control es otra cosa y debe decirse |
-| Historial de actividad | Actividad y eventos recientes de dispositivos y rutinas | Histórico de dispositivos por el SDK oficial; rutinas no constan | **Parcial, con cierre local el 2027-01-01 pendiente de integrar.** Se lee `GET history/devices` solo para energía de enchufe (`history()`, cliente sin pantalla aún) y eventos de cámara (`doorEvents()`, con pantalla); no hay historial general de actividad ni de rutinas en la interfaz, y el endpoint no consta en la referencia pública de la API, solo en el SDK oficial | Historial general solo si se decide enseñarlo desde ese endpoint con su cuota; probar ámbito/plan con cuenta real |
+| Historial de actividad | Actividad y eventos recientes de dispositivos y rutinas | Histórico de dispositivos por el SDK oficial; rutinas no constan | **Parcial, con cierre local el 2027-01-01 pendiente de integrar.** Se lee `GET history/devices` solo para energía de enchufe (`history()`, con pantalla por periodo en el supercomponente iOS/Mac en el cierre local 2027-01-01) y eventos de cámara (`doorEvents()`, con pantalla); no hay historial general de actividad ni de rutinas en la interfaz, y el endpoint no consta en la referencia pública de la API, solo en el SDK oficial | Historial general solo si se decide enseñarlo desde ese endpoint con su cuota; probar ámbito/plan con cuenta real |
 | Notificaciones | Avisos de dispositivos y rutinas en el teléfono y su ajuste | Cuenta en la nube en la oficial; para terceros exige webhook/eventos con servidor, según la documentación oficial | **Ausente.** Ningún registro de avisos ni flujo de eventos; House Control solo se entera al sondear | No prometer avisos SmartThings sin vía constatada y sin servidor propio |
 | Estado en tiempo real | Ver cambios al instante y estado de conexión | Cuenta en la nube al sondear; eventos en tiempo real con plan y webhook/SSE según la documentación oficial | **Parcial.** Estado en línea de `health.state`, estado completo al refrescar y sondeo fijo de la marca cada 300 s (`FabricaProveedores.intervaloSondeo`); el cliente sabe degradar el sondeo según cuota y tiene bandera SSE, pero nadie la activa ni se usa el intervalo recomendado. Un cambio en la oficial tarda en verse | Usar el intervalo según cuota o decir la antigüedad; eventos solo con vía constatada |
 | Renombrar, editar y eliminar dispositivo | Cambiar nombre/habitación y desvincular el dispositivo | Cuenta en la nube; la documentación oficial sitúa renombrar/borrar en `w:devices:*`, no pedido | **Ausente.** El nombre solo se lee; ninguna escritura de nombre ni baja | Renombrar solo con ámbito y vía constatados; eliminar, en la oficial |
@@ -1453,16 +1596,17 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
   crudos), ventilador (rango impuesto), electrodomésticos (botones de
   pausa que fallan), frigorífico/compartimentos (consigna sin pantalla),
   TV/altavoz volumen y silencio (silencio crudo), cámara en directo
-  (objeto `stream`/`startStream`, solo HTTPS reproducible), eventos de
-  cámara e historial de actividad (histórico del SDK oficial, sin
-  grabaciones ni rutinas), estado en tiempo real (sondeo fijo sin eventos),
+  (objeto `stream`/`startStream`, solo HTTPS reproducible), instantánea
+  y eventos de cámara e historial de actividad (instantánea solo si
+  declara `imageCapture`; histórico del SDK oficial, sin grabaciones ni
+  rutinas), estado en tiempo real (sondeo fijo sin eventos),
   robot aspirador (sin mapeo de aspirador) y capacidades nuevas o
   desconocidas (definición oficial pedida y aviso de extra en el cierre
   local pendiente de push; sin verificar con cuenta real).
 - **Cliente sin interfaz (2):** escenas ejecutables (listadas y ejecutables
   en el cliente, sin pantalla y sin ámbito de lectura pedido) y cuota del
   plan (contada en el cliente, sin pantalla ni sondeo según cuota). El
-  histórico de energía también es cliente sin pantalla, dentro de su fila.
+  histórico de energía ya tiene pantalla en local, dentro de su fila.
 - **Ausente (14):** añadir dispositivo, favoritos, grupos de iluminación,
   SmartThings Energy, códigos de cerradura, TV fuente/reproducción,
   crear/editar/borrar escenas, rutinas,
@@ -1473,15 +1617,17 @@ pasada contra la página de planes de Samsung. Todo lo demás es nube
 
 ### Siguiente paso de mayor valor en SmartThings
 
-Integrar este cierre local (histórico de energía y eventos de cámara desde
-`history/devices`, `powerConsumptionReport` actual y directo desde el objeto
+Integrar los cierres locales (histórico de energía y eventos de cámara desde
+`history/devices` con su pantalla en el supercomponente iOS/Mac,
+instantánea de cámara desde `imageCapture` declarado,
+`powerConsumptionReport` actual y directo desde el objeto
 `stream`/`startStream`), compilar en Xcode y probarlo con la cuenta de
-Andres, un enchufe con medición y una cámara/timbre reales, comprobando de
-paso si su cuenta puede conectar hoy (identidad y plan) o sigue bloqueada
-como dice la pantalla y si el ámbito concedido permite el histórico. Sin
-cuenta/plan no está verificado. Después, pantalla de histórico de energía
-en el supercomponente (hoy cliente sin interfaz) y pedir `r:scenes:*` para
-ofrecer las escenas en pantalla propia por ubicación. De fondo quedan la
+Andres, un enchufe con medición y una cámara/timbre reales que declaren
+`imageCapture`, comprobando de paso si su cuenta puede conectar hoy
+(identidad y plan) o sigue bloqueada como dice la pantalla y si el ámbito
+concedido permite el histórico. Sin cuenta/plan no está verificado.
+Después, pedir `r:scenes:*` para ofrecer las escenas en pantalla propia
+por ubicación. De fondo quedan la
 identidad/plan con callback HTTPS y rutinas/notificaciones, sin vía
 constatada en el código. Siguiente marca de la matriz: **Ariston NET**.
 
@@ -1536,6 +1682,12 @@ las páginas abiertas, 2027-01-01):
   `oldestFirst`, paginación por epoch/hash y forma del evento; no consta
   en la referencia pública de la API):
   https://github.com/SmartThingsCommunity/smartthings-core-sdk
+- Definición oficial de la capacidad `imageCapture` v1 (estado «live»:
+  atributo `image` con la URL de la captura, `captureTime` y comando
+  `take` con `correlationId`/`reason` opcionales), tal como la devuelve
+  `GET capabilities/imageCapture/1` de la API oficial y consta citada en
+  la comunidad oficial de SmartThings:
+  https://community.smartthings.com/t/image-capture-in-new-app/196242
 - Apoyo, no contrato oficial: objeto `stream` de `videoStream`
   (`InHomeURL`/`OutHomeURL`, `startStream`/`stopStream`) y unidades del
   informe `powerConsumptionReport` (`power` en W, energías en Wh):
@@ -1583,7 +1735,28 @@ desconocida ya no repite gw/nombre/familia/conexión como datos sueltos,
 «en línea» ya no se afirma solo porque `isOffline48H` sea falso, y un
 termo sin estado leído ya no inventa su termostato. El consumo queda
 constatado como expuesto por la nube pero no implementado (fila
-propia): sin payload verificado en esta pasada no se inventa. Sin cuenta ni equipo
+propia): sin payload verificado en esta pasada no se inventa. Pasada de
+encendido GALEVO (2027-01-01, sobre la cabeza `e9c83bce04c520a15b48e9af418bb4ab84778843`,
+archivos descargados de esa cabeza con blob SHA comprobado local =
+remoto antes de editar: `AristonNet.swift`, `Familias.swift`, ambas
+vistas de familia y esta matriz): la planta GALEVO emite encendido
+sobre la escritura `PlantMode` ya constatada, sin payload nuevo y
+solo con modo actual conocido y opciones declaradas que admitan
+«apagado» y algún modo de encendido conocido; apagar guarda el modo
+que había y encender en la misma sesión vuelve a él (verano,
+vacaciones… no se pisan forzando invierno), encender una planta ya
+apagada va a invierno si las opciones lo admiten y, si no, se dice
+y se elige el modo en su selector; pedir el estado que ya tiene no
+gasta petición contra el bloqueo 429, la caché registra el valor
+aceptado por la nube y el interruptor y el selector de modo
+confirman en iOS y Mac con la explicación de a qué modo vuelve.
+Toda planta Ariston es familia clima por proveedor (antes una GALEVO
+sin ACS caería a «interruptor» por su encendido y una llamada
+«Caldera» a la especificación 4HEAT). La consigna de zona se
+escribe en el item que se enseña (`ZoneComfortTemp` con valor o, si
+no, `ZoneDesiredTemp` con valor), con el mismo criterio en lectura
+y escritura. Programación y consumo no se tocan: siguen sin
+payload constatado en esta pasada. Sin cuenta ni equipo
 Ariston reales: **nada de lo siguiente está verificado contra una cuenta
 Ariston NET real**, solo contra el código, y sin compilar aquí (no hay
 `swiftc`, `xtool` ni `swift`, comprobado con `which`; sí `node` y `ffmpeg`).
@@ -1661,7 +1834,7 @@ Home Assistant.
 
   | Magnitud Ariston NET | Nombre unificado | Rango/enumerado |
   |---|---|---|
-  | `PlantMode` (GALEVO) | `genericEnum` escribible «Modo de la instalación» (título legible en local) | opciones declaradas en el item si vienen; códigos 0–6: verano, invierno, solo calefacción, refrigeración, solo refrigeración, apagado, vacaciones |
+  | `PlantMode` (GALEVO) | `genericEnum` escribible «Modo de la instalación» y, en local 2027-01-01, `power` «Encendido» sobre la misma escritura si el modo actual es conocido y las opciones declaradas admiten «apagado» y algún modo de encendido conocido (`raw["encendidoEsModoDePlanta"]` para confirmar y explicar en la vista) | opciones declaradas en el item si vienen; códigos 0–6: verano, invierno, solo calefacción, refrigeración, solo refrigeración, apagado, vacaciones; encendido = código distinto de 5, sin afirmar encendido eléctrico del equipo |
   | `DhwTemp` + `DhwStorageTemperature` (GALEVO) | `thermostat` de ACS; el `genericNumber` duplicado en «Más controles» se quita en local (misma escritura por el termostato) | `min`/`max` del item si vienen |
   | `dhwComfTemp`/`dhwTemp`/`dhwMode` (BSB) | `thermostat` de ACS con modo apagado/encendido | `min`/`max` del objeto si vienen; modo 0/1 |
   | `ZoneMeasuredTemp`/`ZoneComfortTemp`/`ZoneDesiredTemp`/`ZoneMode` (GALEVO) | `thermostat` de la zona hija | `min`/`max` y opciones del item si vienen; modos 0–3: apagado, manual noche, manual, programa |
@@ -1685,8 +1858,8 @@ Home Assistant.
 | Cuenta y conexión | Entrar con usuario y contraseña; crear cuenta con confirmación por correo y recuperar contraseña en la oficial | Cuenta en la nube, sin identidad que registrar, pero por la vía no oficial de la app; crear/recuperar, en la oficial | **Parcial.** Login `accounts/login`, token persistido en llavero, re-login único ante 405 y contraseña guardada en llavero para renovar sin molestar; pantalla iOS/Mac con solo usuario y contraseña y aviso del bloqueo por exceso de peticiones. Sin crear cuenta, sin recuperar contraseña y sin decir en pantalla que la vía es no oficial | Decirlo como es (vía no oficial que Ariston puede bloquear) y guiar a crear/recuperar en la oficial; probar con cuenta real, incluido el 429 |
 | Añadir y registrar un producto | Alta guiada con Wi-Fi de 2,4 GHz, red temporal del equipo, dirección de la instalación y nombre | Imposible aquí sin aprovisionamiento: exige proximidad y el flujo de la oficial | **Ausente.** Ningún alta en `AristonNet.swift` ni en el puente; lo registrado en la oficial aparece al refrescar el listado | Guiar a dar de alta en la oficial; no inventar el alta |
 | Listado de productos | Ver calderas, aerotermia, híbridas, termos y aire de la cuenta, con zonas | Cuenta en la nube | **Hecho en código.** `remote/plants` + `velis/plants` unidos por `gw`, familia por `sys`/`wheType`, zonas como hijos con nombre de `features` (GALEVO) o «Zona N» (BSB) y estado de conexión de `isOffline48H`; familia deducida sin lista cerrada de modelos | Probar con cuenta real con varias plantas y zonas; el split de aire no entra por esta vía (fila propia) |
-| Modo de la instalación y encender/apagar | Verano, invierno, solo calefacción, refrigeración, apagado o vacaciones; encender y apagar la calefacción de una vez | Cuenta en la nube, solo GALEVO con `PlantMode` | **Parcial.** Selector de modo en «Más controles» con título legible «Modo de la instalación» (cierre local 2027-01-01) y valores en español, escritura `dataItems/set` con valor anterior; el encendido/apagado está mapeado en el proveedor (`setPower` a invierno/apagado) pero la planta no emite capacidad `power`, así que ninguna pantalla lo ofrece como interruptor. En BSB no hay modo de planta, solo de ACS y zonas | Encendido/apagado visible en la planta GALEVO reutilizando la escritura ya constatada; probar con caldera/aerotermia real |
-| Zonas: consigna y modo | Temperatura deseada y modo (apagado, manual, programa) por zona de calefacción/refrigeración | Cuenta en la nube, solo zonas declaradas | **Hecho en código.** Zona hija con termostato en el supercomponente (iOS y Mac): consigna con el rango declarado en el item si viene y modo con las opciones declaradas (GALEVO) o la tabla BSB; escritura a `ZoneComfortTemp`/`ZoneMode` o a `bsbZones/.../temperatures` y `.../mode` con valor anterior | Probar con zonas reales; si una zona GALEVO no trae `ZoneComfortTemp` pero sí `ZoneDesiredTemp`, la consigna se enseña y al escribir falla siempre (el proveedor exige el item de confort): escribir en el item que se enseña |
+| Modo de la instalación y encender/apagar | Verano, invierno, solo calefacción, refrigeración, apagado o vacaciones; encender y apagar la calefacción de una vez | Cuenta en la nube, solo GALEVO con `PlantMode` | **Parcial.** Selector de modo en «Más controles» con título legible «Modo de la instalación» (cierre local 2027-01-01) y valores en español, escritura `dataItems/set` con valor anterior; en local 2027-01-01 la planta emite `power` y el interruptor «Encendido» sale en iOS y Mac con confirmación en ambos sentidos y nota de a qué modo vuelve: apagar escribe «apagado» guardando el modo anterior y encender en la misma sesión vuelve a él, encender una planta ya apagada va a invierno solo si las opciones declaradas lo admiten (si no, error claro y a elegir modo en el selector), un código de modo desconocido no se traduce a encendido/apagado y pedir el estado actual no gasta petición. El selector «Modo de la instalación» también confirma. En BSB no hay modo de planta, solo de ACS y zonas, y no se le pone interruptor de planta que en realidad sería el de ACS | Integrarlo, compilar y probar con caldera/aerotermia real el ciclo verano→apagado→encendido y que vuelve a verano; en lista/plano, si allí se ofrece el interruptor, la misma confirmación que en el detalle |
+| Zonas: consigna y modo | Temperatura deseada y modo (apagado, manual, programa) por zona de calefacción/refrigeración | Cuenta en la nube, solo zonas declaradas | **Hecho en código.** Zona hija con termostato en el supercomponente (iOS y Mac): consigna con el rango declarado en el item si viene y modo con las opciones declaradas (GALEVO) o la tabla BSB; escritura a `ZoneComfortTemp`/`ZoneMode` o a `bsbZones/.../temperatures` y `.../mode` con valor anterior | Probar con zonas reales; en local 2027-01-01 la consigna se escribe en el item que se enseña (confort con valor o deseada con valor, mismo criterio en lectura y escritura), así que una zona solo con `ZoneDesiredTemp` ya no falla siempre al escribir |
 | Temperatura ambiente y demanda | Temperatura actual de cada zona y si está pidiendo calor | Cuenta en la nube, solo lo declarado | **Parcial.** Actual en la tarjeta de clima de la zona titulada «Temperatura ambiente de la zona» y con la hora de lectura de la nube en la cabecera (cierre local 2027-01-01); demanda `ZoneHeatRequest` como dato de solo lectura «Pidiendo calor» en «Más controles» | Probar con zona real; la nube no declara cuándo midió el sensor, solo consta cuándo se leyó |
 | Agua caliente de caldera/aerotermia | Consigna de ACS, temperatura del acumulador y modo de ACS | Cuenta en la nube, solo si `features` declara ACS (GALEVO) o el estado BSB lo trae | **Parcial.** Termostato de ACS en la planta con rango declarado si viene (GALEVO/BSB) y modo apagado/encendido en BSB; la actual se titula «Agua caliente (acumulador)» en GALEVO y «Temperatura del agua caliente» en BSB, con hora de lectura (cierre local 2027-01-01); el deslizador genérico duplicado «DhwTemp» en «Más controles» se quita en local (la escritura sigue por el termostato de ACS) y la reducida BSB `dhwReduTemp` ya leída se enseña de solo lectura como «Consigna reducida de agua caliente»; el `DhwMode` GALEVO que se pide en cada lectura no se enseña ni se escribe | Enseñar el modo de ACS GALEVO solo si su enumerado se constata con cuenta real y probar consigna y acumulador |
 | Estado de la instalación | Página de instalación: presión, llama, bomba de calor/circulación, temperatura exterior e impulsión | Cuenta en la nube, solo lo declarado | **Parcial, con cierre local el 2027-01-01 pendiente de integración.** Presión «Presión del circuito», llama y bomba como datos de solo lectura con título legible, impulsión `ChFlowTemp` enseñada como dato de solo lectura en la planta GALEVO, exterior titulada «Temperatura exterior» y reducidas `ZoneEconomyTemp`/`chRedTemp`/`dhwReduTemp`/`reducedTemp` como «Consigna reducida» en zona/ACS/termo (todas se leían ya y se descartaban; sin rango ni escritura inventados), todo con hora de lectura de la nube en la cabecera | Probar con instalación real; si una planta sin sonda exterior devuelve un valor centinela, no consta cuál es y no se filtra a ciegas |
@@ -1716,7 +1889,7 @@ Home Assistant.
   consigna y modo por zona. Todo por la nube no oficial de la app y sin
   verificar con cuenta real.
 - **Parcial (12):** cuenta/conexión (vía no oficial, sin crear ni recuperar),
-  modo de planta y encendido (encendido sin interruptor), temperatura
+  modo de planta y encendido (interruptor GALEVO en local, sin modo de planta BSB), temperatura
   ambiente y demanda, ACS de caldera/aerotermia (duplicado quitado en
   local y `DhwMode` descartado), estado de la instalación (impulsión, exterior titulada y
   reducidas como consigna en local, con hora de lectura), termo
@@ -1729,9 +1902,9 @@ Home Assistant.
   desconocidos (genérico de solo lectura sin duplicados ni aviso de
   capacidades extra).
 - **Cliente sin interfaz (0):** ninguna función completa está solo en el
-  cliente; lo que el cliente lee y no enseña (`DhwMode`, `Holiday` y el
-  encendido de planta mapeado sin capacidad `power`) está contado dentro de
-  sus filas parciales.
+  cliente; lo que el cliente lee y no enseña (`DhwMode` y `Holiday`) está contado dentro de
+  sus filas parciales; el encendido de planta GALEVO ya tiene
+  interruptor en local.
 - **Ausente (12):** añadir/registrar producto, programación horaria semanal,
   programación inteligente y Optimum Start, geofencing, consumo y consejos (la nube lo expone según proyectos abiertos, pero sin payload verificado no se implementa),
   notificaciones de avería, servicio técnico y asistencia remota, invitados,
@@ -1741,22 +1914,21 @@ Home Assistant.
 
 ### Siguiente paso de mayor valor en Ariston NET
 
-Integrar en commit independiente lo de estas pasadas (impulsión
-`ChFlowTemp` y reducidas `ZoneEconomyTemp`/`chRedTemp`/`dhwReduTemp`/
-`reducedTemp` enseñadas de solo lectura como «Consigna reducida»,
-títulos legibles de presión, llama, bomba, demanda, duchas, Eco, Boost,
-antilegionela y modo de instalación en iOS y Mac, duplicados de consigna
-de ACS GALEVO y modo de termo VELIS quitados de «Más controles»,
-confirmación de Boost, temperaturas actuales con qué son y hora de
-lectura de la nube, planta desconocida sin duplicados, «en línea» sin
-afirmar sin prueba y termo sin estado sin termostato inventado, sin
-cambiar códigos ni payloads enviados), compilar en Xcode y probarlo con la
-cuenta y los equipos reales de Andres. El siguiente cierre sin inventar
-payload es ofrecer el encendido de planta GALEVO reutilizando la escritura
-ya mapeada y escribir la consigna de zona en el item que se enseña. De
-fondo quedan la programación horaria, el consumo y las notificaciones de
-avería, sin vía constatada en el código, y el aviso de capacidades extra
-para lo desconocido.
+Integrar en commit independiente el cierre local del 2027-01-01
+sobre `e9c83bc` (encendido de planta GALEVO como modo `PlantMode`
+con confirmación en iOS y Mac, vuelta al modo anterior en la misma
+sesión sin forzar invierno, sin petición si ya está en el estado
+pedido y sin interruptor si el modo es desconocido o las opciones
+declaradas no admiten apagar/encender; familia clima por proveedor
+para toda planta Ariston; y consigna de zona escrita en el item que
+se enseña), compilar en Xcode y probarlo con la cuenta y los
+equipos reales de Andres, en especial el ciclo
+verano→apagado→encendido volviendo a verano y una zona solo con
+`ZoneDesiredTemp`. De fondo quedan la programación horaria, el
+consumo y las notificaciones de avería, sin payload constatado en
+esta pasada —no se implementan a ciegas contra el bloqueo 429 ni
+con datos falsos—, y el aviso de capacidades extra para lo
+desconocido.
 Siguiente marca de la matriz: **4HEAT**.
 
 ### Fuentes Ariston NET
@@ -1866,6 +2038,31 @@ filemap leído, así que no se emite capacidad de histórico ni se
 dibuja gráfico alguno; la sección Caldera de 4HEAT (iOS y Mac) lo
 dice expresamente y remite a los gráficos de la oficial.
 
+Tanda local de alarma en el listado (2027-01-01, sobre la cabeza
+`e9c83bce04c520a15b48e9af418bb4ab84778843`, sin push): Chrono,
+24Heating y gráficos se reverificaron primero y siguen sin formato
+constatado en el cliente (`FourHeat.swift` en esa cabeza no contiene
+ningún papel ni registro de programación ni de series), así que no se
+fingen. El cierre cerrable de mayor valor era el que la propia matriz
+señalaba: enseñar la alarma detectada en el sondeo sin abrir la
+caldera. La fila del listado (iOS `FilaDispositivoProveedor` y Mac
+`FilaDispositivoProveedorMac`) enseña ahora en rojo, en línea propia
+para que no quede truncada, la alarma solo si la cuenta la declara
+afirmativa (`EstadoCaldera.enAlarma`/`textoAlarma`, con el código
+crudo tal cual si lo hay); un texto de alarma sin sí/no se enseña
+neutro en el resumen, sin afirmar bloqueo. El resumen de la fila de
+una caldera sale del perfil caldera (`resumenListado`: estado tal
+como lo nombra la cuenta, temperatura y consigna con unidad solo
+declarada, potencia declarada y «solo lectura» sin filemap) en vez
+del resumen genérico, que duplicaba temperatura/consigna e imponía
+«°C» sin declaración. De paso se restaura en `Familias.swift` la
+asignación `estado.sinMapaConfirmado` desde `raw["conFilemap"]`, que
+la base anterior traía y la fusión a la cabeza perdió (la pantalla ya
+la leía y nunca se activaba). Esto no es un aviso push ni correo de
+TiEmme, cuya vía sigue sin constar: solo se ve con la app abierta y
+el listado actualizado por el sondeo ya existente. Sin caldera real:
+no verificado.
+
 Hecho de partida que condiciona toda la tabla: 4HEAT no es una marca de
 calderas ni un termostato. Es el módulo Wi-Fi y la app de TiEmme
 elettronica para placas de control de estufas y calderas de biomasa de
@@ -1964,7 +2161,7 @@ Assistant para nada de esto.
 | Sesión guardada y estado en tiempo real | No volver a entrar en cada arranque y ver cambios de la estufa | Cuenta en la nube | **Hecho en código.** Sesión restaurada y persistida por la fábrica (`FourHeatSession`, `onSessionUpdated`), autoconexión con las credenciales guardadas y sondeo cada 60 s; refresco manual en la pantalla de la marca. Sin verificar con cuenta real ni con el archivo del cliente en el árbol | Probar con cuenta real que la sesión sobrevive a reinicios y cuánto tarda en verse un cambio (la oficial avisa de retrasos remotos de hasta minutos) |
 | Añadir un módulo nuevo | Alta guiada: botón de configuración del módulo, Wi-Fi temporal «4HEAT WI-FI», nombre y PIN, elegir la red de casa (4HEAT, Lite, WiKEY y PinKEY con pasos propios) | Imposible aquí sin aprovisionamiento: exige proximidad, la red temporal del módulo y el flujo de la oficial | **Ausente.** Ningún alta en el puente ni en las pantallas; House Control lee la cuenta ya configurada. El provisioning existente de la rama no se toca en esta tanda | No prometerlo: guiar a dar de alta el módulo en la oficial y que aparezca aquí al refrescar |
 | Encontrar un módulo ya configurado | Conectarse a un módulo ya dado de alta, por PIN en la misma Wi-Fi o con las credenciales del dispositivo en remoto | Cuenta en la nube; la vía local por PIN queda descartada como requisito | **Parcial.** ID y PIN plegados opcionales solo si la estufa no aparece al conectar, guardados por dispositivo para descargar su mapa de parámetros; sin vía local y sin listado automático verificado (hueco del catálogo) | Verificar con cuenta real si el listado automático basta siempre y retirar el ID/PIN de la vista si es así |
-| Listado de dispositivos | Página principal con cada módulo, su nombre, temperatura principal y estado | Cuenta en la nube | **Parcial.** Listado unificado agrupado por casa con fila por dispositivo, interruptor si declara encendido y detalle de familia al tocar; la temperatura principal no va en la fila y el listado automático no está verificado (fila anterior) | Temperatura y estado de combustión en la fila sin abrir el detalle; verificar el listado con una cuenta con varias estufas |
+| Listado de dispositivos | Página principal con cada módulo, su nombre, temperatura principal y estado | Cuenta en la nube | **Parcial, con cierre local 2027-01-01 sobre `e9c83bc`.** Listado unificado agrupado por casa con fila por dispositivo, interruptor si declara encendido y detalle de familia al tocar; la fila de una caldera resume ahora por su perfil (estado declarado, temperatura principal y consigna con unidad solo si se declara, potencia declarada y «solo lectura» sin filemap confirmado) y enseña la alarma afirmativa en rojo sin abrir el detalle, en iOS y Mac. El listado automático sigue sin verificar (fila anterior) | Verificar el listado con una cuenta con varias estufas y que la fila se actualiza con el sondeo cuando entra una alarma |
 | Encender y apagar (ignición/extinción) | Encender y apagar la estufa/caldera desde cualquier sitio | Cuenta en la nube, solo con filemap confirmado; sin mapa, solo lectura | **Hecho en código.** Interruptor en la fila y en el supercomponente; encender exige confirmación explícita («¿Encender la caldera?», aparato de combustión) en lista y detalle, iOS y Mac, y el gestor pasa `confirmandoEncendido: true` al proveedor (`GestorProveedores.accion`); desde esta tanda la confirmación es por familia caldera, no solo por marca 4HEAT. Sin verificar con caldera real | Probar ignición y extinción reales y que sin filemap confirmado no se ofrece encendido en ninguna pantalla |
 | Desbloquear tras bloqueo o error | Encender, apagar o desbloquear el sistema desde la pantalla de gestión | Cuenta en la nube en la oficial; no consta vía en el código entregado | **Ausente.** La alarma/bloqueo se enseña en la sección Caldera si la cuenta lo declara, pero no hay acción de desbloqueo ni se deduce de la alarma; una alarma escribible se queda en genéricos con confirmación, sin convertirla en dato | Solo con vía constatada y confirmación expresa: desbloquear una combustión a ciegas es justo lo que no hay que inventar |
 | Estado de funcionamiento y errores | Ver si está apagada, encendida, bloqueada por error, sin conexión o pendiente de actualización, y el error concreto | Cuenta en la nube | **Parcial.** Encendida/apagada, estado y alarma en la sección Caldera si la cuenta los declara con los códigos conocidos, con el valor crudo de alarma conservado y enseñado junto al sí/no en una sola fila y la fecha de la última lectura con éxito («Estado leído»); en Datos la conexión dice «no consta» si la cuenta no la declara (antes fingía «en línea» con `isOnline` nulo, que en 4HEAT es siempre); «actualización requerida» no consta mapeado y el significado del código de error no se traduce sin filemap real | Mapear estado y error desde el filemap real sin inventar textos; constatar en `raw["realTime"]` si la nube declara conexión o fecha propia |
@@ -1978,7 +2175,7 @@ Assistant para nada de esto.
 | 24Heating | Programas semanales guiados por rutina, con franjas de consigna o potencia, copiar franjas y sincronizar | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** Nada de programas 24Heating leídos ni escritos; no se finge con automatizaciones propias de House Control | Igual que Chrono y después de él: sin formato constatado no se promete |
 | Gráficos e historial | Gráfica diaria de valores y estados registrados en el servidor y horas de funcionamiento por semana/mes | Cuenta en la nube en la oficial; no consta vía ni formato en el código ni en el filemap leído | **Ausente, dicho en pantalla.** El cliente no emite capacidad de histórico ni pide series a ningún endpoint constatado, y ninguna pantalla de caldera dibuja gráfico alguno; la sección Caldera de 4HEAT (iOS y Mac) dice que no consta vía para leer las series y remite a los gráficos de la oficial, sin repetir el estado actual como si fuera historial. Los metadatos de `realTime` quedan en `raw` sin interpretar por si la nube declara algo ahí | Histórico de sensor/estado de caldera solo cuando conste qué series guarda la nube, su endpoint y su formato/resolución con una cuenta real |
 | Pantalla de información | Todos los valores medidos que registra la placa, con los que se quieren ver personalizables | Cuenta en la nube | **Parcial.** Datos (qué es, marca, modelo, categoría, casa, estado, nº de capacidades), sección Caldera y medidas técnicas enseñan lo declarado; no son «todos los valores de la placa» ni se personaliza qué se ve | Completar con lo que el filemap real declare; personalizar la vista es de House Control, no de la cuenta, y debe decirse |
-| Notificaciones | Avisos de estado del sistema, por push y correo, también en remoto | Cuenta en la nube en la oficial; para terceros no consta vía | **Ausente.** Ningún registro de avisos ni aviso propio al sondear; una alarma solo se ve al abrir la caldera | Como mínimo aviso dentro de la app al detectar alarma en el sondeo; push de TiEmme sin vía constatada no se promete |
+| Notificaciones | Avisos de estado del sistema, por push y correo, también en remoto | Cuenta en la nube en la oficial; para terceros no consta vía | **Parcial, con cierre local 2027-01-01 sobre `e9c83bc`.** Aviso dentro de la app: la alarma afirmativa que declara la cuenta se enseña en rojo en la fila del listado (iOS y Mac) con su código tal cual, actualizada por el sondeo ya existente, sin abrir la caldera; un texto de alarma sin sí/no se enseña neutro y no se afirma bloqueo. Sigue sin haber push ni correo de TiEmme (vía no constatada) ni aviso con la app cerrada | Push/correo solo con vía constatada; probar con caldera real que la alarma del filemap llega así a la fila |
 | Compartir la gestión (my4HEAT) | Ver las credenciales de cada dispositivo y enviarlas por correo/mensaje a otro usuario para compartir la gestión | Cuenta en la nube en la oficial | **Ausente, y no se copia tal cual.** House Control no enseña ni envía credenciales del dispositivo; compartir la casa propia es otra cosa y no es compartir la cuenta 4HEAT | Compartir sin enseñar credenciales solo si consta una vía de invitación; mientras, decir que se hace en la oficial |
 | Renombrar, icono y complementos | Cambiar nombre e icono del dispositivo y elegir los widgets de su pantalla | Cuenta en la nube en la oficial; no consta vía en el código | **Ausente.** El nombre se lee y se enseña; no se renombra en la cuenta ni se eligen icono o widgets de la oficial. La gráfica propia del plano es otra fila | Renombrar solo con vía constatada; el nombre en la casa propia de House Control no debe fingir que renombra en 4HEAT |
 | Eliminar dispositivo | Borrar un módulo configurado de la cuenta | Cuenta en la nube en la oficial | **Ausente.** Desconectar la marca borra credenciales y sesión de este dispositivo, no el módulo de la cuenta; ninguna baja de dispositivo en el puente | No prometerlo sin vía y confirmación; se hace en la oficial |
@@ -1998,7 +2195,7 @@ Assistant para nada de esto.
   encender/apagar con confirmación explícita y temperatura principal
   en la sección Caldera. Todo sin verificar con cuenta ni caldera
   reales y sin el archivo del cliente en el árbol entregado.
-- **Parcial (13):** cuenta (entrar sí, crear/recuperar no), encontrar
+- **Parcial (14):** cuenta (entrar sí, crear/recuperar no), encontrar
   módulo ya configurado (ID/PIN opcional, listado automático sin
   verificar), listado de dispositivos, estado y errores, consigna
   (solo con rango declarado), potencia (solo con rango o niveles
@@ -2006,18 +2203,20 @@ Assistant para nada de esto.
   técnicas, pantalla de información, info de producto/firmware/Wi-Fi,
   ajustes de la app oficial, capacidades nuevas o filemap desconocido
   (aviso de capacidades extra y aviso sin filemap hechos en local en esta tanda, pendientes de integrar) y elemento
-  gráfico de caldera en el plano (gráfica no verificable en el árbol).
+  gráfico de caldera en el plano (gráfica no verificable en el árbol) y
+  notificaciones (aviso de alarma en la fila del listado en local;
+  push/correo de TiEmme sin vía constatada).
 - **Cliente sin interfaz (0):** lo que el cliente sabe hacer y no se
   ve no consta en el árbol entregado, porque su archivo no viene en la
   copia; no se cuenta como cliente sin interfaz lo que no se ha podido
   leer.
-- **Ausente (12):** añadir un módulo nuevo, desbloquear tras bloqueo,
+- **Ausente (11):** añadir un módulo nuevo, desbloquear tras bloqueo,
   menú completo de la placa, Chrono, 24Heating, gráficos e historial,
-  notificaciones, compartir la gestión, renombrar/icono/complementos,
+  compartir la gestión, renombrar/icono/complementos,
   eliminar dispositivo, asistencia remota y soporte y clima exterior/coordenadas.
 - **No consta (2):** consumo y nivel de pellet y modo/combustible
   multifuel.
-  3 + 13 + 0 + 12 + 2 + 1 fuera de alcance (Alexa/Google) = 31 filas contadas mecánicamente.
+  3 + 14 + 0 + 11 + 2 + 1 fuera de alcance (Alexa/Google) = 31 filas contadas mecánicamente.
 
 ### Siguiente paso de mayor valor en 4HEAT
 
@@ -2030,10 +2229,11 @@ una cuenta y una caldera reales, comprobando el listado automático sin
 ID/PIN desde `api/User/Info`, qué papeles, unidades, escalas y rangos
 emite un filemap real de aire y otro hydro, qué trae `realTime`
 además de `Values` (fecha o conexión propias, si las hay) y la
-gráfica `boiler.js` del plano. El siguiente cierre sin inventar
-payload es enseñar la alarma detectada en el sondeo sin abrir la
-caldera; después, Chrono/24Heating y gráficos, solo con el formato
-del filemap y de las series constatados con cuenta real. De fondo
+gráfica `boiler.js` del plano. La alarma en la fila del listado ya
+está cerrada en local (tanda sobre `e9c83bc`); el siguiente cierre sin
+inventar payload exige cuenta real para constatar formatos:
+Chrono/24Heating y gráficos, solo con el formato del filemap y de
+las series constatados así. De fondo
 quedan el desbloqueo, la asistencia remota y el menú de placa, sin
 vía constatada y con confirmación expresa si algún día la hay.
 
