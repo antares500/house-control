@@ -1159,4 +1159,66 @@ final class SmartThingsTests: XCTestCase {
         let vacio = try await provider.discoverDevices()
         XCTAssertTrue(vacio.isEmpty)
     }
+
+    /// Componente con id vacío o repetido en una regleta: no es otra
+    /// salida. Antes contaban como canales y tocar el canal 2
+    /// escribía en la salida 1; el repetido fusiona sus capacidades.
+    func testComponenteVacioODuplicadoNoDesplazaCanales() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = ["{\"items\":[]}"]
+        transporte.respuestas["GET /v1/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"regleta-1","label":"Regleta",
+               "components":[
+                 {"id":"main","capabilities":[{"id":"switch"}]},
+                 {"id":"","capabilities":[{"id":"switch"}]},
+                 {"id":"main","capabilities":[
+                   {"id":"switch"},{"id":"powerMeter"}]},
+                 {"id":"outlet2","capabilities":[{"id":"switch"}]}
+               ]}
+            ]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/regleta-1/status"] = [
+            """
+            {"components":{
+              "main":{"switch":{"switch":{"value":"on"}},
+                      "powerMeter":{"power":{"value":12,"unit":"W"}}},
+              "outlet2":{"switch":{"switch":{"value":"off"}}}
+            }}
+            """
+        ]
+        transporte.respuestas["POST /v1/devices/regleta-1/commands"] = [
+            "{\"results\":[{\"status\":\"COMPLETED\"}]}"
+        ]
+        let provider = proveedor(
+            transporte: transporte, sesion: sesion(expiraEn: 3600))
+        let devices = try await provider.discoverDevices()
+        let regleta = try XCTUnwrap(devices.first { $0.id == "regleta-1" })
+        let canales = regleta.capabilities.compactMap { capacidad -> Int? in
+            if case .power(_, let canal, _) = capacidad { return canal }
+            return nil
+        }
+        XCTAssertEqual(canales, [1, 2])
+        // La capacidad del componente repetido no se pierde.
+        XCTAssertTrue(regleta.capabilities.contains {
+            if case .energy = $0 { return true }
+            return false
+        })
+        // El canal 2 escribe en su componente, no en la salida 1.
+        try await provider.perform(
+            .setPower(channel: 2, isOn: true), on: "regleta-1")
+        XCTAssertTrue(transporte.cuerpos.contains {
+            $0.contains("\"component\":\"outlet2\"")
+                || $0.contains("\"component\": \"outlet2\"")
+        })
+        // Y no hay un canal 3 fantasma que tocar.
+        do {
+            try await provider.perform(
+                .setPower(channel: 3, isOn: true), on: "regleta-1")
+            XCTFail("debía lanzar accionNoDisponible sin canal 3")
+        } catch SmartThingsError.accionNoDisponible {
+        }
+    }
 }

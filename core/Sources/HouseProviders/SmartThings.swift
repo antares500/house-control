@@ -599,13 +599,22 @@ public actor SmartThingsProvider: DeviceProvider {
             }
         }
         for component in array(fields["components"]) ?? [] {
+            // Un componente sin id (o solo espacios) no es una salida:
+            // contarlo como tal desplazaba los canales de una regleta
+            // y el canal 2 escribía en la salida 1. Y el mismo id
+            // repetido es el mismo componente, no otra salida: se
+            // fusionan sus capacidades declaradas en una sola entrada.
             guard case .object(let comp) = component,
-                  let compID = comp["id"]?.stringValue else { continue }
+                  let compID = comp["id"]?.stringValue,
+                  !compID.trimmingCharacters(in: .whitespaces).isEmpty
+            else { continue }
             var capabilities: [String] = []
             var versiones: [String: Int] = [:]
             for capability in array(comp["capabilities"]) ?? [] {
                 if case .object(let cap) = capability,
-                   let capID = cap["id"]?.stringValue {
+                   let capID = cap["id"]?.stringValue,
+                   !capID.trimmingCharacters(in: .whitespaces).isEmpty,
+                   !capabilities.contains(capID) {
                     capabilities.append(capID)
                     versiones[capID] = cap["version"]?.numberValue
                         .map(Int.init) ?? 1
@@ -616,9 +625,20 @@ public actor SmartThingsProvider: DeviceProvider {
                case .object(let category) = first {
                 device.category = category["name"]?.stringValue
             }
-            device.components.append(SmartThingsComponent(
-                id: compID, capabilities: capabilities,
-                versiones: versiones))
+            if let indice = device.components.firstIndex(
+                where: { $0.id == compID }) {
+                for capID in capabilities
+                where !device.components[indice].capabilities
+                    .contains(capID) {
+                    device.components[indice].capabilities.append(capID)
+                    device.components[indice].versiones[capID] =
+                        versiones[capID]
+                }
+            } else {
+                device.components.append(SmartThingsComponent(
+                    id: compID, capabilities: capabilities,
+                    versiones: versiones))
+            }
         }
         if device.components.isEmpty {
             device.components = [SmartThingsComponent(id: "main", capabilities: [])]
