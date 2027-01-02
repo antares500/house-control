@@ -22,6 +22,7 @@
   "Cleaning zone when the map was requested": "Zona en limpieza al pedir el mapa",
   "Unsegmented floor": "Suelo sin segmentar",
   "Unclassified floor": "Suelo sin clasificar",
+  "Map parts this version cannot show yet (types {types})": "Partes del mapa que esta versión aún no sabe enseñar (tipos {types})",
   "{name} · {area} m² on the map": "{name} · {area} m² en el mapa",
   "{n} boilers": {
     "one": "{n} caldera",

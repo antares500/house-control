@@ -147,13 +147,13 @@
 | 1 | Ring | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: eventos activos de cámara/timbre dentro de la app; sirena tipada ya en código; grabación de cada evento del historial y auditoría de datos falsos integradas en `a383842`; cierre local 2027-01-01 sobre `e9c83bc`: detección avanzada de movimiento y «detectar solo personas» si la cuenta los declara; cierre local datos 2027-01-01: historial de hoy de cámara/timbre como instantes en datos-en-su-sitio y actual de cámara solo declarado; cierre local datos 2027-01-02: batería declarada sin valor válido como «sin dato» (no desaparece) y batería junto al actual de cámara en su sitio; cierre local datos 2027-01-02 (0217, sobre `77909d4`): señal wifi, luz y sirena declaradas sin valor válido también «sin dato» con título legible, sin fingir apagado; pendiente integrar, compilar y cuenta real |
 | 2 | Xiaomi | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: medición completa del enchufe (potencia, consumo acumulado, tensión, corriente); modos MIoT enumerados ya en código; cierre local datos 2027-01-01: enchufe completo etiquetado en su sitio y batería de puerta (porcentual o enumerada declarada) junto al actual; cierre local datos 2027-01-02: historial de tensión/corriente del enchufe por estadísticas, eventos de presencia desde muestras reportadas si la especificación declara `notify`, refresco parcial/fallido sin valor anterior como actual y enchufe completo de verdad en su sitio (tensión/corriente y consumos no se perdían); pendiente compilar y cuenta real |
 | 3 | Aqara | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: sensores de puerta/presencia y seguridad legibles; color Hue/Saturation ya en código; actuales sin datos falsos integrados en `46c7273` e historial ausente sin vía constatada; firmware en Datos y privacidad de cámara sin dato visible en local sobre `e9c83bce`; cierre local datos 2027-01-01: medidas declaradas de solo lectura con unidad (presión, humedad «%RH») y batería en el actual en su sitio, historial sigue ausente sin vía constatada; cierre local datos 2027-01-02: enchufe Aqara completo en su sitio (tensión/corriente, consumos y batería junto al actual) y batería sola enseñable sin otra medida; cierre local datos 2027-01-02 (0217, sobre `77909d4`): humedad/batería con unidad distinta de % (p. ej. «%RH») junto a las medidas del termómetro sin convertir ni duplicar, y temperatura sin unidad declarada ya no se enseña con «°C» inventado en iOS/Mac; historial sigue ausente sin vía constatada; pendiente compilar, identidad y cuenta real |
-| 4 | Roborock | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: mapa en solo lectura en la hoja del aspirador; paredes virtuales y zonas prohibidas en solo lectura en local sobre `e9c83bc`; pendiente integrar, compilar y cuenta/robot reales |
+| 4 | Roborock | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: mapa en solo lectura en la hoja del aspirador; paredes virtuales y zonas prohibidas en solo lectura en local sobre `e9c83bc`; cierre local datos 0217 sobre `77909d4`: bloques del mapa no interpretados anunciados por tipo en la leyenda, sin inventar qué son; pendiente integrar, compilar y cuenta/robot reales |
 | 5 | Philips Hue | Sección completa abajo, reverificada contra `256a9f8` el 2027-01-01: arquetipo «plug» → enchufe del plano, del editor y de la hoja, y estado actual real de enchufe/sensor, integrados en `64e778e`: movimiento, luz ambiental en lux y batería solo si el bridge los da por válidos, con fecha del último informe cuando la trae, sin historial (el bridge no lo expone); pasada local sobre `e9c83bc`: sensor de contacto Secure en solo lectura (abierto/cerrado con fecha y batería, fuera del selector de termómetro); pendiente integrar y bridge real; sin cuenta Hue, excepción local anotada, decisión cuenta/nube de Andres pendiente |
 | 6 | Tapo | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: extras declarados no mapeados siempre visibles en solo lectura con aviso; detección/privacidad/PTZ ya en código; casas/habitaciones por URL NBU opcional en local sobre `e9c83bc`; pendiente integrar, compilar y cuenta real |
 | 7 | Tuya | Sección completa abajo, reverificada contra `e9c83bc` el 2027-01-01: cuenta atrás, grabación/patrulla, «al volver la corriente» (`relay_status`, integrado en `810f888`), giro/LED de cámara y energía/histórico solo con unidad declarada ya en la cabeza; cierre local: detección de sonido y sensibilidades de movimiento/sonido de cámara legibles y con confirmación, solo sobre puntos declarados; pendiente integrar, compilar y cuenta real |
 | 8 | SmartThings | Sección completa abajo, verificada contra `be08bd9` e integrada el 2027-01-01: directo de cámara `videoStream` en iOS y Mac; persiana `windowShadeLevel` ya en código; cierre local sobre `e9c83bc`: pantalla de historial (energía por periodo y eventos de cámara, «sin dato» sin serie) e instantánea de cámara desde `imageCapture` declarada; cierre local datos 2027-01-02: sensores de seguridad y movimiento de cámara legibles, solo atributo principal y sin «no» fingido ante valores no oficiales; pendiente integrar, compilar, identidad/plan y cuenta real |
-| 9 | Ariston NET | Sección completa abajo (27 funciones), verificada contra `be08bd9` e integrada el 2027-01-01: impulsión, reducida y exterior enseñadas y títulos legibles; cierre local sobre `e9c83bc`: encendido de planta GALEVO como modo `PlantMode` con confirmación y vuelta al modo anterior en sesión, y consigna de zona escrita en el item que se enseña; pendiente integrar, compilar y cuenta real |
-| 10 | 4HEAT | Sección completa abajo; actuales reales con fecha de lectura, unidades solo declaradas, código de alarma conservado, «en línea» ya no fingido sin dato e historial declarado ausente sin gráfico inventado, integrados en `fd57b11`; cierre local sobre `e9c83bc`: alarma afirmativa visible en la fila del listado (iOS y Mac) con su código tal cual, resumen de fila por el perfil caldera y asignación `sinMapaConfirmado` restaurada; Chrono/24Heating/gráficos siguen sin formato constatado; pendiente integrar, compilar y cuenta/caldera reales |
+| 9 | Ariston NET | Sección completa abajo (27 funciones), verificada contra `be08bd9` e integrada el 2027-01-01: impulsión, reducida y exterior enseñadas y títulos legibles; cierre local sobre `e9c83bc`: encendido de planta GALEVO como modo `PlantMode` con confirmación y vuelta al modo anterior en sesión, y consigna de zona escrita en el item que se enseña; cierre local datos 0217 sobre `77909d4`: modo BSB/VELIS desconocido o sin termostato y campos conocidos no legibles ya no se pierden excluidos de las extra; pendiente integrar, compilar y cuenta real |
+| 10 | 4HEAT | Sección completa abajo; actuales reales con fecha de lectura, unidades solo declaradas, código de alarma conservado, «en línea» ya no fingido sin dato e historial declarado ausente sin gráfico inventado, integrados en `fd57b11`; cierre local sobre `e9c83bc`: alarma afirmativa visible en la fila del listado (iOS y Mac) con su código tal cual, resumen de fila por el perfil caldera y asignación `sinMapaConfirmado` restaurada; Chrono/24Heating/gráficos siguen sin formato constatado; cierre local datos 0217 sobre `77909d4`: segunda alarma/estado declarado (o sin valor) ya no se descarta, queda en «Más controles»; pendiente integrar, compilar y cuenta/caldera reales |
 
 ---
 
@@ -789,6 +789,20 @@ limpiando al pedir el mapa (bloque 6, ya leída y tirada por no ser
 restricción) se pinta en solo lectura con esa etiqueta, sin afirmar
 que siga limpiándola. Crear una zona sigue ausente: sin payload
 constatado no se inventa. Sin robot real: sin verificar.
+
+Tanda local de datos 0217 (2027-01-02, sobre la cabeza `77909d4`,
+sin push): los bloques «rr» que el mapa trae y esta versión no
+interpreta (camino, obstáculos, alfombras…; el `default` de
+`analizar` los descartaba en silencio) quedan contados por tipo
+(`bloquesNoLeidos` en `RoborockMapa.swift`), viajan al panel como
+`unreadBlocks` y la leyenda de la hoja los anuncia tal cual
+(«Partes del mapa que esta versión aún no sabe enseñar (tipos …)»,
+con cuántos hay de cada tipo), sin inventar qué son ni pintar una
+ruta que no consta probada. El modo «solo fregona / personalizado /
+inteligente» y las claves extra de `get_status` siguen siendo el
+siguiente cierre de estado: sus archivos (`RoborockProtocol.swift`,
+`RoborockService.swift`) no vienen en el árbol local y no se tocan
+a ciegas. Sin robot real: sin verificar.
 
 Hecho de partida que condiciona toda la tabla: Roborock **no es un proveedor
 de `HouseProviders`** como Ring/Xiaomi/Aqara; es un servicio del panel
@@ -1887,6 +1901,22 @@ como extra sin interpretar en vez de inventar un termostato o
 tirarlos. Programación y consumo siguen sin payload constatado: no
 se tocan. Sin cuenta real: sin verificar.
 
+Tanda local de datos 0217 (2027-01-02, sobre la cabeza `77909d4`,
+sin push): el mismo hueco que 0202 cerró en GALEVO quedaba en
+BSB/VELIS. Un código de modo de zona BSB o de termo VELIS que esta
+versión no conoce (o leído sin termostato que lo enseñe en BSB) ya
+no se pierde: queda como capacidad extra en solo lectura con el
+código tal cual, sin traducirlo a un modo inventado. Y la lista de
+exclusión de las capacidades extra ya solo excluye lo enseñado de
+verdad en BSB/VELIS: un campo conocido sin el termostato que lo
+enseñaría (reducida/modo de ACS BSB sin consigna) o con un valor
+que no se sabe leer (llama/bomba que no son sí/no, eco/boost/
+antilegionela/duchas/modo/actual/consigna no legibles) entra como
+extra sin interpretar en vez de desaparecer excluido. Sin pedir
+nada nuevo a la nube (sin gastar peticiones contra el bloqueo
+429); programación y consumo siguen sin payload constatado. Sin
+cuenta real: sin verificar.
+
 Hecho de partida que condiciona toda la tabla: Ariston no publica una API
 oficial para terceros que conste en las fuentes revisadas. La vía del código
 es la nube de la propia app (`https://www.ariston-net.remotethermo.com/api/v2/`,
@@ -2216,6 +2246,22 @@ cuándo se leyó. Prueba añadida en `FamiliasTests`
 (`testCalderaMedidaSinValorYFechaLectura`), sin compilar aquí.
 Chrono/24Heating, gráficos y desbloqueo siguen sin vía constatada:
 no se fingen. Sin caldera real: sin verificar.
+
+Tanda local de datos 0217 (2027-01-02, sobre la cabeza `77909d4`,
+sin push), en la familia caldera propia: una segunda alarma o
+estado declarado (enumerado, texto o código numérico) ya no se
+descarta en silencio en el perfil unificado (`Familias.swift`):
+la primera manda en la sección Caldera y la segunda queda en
+«Más controles» en solo lectura con su código tal cual, como ya
+pasaba con la segunda consigna y la segunda potencia. Una alarma
+o estado declarado sin valor tampoco desaparece ni pisa al que sí
+trae dato: queda en genéricos y la vista lo enseña «sin dato»
+(el selector genérico sin valor ya no sale en blanco en iOS y
+Mac). Una alarma escribible sigue en genéricos por si fuera el
+desbloqueo, sin convertirla en dato. Prueba añadida en
+`FamiliasTests` (`testCalderaSegundaAlarmaYEstadoNoSePierden`),
+sin compilar aquí. Chrono/24Heating, gráficos y desbloqueo siguen
+sin vía constatada: no se fingen. Sin caldera real: sin verificar.
 
 Hecho de partida que condiciona toda la tabla: 4HEAT no es una marca de
 calderas ni un termostato. Es el módulo Wi-Fi y la app de TiEmme

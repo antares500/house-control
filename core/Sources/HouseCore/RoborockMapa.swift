@@ -105,10 +105,17 @@ public struct RoborockMapa: Equatable {
     /// Estancias segmentadas, ordenadas por identificador. Vacío si el mapa no está
     /// segmentado: entonces no hay estancias que importar y no se inventa ninguna.
     public var segmentos: [Segmento]
+    /// Bloques «rr» que el mapa trae y esta versión aún no sabe
+    /// interpretar (camino, obstáculos, alfombras…), contados por
+    /// tipo de bloque. Se conservan para anunciarlos en solo
+    /// lectura en vez de descartarlos en silencio: su significado
+    /// no se inventa, pero que el mapa trae algo más sí consta.
+    public var bloquesNoLeidos: [Int: Int]
 
     public init(ancho: Int, alto: Int, izquierda: Int, arriba: Int, rejilla: [UInt8],
                 base: Punto? = nil, robot: Punto? = nil, zonas: [Zona] = [],
-                segmentos: [Segmento] = []) {
+                segmentos: [Segmento] = [],
+                bloquesNoLeidos: [Int: Int] = [:]) {
         self.ancho = ancho
         self.alto = alto
         self.izquierda = izquierda
@@ -118,6 +125,7 @@ public struct RoborockMapa: Equatable {
         self.robot = robot
         self.zonas = zonas
         self.segmentos = segmentos
+        self.bloquesNoLeidos = bloquesNoLeidos
     }
 
     /// Metros al milímetro, para que 7 celdas sean 0,35 y no 0,35000000000000003.
@@ -249,6 +257,7 @@ public struct RoborockMapa: Equatable {
         var rejilla: [UInt8] = []
         var base: Punto?, robot: Punto?
         var zonas: [Zona] = []
+        var bloquesNoLeidos: [Int: Int] = [:]
 
         while pos + 8 <= bytes.count {
             let tipo = u16(pos)
@@ -295,14 +304,20 @@ public struct RoborockMapa: Equatable {
                     ]))
                 }
             default:
-                break // camino, obstáculos, alfombras…: no hacen falta para la planta
+                // Camino, obstáculos, alfombras…: no se interpretan
+                // (su formato no consta probado aquí), pero tampoco
+                // se descartan en silencio: quedan contados por tipo
+                // para anunciarlos en la hoja como partes del mapa
+                // que esta versión aún no sabe enseñar.
+                bloquesNoLeidos[tipo, default: 0] += 1
             }
             pos += cabecera + longitud
         }
         guard !rejilla.isEmpty else { throw ErrorMapa.sinImagen }
         return RoborockMapa(ancho: ancho, alto: alto, izquierda: izquierda, arriba: arriba,
                             rejilla: rejilla, base: base, robot: robot, zonas: zonas,
-                            segmentos: segmentos(rejilla: rejilla, ancho: ancho, alto: alto))
+                            segmentos: segmentos(rejilla: rejilla, ancho: ancho, alto: alto),
+                            bloquesNoLeidos: bloquesNoLeidos)
     }
 
     /// La rejilla reducida para enseñarla en la hoja del aspirador (solo lectura):
@@ -337,6 +352,9 @@ public struct RoborockMapa: Equatable {
     /// falso. Cada segmento lleva además su superficie de suelo segmentado en
     /// metros cuadrados (`areas`, por id de segmento): es el suelo que el
     /// robot ha segmentado, no la superficie real de la estancia.
+    /// Y `unreadBlocks`, si el mapa traía bloques que esta versión
+    /// no interpreta, con cuántos hay de cada tipo: se anuncian en
+    /// la leyenda sin inventar qué son.
     public func paraPanel(maxLado: Int = 160) -> [String: Any] {
         let alfabeto = Array("0123456789abcdefghijklmnopqrstu")
         let factor = max(1, Int(ceil(Double(max(ancho, alto)) / Double(max(1, maxLado)))))
@@ -426,6 +444,12 @@ public struct RoborockMapa: Equatable {
         ]
         if !superficiesSuelo.isEmpty {
             panel["floorAreas"] = superficiesSuelo
+        }
+        if !bloquesNoLeidos.isEmpty {
+            panel["unreadBlocks"] = Dictionary(
+                uniqueKeysWithValues: bloquesNoLeidos.map {
+                    (String($0.key), $0.value)
+                })
         }
         if let robot { panel["robot"] = enRejilla(robot) }
         if let base { panel["dock"] = enRejilla(base) }

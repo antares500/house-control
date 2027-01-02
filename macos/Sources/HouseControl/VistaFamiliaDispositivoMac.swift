@@ -2358,6 +2358,9 @@ struct VistaFamiliaDispositivoMac: View {
                                                    value: $0),
                                       sensible: esSensible(codigo))
                             })) {
+                            if valor == nil {
+                                Text(verbatim: "sin dato").tag("")
+                            }
                             ForEach(valores, id: \.self) {
                                 Text(verbatim: etiquetaValorGenerico(
                                     codigo: codigo, valor: $0)).tag($0)

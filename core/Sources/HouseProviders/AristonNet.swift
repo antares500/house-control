@@ -905,9 +905,19 @@ public actor AristonNetProvider: DeviceProvider {
     private static func bsbDevices(_ plant: AristonPlant) -> [ProviderDevice] {
         let data = plant.estado
         var capabilities: [Capability] = []
+        // Solo se excluye de las capacidades extra lo que de verdad
+        // se enseña arriba: un campo conocido que llega sin el
+        // termostato que lo enseñaría (o con un valor que no se
+        // sabe leer) quedaba excluido igual y se perdía en silencio.
+        var yaEnsenados: Set<String> = ["zones"]
         let dhwComfort = data["dhwComfTemp"]?.objeto
         if dhwComfort != nil || data["dhwTemp"] != nil {
+            if dhwComfort != nil { yaEnsenados.insert("dhwComfTemp") }
+            if data["dhwTemp"]?.numero != nil {
+                yaEnsenados.insert("dhwTemp")
+            }
             let modeValue = data["dhwMode"]?.objeto?["value"]?.numero.map { Int($0) }
+            if modeValue != nil { yaEnsenados.insert("dhwMode") }
             capabilities.append(.thermostat(
                 currentTemperature: data["dhwTemp"]?.numero,
                 targetTemperature: dhwComfort?["value"]?.numero,
@@ -918,6 +928,7 @@ public actor AristonNetProvider: DeviceProvider {
             // Reducida de ACS: ya venía en el estado (se conserva al
             // escribir la consigna) y se descartaba. Solo lectura.
             if let reduced = data["dhwReduTemp"]?.objeto?["value"]?.numero {
+                yaEnsenados.insert("dhwReduTemp")
                 capabilities.append(.genericNumber(
                     code: "dhwReduTemp", value: reduced, range: nil,
                     unit: "°C", writable: false
@@ -925,17 +936,17 @@ public actor AristonNetProvider: DeviceProvider {
             }
         }
         if let outside = data["outTemp"]?.numero {
+            yaEnsenados.insert("outTemp")
             capabilities.append(.temperature(code: "outTemp", value: outside, unit: "°C"))
         }
         for code in ["flame", "hpOn"] {
             if let value = data[code]?.booleano {
+                yaEnsenados.insert(code)
                 capabilities.append(.genericBool(code: code, value: value, writable: false))
             }
         }
-        capabilities += Self.capacidadesExtra(data, yaEnsenados: [
-            "dhwComfTemp", "dhwTemp", "dhwMode", "dhwReduTemp",
-            "outTemp", "flame", "hpOn", "zones",
-        ])
+        capabilities += Self.capacidadesExtra(
+            data, yaEnsenados: yaEnsenados)
         var titulos: [String: JSONValue] = [:]
         if dhwComfort != nil || data["dhwTemp"] != nil {
             titulos["temperaturaActualTitulo"] =
@@ -953,9 +964,9 @@ public actor AristonNetProvider: DeviceProvider {
             guard let zone = Int(key), let zoneData = zones[key]?.objeto else { continue }
             let comfort = zoneData["chComfTemp"]?.objeto
             var zoneCapabilities: [Capability] = []
+            let modeValue = zoneData["mode"]?.objeto?["value"]?.numero.map { Int($0) }
+                ?? zoneData["mode"]?.numero.map { Int($0) }
             if comfort != nil || zoneData["roomTemp"] != nil {
-                let modeValue = zoneData["mode"]?.objeto?["value"]?.numero.map { Int($0) }
-                    ?? zoneData["mode"]?.numero.map { Int($0) }
                 zoneCapabilities.append(.thermostat(
                     currentTemperature: zoneData["roomTemp"]?.numero,
                     targetTemperature: comfort?["value"]?.numero,
@@ -966,6 +977,21 @@ public actor AristonNetProvider: DeviceProvider {
                     availableModes: Self.bsbZoneModes.map(\.nombre)
                 ))
             }
+            // Código de modo de zona que esta versión no conoce (o
+            // modo leído sin termostato que lo enseñe): se conserva
+            // tal cual como extra, sin traducirlo a un modo
+            // inventado. Era el mismo hueco que GALEVO ya cerró y
+            // en BSB el código se perdía excluido de las extra.
+            if let modeValue,
+               (comfort == nil && zoneData["roomTemp"] == nil)
+                   || !Self.bsbZoneModes.contains(where: {
+                       $0.codigo == modeValue
+                   }) {
+                zoneCapabilities.append(.unknown(
+                    code: "mode",
+                    type: "código de modo leído sin interpretar",
+                    value: .number(Double(modeValue))))
+            }
             // Reducida de la zona: ya venía en el estado y se
             // descartaba. Solo lectura, sin rango inventado.
             if let reduced = zoneData["chRedTemp"]?.objeto?["value"]?.numero {
@@ -974,10 +1000,17 @@ public actor AristonNetProvider: DeviceProvider {
                     unit: "°C", writable: false
                 ))
             }
+            var zonaYaEnsenados: Set<String> = []
+            if comfort != nil { zonaYaEnsenados.insert("chComfTemp") }
+            if zoneData["roomTemp"]?.numero != nil {
+                zonaYaEnsenados.insert("roomTemp")
+            }
+            if modeValue != nil { zonaYaEnsenados.insert("mode") }
+            if zoneData["chRedTemp"]?.objeto?["value"]?.numero != nil {
+                zonaYaEnsenados.insert("chRedTemp")
+            }
             zoneCapabilities += Self.capacidadesExtra(
-                zoneData, yaEnsenados: [
-                    "chComfTemp", "roomTemp", "mode", "chRedTemp",
-                ])
+                zoneData, yaEnsenados: zonaYaEnsenados)
             devices.append(ProviderDevice(
                 provider: .aristonNet,
                 id: "\(plant.gw)#zona-\(zone)",
@@ -1009,9 +1042,10 @@ public actor AristonNetProvider: DeviceProvider {
         // Y sin estado leído no se inventa el termostato: si la
         // nube no devolvió ni temperatura ni consigna ni modo, no
         // hay nada que enseñar ni que ajustar.
-        if data[kind.campoActual] != nil
+        let hayTermostato = data[kind.campoActual] != nil
             || data[kind.campoModo] != nil
-            || kind.campoConsigna.map({ data[$0] != nil }) == true {
+            || kind.campoConsigna.map({ data[$0] != nil }) == true
+        if hayTermostato {
             capabilities.append(.thermostat(
                 currentTemperature: data[kind.campoActual]?.numero,
                 targetTemperature:
@@ -1022,6 +1056,17 @@ public actor AristonNetProvider: DeviceProvider {
                 },
                 availableModes: kind.modos.map(\.nombre)
             ))
+        }
+        // Código de modo que esta subfamilia no conoce: el
+        // termostato saldría sin modo y el número se perdería
+        // excluido de las extra. Queda como capacidad extra tal
+        // cual, sin traducirlo a un modo inventado.
+        if let modeCode,
+           !kind.modos.contains(where: { $0.codigo == modeCode }) {
+            capabilities.append(.unknown(
+                code: kind.campoModo,
+                type: "código de modo leído sin interpretar",
+                value: .number(Double(modeCode))))
         }
         // Reducida (Nuos Split): ya venía en el estado (se conserva
         // al escribir la consigna) y se descartaba. Solo lectura.
@@ -1041,13 +1086,30 @@ public actor AristonNetProvider: DeviceProvider {
         if let showers = data["avShw"]?.numero {
             capabilities.append(.sensor(code: "avShw", value: showers, unit: "duchas"))
         }
-        var yaEnsenados: Set<String> = [
-            "on", kind.campoModo, kind.campoActual, "reducedTemp",
-            "eco", "boostOn", "antiLeg", "avShw",
-        ]
-        if let consigna = kind.campoConsigna {
-            yaEnsenados.insert(consigna)
+        // Solo se excluye de las extra lo enseñado de verdad: un
+        // campo conocido con un valor que no se sabe leer (eco que
+        // no es sí/no, duchas que no son número…) quedaba excluido
+        // igual y se perdía en silencio.
+        var yaEnsenados: Set<String> = []
+        if modeCode != nil { yaEnsenados.insert(kind.campoModo) }
+        if data["on"]?.booleano != nil { yaEnsenados.insert("on") }
+        if hayTermostato {
+            if data[kind.campoActual]?.numero != nil {
+                yaEnsenados.insert(kind.campoActual)
+            }
+            if let consigna = kind.campoConsigna,
+               data[consigna]?.numero != nil {
+                yaEnsenados.insert(consigna)
+            }
         }
+        if data["reducedTemp"]?.numero != nil {
+            yaEnsenados.insert("reducedTemp")
+        }
+        for code in ["eco", "boostOn", "antiLeg"]
+        where data[code]?.booleano != nil {
+            yaEnsenados.insert(code)
+        }
+        if data["avShw"]?.numero != nil { yaEnsenados.insert("avShw") }
         capabilities += Self.capacidadesExtra(
             data, yaEnsenados: yaEnsenados)
         return [baseDevice(

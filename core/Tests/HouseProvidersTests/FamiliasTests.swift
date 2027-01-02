@@ -762,6 +762,30 @@ extension FamiliasTests {
 }
 
 extension FamiliasTests {
+    /// Caldera 4HEAT: una segunda alarma o estado declarado (texto,
+    /// enumerado o código numérico) no se descarta en silencio: la
+    /// primera manda en la sección Caldera y la segunda queda en
+    /// «Más controles» en solo lectura; y una declarada sin valor
+    /// tampoco desaparece ni pisa a la que sí trae dato.
+    func testCalderaSegundaAlarmaYEstadoNoSePierden() {
+        let perfil = dispositivo(.fourHeat, capacidades: [
+            .genericText(code: "alarm", value: "E1", writable: false),
+            .genericNumber(code: "alarm", value: 7, range: nil,
+                           unit: nil, writable: false),
+            .genericEnum(code: "state", value: "en marcha",
+                         values: ["en marcha", "bloqueo"],
+                         writable: false),
+            .genericText(code: "state", value: nil, writable: false),
+            .genericNumber(code: "state", value: nil, range: nil,
+                           unit: nil, writable: false),
+        ]).perfil
+        XCTAssertEqual(perfil.caldera?.alarmaTexto, "E1")
+        XCTAssertEqual(perfil.caldera?.estado, "en marcha")
+        XCTAssertEqual(perfil.genericos.count, 3)
+    }
+}
+
+extension FamiliasTests {
     /// Narrativa de cámara sin marca: detecciones legibles sin
     /// repetir ni enseñar códigos crudos, intercomunicación y
     /// giro solo si se declaran, recorrido PTZ con el zoom sin

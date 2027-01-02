@@ -161,6 +161,7 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
     const key = JSON.stringify(map.rows) + JSON.stringify(map.zones || [])
       + JSON.stringify(map.robot || null) + JSON.stringify(map.dock || null)
       + JSON.stringify(map.areas || {}) + JSON.stringify(map.floorAreas || {})
+      + JSON.stringify(map.unreadBlocks || {})
       + JSON.stringify(feats.rooms);
     if (key === mapKey) return;
     mapKey = key;
@@ -263,8 +264,19 @@ export function vacuumSheet({ store, id, head, clip, toast }) {
         ? t('{name} · {area} m² segmented', { name, area: formatNumber(area, area < 10 ? 1 : 0) })
         : name;
     };
+    // Bloques del mapa que esta versión aún no sabe interpretar
+    // (camino, obstáculos, alfombras…): se anuncian con su tipo tal
+    // cual, sin inventar qué son, en vez de fingir que el mapa no
+    // traía nada más.
+    const unread = Object.entries(map.unreadBlocks || {})
+      .filter(([, n]) => typeof n === 'number' && n > 0)
+      .sort(([a], [b]) => Number(a) - Number(b))
+      .map(([type, n]) => (n > 1 ? `${type} (×${n})` : type));
     mapLegend.replaceChildren(
       ...seen.map((ch) => legendItem(colorOf(ch), roomLabel(ch))),
+      ...(unread.length ? [legendItem('#9aa3b5',
+        t('Map parts this version cannot show yet (types {types})',
+          { types: unread.join(', ') }))] : []),
       ...zoneTypes.map((type) => legendItem(ZONE_STYLES[type].color, ZONE_STYLES[type].label)),
       ...(hasRobot ? [legendItem('#ffffff', t('Robot when the map was requested'))] : []),
       ...(hasDock ? [legendItem('#111827', t('Charging dock'))] : []),

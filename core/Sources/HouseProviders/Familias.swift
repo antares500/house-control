@@ -780,26 +780,50 @@ public struct PerfilDispositivo: Equatable, Sendable {
             case .genericEnum(let codigo, let valor, _, let escribible)
                 where familiaDispositivo == .caldera && !escribible
                     && esCodigoAlarma(codigo):
-                if alarmaTextoCaldera == nil {
+                if alarmaTextoCaldera == nil, let valor {
                     alarmaTextoCaldera = valor
+                } else {
+                    // Segunda alarma/estado declarado: la primera
+                    // manda en la sección Caldera y esta no se
+                    // descarta, queda en «Más controles» en solo
+                    // lectura con su código tal cual.
+                    genericos.append(capacidad)
                 }
             case .genericText(let codigo, let valor, let escribible)
                 where familiaDispositivo == .caldera && !escribible
                     && esCodigoAlarma(codigo):
-                if alarmaTextoCaldera == nil {
+                if alarmaTextoCaldera == nil, let valor {
                     alarmaTextoCaldera = valor
+                } else {
+                    // Segunda alarma/estado declarado: la primera
+                    // manda en la sección Caldera y esta no se
+                    // descarta, queda en «Más controles» en solo
+                    // lectura con su código tal cual.
+                    genericos.append(capacidad)
                 }
             case .genericEnum(let codigo, let valor, _, let escribible)
                 where familiaDispositivo == .caldera && !escribible
                     && esCodigoEstado(codigo):
-                if estadoCalderaTexto == nil {
+                if estadoCalderaTexto == nil, let valor {
                     estadoCalderaTexto = valor
+                } else {
+                    // Segunda alarma/estado declarado: la primera
+                    // manda en la sección Caldera y esta no se
+                    // descarta, queda en «Más controles» en solo
+                    // lectura con su código tal cual.
+                    genericos.append(capacidad)
                 }
             case .genericText(let codigo, let valor, let escribible)
                 where familiaDispositivo == .caldera && !escribible
                     && esCodigoEstado(codigo):
-                if estadoCalderaTexto == nil {
+                if estadoCalderaTexto == nil, let valor {
                     estadoCalderaTexto = valor
+                } else {
+                    // Segunda alarma/estado declarado: la primera
+                    // manda en la sección Caldera y esta no se
+                    // descarta, queda en «Más controles» en solo
+                    // lectura con su código tal cual.
+                    genericos.append(capacidad)
                 }
             case .genericNumber(let codigo, let valor, _, _,
                                 let escribible)
@@ -813,6 +837,11 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 if alarmaTextoCaldera == nil, let valor {
                     alarmaTextoCaldera = "código "
                         + Self.textoCodigo(valor)
+                } else {
+                    // Segunda declarada, o declarada sin valor: no
+                    // se descarta; en «Más controles» se enseña tal
+                    // cual o «sin dato», sin afirmar bloqueo.
+                    genericos.append(capacidad)
                 }
             case .genericNumber(let codigo, let valor, _, _,
                                 let escribible)
@@ -821,6 +850,11 @@ public struct PerfilDispositivo: Equatable, Sendable {
                 if estadoCalderaTexto == nil, let valor {
                     estadoCalderaTexto = "código "
                         + Self.textoCodigo(valor)
+                } else {
+                    // Segunda declarada, o declarada sin valor: no
+                    // se descarta; en «Más controles» se enseña tal
+                    // cual o «sin dato», sin afirmar bloqueo.
+                    genericos.append(capacidad)
                 }
             case .genericText(let codigo, let valor, let escribible)
                 where familiaDispositivo == .caldera

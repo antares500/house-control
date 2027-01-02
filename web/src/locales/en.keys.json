@@ -1,5 +1,12 @@
 [
   {
+    "key": "Map parts this version cannot show yet (types {types})",
+    "at": "web/src/ui/vacuum.js:278",
+    "placeholders": [
+      "types"
+    ]
+  },
+  {
     "key": "“dim the living room to 30% and cool the bedroom to 22°”",
     "at": "web/src/agent/console.js:155"
   },
