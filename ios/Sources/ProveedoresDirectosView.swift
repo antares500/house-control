@@ -990,6 +990,23 @@ struct FilaDispositivoProveedor: View {
                 Text(verbatim: detalle)
                     .font(.system(size: 13)).foregroundStyle(Theme.muted)
                     .lineLimit(2)
+                // Alarma de caldera sin abrir el detalle: el sondeo
+                // ya actualiza el listado y una combustión bloqueada
+                // no puede esperar a que se toque la fila. Solo si la
+                // cuenta declara la alarma afirmativa; no es un aviso
+                // push ni promete desbloquear nada.
+                if let caldera = dispositivo.perfil.caldera,
+                   caldera.enAlarma,
+                   let textoAlarma = caldera.textoAlarma {
+                    Label {
+                        Text(verbatim: textoAlarma)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.red)
+                    .lineLimit(2)
+                }
             }
             Spacer(minLength: 8)
             if let encendido = encendido, let alCambiarEncendido {
@@ -1048,7 +1065,21 @@ struct FilaDispositivoProveedor: View {
     }
 
     /// Energía, temperatura, humedad, batería y consigna, si se declaran.
+    /// Una caldera resume por su perfil propio (estado, temperatura y
+    /// consigna con unidad solo declarada y potencia): el resumen
+    /// genérico le impondría «°C» y duplicaría temperatura y consigna.
     static func resumenCapacidades(_ dispositivo: ProviderDevice) -> [String] {
+        if dispositivo.familia == .caldera,
+           let caldera = dispositivo.perfil.caldera {
+            var partes = caldera.resumenListado
+            // Alarma sin sí/no declarado: se enseña tal cual en el
+            // resumen; la afirmativa va aparte, en rojo, en la fila.
+            if !caldera.enAlarma, caldera.alarma == nil,
+               let textoAlarma = caldera.textoAlarma {
+                partes.insert(textoAlarma, at: 0)
+            }
+            return partes
+        }
         var partes: [String] = []
         for capacidad in dispositivo.capabilities {
             switch capacidad {

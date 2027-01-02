@@ -566,6 +566,65 @@ public struct EstadoCaldera: Codable, Equatable, Sendable {
         self.fechaLectura = fechaLectura
     }
 
+    /// Alarma afirmativa declarada por la cuenta. Un texto de alarma
+    /// sin sí/no no basta para afirmar que está bloqueada: puede ser
+    /// un código o un estado neutro y se enseña tal cual, sin rojo.
+    public var enAlarma: Bool { alarma == true }
+
+    /// Alarma en una frase, solo con lo declarado: el sí/no y, si la
+    /// cuenta da además código o texto, ese dato tal cual, sin
+    /// traducirlo a un significado que no consta. Sin dato, `nil`.
+    public var textoAlarma: String? {
+        if alarma == true {
+            if let alarmaTexto, !alarmaTexto.isEmpty {
+                return "bloqueada o en alarma · \(alarmaTexto)"
+            }
+            return "bloqueada o en alarma"
+        }
+        if alarma == false { return "sin alarma" }
+        if let alarmaTexto, !alarmaTexto.isEmpty {
+            return "alarma: \(alarmaTexto)"
+        }
+        return nil
+    }
+
+    /// Resumen para la fila del listado, sin abrir la caldera: estado
+    /// tal como lo nombra la cuenta, temperatura y consigna con la
+    /// unidad solo si se declara (sin declaración, número sin unidad,
+    /// nunca «°C» impuesto) y potencia declarada. La alarma no va
+    /// aquí: la fila la enseña aparte para que no quede truncada
+    /// entre el resto del resumen.
+    public var resumenListado: [String] {
+        var partes: [String] = []
+        if let estado, !estado.isEmpty { partes.append(estado) }
+        if let temperaturaActual {
+            partes.append(Self.numero(temperaturaActual,
+                                      unidad: unidadTemperatura))
+        }
+        if let consigna {
+            partes.append("consigna "
+                + Self.numero(consigna, unidad: unidadConsigna))
+        }
+        if potenciaCodigo != nil {
+            if let potenciaTexto, !potenciaTexto.isEmpty {
+                partes.append("potencia \(potenciaTexto)")
+            } else if let potenciaValor {
+                partes.append("potencia "
+                    + Self.numero(potenciaValor, unidad: nil))
+            }
+        }
+        if sinMapaConfirmado { partes.append("solo lectura") }
+        return partes
+    }
+
+    private static func numero(_ valor: Double,
+                               unidad: String?) -> String {
+        let texto = valor.formatted(
+            .number.precision(.fractionLength(0...1)))
+        if let unidad, !unidad.isEmpty { return "\(texto) \(unidad)" }
+        return texto
+    }
+
     /// Si hay algo que enseñar: una caldera sin ninguna capacidad
     /// declarada no enseña una sección vacía; sus capacidades extra,
     /// si las hay, se avisan aparte.
