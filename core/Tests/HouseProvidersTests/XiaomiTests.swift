@@ -940,4 +940,44 @@ final class XiaomiTests: XCTestCase {
             XCTAssertEqual(escrituras().count, 3)
         }
     }
+
+    /// El tipo MIoT declarado (`device:<tipo>` del URN) se conserva
+    /// en `raw` tal cual; sin declaración no se inventa.
+    func testTipoDispositivoMIoTDeclaradoEnRaw() async throws {
+        XCTAssertEqual(
+            XiaomiProvider.tipoDispositivoMIoT(
+                deURN: "urn:miot-spec-v2:device:camera:0000A00C:ejemplo-1:1"),
+            "camera")
+        XCTAssertNil(XiaomiProvider.tipoDispositivoMIoT(deURN: "urn:puerta"))
+        XCTAssertNil(XiaomiProvider.tipoDispositivoMIoT(
+            deURN: "urn:miot-spec-v2:device::0000A00C:ejemplo-1:1"))
+
+        // Desde la especificación resuelta por modelo.
+        let (provider, _) = makeProvider()
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(
+            devices[0].raw["tipoDispositivoMIoT"]?.stringValue, "light")
+
+        // Sin especificación cargable: vale lo declarado en el
+        // listado (`spec_type`); un URN sin tipo queda sin dato.
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, #"{"result":{"list":[{"did":"cam-1","name":"Cámara","model":"ejemplo.camera.1","spec_type":"urn:miot-spec-v2:device:camera:0000A00C:ejemplo-1:1"},{"did":"puerta-1","name":"Puerta","model":"ejemplo.magnet.1","spec_urn":"urn:puerta"}]}}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let sinSpec = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "1", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"),
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_000_000)))
+        let genericos = try await sinSpec.discoverDevices()
+        XCTAssertEqual(
+            genericos[0].raw["tipoDispositivoMIoT"]?.stringValue, "camera")
+        XCTAssertNil(genericos[1].raw["tipoDispositivoMIoT"])
+    }
 }

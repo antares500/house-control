@@ -267,6 +267,11 @@ struct XiaomiAction: Equatable, Sendable {
 /// Especificación MIoT de un modelo, cacheada por URN.
 struct XiaomiSpec: Sendable {
     var urn: String
+    /// Tipo de dispositivo declarado en el URN
+    /// (`urn:miot-spec-v2:device:<tipo>:...`), tal cual viene.
+    /// Nil si el URN no lo declara: no se deduce del modelo
+    /// ni del nombre que puso el usuario.
+    var tipoDispositivo: String?
     var properties: [XiaomiProperty] = []
     var actions: [XiaomiAction] = []
 }
@@ -739,7 +744,9 @@ public actor XiaomiProvider: DeviceProvider {
                 homeName: object["home_name"]?.stringValue ?? object["homeName"]?.stringValue,
                 roomName: object["room_name"]?.stringValue ?? object["roomName"]?.stringValue,
                 isOnline: object["isOnline"]?.boolValue ?? object["online"]?.boolValue,
-                specURN: object["spec_urn"]?.stringValue ?? object["urn"]?.stringValue,
+                specURN: object["spec_urn"]?.stringValue
+                    ?? object["urn"]?.stringValue
+                    ?? object["spec_type"]?.stringValue,
                 raw: Self.sanitized(object)
             )
         }
@@ -777,9 +784,27 @@ public actor XiaomiProvider: DeviceProvider {
         return spec
     }
 
+    /// Tipo de dispositivo declarado en un URN MIoT
+    /// (`urn:miot-spec-v2:device:<tipo>:<código>:<fabricante-modelo>:<versión>`).
+    /// Solo lo declarado: sin segmento `device` legible devuelve
+    /// nil y el tipo queda «sin dato», nunca deducido.
+    static func tipoDispositivoMIoT(deURN urn: String) -> String? {
+        let segmentos = urn.split(separator: ":", omittingEmptySubsequences: false)
+        guard let indice = segmentos.firstIndex(of: "device"),
+              indice + 1 < segmentos.count else { return nil }
+        let tipo = segmentos[indice + 1]
+            .trimmingCharacters(in: .whitespaces)
+        return tipo.isEmpty ? nil : tipo
+    }
+
     /// Interpreta la especificación MIoT: servicios con propiedades y acciones.
     static func parseSpec(_ json: [String: JSONValue], urn: String) -> XiaomiSpec? {
-        var spec = XiaomiSpec(urn: urn)
+        var spec = XiaomiSpec(
+            urn: urn,
+            tipoDispositivo: Self.tipoDispositivoMIoT(
+                deURN: json["type"]?.stringValue ?? urn)
+                ?? Self.tipoDispositivoMIoT(deURN: urn)
+        )
         for serviceValue in array(json["services"]) ?? [] {
             guard case .object(let service) = serviceValue,
                   let siid = service["iid"]?.numberValue.map(Int.init) else { continue }
@@ -1989,6 +2014,16 @@ public actor XiaomiProvider: DeviceProvider {
         var raw = device.raw
         raw["did"] = .string(device.did)
         raw["region"] = .string(device.region.rawValue)
+        // Tipo MIoT declarado (`device:<tipo>` del URN de la
+        // especificación, o del spec_urn/spec_type del listado si
+        // la especificación no cargó). Sin declaración no hay
+        // fila: la familia no debe deducirse del nombre.
+        if let tipo = device.spec?.tipoDispositivo
+            ?? device.specURN.flatMap(Self.tipoDispositivoMIoT(deURN:)) {
+            raw["tipoDispositivoMIoT"] = .string(tipo)
+        } else {
+            raw["tipoDispositivoMIoT"] = nil
+        }
         // Fecha de lectura más reciente que la nube haya dado para
         // alguna propiedad; si ninguna trae fecha, no hay fila.
         if let fecha = device.spec?.properties
