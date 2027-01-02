@@ -241,7 +241,13 @@ public actor RingProvider: DeviceProvider {
         onRefreshTokenUpdated: @escaping @Sendable (String) -> Void = { _ in },
         onSessionUpdated: @escaping @Sendable (RingSession?) -> Void = { _ in }
     ) {
-        self.refreshToken = refreshToken
+        // Un token guardado vacío o solo espacios no es una
+        // sesión: tratarlo como ausente en vez de enviarlo en
+        // la renovación y fingir que hay sesión que reanudar.
+        self.refreshToken = refreshToken.flatMap {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? nil : $0
+        }
         self.hardwareID = hardwareID
         self.transport = transport
         self.clock = clock
@@ -351,7 +357,9 @@ public actor RingProvider: DeviceProvider {
             throw RingError.http(response.statusCode)
         }
         let object = try jsonObject(response.body)
-        guard let token = object["access_token"]?.stringValue else {
+        guard let token = object["access_token"]?.stringValue,
+              !token.trimmingCharacters(
+                  in: .whitespacesAndNewlines).isEmpty else {
             throw RingError.respuestaInvalida
         }
         accessToken = token
@@ -359,7 +367,14 @@ public actor RingProvider: DeviceProvider {
         // queda sin fecha y el 401 de `query` renueva si hace falta.
         accessTokenExpiresAt = object["expires_in"]?.numberValue
             .map { clock.now().addingTimeInterval($0) }
+        // Rotación vacía o solo espacios: se ignora como si la
+        // clave no viniera. Aceptarla sobrescribía el token
+        // bueno en memoria y lo mandaba a persistir, matando
+        // la sesión guardada de cámaras y timbres y obligando
+        // a entrar de nuevo con verificación.
         if let newRefresh = object["refresh_token"]?.stringValue,
+           !newRefresh.trimmingCharacters(
+               in: .whitespacesAndNewlines).isEmpty,
            newRefresh != refreshToken {
             refreshToken = newRefresh
             onRefreshTokenUpdated(newRefresh)
@@ -390,16 +405,26 @@ public actor RingProvider: DeviceProvider {
             throw RingError.respuestaInvalida
         }
         var found: [String: RingDeviceRecord] = [:]
+        var entradas = 0
         // Familia por categoría del listado; cualquier categoría nueva entra
         // igual como genérica, sin lista cerrada.
         for (family, value) in root {
             guard case .array(let items) = value else { continue }
+            entradas += items.count
             for item in items {
                 guard case .object(let raw) = item,
                       let record = makeRecord(family: family, raw: raw)
                 else { continue }
                 found[record.id] = record
             }
+        }
+        // Categorías con entradas y ninguna legible (no-objetos o
+        // sin identificador) tampoco son «sin dispositivos»:
+        // lanzar antes de borrar los conocidos ni marcar el
+        // descubrimiento como hecho. Si alguna entrada se lee,
+        // el listado parcial legible se acepta como hasta ahora.
+        if entradas > 0, found.isEmpty {
+            throw RingError.respuestaInvalida
         }
         records = found
         lastDiscoveryAt = clock.now()
@@ -424,9 +449,24 @@ public actor RingProvider: DeviceProvider {
         return devices.filter { deviceIDs.contains($0.id) }
     }
 
+    /// Identificador tal como lo declara la cuenta: texto no vacío o
+    /// entero exacto positivo. Un número fraccionario truncado con
+    /// `Int(...)` apuntaría a otro dispositivo u evento, uno enorme
+    /// tumbaría la app en la conversión y un texto vacío no
+    /// identifica nada: ninguno de los tres es un identificador.
+    static func identificador(_ valor: JSONValue?) -> String? {
+        if let numero = valor?.numberValue {
+            guard let entero = Int(exactly: numero), entero > 0
+            else { return nil }
+            return String(entero)
+        }
+        guard let texto = valor?.stringValue else { return nil }
+        let limpio = texto.trimmingCharacters(in: .whitespaces)
+        return limpio.isEmpty ? nil : limpio
+    }
+
     private func makeRecord(family: String, raw: [String: JSONValue]) -> RingDeviceRecord? {
-        guard let id = raw["id"]?.numberValue.map({ String(Int($0)) })
-            ?? raw["id"]?.stringValue
+        guard let id = Self.identificador(raw["id"])
         else { return nil }
         let kind = raw["kind"]?.stringValue
         let name = raw["description"]?.stringValue
@@ -839,23 +879,27 @@ public actor RingProvider: DeviceProvider {
     /// Lista de eventos tal como la declara la cuenta. Un array
     /// vacío legítimo es «sin eventos»; cualquier otra cosa (objeto
     /// de error, no-JSON) es respuesta inválida, nunca vacío fingido.
+    /// Un array con entradas y ninguna legible (no-objetos o sin
+    /// identificador) tampoco es «sin eventos»: si no, el sondeo
+    /// borraría los activos conocidos y consumiría el intervalo.
     private func parseEvents(_ body: Data) throws -> [RingEvent] {
         guard let value = try? JSONDecoder().decode(JSONValue.self, from: body),
               case .array(let items) = value
         else { throw RingError.respuestaInvalida }
-        return items.compactMap { item in
+        let eventos: [RingEvent] = items.compactMap { item in
             guard case .object(let raw) = item else { return nil }
-            let id = raw["id"]?.numberValue.map { String(Int($0)) }
-                ?? raw["id"]?.stringValue
-            guard let id else { return nil }
+            guard let id = Self.identificador(raw["id"]) else { return nil }
             return RingEvent(
                 id: id,
-                deviceID: raw["doorbot_id"]?.numberValue.map { String(Int($0)) }
-                    ?? raw["doorbot_id"]?.stringValue,
+                deviceID: Self.identificador(raw["doorbot_id"]),
                 kind: raw["kind"]?.stringValue ?? "desconocido",
                 raw: raw
             )
         }
+        if !items.isEmpty, eventos.isEmpty {
+            throw RingError.respuestaInvalida
+        }
+        return eventos
     }
 
     private func mergeEvents(_ old: [RingEvent], _ new: [RingEvent]) -> [RingEvent] {

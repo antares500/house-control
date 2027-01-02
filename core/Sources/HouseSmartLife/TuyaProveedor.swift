@@ -538,11 +538,37 @@ public final class ProveedorTuya: DeviceProvider {
                 let descriptor = descriptores.first {
                     $0.code == codigo
                 }
-                salida.append(.genericBool(
-                    code: codigo,
-                    value: booleanoReal(valor),
-                    writable: descriptor?.writable
-                        ?? codigosEscribiblesConocidos.contains(codigo)))
+                if let descriptor, descriptor.type != .boolean {
+                    // Declarados como enumerado (modos de grabación
+                    // o de patrulla) no son un sí/no: forzarlos a
+                    // interruptor enseñaba «sin dato» y al tocarlo
+                    // se enviaba un booleano a un punto enumerado.
+                    // Como enumerado se ofrecen con los valores que
+                    // la especificación declara (selector en la
+                    // sección Cámara por su papel); sin valores
+                    // declarados, o con otro tipo no booleano,
+                    // quedan como dato de solo lectura tal cual.
+                    let texto = (valor as? String)
+                        ?? (valor as? NSNumber)?.stringValue
+                    if descriptor.type == .enumeration {
+                        salida.append(.genericEnum(
+                            code: codigo, value: texto,
+                            values: descriptor.values,
+                            writable: descriptor.writable
+                                && !descriptor.values.isEmpty))
+                    } else {
+                        salida.append(.genericEnum(
+                            code: codigo, value: texto,
+                            values: [], writable: false))
+                    }
+                } else {
+                    salida.append(.genericBool(
+                        code: codigo,
+                        value: booleanoReal(valor),
+                        writable: descriptor?.writable
+                            ?? codigosEscribiblesConocidos
+                                .contains(codigo)))
+                }
             case "doorcontact_state", "door_state", "contact_state":
                 salida.append(.sensor(
                     code: codigo,
@@ -1173,6 +1199,14 @@ public final class ProveedorTuya: DeviceProvider {
             guard escribible(codigo, descriptores: descriptores) else {
                 throw ErrorProveedorTuya.accionNoDisponible(
                     "\(codigo) no es escribible")
+            }
+            // Un punto declarado con otro tipo (enumerado, entero…)
+            // no recibe un booleano: sería un payload inventado
+            // contra lo que la especificación declara.
+            if let tipo = descriptor(codigo)?.type,
+               tipo != .boolean {
+                throw ErrorProveedorTuya.accionNoDisponible(
+                    "\(codigo) no es un interruptor declarado")
             }
             return [comando(codigo, valor)]
         case .genericNumber(let codigo, let valor):

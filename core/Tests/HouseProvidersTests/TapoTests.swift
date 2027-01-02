@@ -739,6 +739,85 @@ final class TapoTests: XCTestCase {
         })
     }
 
+    /// La toma que la regleta ya no declara se retira: con lista
+    /// de hijos legible (SMART e IOT) el hijo retirado deja de
+    /// salir en el refresco y en la caché, y accionarlo por id
+    /// lanza «no encontrado» en vez de enviar `control_child` o
+    /// `child_ids` a una toma que ya no existe.
+    func testTomaRetiradaDejaDeSerAccionable() async throws {
+        let fase = TapoFaseListado()
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[{"deviceId":"regleta-iot","alias":"Regleta Kasa","deviceType":"IOT.SMARTPLUGSWITCH","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json("""
+                {"error_code":0,"result":{"total":1,"deviceList":[
+                  {"deviceId":"regleta1","alias":"UmVnbGV0YQ==","deviceType":"SMART.TAPOPLUG","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if body.contains("passthrough") {
+                if body.contains("get_child_device_list") {
+                    if fase.valor == 0 {
+                        return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"child_device_list\":[{\"device_id\":\"salida1\",\"device_on\":true},{\"device_id\":\"salida2\",\"device_on\":false}]}}"}}"#)
+                    }
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"child_device_list\":[{\"device_id\":\"salida1\",\"device_on\":true}]}}"}}"#)
+                }
+                if body.contains("get_energy_usage") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{}}"}}"#)
+                }
+                if body.contains("get_sysinfo") {
+                    if fase.valor == 0 {
+                        return Self.json(#"{"error_code":0,"result":{"responseData":"{\"system\":{\"get_sysinfo\":{\"relay_state\":1,\"children\":[{\"id\":\"1\",\"state\":1},{\"id\":\"2\",\"state\":0}],\"err_code\":0}}}"}}"#)
+                    }
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"system\":{\"get_sysinfo\":{\"relay_state\":1,\"children\":[{\"id\":\"1\",\"state\":1}],\"err_code\":0}}}"}}"#)
+                }
+                return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"device_on\":true,\"model\":\"P304M\"}}"}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        _ = try await provider.discoverDevices()
+        let primero = try await provider.refresh(deviceIDs: [])
+        XCTAssertTrue(primero.contains { $0.id == "regleta1#salida2" })
+        XCTAssertTrue(primero.contains { $0.id == "regleta-iot#2" })
+
+        fase.valor = 1
+        let segundo = try await provider.refresh(deviceIDs: [])
+        XCTAssertTrue(segundo.contains { $0.id == "regleta1#salida1" })
+        XCTAssertFalse(segundo.contains { $0.id == "regleta1#salida2" })
+        XCTAssertTrue(segundo.contains { $0.id == "regleta-iot#1" })
+        XCTAssertFalse(segundo.contains { $0.id == "regleta-iot#2" })
+        // La caché del listado tampoco las conserva.
+        let cache = try await provider.discoverDevices()
+        XCTAssertFalse(cache.contains { $0.id == "regleta1#salida2" })
+        XCTAssertFalse(cache.contains { $0.id == "regleta-iot#2" })
+
+        // Accionar la retirada no envía nada: ya no consta.
+        do {
+            try await provider.perform(
+                .setPower(channel: nil, isOn: true), on: "regleta1#salida2")
+            XCTFail("la toma retirada no debe ser accionable")
+        } catch let error as TapoError {
+            XCTAssertEqual(
+                error, .dispositivoNoEncontrado("regleta1#salida2"))
+        }
+        do {
+            try await provider.perform(
+                .setPower(channel: nil, isOn: true), on: "regleta-iot#2")
+            XCTFail("la toma IOT retirada no debe ser accionable")
+        } catch let error as TapoError {
+            XCTAssertEqual(
+                error, .dispositivoNoEncontrado("regleta-iot#2"))
+        }
+        XCTAssertFalse(transport.requests.contains {
+            $0.body.contains("control_child")
+                && $0.body.contains("salida2")
+        })
+    }
+
     /// Tensión/corriente declaradas sin número no desaparecen ni
     /// bloquean completar la medición: `voltage_mv` nulo y
     /// `current_ma` de texto disparan `get_energy_usage`, que
@@ -1121,6 +1200,52 @@ final class TapoTests: XCTestCase {
             _ = try await provider(transport: transporteIlegible)
                 .discoverDevices()
             XCTFail("Listado ilegible sin conocidos debe lanzar")
+        } catch let error as TapoError {
+            XCTAssertEqual(error, .respuestaInvalida)
+        }
+    }
+
+    /// Los duplicados no cuentan hacia el total declarado: una
+    /// página solapada no corta el listado dejando dispositivos
+    /// fuera, y páginas repetidas que nunca completan el total son
+    /// listado parcial, no completo cacheable.
+    func testPaginacionDuplicadosNoCuentanHaciaElTotal() async throws {
+        func pagina(_ ids: [String]) -> TapoHTTPResponse {
+            let lista = ids.map {
+                "{\"deviceId\":\"\($0)\",\"deviceType\":\"SMART.IPCAMERA\",\"status\":1,\"appServerUrl\":\"https://eu-wap.tplinkcloud.com\"}"
+            }.joined(separator: ",")
+            return Self.json(
+                "{\"error_code\":0,\"result\":{\"total\":3,\"deviceList\":[\(lista)]}}")
+        }
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                if body.contains(#""page":1"#) { return pagina(["cam-a", "cam-b"]) }
+                if body.contains(#""page":2"#) { return pagina(["cam-b", "cam-b"]) }
+                return pagina(["cam-c"])
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let devices = try await provider(transport: transport).discoverDevices()
+        XCTAssertEqual(Set(devices.map(\.id)), ["cam-a", "cam-b", "cam-c"])
+
+        // Repetida para siempre debiendo uno: parcial, lanza.
+        let repetido = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return pagina(["cam-a", "cam-b"])
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        do {
+            _ = try await provider(transport: repetido).discoverDevices()
+            XCTFail("Páginas repetidas sin completar el total deben lanzar")
         } catch let error as TapoError {
             XCTAssertEqual(error, .respuestaInvalida)
         }

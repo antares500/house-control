@@ -219,6 +219,59 @@ final class RingTests: XCTestCase {
         XCTAssertTrue(cuerpo.contains("refresh_token=refresco-viejo"))
     }
 
+    /// Rotación vacía o solo espacios en un 200 de renovación:
+    /// se ignora y la sesión guardada sigue siendo el token
+    /// anterior (sin notificación que lo sobrescriba al
+    /// persistir). Un access_token vacío es respuesta inválida,
+    /// y un token inicial vacío no es sesión que reanudar.
+    func testRotacionVaciaNoDestruyeLaSesion() async throws {
+        for refrescoVacio in ["", "   "] {
+            let caja = CajaTokens()
+            let transporte = TransporteFalso { [self] _, url in
+                if url.contains("oauth.ring.com") {
+                    return respuesta(200, tokenJSON(refresco: refrescoVacio))
+                }
+                return respuesta(200, "{}")
+            }
+            let proveedor = hacerProveedor(
+                transporte, caja: caja, refrescoInicial: "refresco-viejo"
+            )
+            try await proveedor.connect()
+            XCTAssertTrue(caja.tokens.isEmpty)
+            XCTAssertEqual(proveedor.session?.refreshToken, "refresco-viejo")
+        }
+        let transporteSinAcceso = TransporteFalso { [self] _, url in
+            if url.contains("oauth.ring.com") {
+                return respuesta(
+                    200,
+                    #"{\"access_token\":\"\",\"refresh_token\":\"nuevo\"}"#
+                )
+            }
+            return respuesta(200, "{}")
+        }
+        let sinAcceso = hacerProveedor(
+            transporteSinAcceso, refrescoInicial: "refresco-viejo"
+        )
+        do {
+            try await sinAcceso.connect()
+            XCTFail("Un access_token vacío no es una sesión válida")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .respuestaInvalida)
+        }
+        XCTAssertEqual(sinAcceso.session?.refreshToken, "refresco-viejo")
+        let sinSesion = hacerProveedor(
+            TransporteFalso { [self] _, _ in respuesta(200, "{}") },
+            refrescoInicial: "   "
+        )
+        XCTAssertNil(sinSesion.session)
+        do {
+            try await sinSesion.connect()
+            XCTFail("Sin token guardado no hay sesión que reanudar")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .faltaConexion)
+        }
+    }
+
     // MARK: - Listado completo
 
     func testListadoCincoCategoriasYDesconocido() async throws {
@@ -799,6 +852,29 @@ final class RingTests: XCTestCase {
         } catch let error as RingError {
             XCTAssertEqual(error, .respuestaInvalida)
         }
+        // Historial con entradas y ninguna legible: tampoco vacío.
+        cuerpoHistorial = #"[{"kind":"ding"},"ilegible",42]"#
+        do {
+            _ = try await proveedor.history(deviceID: "101")
+            XCTFail("Historial con entradas ilegibles debe lanzar")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .respuestaInvalida)
+        }
+        // Identificador de evento no entero o vacío: tampoco es un
+        // evento legible (truncarlo apuntaría a otro evento).
+        cuerpoHistorial = #"[{"id":9001.5,"kind":"ding"},{"id":"","kind":"ding"}]"#
+        do {
+            _ = try await proveedor.history(deviceID: "101")
+            XCTFail("Historial con identificadores ilegibles debe lanzar")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .respuestaInvalida)
+        }
+        // `doorbot_id` no entero no se trunca al dispositivo 101:
+        // el evento entra sin dispositivo atribuido.
+        cuerpoHistorial = #"[{"id":9002,"doorbot_id":101.5,"kind":"ding"}]"#
+        let sinDispositivo = try await proveedor.history(deviceID: "101")
+        XCTAssertEqual(sinDispositivo.map(\.id), ["9002"])
+        XCTAssertNil(sinDispositivo.first?.deviceID)
         cuerpoHistorial = "[]"
         let historialVacio = try await proveedor.history(deviceID: "101")
         XCTAssertTrue(historialVacio.isEmpty)
@@ -810,6 +886,15 @@ final class RingTests: XCTestCase {
         do {
             _ = try await proveedor.pollEvents()
             XCTFail("Sondeo ilegible debe lanzar")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .respuestaInvalida)
+        }
+        // Sondeo con entradas y ninguna legible: lanza igual y
+        // no consume el intervalo ni borra los activos conocidos.
+        cuerpoActivo = #"[{"kind":"ding"},null]"#
+        do {
+            _ = try await proveedor.pollEvents()
+            XCTFail("Sondeo con entradas ilegibles debe lanzar")
         } catch let error as RingError {
             XCTAssertEqual(error, .respuestaInvalida)
         }
@@ -882,7 +967,14 @@ final class RingTests: XCTestCase {
         let conocidos = try await proveedor.discoverDevices()
         XCTAssertFalse(conocidos.isEmpty)
 
-        for ilegible in [#"{"error":"ilegible"}"#, #"{"doorbots":{}}"#] {
+        // También: categorías con entradas y ninguna legible
+        // (sin identificador o no-objetos) no borran conocidos.
+        for ilegible in [#"{"error":"ilegible"}"#, #"{"doorbots":{}}"#,
+                         #"{"doorbots":[{"description":"sin id"},"ilegible",42],"stickup_cams":[null]}"#,
+                         // Identificador no entero, enorme o vacío: no
+                         // identifica a ningún dispositivo (truncarlo
+                         // apuntaría a otro y el enorme tumbaría la app).
+                         #"{"doorbots":[{"id":101.5},{"id":1e30},{"id":0},{"id":"  "}]}"#] {
             cuerpoListado = ilegible
             do {
                 _ = try await proveedor.discoverDevices()
