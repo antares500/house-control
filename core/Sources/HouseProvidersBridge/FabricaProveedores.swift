@@ -39,15 +39,23 @@ public enum FabricaProveedores {
 
     /// Si hay algo guardado con lo que intentar conectar sin pedir nada.
     public static func estaConfigurada(
-        _ marca: ProviderID, almacen: any AlmacenSeguro
+        _ marca: ProviderID, almacen: any AlmacenSeguro,
+        identidadCuentaAqara: AqaraIdentidadCuenta? =
+            AqaraIdentidadCuenta.desdeInfoPlist()
     ) -> Bool {
         switch marca {
         case .aqara:
             // Entrando con la cuenta (OAuth) puede no haber cuenta guardada:
             // basta la identidad que firma, como al construir el proveedor.
-            return (try? almacen.leerCodable(
+            if (try? almacen.leerCodable(
                 CredencialesAqara.self, marca: marca,
-                nombre: GuardadoProveedor.credenciales))?.identidadCompleta == true
+                nombre: GuardadoProveedor.credenciales))?.identidadCompleta == true {
+                return true
+            }
+            // Nube privada: sesión guardada e identidad inyectada bastan
+            // para reconectar sin pedir la contraseña otra vez.
+            return identidadCuentaAqara != nil
+                && sesionCuentaAqara(almacen) != nil
         case .tapo:
             guard let credenciales = try? almacen.leerCodable(
                 CredencialesTapo.self, marca: marca,
@@ -99,7 +107,57 @@ public enum FabricaProveedores {
 
     // MARK: - Cada marca
 
-    private static func construirAqara(
+    /// Sesión guardada de la nube privada de Aqara, si la hay.
+    static func sesionCuentaAqara(
+        _ almacen: any AlmacenSeguro
+    ) -> SesionAqaraCuentaGuardada? {
+        try? almacen.leerCodable(
+            SesionAqaraCuentaGuardada.self, marca: .aqara,
+            nombre: GuardadoProveedor.sesionCuenta)
+    }
+
+    /// Guarda o borra la sesión de la nube privada según avise su
+    /// proveedor, con la cuenta a la que pertenece. La contraseña
+    /// nunca se guarda.
+    static func guardarSesionCuentaAqara(
+        _ sesion: AqaraSesionCuenta?, cuenta: String,
+        almacen: any AlmacenSeguro
+    ) {
+        if let sesion {
+            try? almacen.guardarCodable(
+                SesionAqaraCuentaGuardada(cuenta: cuenta, sesion: sesion),
+                marca: .aqara, nombre: GuardadoProveedor.sesionCuenta)
+        } else {
+            try? almacen.borrar(clave: almacen.claveDe(
+                marca: .aqara, nombre: GuardadoProveedor.sesionCuenta))
+        }
+    }
+
+    /// Autoconexión Aqara: si hay sesión de la nube privada guardada y
+    /// la identidad inyectada, esa vía manda (fue la última elegida al
+    /// entrar con usuario y contraseña; conectar por la Open API la
+    /// borra). Sin ella, la Open API de siempre.
+    static func construirAqara(
+        _ almacen: any AlmacenSeguro,
+        identidadCuenta: AqaraIdentidadCuenta? =
+            AqaraIdentidadCuenta.desdeInfoPlist()
+    ) throws -> any DeviceProvider {
+        if let identidadCuenta, let guardada = sesionCuentaAqara(almacen) {
+            return AqaraCuentaProvider(
+                cuenta: guardada.cuenta, contrasena: "",
+                identidad: identidadCuenta, sesion: guardada.sesion,
+                onSesion: { nueva in
+                    guardarSesionCuentaAqara(
+                        nueva, cuenta: guardada.cuenta, almacen: almacen)
+                })
+        }
+        return try construirAqaraOpenAPI(almacen)
+    }
+
+    /// Solo la vía Open API, para las pantallas que la conectan: la
+    /// autoconexión puede devolver la nube privada y no debe colarse
+    /// en un paso guiado de código u OAuth.
+    static func construirAqaraOpenAPI(
         _ almacen: any AlmacenSeguro
     ) throws -> AqaraProvider {
         guard let credenciales = try almacen.leerCodable(

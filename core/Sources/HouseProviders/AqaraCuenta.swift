@@ -154,6 +154,10 @@ public actor AqaraCuentaProvider: DeviceProvider {
             sesion = s; onSesion(s); return
         }
         sesion = nil; onSesion(nil)
+        // Sin contraseña (sesión restaurada al reiniciar) no hay
+        // re-login posible: se dice que falta sesión en vez de
+        // intentar entrar con la contraseña vacía.
+        guard !contrasena.isEmpty else { throw AqaraError.sinSesion }
         try await connect()
     }
     private func conReintento<T>(_ f: () async throws -> T) async throws -> T {

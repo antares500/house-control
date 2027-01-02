@@ -46,6 +46,40 @@ final class PuenteTests: XCTestCase {
             try FabricaProveedores.construir(marca: .xiaomi, almacen: almacen))
     }
 
+    /// Sesión privada de Aqara persistida: con identidad inyectada la
+    /// autoconexión construye la nube privada sin contraseña; sin
+    /// identidad no se finge configurada, y su nombre guardado no pisa
+    /// la sesión de la Open API.
+    func testSesionPrivadaAqaraPersistida() throws {
+        let almacen = AlmacenSeguroEnMemoria()
+        let identidad = AqaraIdentidadCuenta(appId: "app", appKey: "clave")
+        FabricaProveedores.guardarSesionCuentaAqara(
+            AqaraSesionCuenta(token: "token", userId: "u1", phoneId: "p1"),
+            cuenta: "a@b.c", almacen: almacen)
+        XCTAssertEqual(
+            FabricaProveedores.sesionCuentaAqara(almacen)?.cuenta, "a@b.c")
+        XCTAssertNil(try almacen.leerCodable(
+            AqaraSession.self, marca: .aqara,
+            nombre: GuardadoProveedor.sesion))
+        XCTAssertTrue(FabricaProveedores.estaConfigurada(
+            .aqara, almacen: almacen, identidadCuentaAqara: identidad))
+        XCTAssertFalse(FabricaProveedores.estaConfigurada(
+            .aqara, almacen: almacen, identidadCuentaAqara: nil))
+        let proveedor = try FabricaProveedores.construirAqara(
+            almacen, identidadCuenta: identidad)
+        XCTAssertTrue(proveedor is AqaraCuentaProvider)
+        // Sin identidad inyectada ni claves Open API no se construye.
+        XCTAssertThrowsError(try FabricaProveedores.construirAqara(
+            almacen, identidadCuenta: nil))
+        // Al borrarla (conectar por Open API o desconectar) deja de
+        // contar como configurada por la vía privada.
+        FabricaProveedores.guardarSesionCuentaAqara(
+            nil, cuenta: "", almacen: almacen)
+        XCTAssertNil(FabricaProveedores.sesionCuentaAqara(almacen))
+        XCTAssertFalse(FabricaProveedores.estaConfigurada(
+            .aqara, almacen: almacen, identidadCuentaAqara: identidad))
+    }
+
     /// Tapo con cuenta pero sin identidad: falta identidad, dicho claro.
     func testTapoSinIdentidad() throws {
         let almacen = AlmacenSeguroEnMemoria()

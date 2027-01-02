@@ -40,6 +40,22 @@ public struct CredencialesAqara: Codable, Equatable, Sendable {
     }
 }
 
+/// Sesión de la nube privada de Aqara (usuario y contraseña como en
+/// Aqara Home), tal como se guarda en el almacén seguro para reconectar
+/// al reiniciar sin pedir la contraseña otra vez. La contraseña no se
+/// guarda: si el token deja de renovarse, hay que volver a entrar.
+/// Va en su propio nombre (`sesionCuenta`), distinto de la sesión de
+/// la Open API (`sesion`), para que las dos vías no se pisen.
+public struct SesionAqaraCuentaGuardada: Codable, Equatable, Sendable {
+    public var cuenta: String
+    public var sesion: AqaraSesionCuenta
+
+    public init(cuenta: String, sesion: AqaraSesionCuenta) {
+        self.cuenta = cuenta
+        self.sesion = sesion
+    }
+}
+
 /// Identidad de aplicación de TP-Link, en forma guardable. Sin una identidad
 /// válida TP-Link rechaza el login: las constantes reales de la aplicación
 /// oficial no viven en el repositorio, así que la aporta la persona usuaria
@@ -306,6 +322,8 @@ public enum PaisTuya {
 public enum GuardadoProveedor {
     public static let credenciales = "credenciales"
     public static let sesion = "sesion"
+    /// Sesión de la nube privada de Aqara, separada de la de la Open API.
+    public static let sesionCuenta = "sesionCuenta"
     public static let sesiones = "sesiones"
     public static let idTerminal = "terminalUUID"
 }
