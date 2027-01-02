@@ -40,6 +40,64 @@ public struct CredencialesAqara: Codable, Equatable, Sendable {
     }
 }
 
+/// Identidad de aplicación de la nube privada de Aqara, en forma
+/// guardable en el almacén seguro. La aporta la persona desde la
+/// pantalla de conexión (o la compilación la inyecta como respaldo):
+/// nunca va en el repositorio, ni en el tablero, ni en registros.
+/// Es distinta de la identidad de proyecto de la Open API
+/// (`CredencialesAqara`: appId, keyId y appKey de la plataforma de
+/// desarrollador); mezclarlas no funciona, porque firman puertas
+/// distintas. Sin clave pública RSA no está completa: sin ella no se
+/// envía la contraseña, ni siquiera su MD5 en claro.
+public struct IdentidadAqaraCuentaGuardada: Codable, Equatable, Sendable,
+    CustomStringConvertible {
+    public var appId: String
+    public var appKey: String
+    /// Área que firma la petición («EU» en Europa).
+    public var area: String
+    /// Host RPC de la región, https.
+    public var host: String
+    /// Clave pública RSA (DER en base64) con la que se cifra el MD5
+    /// de la contraseña. Es pública, pero se trata como secreta en la
+    /// interfaz: no se enseña tras guardarla.
+    public var clavePublicaRSA: String
+
+    public init(appId: String, appKey: String, area: String = "EU",
+                host: String = "https://rpc-ger.aqara.com",
+                clavePublicaRSA: String) {
+        self.appId = appId
+        self.appKey = appKey
+        self.area = area
+        self.host = host
+        self.clavePublicaRSA = clavePublicaRSA
+    }
+
+    public var estaCompleta: Bool { identidad() != nil }
+
+    public func identidad() -> AqaraIdentidadCuenta? {
+        let limpia = IdentidadAqaraCuentaGuardada(
+            appId: appId.trimmingCharacters(in: .whitespaces),
+            appKey: appKey.trimmingCharacters(in: .whitespaces),
+            area: area.trimmingCharacters(in: .whitespaces),
+            host: host.trimmingCharacters(in: .whitespaces),
+            clavePublicaRSA: clavePublicaRSA.filter { !$0.isWhitespace })
+        guard let url = URL(string: limpia.host) else { return nil }
+        let identidad = AqaraIdentidadCuenta(
+            appId: limpia.appId, appKey: limpia.appKey,
+            area: limpia.area, host: url,
+            clavePublicaRSA: limpia.clavePublicaRSA)
+        return identidad.completa ? identidad : nil
+    }
+
+    /// Sin secretos: ni appId, ni appKey, ni la clave RSA salen en
+    /// descripciones, diagnósticos o registros.
+    public var description: String {
+        "IdentidadAqaraCuentaGuardada(area: \(area), "
+            + "host: \(URL(string: host)?.host ?? ""), "
+            + "completa: \(estaCompleta))"
+    }
+}
+
 /// Sesión de la nube privada de Aqara (usuario y contraseña como en
 /// Aqara Home), tal como se guarda en el almacén seguro para reconectar
 /// al reiniciar sin pedir la contraseña otra vez. La contraseña no se
@@ -324,6 +382,9 @@ public enum GuardadoProveedor {
     public static let sesion = "sesion"
     /// Sesión de la nube privada de Aqara, separada de la de la Open API.
     public static let sesionCuenta = "sesionCuenta"
+    /// Identidad de aplicación de la nube privada de Aqara guardada
+    /// por la persona; distinta de `credenciales` (Open API).
+    public static let identidadCuenta = "identidadCuenta"
     public static let sesiones = "sesiones"
     public static let idTerminal = "terminalUUID"
 }

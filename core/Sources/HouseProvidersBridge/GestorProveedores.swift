@@ -345,8 +345,18 @@ public final class GestorProveedoresDirectos: ObservableObject {
             let c = try? almacen.leerCodable(
                 CredencialesAqara.self, marca: marca,
                 nombre: GuardadoProveedor.credenciales)
+            // Identidad privada: solo estado, región y host. Ni
+            // appId, ni appKey, ni la clave RSA salen de aquí.
+            let identidad = FabricaProveedores.identidadCuentaAqara(almacen)
             return ["appId": c?.appId ?? "", "keyId": c?.keyId ?? "",
-                    "cuenta": c?.cuenta ?? "", "urlBase": c?.urlBase ?? ""]
+                    "cuenta": c?.cuenta ?? "", "urlBase": c?.urlBase ?? "",
+                    "identidadCuentaConfigurada": identidad == nil ? "no" : "si",
+                    "identidadCuentaFuente":
+                        FabricaProveedores.fuenteIdentidadCuentaAqara(almacen),
+                    "identidadCuentaArea": identidad?.area ?? "EU",
+                    "identidadCuentaHost":
+                        identidad?.host.absoluteString
+                        ?? "https://rpc-ger.aqara.com"]
         case .tapo:
             let c = try? almacen.leerCodable(
                 CredencialesTapo.self, marca: marca,
@@ -881,11 +891,46 @@ public final class GestorProveedoresDirectos: ObservableObject {
             nil, cuenta: "", almacen: almacen)
     }
 
-    /// Aqara nube privada: usuario y contraseña como Aqara Home.
-    /// Identidad inyectada en compilación, nunca pedida en pantalla.
+    /// Guarda la identidad de aplicación de la nube privada que la
+    /// persona pega en la pantalla, en el almacén seguro. Los
+    /// secretos vacíos conservan los guardados. Si la identidad
+    /// cambia, la sesión privada anterior se invalida y toca volver
+    /// a entrar con usuario y contraseña; la vía Open API y su
+    /// sesión no se tocan. Nada de esto pasa por chat ni registros.
+    public func guardarIdentidadAqaraCuenta(
+        appId: String, appKey: String, area: String, host: String,
+        clavePublicaRSA: String
+    ) async throws {
+        let cambio = try FabricaProveedores.guardarIdentidadCuentaAqara(
+            IdentidadAqaraCuentaGuardada(
+                appId: appId, appKey: appKey, area: area, host: host,
+                clavePublicaRSA: clavePublicaRSA),
+            almacen: almacen)
+        if cambio { await invalidarSesionCuentaAqara() }
+    }
+
+    /// Borra la identidad privada guardada e invalida su sesión. Si
+    /// la compilación trae una inyectada, esa vuelve a mandar.
+    public func borrarIdentidadAqaraCuenta() async throws {
+        try FabricaProveedores.borrarIdentidadCuentaAqara(almacen)
+        await invalidarSesionCuentaAqara()
+    }
+
+    private func invalidarSesionCuentaAqara() async {
+        if proveedoresEnCurso[.aqara] is AqaraCuentaProvider {
+            proveedoresEnCurso[.aqara] = nil
+        }
+        await coordinador.retirar(marca: .aqara, soloSiEsCuentaAqara: true)
+        borrarSesionCuentaAqara()
+        await sincronizarPublicado()
+    }
+
+    /// Aqara nube privada: usuario y contraseña como Aqara Home, con
+    /// la identidad guardada en pantalla o inyectada en compilación.
+    /// Sin identidad completa no se envía la contraseña.
     public func conectarAqaraCuenta(cuenta: String, contrasena: String) async throws -> PasoConexion {
-        guard let identidad = AqaraIdentidadCuenta.desdeInfoPlist() else {
-            return .necesitaClaves(detalle: "Aqara aún no se puede conectar: falta la identidad inyectada y no tienes que conseguir nada.")
+        guard let identidad = FabricaProveedores.identidadCuentaAqara(almacen) else {
+            return .necesitaClaves(detalle: "Falta la identidad de aplicación de Aqara: pégala en «Identidad de aplicación» de esta pantalla. Sin ella no se envía tu contraseña a Aqara.")
         }
         // Si ya hay sesión guardada de esta misma cuenta se reutiliza;
         // la nueva o renovada se guarda para reconectar al reiniciar

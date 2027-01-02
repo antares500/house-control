@@ -4,13 +4,15 @@ import Security
 
 // Aqara nube privada: usuario y contraseña como en Aqara Home (notas de
 // Andres, aqara.md). Identidad de app y clave pública RSA inyectadas fuera
-// del repo (Info.plist/xcconfig): ningún secreto ni identidad de ejemplo
-// entra en git. Sin identidad, error claro sin pedir claves al usuario.
+// del repo: guardadas por la persona en el almacén seguro desde la
+// pantalla de conexión, o en compilación (Info.plist/xcconfig) como
+// respaldo. Ningún secreto ni identidad de ejemplo entra en git. Sin
+// identidad completa, error claro y no se envía la contraseña.
 // Contraseña: MD5 en hex minúscula cifrado con RSA PKCS#1 v1.5 sobre ese
 // MD5 en base64 (encryptType 2). Sin clave pública RSA inyectada, o si el
 // cifrado falla, no se hace login: nunca se envía el MD5 en claro, que es
 // reutilizable como credencial, ni en silencio ni como degradación.
-public struct AqaraIdentidadCuenta: Equatable, Sendable {
+public struct AqaraIdentidadCuenta: Equatable, Sendable, CustomStringConvertible {
     public var appId: String; public var appKey: String
     public var area: String; public var host: URL
     /// Clave pública RSA (DER en base64) inyectada; vacía si no hay.
@@ -21,7 +23,18 @@ public struct AqaraIdentidadCuenta: Equatable, Sendable {
         self.appId = appId; self.appKey = appKey; self.area = area
         self.host = host; self.clavePublicaRSA = clavePublicaRSA
     }
-    public var completa: Bool { !appId.isEmpty && !appKey.isEmpty }
+    /// Completa solo con RSA y host https: sin RSA no hay login
+    /// posible sin enviar el MD5 en claro, y eso no se hace nunca.
+    public var completa: Bool {
+        ![appId, appKey, area, clavePublicaRSA]
+            .contains { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+            && host.scheme?.lowercased() == "https" && host.host != nil
+    }
+    /// Descripción sin secretos, para diagnóstico: nunca appKey ni RSA.
+    public var description: String {
+        "AqaraIdentidadCuenta(area: \(area), host: \(host.host ?? ""), "
+            + "completa: \(completa))"
+    }
     public static func desdeInfoPlist(bundle: Bundle = .main) -> AqaraIdentidadCuenta? {
         func v(_ k: String) -> String { (bundle.object(forInfoDictionaryKey: k) as? String) ?? "" }
         let id = AqaraIdentidadCuenta(appId: v("AqaraAppId"), appKey: v("AqaraAppKey"),

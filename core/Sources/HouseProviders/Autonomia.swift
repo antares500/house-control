@@ -532,6 +532,24 @@ public actor CoordinadorAutoconexion {
         try await proveedor.perform(action, on: deviceID)
     }
 
+    /// Retira el proveedor vivo sin borrar el almacén: al cambiar la
+    /// identidad de aplicación de una marca, su sesión anterior deja
+    /// de valer y toca reconectar, pero las demás credenciales de la
+    /// marca (p. ej. la otra vía de Aqara) se conservan. Con
+    /// `soloSiEsCuentaAqara`, un proveedor de la Open API adoptado no
+    /// se toca: cambiar la identidad privada no lo desconecta.
+    public func retirar(marca: ProviderID, soloSiEsCuentaAqara: Bool = false) async {
+        if soloSiEsCuentaAqara, !(proveedores[marca] is AqaraCuentaProvider) {
+            return
+        }
+        await proveedores[marca]?.disconnect()
+        proveedores[marca] = nil
+        dispositivos[marca] = nil
+        ultimoExito[marca] = nil
+        fallosSeguidos[marca] = 0
+        estados[marca] = .desconectado
+    }
+
     /// Desconectar borra los secretos de la marca del almacén seguro.
     public func desconectar(marca: ProviderID) async {
         await proveedores[marca]?.disconnect()
