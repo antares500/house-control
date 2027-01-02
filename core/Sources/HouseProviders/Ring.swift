@@ -576,20 +576,29 @@ public actor RingProvider: DeviceProvider {
                 ))
             }
         }
-        if let volume = settings["doorbell_volume"]?.numberValue {
+        if settings["doorbell_volume"] != nil {
             // La cuenta declara el valor pero no su rango: se enseña
             // en solo lectura y no se ofrece escritura con un
             // deslizador inventado (antes la interfaz caía a 0–100 y
             // podía mandar valores fuera de lo que Ring espera).
             // Cuando conste el rango real con cuenta real, se
-            // declara aquí y vuelve a ser escribible. El volumen
-            // del Chime sí declara rango (0–11, abajo).
+            // declara aquí y vuelve a ser escribible. Campo
+            // presente sin número válido entra «sin dato». El
+            // volumen del Chime sí declara rango (0–11, abajo).
             capabilities.append(.genericNumber(
-                code: "ring_volume", value: volume, range: nil, unit: nil, writable: false
+                code: "ring_volume",
+                value: settings["doorbell_volume"]?.numberValue,
+                range: nil, unit: nil, writable: false
             ))
-        } else if let volume = settings["volume"]?.numberValue {
+        } else if settings["volume"] != nil {
+            // El rango 0–11 consta para el Chime; un `volume` en
+            // otra familia no hereda ese rango ni su escritura.
+            let esChime = family == "chimes"
+            let volume = settings["volume"]?.numberValue
             capabilities.append(.genericNumber(
-                code: "ring_volume", value: volume, range: 0...11, unit: nil, writable: true
+                code: "ring_volume", value: volume,
+                range: esChime ? 0...11 : nil, unit: nil,
+                writable: esChime && volume != nil
             ))
         }
         let chimeSettings = objectValue(settings["chime_settings"])
@@ -1003,31 +1012,28 @@ public actor RingProvider: DeviceProvider {
     private func setVolume(
         record: RingDeviceRecord, settings: [String: JSONValue], value: Double
     ) async throws {
-        let volume = Int(value.rounded())
-        if record.family == "chimes" {
-            guard settings["volume"] != nil, (0...11).contains(volume) else {
-                throw RingError.accionNoDisponible("volumen de chime fuera de 0 a 11")
-            }
-            let queryString = formQuery([
-                ("chime[description]", record.device.name),
-                ("chime[settings][volume]", String(volume)),
-            ])
-            _ = try await query(
-                method: "PUT", path: "/clients_api/chimes/\(record.id)?\(queryString)"
-            )
-        } else if settings["doorbell_volume"] != nil {
-            guard volume >= 0 else {
-                throw RingError.accionNoDisponible("volumen negativo")
-            }
-            let queryString = formQuery([
-                ("doorbot[settings][doorbell_volume]", String(volume)),
-            ])
-            _ = try await query(
-                method: "PUT", path: "/clients_api/doorbots/\(record.id)?\(queryString)"
-            )
-        } else {
-            throw RingError.accionNoDisponible("este dispositivo no declara volumen")
+        // Solo se escribe lo que la capacidad declara escribible:
+        // el volumen del timbre consta en solo lectura porque la
+        // cuenta no declara su rango, así que aquí se rechaza sin
+        // enviar nada (antes se escribía cualquier valor >= 0, sin
+        // techo, pese a no ofrecerse deslizador).
+        if settings["doorbell_volume"] != nil {
+            throw RingError.accionNoDisponible(
+                "el volumen del timbre es de solo lectura: la cuenta no declara su rango")
         }
+        let volume = Int(value.rounded())
+        guard record.family == "chimes",
+              settings["volume"]?.numberValue != nil,
+              (0...11).contains(volume) else {
+            throw RingError.accionNoDisponible("volumen de chime fuera de 0 a 11")
+        }
+        let queryString = formQuery([
+            ("chime[description]", record.device.name),
+            ("chime[settings][volume]", String(volume)),
+        ])
+        _ = try await query(
+            method: "PUT", path: "/clients_api/chimes/\(record.id)?\(queryString)"
+        )
     }
 
     private func openIntercom(record: RingDeviceRecord) async throws {

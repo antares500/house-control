@@ -492,6 +492,44 @@ final class RingTests: XCTestCase {
         }
     }
 
+    func testVolumenTimbreSoloLecturaNoSeEscribe() async throws {
+        let transporte = transporteCompleto()
+        let proveedor = hacerProveedor(transporte)
+        try await proveedor.login(username: "persona@ejemplo.es", password: "secreta")
+        let dispositivos = try await proveedor.discoverDevices()
+
+        // El timbre declara el valor sin rango: solo lectura.
+        let puerta = try XCTUnwrap(dispositivos.first { $0.id == "101" })
+        XCTAssertTrue(puerta.capabilities.contains(.genericNumber(
+            code: "ring_volume", value: 7, range: nil, unit: nil,
+            writable: false)))
+        let antes = transporte.peticiones.count
+        do {
+            try await proveedor.perform(
+                .genericNumber(code: "ring_volume", value: 999), on: "101")
+            XCTFail("El volumen del timbre no debe escribirse sin rango declarado")
+        } catch let error as RingError {
+            guard case .accionNoDisponible = error else {
+                return XCTFail("Error inesperado: \(error)")
+            }
+        }
+        XCTAssertEqual(transporte.peticiones.count, antes)
+
+        // El Chime sí declara rango 0–11: dentro se escribe (ya
+        // cubierto en testAccionesVerificadas) y fuera se rechaza
+        // sin enviar nada.
+        do {
+            try await proveedor.perform(
+                .genericNumber(code: "ring_volume", value: 12), on: "301")
+            XCTFail("Volumen de chime fuera de 0 a 11")
+        } catch let error as RingError {
+            guard case .accionNoDisponible = error else {
+                return XCTFail("Error inesperado: \(error)")
+            }
+        }
+        XCTAssertEqual(transporte.peticiones.count, antes)
+    }
+
     // MARK: - Eventos, instantánea, grabación y directo pendiente
 
     func testEventosInstantaneaGrabacionYDirecto() async throws {
