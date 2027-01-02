@@ -494,10 +494,20 @@ public actor SmartThingsProvider: DeviceProvider {
         try await ensureSession()
         await loadLocations()
         var found: [SmartThingsRawDevice] = []
+        var entradas = 0
         var nextPath: String? = "devices?max=200"
         while let path = nextPath {
             let page = try await getJSON(path: path)
-            for item in Self.array(page["items"]) ?? [] {
+            // Una página sin `items` legible no es «sin dispositivos»:
+            // antes se trataba como vacía y un listado ilegible
+            // borraba los conocidos y devolvía la cuenta vacía en
+            // falso. Ahora lanza sin tocar lo ya conocido.
+            guard let items = Self.array(page["items"]) else {
+                throw SmartThingsError.respuestaInvalida(
+                    "listado sin items legibles")
+            }
+            entradas += items.count
+            for item in items {
                 if case .object(let fields) = item,
                    let device = Self.parseDevice(fields) {
                     found.append(device)
@@ -505,17 +515,36 @@ public actor SmartThingsProvider: DeviceProvider {
             }
             nextPath = Self.nextLink(page, baseURL: configuration.baseURL)
         }
-        for index in found.indices {
-            try await loadStatus(into: &found[index])
+        // Entradas presentes pero ninguna legible (sin `deviceId` o
+        // con `deviceId` vacío) tampoco es una cuenta vacía.
+        if entradas > 0, found.isEmpty {
+            throw SmartThingsError.respuestaInvalida(
+                "listado sin dispositivos legibles")
         }
-        await cargarDefiniciones(de: found)
+        // Un mismo dispositivo repetido entre páginas (la lista se
+        // movió al paginar) entra una vez, con su lectura más
+        // reciente; antes salía duplicado en el listado y en el
+        // refresco.
+        var porID: [String: SmartThingsRawDevice] = [:]
+        var orden: [String] = []
+        for device in found {
+            if porID[device.deviceID] == nil {
+                orden.append(device.deviceID)
+            }
+            porID[device.deviceID] = device
+        }
+        var unicos = orden.compactMap { porID[$0] }
+        for index in unicos.indices {
+            try await loadStatus(into: &unicos[index])
+        }
+        await cargarDefiniciones(de: unicos)
         devices = [:]
         deviceOrder = []
-        for device in found {
+        for device in unicos {
             devices[device.deviceID] = device
             deviceOrder.append(device.deviceID)
         }
-        return found.map(mapDevice)
+        return unicos.map(mapDevice)
     }
 
     /// Casas y habitaciones de la cuenta, de mejor esfuerzo: si fallan, el
@@ -540,7 +569,11 @@ public actor SmartThingsProvider: DeviceProvider {
     private static func parseDevice(
         _ fields: [String: JSONValue]
     ) -> SmartThingsRawDevice? {
-        guard let id = fields["deviceId"]?.stringValue else { return nil }
+        // Sin identificador no hay dispositivo: un `deviceId` vacío
+        // creaba un fantasma accionable con id «».
+        guard let id = fields["deviceId"]?.stringValue,
+              !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
         var device = SmartThingsRawDevice(
             deviceID: id,
             parentDeviceID: fields["parentDeviceId"]?.stringValue,

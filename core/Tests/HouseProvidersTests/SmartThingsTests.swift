@@ -1109,4 +1109,54 @@ final class SmartThingsTests: XCTestCase {
         } catch SmartThingsError.respuestaInvalida {
         }
     }
+
+    /// Un listado ilegible no es una cuenta vacía: no borra los
+    /// dispositivos conocidos, un `deviceId` vacío no crea un
+    /// fantasma y un repetido entre páginas entra una sola vez.
+    func testListadoIlegibleNoBorraConocidosNiCreaFantasma() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = ["{\"items\":[]}"]
+        let enchufe = """
+            {"deviceId":"enchufe-1","label":"Enchufe",
+             "components":[{"id":"main",
+               "capabilities":[{"id":"switch"}]}]}
+            """
+        transporte.respuestas["GET /v1/devices"] = [
+            "{\"items\":[\(enchufe)]}",
+            // Página sin `items` legible.
+            "{\"items\":\"ilegible\"}",
+            // Solo una entrada con el identificador vacío.
+            "{\"items\":[{\"deviceId\":\"\",\"label\":\"Fantasma\"}]}",
+            // Repetido y fantasma mezclados con el bueno.
+            "{\"items\":[\(enchufe),\(enchufe),"
+                + "{\"deviceId\":\"  \",\"label\":\"Fantasma\"}]}",
+            // Cuenta vacía legible: esto sí limpia.
+            "{\"items\":[]}"
+        ]
+        transporte.respuestas["GET /v1/devices/enchufe-1/status"] = [
+            "{\"components\":{\"main\":{\"switch\":"
+                + "{\"switch\":{\"value\":\"on\"}}}}}"
+        ]
+        let provider = proveedor(
+            transporte: transporte, sesion: sesion(expiraEn: 3600))
+        let conocidos = try await provider.discoverDevices()
+        XCTAssertEqual(conocidos.map(\.id), ["enchufe-1"])
+
+        for _ in 0..<2 {
+            do {
+                _ = try await provider.discoverDevices()
+                XCTFail("debía lanzar respuestaInvalida")
+            } catch SmartThingsError.respuestaInvalida {
+            }
+            // Los conocidos siguen ahí tras el listado ilegible.
+            let conservados = try await provider.refresh(deviceIDs: [])
+            XCTAssertEqual(conservados.map(\.id), ["enchufe-1"])
+        }
+
+        let sinDuplicados = try await provider.discoverDevices()
+        XCTAssertEqual(sinDuplicados.map(\.id), ["enchufe-1"])
+
+        let vacio = try await provider.discoverDevices()
+        XCTAssertTrue(vacio.isEmpty)
+    }
 }
