@@ -241,7 +241,13 @@ public actor RingProvider: DeviceProvider {
         onRefreshTokenUpdated: @escaping @Sendable (String) -> Void = { _ in },
         onSessionUpdated: @escaping @Sendable (RingSession?) -> Void = { _ in }
     ) {
-        self.refreshToken = refreshToken
+        // Un token guardado vacío o solo espacios no es una
+        // sesión: tratarlo como ausente en vez de enviarlo en
+        // la renovación y fingir que hay sesión que reanudar.
+        self.refreshToken = refreshToken.flatMap {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? nil : $0
+        }
         self.hardwareID = hardwareID
         self.transport = transport
         self.clock = clock
@@ -351,7 +357,9 @@ public actor RingProvider: DeviceProvider {
             throw RingError.http(response.statusCode)
         }
         let object = try jsonObject(response.body)
-        guard let token = object["access_token"]?.stringValue else {
+        guard let token = object["access_token"]?.stringValue,
+              !token.trimmingCharacters(
+                  in: .whitespacesAndNewlines).isEmpty else {
             throw RingError.respuestaInvalida
         }
         accessToken = token
@@ -359,7 +367,14 @@ public actor RingProvider: DeviceProvider {
         // queda sin fecha y el 401 de `query` renueva si hace falta.
         accessTokenExpiresAt = object["expires_in"]?.numberValue
             .map { clock.now().addingTimeInterval($0) }
+        // Rotación vacía o solo espacios: se ignora como si la
+        // clave no viniera. Aceptarla sobrescribía el token
+        // bueno en memoria y lo mandaba a persistir, matando
+        // la sesión guardada de cámaras y timbres y obligando
+        // a entrar de nuevo con verificación.
         if let newRefresh = object["refresh_token"]?.stringValue,
+           !newRefresh.trimmingCharacters(
+               in: .whitespacesAndNewlines).isEmpty,
            newRefresh != refreshToken {
             refreshToken = newRefresh
             onRefreshTokenUpdated(newRefresh)

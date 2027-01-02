@@ -219,6 +219,59 @@ final class RingTests: XCTestCase {
         XCTAssertTrue(cuerpo.contains("refresh_token=refresco-viejo"))
     }
 
+    /// Rotación vacía o solo espacios en un 200 de renovación:
+    /// se ignora y la sesión guardada sigue siendo el token
+    /// anterior (sin notificación que lo sobrescriba al
+    /// persistir). Un access_token vacío es respuesta inválida,
+    /// y un token inicial vacío no es sesión que reanudar.
+    func testRotacionVaciaNoDestruyeLaSesion() async throws {
+        for refrescoVacio in ["", "   "] {
+            let caja = CajaTokens()
+            let transporte = TransporteFalso { [self] _, url in
+                if url.contains("oauth.ring.com") {
+                    return respuesta(200, tokenJSON(refresco: refrescoVacio))
+                }
+                return respuesta(200, "{}")
+            }
+            let proveedor = hacerProveedor(
+                transporte, caja: caja, refrescoInicial: "refresco-viejo"
+            )
+            try await proveedor.connect()
+            XCTAssertTrue(caja.tokens.isEmpty)
+            XCTAssertEqual(proveedor.session?.refreshToken, "refresco-viejo")
+        }
+        let transporteSinAcceso = TransporteFalso { [self] _, url in
+            if url.contains("oauth.ring.com") {
+                return respuesta(
+                    200,
+                    #"{\"access_token\":\"\",\"refresh_token\":\"nuevo\"}"#
+                )
+            }
+            return respuesta(200, "{}")
+        }
+        let sinAcceso = hacerProveedor(
+            transporteSinAcceso, refrescoInicial: "refresco-viejo"
+        )
+        do {
+            try await sinAcceso.connect()
+            XCTFail("Un access_token vacío no es una sesión válida")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .respuestaInvalida)
+        }
+        XCTAssertEqual(sinAcceso.session?.refreshToken, "refresco-viejo")
+        let sinSesion = hacerProveedor(
+            TransporteFalso { [self] _, _ in respuesta(200, "{}") },
+            refrescoInicial: "   "
+        )
+        XCTAssertNil(sinSesion.session)
+        do {
+            try await sinSesion.connect()
+            XCTFail("Sin token guardado no hay sesión que reanudar")
+        } catch let error as RingError {
+            XCTAssertEqual(error, .faltaConexion)
+        }
+    }
+
     // MARK: - Listado completo
 
     func testListadoCincoCategoriasYDesconocido() async throws {
