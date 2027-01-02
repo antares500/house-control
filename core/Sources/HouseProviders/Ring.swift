@@ -870,17 +870,31 @@ public actor RingProvider: DeviceProvider {
         let response = try await query(
             method: "GET", path: path, base: Self.snapshotBase, allowNotFound: true
         )
-        if response.statusCode == 200, !response.body.isEmpty {
+        if response.statusCode == 200, Self.esImagen(response.body) {
             return response.body
         }
-        // Respaldo de las notas: la última instantánea guardada.
+        // Respaldo de las notas: la última instantánea guardada. Un
+        // 200 que no es imagen (objeto de error, HTML) no bloquea
+        // el respaldo ni se devuelve como foto.
         let respaldo = try await query(
             method: "GET", path: "/clients_api/snapshots/image/\(record.id)",
             allowNotFound: true)
-        if respaldo.statusCode == 200, !respaldo.body.isEmpty {
+        if respaldo.statusCode == 200, Self.esImagen(respaldo.body) {
             return respaldo.body
         }
         throw RingError.accionNoDisponible("Ring no ha devuelto instantánea ahora mismo")
+    }
+
+    /// Imagen de verdad por su cabecera (JPEG o PNG, los formatos
+    /// que la cuenta devuelve para instantáneas); cualquier otro
+    /// cuerpo 200 no es una foto.
+    static func esImagen(_ datos: Data) -> Bool {
+        let cabecera = [UInt8](datos.prefix(8))
+        if cabecera.count >= 3, cabecera[0] == 0xFF,
+           cabecera[1] == 0xD8, cabecera[2] == 0xFF {
+            return true
+        }
+        return cabecera == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
     }
 
     /// Vía genérica del protocolo: la instantánea de `snapshot`, con su

@@ -820,6 +820,45 @@ final class RingTests: XCTestCase {
         XCTAssertGreaterThan(transporte.peticiones.count, antes)
     }
 
+    /// Un 200 que no es imagen en la vía principal no bloquea el
+    /// respaldo ni se devuelve como foto; si tampoco el respaldo
+    /// trae imagen, error claro en vez de bytes ilegibles.
+    func testInstantaneaNoImagenCaeAlRespaldo() async throws {
+        var cuerpoRespaldo = Data([0xFF, 0xD8, 0xFF, 0xE0])
+        let transporte = TransporteFalso { [self] _, url in
+            switch true {
+            case url.contains("oauth.ring.com"):
+                return respuesta(200, tokenJSON(refresco: "refresco-1"))
+            case url.hasSuffix("/clients_api/session"):
+                return respuesta(200, #"{"profile":{"id":1}}"#)
+            case url.hasSuffix("/clients_api/ring_devices"):
+                return respuesta(200, listadoJSON)
+            case url.contains("app-snaps.ring.com"):
+                return respuesta(200, #"{"error":"sin imagen"}"#)
+            case url.contains("/clients_api/snapshots/image/"):
+                return RingHTTPResponse(statusCode: 200, body: cuerpoRespaldo)
+            default:
+                return respuesta(200, "{}")
+            }
+        }
+        let proveedor = hacerProveedor(transporte)
+        try await proveedor.login(username: "persona@ejemplo.es", password: "secreta")
+        _ = try await proveedor.discoverDevices()
+
+        let foto = try await proveedor.snapshot(deviceID: "101")
+        XCTAssertEqual(foto, cuerpoRespaldo)
+
+        cuerpoRespaldo = Data("<html>no imagen</html>".utf8)
+        do {
+            _ = try await proveedor.snapshot(deviceID: "101")
+            XCTFail("Sin imagen en ninguna vía debe lanzar")
+        } catch let error as RingError {
+            guard case .accionNoDisponible = error else {
+                return XCTFail("Error inesperado: \(error)")
+            }
+        }
+    }
+
     // MARK: - 429 con backoff
 
     func test429BloqueaSinReintentar() async throws {
