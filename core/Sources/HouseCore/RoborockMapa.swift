@@ -414,8 +414,8 @@ public struct RoborockMapa: Equatable {
             fila += factor
         }
         func enRejilla(_ punto: Punto) -> [Double] {
-            [redondea((Double(punto.x) / 50 - Double(izquierda)) / Double(factor)),
-             redondea((Double(punto.y) / 50 - Double(arriba)) / Double(factor))]
+            [Self.redondea((Double(punto.x) / 50 - Double(izquierda)) / Double(factor)),
+             Self.redondea((Double(punto.y) / 50 - Double(arriba)) / Double(factor))]
         }
         // La zona en limpieza (6) primero, para pintarla debajo de
         // las restricciones si se solapan.
@@ -428,18 +428,18 @@ public struct RoborockMapa: Equatable {
             }
         var superficiesSuelo: [String: Double] = [:]
         if celdasSinSegmentar > 0 {
-            superficiesSuelo["unsegmented"] = redondea(
+            superficiesSuelo["unsegmented"] = Self.redondea(
                 Double(celdasSinSegmentar) * Self.celda * Self.celda)
         }
         if celdasSinClasificar > 0 {
-            superficiesSuelo["unclassified"] = redondea(
+            superficiesSuelo["unclassified"] = Self.redondea(
                 Double(celdasSinClasificar) * Self.celda * Self.celda)
         }
         var panel: [String: Any] = [
             "rows": filas, "segments": String(alfabeto),
             "zones": zonasPanel,
             "areas": Dictionary(uniqueKeysWithValues: segmentos.map {
-                (String($0.id), redondea($0.area))
+                (String($0.id), Self.redondea($0.area))
             }),
         ]
         if !superficiesSuelo.isEmpty {
