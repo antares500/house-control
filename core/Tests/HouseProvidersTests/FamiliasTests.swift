@@ -1190,6 +1190,38 @@ extension FamiliasTests {
         XCTAssertTrue(puerta.sensores.allSatisfy { $0.valor == nil })
     }
 
+    /// Temperatura declarada dos veces (segundo endpoint Aqara
+    /// `CurrentTemperature`): la primera sin valor no tapa la
+    /// válida posterior ni una posterior sin valor borra la
+    /// principal; la que no manda queda visible con su código,
+    /// igual que humedad y batería duplicadas.
+    func testTemperaturaDuplicadaNoSePisa() {
+        let termometro = dispositivo(.aqara, nombre: "Termómetro",
+                                     capacidades: [
+            .temperature(code: "1:Temperature:CurrentTemperature",
+                         value: nil, unit: "°C"),
+            .temperature(code: "2:Temperature:CurrentTemperature",
+                         value: 21.5, unit: "°C"),
+        ]).perfil
+        XCTAssertEqual(termometro.temperatura?.valor, 21.5)
+        XCTAssertEqual(termometro.sensores.map { $0.codigo },
+                       ["1:Temperature:CurrentTemperature"])
+        XCTAssertTrue(termometro.sensores.allSatisfy {
+            $0.valor == nil
+        })
+
+        let conValor = dispositivo(.aqara, nombre: "Termómetro",
+                                   capacidades: [
+            .temperature(code: "1:Temperature:CurrentTemperature",
+                         value: 20, unit: "°C"),
+            .temperature(code: "2:Temperature:CurrentTemperature",
+                         value: nil, unit: "°C"),
+        ]).perfil
+        XCTAssertEqual(conValor.temperatura?.valor, 20)
+        XCTAssertEqual(conValor.sensores.map { $0.codigo },
+                       ["2:Temperature:CurrentTemperature"])
+    }
+
     /// Dos contactos declarados (segundo endpoint Aqara): el
     /// segundo no desaparece; queda visible como extra con su
     /// código y su estado. Si el primero no trae estado y el

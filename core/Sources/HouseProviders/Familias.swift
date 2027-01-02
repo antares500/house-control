@@ -542,6 +542,7 @@ public struct PerfilDispositivo: Equatable, Sendable {
         var historialEnergiaDeclarado: [(codigo: String,
                                           magnitudes: [EnergyKind])] = []
         var temperatura: (Double?, String?)?
+        var temperaturaCodigo: String?
         var humedad: Double?
         var humedadDeclarada = false
         var humedadCodigo: String?
@@ -637,12 +638,25 @@ public struct PerfilDispositivo: Equatable, Sendable {
                     energiaPorCodigo[codigo] = (magnitud, unidad)
                 }
             case .temperature(let codigo, let valor, let unidad):
-                // La primera temperatura declarada es la principal;
-                // las demás (humo, retorno, ACS…) no la pisan en
-                // silencio: quedan como medida técnica con su
-                // código, que es lo único que consta de ellas.
+                // La primera temperatura con valor es la principal;
+                // las demás (segundo endpoint, humo, retorno, ACS…)
+                // no la pisan en silencio: quedan como medida
+                // técnica con su código, que es lo único que consta
+                // de ellas. Una declarada sin valor tampoco tapa
+                // una válida posterior: si la primera no trae valor
+                // y otra sí, manda la que lo trae y la primera
+                // queda visible «sin dato», igual que humedad y
+                // batería duplicadas.
                 if temperatura == nil {
                     temperatura = (valor, unidad)
+                    temperaturaCodigo = codigo
+                } else if temperatura?.0 == nil, let valor {
+                    if let temperaturaCodigo {
+                        sensores.append((temperaturaCodigo, nil,
+                                         temperatura?.1))
+                    }
+                    temperatura = (valor, unidad)
+                    temperaturaCodigo = codigo
                 } else {
                     sensores.append((codigo, valor, unidad))
                 }

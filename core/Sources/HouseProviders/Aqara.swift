@@ -1140,7 +1140,13 @@ public actor AqaraProvider: DeviceProvider {
                         trait, number: number, bool: bool))
                 }
             case "CurrentTemperature":
-                currentTemperature = number
+                // La actual del termostato es la primera con valor:
+                // un segundo endpoint sin valor no borra la válida
+                // ni uno con valor pisa la principal en silencio
+                // (el perfil ya enseña las demás como medida).
+                if currentTemperature == nil {
+                    currentTemperature = number
+                }
                 // Unidad solo si el trait la declara: sin ella no se
                 // inventa «°C» y la vista enseña el número a secas.
                 capabilities.append(.temperature(
