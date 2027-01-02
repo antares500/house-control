@@ -940,4 +940,95 @@ final class XiaomiTests: XCTestCase {
             XCTAssertEqual(escrituras().count, 3)
         }
     }
+
+    /// Aspirador desde lo declarado: `status` y `fan-level`
+    /// enumerados del servicio aspirador entran como capacidad
+    /// aspirador con las etiquetas declaradas y la batería en
+    /// porcentaje; no se duplican genéricos. Un servicio
+    /// aspirador sin papeles interpretables no gana capacidad
+    /// semántica inventada: queda genérico.
+    func testAspiradorDesdeEspecificacion() async throws {
+        let aspiradorSpec = """
+        {"type":"urn:aspirador","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:vacuum:00007840","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:status:0000000A","format":"uint8","access":["read","notify"],"value-list":[{"value":0,"description":"Idle"},{"value":1,"description":"Sweeping"}]},
+            {"iid":2,"type":"urn:miot-spec-v2:property:fan-level:00000021","format":"uint8","access":["read","write","notify"],"value-list":[{"value":0,"description":"Quiet"},{"value":1,"description":"Standard"}]}
+          ],"actions":[]},
+          {"iid":3,"type":"urn:miot-spec-v2:service:battery:00000013","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:battery-level:00000014","format":"uint8","access":["read","notify"],"unit":"percentage","value-range":{"min":0,"max":100,"step":1}}
+          ],"actions":[]}
+        ]}
+        """
+        let desconocidoSpec = """
+        {"type":"urn:aspirador2","services":[
+          {"iid":2,"type":"urn:miot-spec-v2:service:robot-cleaner:00007841","properties":[
+            {"iid":1,"type":"urn:miot-spec-v2:property:cleaning-area:00000099","format":"uint16","access":["read","notify"],"unit":"square-meter"}
+          ],"actions":[]}
+        ]}
+        """
+        let transport = XiaomiFakeTransport { request in
+            switch request.url?.path ?? "" {
+            case "/app/home/device_list":
+                return (200, #"{"result":{"list":[{"did":"asp-1","name":"Aspirador salón","model":"ejemplo.vacuum.1","spec_urn":"urn:aspirador"},{"did":"asp-2","name":"Aspirador estudio","model":"ejemplo.vacuum.2","spec_urn":"urn:aspirador2"}]}}"#)
+            case "/miot-spec-v2/instance":
+                let query = request.url?.query ?? ""
+                return (200, query.contains("aspirador2")
+                    ? desconocidoSpec : aspiradorSpec)
+            case "/app/miotspec/prop/get":
+                return (200, #"{"result":[{"did":"asp-1","siid":2,"piid":1,"value":1},{"did":"asp-1","siid":2,"piid":2,"value":1},{"did":"asp-1","siid":3,"piid":1,"value":87},{"did":"asp-2","siid":2,"piid":1,"value":42}]}"#)
+            case "/app/miotspec/prop/set":
+                return (200, #"{"result":[{"code":0}]}"#)
+            default:
+                return (404, "{}")
+            }
+        }
+        let provider = XiaomiProvider(
+            session: XiaomiSession(
+                userID: "1", serviceToken: "token-prueba",
+                ssecurity: "secreto-prueba"),
+            transport: transport,
+            clock: XiaomiFakeClock(
+                date: Date(timeIntervalSince1970: 1_700_000_000)))
+        let devices = try await provider.discoverDevices()
+        XCTAssertEqual(devices.count, 2)
+        let aspirador = devices[0]
+        XCTAssertEqual(aspirador.familia, .aspirador)
+        XCTAssertTrue(aspirador.capabilities.contains {
+            $0 == .vacuum(VacuumState(
+                code: "2:1:status", estado: "Sweeping", bateria: 87,
+                succion: "Standard",
+                succiones: ["Quiet", "Standard"],
+                codigoSuccion: "2:2:fan-level"))
+        })
+        // Estado y succión no se duplican genéricos; la batería
+        // sigue como capacidad propia.
+        XCTAssertFalse(aspirador.capabilities.contains {
+            if case .vacuum = $0 { return false }
+            return $0.code == "2:1:status"
+                || $0.code == "2:2:fan-level"
+        })
+        XCTAssertTrue(aspirador.capabilities.contains {
+            $0 == .battery(code: "3:1:battery-level", percentage: 87)
+        })
+        // Sin papeles interpretables: genérico honesto, sin
+        // capacidad aspirador inventada.
+        XCTAssertFalse(devices[1].capabilities.contains {
+            if case .vacuum = $0 { return true }
+            return false
+        })
+        XCTAssertTrue(devices[1].capabilities.contains {
+            $0.code == "2:1:cleaning-area"
+        })
+        // La succión escribe el valor declarado, no la etiqueta.
+        try await provider.perform(
+            .genericEnum(code: "2:2:fan-level", value: "Quiet"),
+            on: "de|asp-1")
+        let escritura = transport.requests.last {
+            $0.url?.path == "/app/miotspec/prop/set"
+        }
+        let cuerpo = (escritura?.httpBody.flatMap {
+            String(data: $0, encoding: .utf8)
+        } ?? "").removingPercentEncoding ?? ""
+        XCTAssertTrue(cuerpo.contains("\"value\":0"), cuerpo)
+    }
 }

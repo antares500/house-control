@@ -1931,6 +1931,64 @@ public actor XiaomiProvider: DeviceProvider {
                     consumidasCodigo.insert(actualPersiana.code)
                 }
             }
+            // Aspirador desde lo declarado: servicio `vacuum` o
+            // `robot-cleaner` con `status` enumerado/texto (estado
+            // tal como lo declara la especificación, sin traducir
+            // códigos a estados inventados) y `fan-level`
+            // enumerado como succión con sus etiquetas declaradas.
+            // Las acciones del servicio quedan genéricas: sin
+            // nombres de acción constatados en el repo no se
+            // asignan empezar/pausar/base a ciegas. Sin estado ni
+            // succión interpretables no hay capacidad aspirador:
+            // lo declarado sigue genérico honesto.
+            var capacidadAspirador: Capability?
+            let estadoAspirador = spec.properties.first {
+                $0.name == "status"
+                    && Self.esServicioAspirador($0.servicio)
+            }
+            let succionAspirador = spec.properties.first {
+                $0.name == "fan-level"
+                    && Self.esServicioAspirador($0.servicio)
+                    && !$0.valueList.isEmpty
+            }
+            func etiquetaDeclarada(
+                _ propiedad: XiaomiProperty?
+            ) -> String? {
+                guard let propiedad, let valor = propiedad.value
+                else { return nil }
+                if let opcion = propiedad.valueList.first(where: {
+                    Self.coincideValorEnumerado($0.valor, valor)
+                }) {
+                    return opcion.etiqueta
+                }
+                return propiedad.valueList.isEmpty
+                    ? valor.stringValue : nil
+            }
+            let estadoTexto = etiquetaDeclarada(estadoAspirador)
+            if estadoAspirador != nil || succionAspirador != nil {
+                let bateria = spec.properties.first {
+                    ($0.name == "battery-level" || $0.name == "battery")
+                        && $0.valueList.isEmpty
+                        && Self.esPorcentaje($0)
+                }?.value?.numberValue
+                capacidadAspirador = .vacuum(VacuumState(
+                    code: estadoAspirador?.code
+                        ?? succionAspirador?.code,
+                    estado: estadoTexto,
+                    bateria: bateria,
+                    succion: etiquetaDeclarada(succionAspirador),
+                    succiones: succionAspirador?.valueList
+                        .map(\.etiqueta) ?? [],
+                    codigoSuccion: succionAspirador.flatMap {
+                        $0.writable ? $0.code : nil
+                    }))
+                if let estadoAspirador {
+                    consumidasCodigo.insert(estadoAspirador.code)
+                }
+                if let succionAspirador {
+                    consumidasCodigo.insert(succionAspirador.code)
+                }
+            }
             for property in spec.properties
             where !consumidas.contains(property.name)
                 && !consumidasCodigo.contains(property.code) {
@@ -1939,6 +1997,9 @@ public actor XiaomiProvider: DeviceProvider {
             if let capacidadClima { capabilities.append(capacidadClima) }
             if let capacidadPersiana {
                 capabilities.append(capacidadPersiana)
+            }
+            if let capacidadAspirador {
+                capabilities.append(capacidadAspirador)
             }
             if esCamara {
                 func boolProp(_ nombre: String) -> Bool? {
@@ -2207,6 +2268,13 @@ public actor XiaomiProvider: DeviceProvider {
     static func esServicioPersiana(_ servicio: String) -> Bool {
         servicio.contains("curtain") || servicio.contains("blind")
             || servicio.contains("shade") || servicio.contains("cover")
+    }
+
+    /// Servicio MIoT de aspirador robot, con el mismo criterio:
+    /// un `status` o `fan-level` de otro servicio no es aspirador.
+    static func esServicioAspirador(_ servicio: String) -> Bool {
+        servicio.contains("vacuum")
+            || servicio.contains("robot-cleaner")
     }
 
     /// Capacidad genérica por tipo declarado (enumerado con su
