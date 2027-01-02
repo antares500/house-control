@@ -375,6 +375,20 @@ public actor RingProvider: DeviceProvider {
         try await ensureConnected()
         let response = try await query(method: "GET", path: "/clients_api/ring_devices")
         let root = try jsonObject(response.body)
+        // Un 200 sin ninguna categoría array (objeto de error o
+        // categorías no-array) no es «sin dispositivos»: lanzar
+        // antes de tocar los conocidos ni el instante del
+        // descubrimiento. Con al menos una categoría array, las
+        // claves extra no-array se ignoran como metadatos; las
+        // categorías presentes con arrays vacíos sí son una
+        // cuenta sin dispositivos.
+        let hayCategoria = root.values.contains { valor in
+            if case .array = valor { return true }
+            return false
+        }
+        if !root.isEmpty, !hayCategoria {
+            throw RingError.respuestaInvalida
+        }
         var found: [String: RingDeviceRecord] = [:]
         // Familia por categoría del listado; cualquier categoría nueva entra
         // igual como genérica, sin lista cerrada.

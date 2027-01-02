@@ -859,6 +859,51 @@ final class RingTests: XCTestCase {
         }
     }
 
+    /// Un listado ilegible (objeto de error o categorías
+    /// no-array) no es «sin dispositivos»: lanza y conserva los
+    /// conocidos. Categorías con arrays vacíos sí son una
+    /// cuenta sin dispositivos.
+    func testListadoIlegibleNoEsSinDispositivos() async throws {
+        var cuerpoListado = listadoJSON
+        let transporte = TransporteFalso { [self] _, url in
+            switch true {
+            case url.contains("oauth.ring.com"):
+                return respuesta(200, tokenJSON(refresco: "refresco-1"))
+            case url.hasSuffix("/clients_api/session"):
+                return respuesta(200, #"{"profile":{"id":1}}"#)
+            case url.hasSuffix("/clients_api/ring_devices"):
+                return respuesta(200, cuerpoListado)
+            default:
+                return respuesta(200, "{}")
+            }
+        }
+        let proveedor = hacerProveedor(transporte)
+        try await proveedor.login(username: "persona@ejemplo.es", password: "secreta")
+        let conocidos = try await proveedor.discoverDevices()
+        XCTAssertFalse(conocidos.isEmpty)
+
+        for ilegible in [#"{"error":"ilegible"}"#, #"{"doorbots":{}}"#] {
+            cuerpoListado = ilegible
+            do {
+                _ = try await proveedor.discoverDevices()
+                XCTFail("Listado ilegible debe lanzar: \(ilegible)")
+            } catch let error as RingError {
+                XCTAssertEqual(error, .respuestaInvalida)
+            }
+        }
+
+        // Los conocidos siguen ahí: el refresco dentro del
+        // intervalo los devuelve sin pedir otro listado.
+        let antes = transporte.peticiones.count
+        let refresco = try await proveedor.refresh(deviceIDs: ["101"])
+        XCTAssertEqual(refresco.map(\.id), ["101"])
+        XCTAssertEqual(transporte.peticiones.count, antes)
+
+        cuerpoListado = #"{"doorbots":[],"stickup_cams":[]}"#
+        let vacio = try await proveedor.discoverDevices()
+        XCTAssertTrue(vacio.isEmpty)
+    }
+
     // MARK: - 429 con backoff
 
     func test429BloqueaSinReintentar() async throws {
