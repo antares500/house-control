@@ -391,7 +391,11 @@ export function createStore(config, { timers = true } = {}) {
         || modos.includes(patch.night)) clean.night = patch.night;
     }
     if ('tracking' in patch) clean.tracking = typeof patch.tracking === 'boolean' ? patch.tracking : null;
-    if ('battery' in patch) clean.battery = Number.isFinite(patch.battery) ? clamp(patch.battery, 0, 100) : null;
+    // Batería fuera de 0…100 no se recorta a un nivel fingido:
+    // queda sin dato hasta que la cuenta dé un nivel válido.
+    if ('battery' in patch) clean.battery = Number.isFinite(patch.battery)
+      && patch.battery >= 0 && patch.battery <= 100
+      ? patch.battery : null;
     // Informó la plataforma (o la persona la tocó en demostración):
     // a partir de aquí su estado ya consta, no es el de por defecto.
     if (Object.keys(clean).length) clean.leido = true;

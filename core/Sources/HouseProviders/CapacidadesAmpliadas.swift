@@ -520,7 +520,10 @@ public struct ControlCamara: Codable, Equatable, Sendable {
     /// cuenta declara rango; sin rango no hay recorrido que
     /// enseñar y no se inventa uno a partir del valor actual.
     public var textoRango: String? {
-        guard let rango else { return nil }
+        // Un rango con extremos no finitos no es un recorrido
+        // declarado enseñable: sin recorrido, no «nan…inf».
+        guard let rango, rango.lowerBound.isFinite,
+              rango.upperBound.isFinite else { return nil }
         func numero(_ valor: Double) -> String {
             valor.formatted(.number.precision(.fractionLength(0...2)))
         }
@@ -624,7 +627,11 @@ public struct EstadoCamara: Codable, Equatable, Sendable {
         self.timbre = timbre
         self.eventosRecientes = eventosRecientes
         self.presencia = presencia
-        self.bateria = bateria
+        // Batería fuera de 0…100 o no finita no es un nivel que
+        // conste: queda declarada sin valor («sin dato»).
+        self.bateria = bateria.flatMap {
+            $0.isFinite && (0...100).contains($0) ? $0 : nil
+        }
         self.bateriaDeclarada = bateriaDeclarada
         self.controles = controles
         self.fechaLectura = fechaLectura
@@ -654,6 +661,26 @@ public struct EstadoCamara: Codable, Equatable, Sendable {
     /// alguno. Sin eventos leídos no se afirma «sin eventos».
     public var ultimoEvento: DoorEvent? {
         eventosRecientes.max { $0.date < $1.date }
+    }
+
+    /// Historial de eventos en una frase, solo si la cuenta lo
+    /// declara o ya dio eventos con fecha: con eventos leídos se
+    /// cuentan y se nombra el último; declarado sin eventos
+    /// leídos es «sin dato», nunca «sin eventos» (puede no haberse
+    /// leído aún o no guardarlos el plan de la marca). Sin
+    /// declaración ni eventos es nil y la fila no aparece: no se
+    /// promete un historial que la cámara no ofrece.
+    public var textoHistorial: String? {
+        guard historialEventos || !eventosRecientes.isEmpty
+        else { return nil }
+        guard let ultimo = ultimoEvento else { return "sin dato" }
+        let cuantos = eventosRecientes.count == 1
+            ? "1 evento leído"
+            : "\(eventosRecientes.count) eventos leídos"
+        return cuantos + " · último: "
+            + Self.textoEvento(ultimo.kind).lowercased() + " "
+            + ultimo.date.formatted(
+                date: .abbreviated, time: .shortened)
     }
 
     /// Tipo de evento en español; lo no conocido no enseña el
@@ -816,7 +843,8 @@ public struct EstadoCamara: Codable, Equatable, Sendable {
     public var resumenListado: [String] {
         var partes: [String] = []
         if let resumenActual { partes.append(resumenActual) }
-        if let bateria {
+        if let bateria, bateria.isFinite,
+           (0...100).contains(bateria) {
             partes.append("batería "
                 + bateria.formatted(
                     .number.precision(.fractionLength(0...1))) + " %")
@@ -1595,9 +1623,15 @@ public struct CuentaAtrasEnchufe: Codable, Equatable, Sendable {
                 escribible: Bool = false) {
         self.codigo = codigo
         self.canal = canal
-        self.valor = valor
+        // Valor o rango no finitos no constan: quedan sin dato y
+        // sin recorrido programable, nunca «nan» ni un atajo fuera
+        // de un rango que no se puede comprobar.
+        self.valor = valor.flatMap { $0.isFinite ? $0 : nil }
         self.unidad = unidad
-        self.rango = rango
+        self.rango = rango.flatMap {
+            $0.lowerBound.isFinite && $0.upperBound.isFinite
+                ? $0 : nil
+        }
         self.escribible = escribible
     }
 
@@ -1614,19 +1648,25 @@ public struct CuentaAtrasEnchufe: Codable, Equatable, Sendable {
     /// segundos declarados. Los atajos que se ofrezcan deben caer
     /// dentro de ese rango; fuera de él no se envía nada.
     public var programable: Bool {
-        escribible && rango != nil && unidadEsSegundos
+        escribible && unidadEsSegundos
+            && rango.map {
+                $0.lowerBound.isFinite && $0.upperBound.isFinite
+            } == true
     }
 
     /// Segundos restantes solo si la unidad declarada lo dice.
     public var segundos: Double? {
-        unidadEsSegundos ? valor : nil
+        // También tras decodificar, donde el init no sanea.
+        guard unidadEsSegundos, let valor, valor.isFinite
+        else { return nil }
+        return valor
     }
 
     /// Cuenta atrás en palabras: «sin cuenta atrás» si consta cero,
     /// la duración si consta en segundos y el número con su unidad
     /// declarada en cualquier otro caso. Sin valor, «sin dato».
     public var texto: String {
-        guard let valor else { return "sin dato" }
+        guard let valor, valor.isFinite else { return "sin dato" }
         guard unidadEsSegundos else {
             return EstadoEnchufe.numero(valor, unidad: unidad)
         }
@@ -1634,6 +1674,7 @@ public struct CuentaAtrasEnchufe: Codable, Equatable, Sendable {
     }
 
     public static func textoDuracion(segundos: Double) -> String {
+        guard segundos.isFinite else { return "sin dato" }
         let total = Int(segundos.rounded())
         if total <= 0 { return "sin cuenta atrás" }
         let horas = total / 3600
@@ -1803,6 +1844,49 @@ public struct EstadoEnchufe: Codable, Equatable, Sendable {
     /// Canales cuyo encendido consta, encendido o apagado.
     public var canalesConDato: Int {
         canales.filter { $0.encendido != nil }.count
+    }
+
+    /// El actual en una frase, como el «Ahora» de la cámara:
+    /// canales que constan encendidos o apagados (los sin leer
+    /// se dicen, no se dan por apagados), potencia ahora solo
+    /// con valor y su unidad declarada, y cuenta atrás activa
+    /// solo si consta en segundos. Sin ningún dato conocido es
+    /// nil y la vista enseña «sin dato», nunca «apagado · 0 W».
+    public var resumenActual: String? {
+        var partes: [String] = []
+        if canales.count == 1, let encendido = canales[0].encendido {
+            partes.append(encendido ? "Encendido" : "Apagado")
+        } else if canales.count > 1, canalesConDato > 0 {
+            var texto = canalesEncendidos == 1
+                ? "1 canal encendido"
+                : "\(canalesEncendidos) canales encendidos"
+            let apagados = canalesConDato - canalesEncendidos
+            if apagados > 0 {
+                texto += apagados == 1 ? " · 1 apagado"
+                    : " · \(apagados) apagados"
+            }
+            let sinDato = canales.count - canalesConDato
+            if sinDato > 0 {
+                texto += sinDato == 1 ? " · 1 sin dato"
+                    : " · \(sinDato) sin dato"
+            }
+            partes.append(texto)
+        }
+        if let potencia = potenciaAhora, let valor = potencia.valor {
+            partes.append("potencia "
+                + Self.numero(valor, unidad: potencia.unidad))
+        }
+        for cuenta in cuentasAtras {
+            if let segundos = cuenta.segundos, segundos > 0 {
+                let canal = canales.count > 1 || cuenta.canal != 1
+                    ? cuenta.canal.map { " canal \($0)" } ?? ""
+                    : ""
+                partes.append("cuenta atrás\(canal): "
+                    + CuentaAtrasEnchufe.textoDuracion(
+                        segundos: segundos))
+            }
+        }
+        return partes.isEmpty ? nil : partes.joined(separator: " · ")
     }
 
     /// Resumen para la fila del listado, sin abrir el enchufe:

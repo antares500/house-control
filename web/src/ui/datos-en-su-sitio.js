@@ -265,6 +265,31 @@ function svg(tag, attrs) {
 }
 
 /**
+ * Si el bloque enseñaría algo: actual con texto o histórico
+ * válido de hoy. La hoja lo usa para decir «sin dato» cuando
+ * llega una bolsa de datos vacía o solo con fechas futuras,
+ * en vez de quedarse en silencio como si hubiera dato.
+ */
+export function hayDatosEnSuSitio(datos, ahora = Date.now()) {
+  if (!datos || typeof datos !== 'object') return false;
+  if (typeof datos.actual?.texto === 'string' && datos.actual.texto) {
+    return true;
+  }
+  const noFuturo = (lista) => lista.filter((item) => item.at <= ahora);
+  const { intervalos, sueltos } = emparejarIntervalos(
+    noFuturo(normalizarEventos(datos.eventos)));
+  const sucesos = noFuturo(normalizarSucesos(datos.sucesos));
+  const geo = geometriaDia({ intervalos, sueltos, sucesos, dia: ahora, ahora });
+  if (geo.lineas.length || geo.puntosSueltos.length
+    || geo.puntosSucesos.length) return true;
+  const seriesCrudas = Array.isArray(datos.series) && datos.series.length
+    ? datos.series : (datos.serie ? [datos.serie] : []);
+  return seriesCrudas.some((serie) => geometriaDia({
+    serie: noFuturo(normalizarSerie(serie?.muestras)), dia: ahora, ahora,
+  }).puntos.length > 0);
+}
+
+/**
  * Bloque «actual + hoy» para la hoja del objeto seleccionado.
  * Devuelve null si no hay ni actual ni histórico válido del día:
  * sin dato no se enseña nada (ni gráfico vacío ni relleno).

@@ -79,6 +79,7 @@ struct VistaFamiliaDispositivoMac: View {
                     caldera
                     luz
                     camara
+                    camaraSinDatos
                     clima
                     aspirador
                     alarmaYMedia
@@ -630,6 +631,10 @@ struct VistaFamiliaDispositivoMac: View {
     @ViewBuilder private var enchufe: some View {
         if let enchufe = perfil.enchufe {
             seccion(perfil.familia.nombre) {
+                // Actual narrativo como el de la cámara: solo lo
+                // que consta; sin dato conocido, «sin dato».
+                filaDato(titulo: "Ahora",
+                         valor: enchufe.resumenActual ?? "sin dato")
                 if enchufe.canales.count > 1 {
                     filaDato(titulo: "Canales",
                              valor: enchufe.textoCanales)
@@ -743,6 +748,12 @@ struct VistaFamiliaDispositivoMac: View {
                         valor: EstadoCamara.textoEvento(ultimo.kind)
                             + " · " + ultimo.date.formatted(
                                 date: .abbreviated, time: .shortened))
+                }
+                // Historial solo si la cuenta lo declara o ya dio
+                // eventos: declarado sin eventos leídos es «sin
+                // dato», no «sin eventos».
+                if let historial = estado.textoHistorial {
+                    filaDato(titulo: "Historial", valor: historial)
                 }
                 if let presencia = estado.presencia,
                    let desde = presencia.since {
@@ -921,6 +932,22 @@ struct VistaFamiliaDispositivoMac: View {
                             dispositivo.variantesCamara
                                 .intercomunicacion))
                 }
+            }
+        }
+    }
+
+    /// Cámara/mirilla sin ninguna capacidad declarada que
+    /// enseñar: su identidad no desaparece ni se rellena con
+    /// interruptores supuestos; actual e historial constan como
+    /// «sin dato», igual que las filas fijas del enchufe.
+    @ViewBuilder private var camaraSinDatos: some View {
+        // Sin repetir el «sin dato» de eventos que ya enseña la
+        // sección específica de esa marca.
+        if perfil.estadoCamara == nil, marca != .tapo,
+           perfil.familia == .camara || perfil.familia == .mirilla {
+            seccion(perfil.familia.nombre) {
+                filaDato(titulo: "Ahora", valor: "sin dato")
+                filaDato(titulo: "Historial", valor: "sin dato")
             }
         }
     }

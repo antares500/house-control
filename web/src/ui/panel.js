@@ -17,7 +17,7 @@ import { christmasSeason, FESTIVIDADES, temporadaFestividad } from '../config.js
 import { vacuumTile, vacuumSheet, vacuumStatus, VACUUM_COLOR } from './vacuum.js';
 import { boilerTile, boilerSheet, boilerStatus, BOILER_COLOR } from './boiler.js';
 import { tvTile, tvSheet, tvStatus, tvColor } from './tv.js';
-import { bloqueDatosEnSuSitio } from './datos-en-su-sitio.js';
+import { bloqueDatosEnSuSitio, hayDatosEnSuSitio } from './datos-en-su-sitio.js';
 
 // t() conoce el idioma cuando este módulo se carga, así que las etiquetas se traducen una vez, aquí.
 const MODE_LABEL = { cool: tc('ac mode', 'Cool'), heat: tc('ac mode', 'Heat'), dry: tc('ac mode', 'Dry'), fan: tc('ac mode', 'Fan'), auto: tc('ac mode', 'Auto') };
@@ -63,6 +63,17 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
   const ui = { room: 'all', sheet: null, level: config.levels[0].id };
   let world = null;
   const roomName = new Map(config.rooms.map((r) => [r.id, r.name]));
+  // Identidad del enchufe/regleta del plano, sea de la marca que
+  // sea: tipo y, en la regleta, canales que el plano declara
+  // (sin declarar, config.js dibuja dos sin afirmar que sean
+  // todos; aquí solo se nombran si el plano los declaró).
+  const identidadObjeto = (cfg) => {
+    if (cfg.type === 'enchufe') return t('Outlet');
+    if (cfg.type !== 'regleta') return null;
+    return Number.isFinite(cfg.canalesDeclarados)
+      ? `${t('Power strip')} · ${cfg.canalesDeclarados}`
+      : t('Power strip');
+  };
   const roomLevel = new Map(config.rooms.map((r) => [r.id, r.level]));
   const multiLevel = config.levels.length > 1;
 
@@ -620,8 +631,10 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
   };
   for (const cfg of config.objetos || []) {
     const sub = h('div.tile-sub');
+    const identidad = identidadObjeto(cfg);
     const el = h('div.tile', {
-      role: 'button', tabindex: 0, 'aria-label': cfg.name,
+      role: 'button', tabindex: 0,
+      'aria-label': identidad ? `${cfg.name} · ${identidad}` : cfg.name,
       onclick: () => openSheet({ kind: 'objeto', id: cfg.id }),
     }, h('div.bubble', icon(OBJETO_ICONO[cfg.type] || 'radar', 19)),
       h('div.tile-text', h('div.tile-name', cfg.name), sub));
@@ -638,9 +651,16 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
         const sinConexion = datos?.online === false;
         el.classList.toggle('on',
           datos?.actual?.activo === true && !sinConexion);
+        // Sin actual: identidad del tipo y, si está enlazado,
+        // «sin dato» en vez de solo la habitación como si no
+        // hubiera nada que leer. Sin enlazar, solo identidad.
+        const sinActual = [identidad,
+          isLinked(cfg) ? t('No data yet') : null,
+          ui.room === 'all' && !isPhone ? roomName.get(cfg.room) : null,
+        ].filter(Boolean).join(' · ');
         sub.textContent = actual
           ? (sinConexion ? `${t('Offline')} · ${actual}` : actual)
-          : (ui.room === 'all' && !isPhone ? roomName.get(cfg.room) : '');
+          : sinActual;
       },
     });
   }
@@ -696,8 +716,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     const cfg = store.objetoCfg.get(id);
     // Identidad del enchufe/regleta en su hoja, sea de la marca
     // que sea; el resto de objetos, solo su habitación.
-    const tipo = cfg.type === 'enchufe' ? t('Outlet')
-      : cfg.type === 'regleta' ? t('Power strip') : null;
+    const tipo = identidadObjeto(cfg);
     const sub = h('div.sheet-sub',
       [roomName.get(cfg.room), tipo].filter(Boolean).join(' · '));
     const nota = h('div.sheet-note');
@@ -705,10 +724,16 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
       nodes: [sheetHead(cfg.name, sub), nota],
       update() {
         const datos = store.datosEnSuSitio({ kind: 'objeto', id });
-        nota.textContent = datos ? ''
-          : isLinked(cfg) ? t('No data from its device yet')
-            : t('Not linked to a device yet');
-        nota.hidden = Boolean(datos);
+        // Una bolsa de datos vacía o solo futura no es un dato:
+        // el bloque no se pinta y la nota dice «sin dato» (o sin
+        // conexión, si consta) en vez de callar.
+        const hay = hayDatosEnSuSitio(datos);
+        nota.textContent = hay ? ''
+          : datos?.online === false
+            ? `${t('Offline')} · ${t('No data yet')}`
+            : isLinked(cfg) ? t('No data from its device yet')
+              : t('Not linked to a device yet');
+        nota.hidden = hay;
       },
     };
   }
@@ -1105,7 +1130,8 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
             || (s.on ? (s.record ? t('Recording') : tc('camera', 'Live')) : t('Privacy mode'));
       const extras = [];
       if (s.leido && s.tracking === true) extras.push(t('Tracking'));
-      if (s.leido && Number.isFinite(s.battery)) {
+      if (s.leido && Number.isFinite(s.battery)
+        && s.battery >= 0 && s.battery <= 100) {
         extras.push(t('Battery {level}%', { level: Math.round(s.battery) }));
       }
       status = [origen, estado, ...extras].filter(Boolean).join(' · ');
@@ -1116,9 +1142,21 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
       const cfg = store.objetoCfg.get(hit.id);
       const datos = store.datosEnSuSitio(hit);
       name = cfg.name;
-      // Al acercarse se ve el actual si consta; sin dato, la habitación.
-      status = datos?.actual?.texto || roomName.get(cfg.room) || '';
-      on = datos?.actual?.activo === true;
+      // Al acercarse: identidad del tipo y el actual si consta.
+      // Sin conexión el actual es la última lectura y no marca
+      // encendido/abierto; enlazado sin actual es «sin dato»,
+      // no solo la habitación.
+      const identidad = identidadObjeto(cfg);
+      const sinConexion = datos?.online === false;
+      const actual = typeof datos?.actual?.texto === 'string'
+        && datos.actual.texto ? datos.actual.texto : null;
+      status = [identidad,
+        sinConexion
+          ? (actual ? `${t('Offline')} · ${actual}` : t('Offline'))
+          : actual || (isLinked(cfg) ? t('No data yet')
+            : roomName.get(cfg.room)),
+      ].filter(Boolean).join(' · ');
+      on = !sinConexion && datos?.actual?.activo === true;
       // El enchufe encendido va en su verde, como en su hoja;
       // el ámbar es de puerta/sensor abierto o activo.
       color = on
@@ -1128,7 +1166,12 @@ export function createPanel(root, config, store, { onFocus, onMenu, onDock = () 
     } else if (hit.kind === 'light') {
       const cfg = store.lightCfg.get(hit.id);
       const s = state.lights[hit.id];
-      name = cfg.name; status = lightStatus(cfg, s); on = s.on;
+      name = cfg.name;
+      // Un enchufe como luz conserva su identidad en el 3D.
+      status = cfg.outlet
+        ? `${t('Outlet')} · ${lightStatus(cfg, s)}`
+        : lightStatus(cfg, s);
+      on = s.on;
       color = cfg.outlet ? OUTLET_ON : cfg.festive ? (PALETTE_COLORS[s.palette] || PALETTE_COLORS.warm)[0] : css(lightColor(s, tmp));
     } else {
       const cfg = store.acCfg.get(hit.id);

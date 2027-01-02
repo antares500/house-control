@@ -534,8 +534,16 @@ export function normalize(raw) {
     const canales = o.type === 'regleta'
       ? Math.min(8, Math.max(2, Math.round(Number(o.canales)) || 2))
       : o.type === 'enchufe' ? 1 : undefined;
+    // Canales que el plano declara de verdad: sin declaración el
+    // dibujo usa dos, pero la identidad no afirma «2 canales».
+    const canalesDeclarados = o.type === 'regleta'
+      && typeof o.canales === 'number' && Number.isFinite(o.canales)
+      && o.canales > 0
+      ? canales : undefined;
     return { ...o, name: o.name || o.id, rot: Number(o.rot) || 0,
-      ...(canales ? { canales } : {}), level: roomLevel.get(o.room) };
+      ...(canales ? { canales } : {}),
+      ...(canalesDeclarados ? { canalesDeclarados } : {}),
+      level: roomLevel.get(o.room) };
   });
 
   const scenes = (raw.scenes || []).map((s) => {

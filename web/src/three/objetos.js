@@ -380,10 +380,17 @@ export class ObjetoUnit {
       const porCanal = Array.isArray(datos?.canales)
         && datos.canales.length === this.piezas.luces.length
         ? datos.canales : null;
+      // Canales declarados que no casan con las tomas dibujadas:
+      // no se reparte el estado general a la primera toma, que
+      // podría ser otro canal; quedan sin dato hasta que el
+      // plano declare las tomas que la cuenta informa.
+      const canalesNoCasan = Array.isArray(datos?.canales)
+        && datos.canales.length > 0 && !porCanal;
       this.piezas.luces.forEach((luzCanal, i) => {
         const estado = porCanal
           ? (typeof porCanal[i] === 'boolean' ? porCanal[i] : null)
-          : (i === 0 ? activo : null);
+          : canalesNoCasan ? null
+            : (i === 0 ? activo : null);
         luzCanal.emissive.set(estado === true ? '#62f0a2' : '#000000');
         luzCanal.emissiveIntensity = estado === true ? 1.4 : 0;
         luzCanal.color.set(estado === true ? '#62f0a2'

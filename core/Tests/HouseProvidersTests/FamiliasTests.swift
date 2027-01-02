@@ -1015,3 +1015,72 @@ extension FamiliasTests {
         XCTAssertTrue(perfil.genericos.isEmpty)
     }
 }
+
+extension FamiliasTests {
+    /// Actual e historial de cámara y enchufe sin datos falsos:
+    /// historial declarado sin eventos leídos es «sin dato» (no
+    /// «sin eventos») y sin declarar no aparece; el «Ahora» del
+    /// enchufe dice canales apagados y sin dato sin darlos por
+    /// apagados, y sin ningún dato es nil; batería y cuenta
+    /// atrás no finitas o fuera de rango quedan sin dato.
+    func testActualEHistorialCamaraEnchufeSinDatosFalsos() {
+        XCTAssertNil(EstadoCamara().textoHistorial)
+        XCTAssertEqual(
+            EstadoCamara(historialEventos: true).textoHistorial,
+            "sin dato")
+        let conEvento = EstadoCamara(
+            historialEventos: true,
+            eventosRecientes: [DoorEvent(
+                id: "1",
+                date: Date(timeIntervalSince1970: 1_700_000_000),
+                kind: "motion")])
+        XCTAssertTrue(conEvento.textoHistorial?
+            .hasPrefix("1 evento leído · último: "
+                + "movimiento detectado") == true)
+        XCTAssertNil(EstadoCamara(
+            bateria: 140, bateriaDeclarada: true).bateria)
+        XCTAssertNil(EstadoCamara(
+            bateria: .nan, bateriaDeclarada: true).bateria)
+        XCTAssertTrue(EstadoCamara(
+            bateria: .nan, bateriaDeclarada: true)
+            .resumenListado.contains("batería sin dato"))
+
+        let regleta = EstadoEnchufe(
+            esRegleta: true,
+            canales: [
+                CanalEnchufe(canal: 1, encendido: true),
+                CanalEnchufe(canal: 2, encendido: false),
+                CanalEnchufe(canal: 3, encendido: nil),
+            ],
+            medidas: [MedidaEnchufe(
+                codigo: "cur_power", magnitud: .power,
+                valor: 12, unidad: "W")])
+        XCTAssertEqual(
+            regleta.resumenActual,
+            "1 canal encendido · 1 apagado · 1 sin dato"
+                + " · potencia 12 W")
+        XCTAssertEqual(
+            EstadoEnchufe(canales: [
+                CanalEnchufe(canal: 1, encendido: false),
+            ]).resumenActual, "Apagado")
+        XCTAssertNil(EstadoEnchufe(canales: [
+            CanalEnchufe(canal: 1, encendido: nil),
+        ]).resumenActual)
+
+        let cuenta = CuentaAtrasEnchufe(
+            codigo: "countdown_1", canal: 1, valor: .nan,
+            unidad: "s", rango: 0...Double.infinity,
+            escribible: true)
+        XCTAssertNil(cuenta.valor)
+        XCTAssertNil(cuenta.rango)
+        XCTAssertFalse(cuenta.programable)
+        XCTAssertEqual(cuenta.texto, "sin dato")
+        XCTAssertEqual(
+            CuentaAtrasEnchufe.textoDuracion(segundos: .nan),
+            "sin dato")
+        XCTAssertNil(ControlCamara(
+            papel: .intervaloAvisos, codigo: "alarm-interval",
+            valorNumero: 30, rango: 0...Double.infinity,
+            unidad: "s").textoRango)
+    }
+}
