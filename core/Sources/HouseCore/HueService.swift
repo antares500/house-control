@@ -443,13 +443,21 @@ public final class HueService: DeviceService {
     }
 
     static func device(fromLight light: [String: Any]) -> ServiceDevice? {
-        guard let id = light["id"] as? String else { return nil }
+        // Sin id legible no hay dispositivo: un id vacío crearía un
+        // fantasma accionable contra `PUT /clip/v2/resource/light/`.
+        guard let id = light["id"] as? String,
+              !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
         let name = (light["metadata"] as? [String: Any])?["name"] as? String ?? "Luz Hue"
         var device = ServiceDevice(id: id, name: name, kind: .light)
         var caps: [String] = []
-        if light["dimming"] != nil { caps.append("brightness") }
-        if light["color_temperature"] != nil { caps.append("temp") }
-        if light["color"] != nil { caps.append("color") }
+        // La capacidad solo se ofrece si el bloque viene como objeto,
+        // que es como el bridge lo declara: un `dimming` de otro tipo
+        // (texto, número, nulo) no declara atenuación alguna y no debe
+        // dar un deslizador escribible que el bridge rechazaría.
+        if light["dimming"] as? [String: Any] != nil { caps.append("brightness") }
+        if light["color_temperature"] as? [String: Any] != nil { caps.append("temp") }
+        if light["color"] as? [String: Any] != nil { caps.append("color") }
         device.capabilities = caps
         let archetype = (light["metadata"] as? [String: Any])?["archetype"] as? String ?? "light"
         // El enchufe inteligente Hue entra como recurso de luz, pero el bridge lo declara:
@@ -785,7 +793,29 @@ public final class HueService: DeviceService {
     // MARK: - HTTP
 
     private func get(_ path: String) async throws -> [[String: Any]] {
-        try await call("GET", path)["data"] as? [[String: Any]] ?? []
+        try Self.recursos(de: try await call("GET", path))
+    }
+
+    /// Los recursos de una respuesta CLIP v2, o un fallo si no se
+    /// pueden leer: un `errors` con contenido es el bridge rechazando
+    /// la lectura y un `data` que no es una lista de objetos no es un
+    /// listado. Antes ambas cosas se convertían en lista vacía, así
+    /// que un listado ilegible se enseñaba como «sin dispositivos» y
+    /// borraba los conocidos. Una lista vacía legible (`data: []` sin
+    /// errores) sí es «no hay ninguno» y se devuelve tal cual. Los
+    /// recursos opcionales se piden con `try?`, así que un bridge que
+    /// no los da sigue sin tumbar el listado principal.
+    static func recursos(de respuesta: [String: Any]) throws -> [[String: Any]] {
+        if let errores = respuesta["errors"] {
+            guard let lista = errores as? [[String: Any]], lista.isEmpty else {
+                let descripcion = (errores as? [[String: Any]])?.first?["description"] as? String
+                throw ServiceFailure("Hue: \(descripcion ?? "el bridge rechazó la lectura")")
+            }
+        }
+        guard let data = respuesta["data"] as? [[String: Any]] else {
+            throw ServiceFailure("Hue: el bridge respondió sin un listado legible")
+        }
+        return data
     }
 
     private func call(_ method: String, _ path: String, body: [String: Any]? = nil) async throws -> [String: Any] {
