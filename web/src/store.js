@@ -618,13 +618,67 @@ export function createStore(config, { timers = true } = {}) {
      */
     datosEnSuSitio(target) {
       const directos = datosPorId[target?.id];
-      if (directos && typeof directos === 'object') return directos;
       const bolsas = {
         light: lightFeatures, ac: features, camera: cameraFeatures,
         vacuum: vacuumFeatures, tv: tvFeatures,
       };
-      const datos = bolsas[target?.kind]?.[target.id]?.datos;
-      return datos && typeof datos === 'object' ? datos : null;
+      const datos = directos && typeof directos === 'object'
+        ? directos
+        : bolsas[target?.kind]?.[target.id]?.datos;
+      if (!datos || typeof datos !== 'object') return null;
+      // Una TV por infrarrojos no informa: su actual es la
+      // estimación de la app y viaja etiquetada como tal, aunque
+      // el lado nativo no lo repita en cada dato.
+      if (target?.kind === 'tv' && tvFeatures[target.id]?.estimated === true
+        && datos.actual && datos.actual.estimado !== true) {
+        return { ...datos, actual: { ...datos.actual, estimado: true } };
+      }
+      return datos;
+    },
+
+    /**
+     * Identidad declarada de cualquier supercomponente (termómetro,
+     * puerta, persiana, TV, clima…): nombre en su cuenta, tipo,
+     * marca, habitación y casa, desde sus datos en su sitio o su
+     * bolsa de funciones. Solo texto no vacío; null sin declaración,
+     * sin identidad inventada desde el plano.
+     */
+    identidadEnSuSitio(target) {
+      const bolsas = {
+        light: lightFeatures, ac: features, camera: cameraFeatures,
+        vacuum: vacuumFeatures, tv: tvFeatures,
+      };
+      const identidad = store.datosEnSuSitio(target)?.identidad
+        ?? bolsas[target?.kind]?.[target.id]?.identity;
+      if (!identidad || typeof identidad !== 'object') return null;
+      const limpia = {};
+      for (const clave of ['nombre', 'name', 'tipo', 'marca', 'brand',
+        'habitacion', 'room', 'casa', 'home']) {
+        const valor = identidad[clave];
+        if (typeof valor === 'string' && valor.trim()) {
+          const destino = { name: 'nombre', brand: 'marca',
+            room: 'habitacion', home: 'casa' }[clave] || clave;
+          if (!limpia[destino]) limpia[destino] = valor.trim();
+        }
+      }
+      return Object.keys(limpia).length ? limpia : null;
+    },
+
+    /**
+     * De dónde sale la temperatura de habitación de un clima:
+     * 'sensor' (termómetro enlazado), 'dispositivo' (la informa el
+     * propio aparato vinculado), 'estimada' (simulación de la app,
+     * sin sensor ni aparato real) o 'sinDato' (no consta número).
+     * La interfaz etiqueta la estimada y dice «sin dato» en vez de
+     * enseñar un número supuesto como si fuera medido.
+     */
+    roomTempOrigen(id) {
+      const cfg = acCfg.get(id);
+      const s = state.acs[id];
+      if (!cfg || !s || !Number.isFinite(s.roomTemp)) return 'sinDato';
+      if (cfg.sensor?.id || cfg.tuya?.sensorId) return 'sensor';
+      if (cfg.link?.id || cfg.tuya?.deviceId) return 'dispositivo';
+      return 'estimada';
     },
 
     objetoCfg,

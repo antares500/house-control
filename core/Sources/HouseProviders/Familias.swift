@@ -1379,6 +1379,85 @@ public struct PerfilDispositivo: Equatable, Sendable {
             : "posición \(numero)"
     }
 
+    /// Identidad del supercomponente en palabras: el subtipo de
+    /// sensor si consta (termómetro, contacto o ambos) y si no la
+    /// familia. Es lo que nombra su objeto 3D y su hoja, sea de la
+    /// marca que sea; un sensor de otra magnitud sigue «Sensor»,
+    /// sin identidad inventada.
+    public var identidadSupercomponente: String {
+        subtipoSensor?.nombre ?? familia.nombre
+    }
+
+    /// Actual del supercomponente en una línea, solo con dato real
+    /// declarado o «sin dato»: termómetro/puerta, persiana, clima y
+    /// televisión comparten el mismo contrato en iPhone, Mac y el
+    /// objeto 3D. Nil en el resto de familias, que resumen por su
+    /// tipo propio. Ninguna estimación entra aquí: lo supuesto
+    /// (mando infrarrojo, temperatura simulada) lo etiqueta la
+    /// interfaz donde lo genera, nunca este perfil.
+    public var textoActualSupercomponente: String? {
+        func numero(_ valor: Double, _ decimales: Int = 1) -> String {
+            valor.formatted(.number.precision(
+                .fractionLength(0...decimales)))
+        }
+        switch familia {
+        case .sensor:
+            var partes: [String] = []
+            if contactoDeclarado {
+                partes.append(contactoAbierta.map {
+                    $0 ? "abierta" : "cerrada"
+                } ?? "sin dato")
+            }
+            if let temperatura {
+                if let valor = temperatura.valor {
+                    partes.append(numero(valor)
+                        + (temperatura.unidad.map { " \($0)" } ?? ""))
+                } else {
+                    partes.append("temperatura sin dato")
+                }
+            }
+            if humedadDeclarada {
+                partes.append(humedad.map {
+                    "humedad \(numero($0, 0)) %"
+                } ?? "humedad sin dato")
+            }
+            return partes.isEmpty ? "sin dato"
+                : partes.joined(separator: " · ")
+        case .persiana:
+            return textoPersiana ?? "sin dato"
+        case .clima:
+            var partes: [String] = []
+            if let termostato {
+                if let actual = termostato.actual {
+                    partes.append("\(numero(actual)) °C")
+                }
+                if let consigna = termostato.consigna {
+                    partes.append("consigna \(numero(consigna)) °C")
+                }
+                if let modo = termostato.modo, !modo.isEmpty {
+                    partes.append(EstadoClima.nombreModo(modo))
+                }
+            }
+            if let clima, termostato?.modo == nil,
+               let modo = clima.modo, !modo.isEmpty {
+                partes.append(EstadoClima.nombreModo(modo))
+            }
+            if partes.isEmpty, let temperatura,
+               let valor = temperatura.valor {
+                partes.append(numero(valor)
+                    + (temperatura.unidad.map { " \($0)" } ?? ""))
+            }
+            return partes.isEmpty ? "sin dato"
+                : partes.joined(separator: " · ")
+        case .television:
+            let resumen = reproductor?.resumenListado ?? []
+            return resumen.isEmpty ? "sin dato"
+                : resumen.joined(separator: " · ")
+        default:
+            return nil
+        }
+    }
+
     /// Resumen de la fila del listado por familia, una sola vez en
     /// el núcleo para iPhone y Mac: lo propio del tipo (fuente y
     /// canal de la TV, brillo de la luz, posición de la persiana,

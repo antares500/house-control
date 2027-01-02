@@ -1038,5 +1038,16 @@
   "high": "máximo",
   "no opening recorded": "sin apertura registrada",
   "already open at the start of the day": "ya abierta al empezar el día",
-  "last reading": "última"
+  "last reading": "última",
+  "No data": "Sin dato",
+  "no data": "sin dato",
+  "estimated": "estimado",
+  "1 opening today": "1 apertura hoy",
+  "Shower": "Ducha",
+  "Sensor": "Sensor",
+  "Speaker": "Altavoz",
+  "Blinds": "Persiana",
+  "Washer": "Lavadora",
+  "Room {temp}° (estimated)": "Hab. {temp}° (estimada)",
+  "Room **{temp}°C** (estimated)": "Habitación **{temp}°C** (estimada)"
 }

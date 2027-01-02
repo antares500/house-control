@@ -1,10 +1,60 @@
 [
   {
+    "key": "1 opening today",
+    "at": "web/src/ui/panel.js:832"
+  },
+  {
+    "key": "Blinds",
+    "at": "web/src/ui/panel.js:660"
+  },
+  {
+    "key": "estimated",
+    "at": "web/src/ui/panel.js:698"
+  },
+  {
     "key": "Map parts this version cannot show yet (types {types})",
     "at": "web/src/ui/vacuum.js:278",
     "placeholders": [
       "types"
     ]
+  },
+  {
+    "key": "No data",
+    "at": "web/src/ui/panel.js:73"
+  },
+  {
+    "key": "no data",
+    "at": "web/src/ui/panel.js:831"
+  },
+  {
+    "key": "Room **{temp}°C** (estimated)",
+    "at": "web/src/ui/panel.js:1004",
+    "placeholders": [
+      "temp"
+    ]
+  },
+  {
+    "key": "Room {temp}° (estimated)",
+    "at": "web/src/ui/panel.js:76",
+    "placeholders": [
+      "temp"
+    ]
+  },
+  {
+    "key": "Sensor",
+    "at": "web/src/ui/panel.js:659"
+  },
+  {
+    "key": "Shower",
+    "at": "web/src/ui/panel.js:658"
+  },
+  {
+    "key": "Speaker",
+    "at": "web/src/ui/panel.js:659"
+  },
+  {
+    "key": "Washer",
+    "at": "web/src/ui/panel.js:660"
   },
   {
     "key": "“dim the living room to 30% and cool the bedroom to 22°”",

@@ -1083,4 +1083,55 @@ extension FamiliasTests {
             valorNumero: 30, rango: 0...Double.infinity,
             unidad: "s").textoRango)
     }
+
+    /// Identidad y actual del supercomponente (termómetro/puerta,
+    /// persiana, clima, TV): dato real declarado o «sin dato»,
+    /// nunca un estado supuesto, igual sea la marca que sea.
+    func testIdentidadYActualSupercomponente() {
+        let puerta = dispositivo(.aqara, nombre: "Puerta",
+                                 capacidades: [
+            .genericBool(code: "1:Contact:ContactSensorState",
+                         value: false, writable: false),
+        ]).perfil
+        XCTAssertEqual(puerta.identidadSupercomponente,
+                       "Sensor de puerta / ventana")
+        XCTAssertEqual(puerta.textoActualSupercomponente, "abierta")
+
+        let termometroSinValor = dispositivo(
+            .tuya, categoria: "wsdcg", capacidades: [
+                .temperature(code: "va_temperature", value: nil,
+                             unit: "°C"),
+                .humidity(code: "va_humidity", value: nil),
+            ]).perfil
+        XCTAssertEqual(termometroSinValor.identidadSupercomponente,
+                       "Termómetro")
+        XCTAssertEqual(termometroSinValor.textoActualSupercomponente,
+                       "temperatura sin dato · humedad sin dato")
+
+        let persianaSinPosicion = dispositivo(
+            .tuya, categoria: "cl", capacidades: [
+                .cover(code: "percent_control", position: nil,
+                       range: 0...100, writable: true),
+            ]).perfil
+        XCTAssertEqual(persianaSinPosicion.identidadSupercomponente,
+                       "Persiana / cortina")
+        XCTAssertEqual(persianaSinPosicion.textoActualSupercomponente,
+                       "sin dato")
+
+        let climaSinDato = dispositivo(.tuya, categoria: "kt").perfil
+        XCTAssertEqual(climaSinDato.identidadSupercomponente, "Clima")
+        XCTAssertEqual(climaSinDato.textoActualSupercomponente,
+                       "sin dato")
+
+        let tvSinDato = dispositivo(
+            .smartThings, categoria: "Television").perfil
+        XCTAssertEqual(tvSinDato.identidadSupercomponente,
+                       "Televisión")
+        XCTAssertEqual(tvSinDato.textoActualSupercomponente,
+                       "sin dato")
+
+        // Otra familia no gana un actual de este contrato.
+        let luz = dispositivo(.tuya, categoria: "dj").perfil
+        XCTAssertNil(luz.textoActualSupercomponente)
+    }
 }

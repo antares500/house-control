@@ -30,6 +30,16 @@
 //     // una cámara/mirilla): no abren ni cierran intervalo alguno.
 //     sucesos: [{ at, texto }],
 //     etiquetaActivo: 'Abierta', etiquetaInactivo: 'Cerrada',
+//     // Identidad declarada del aparato (nombre en su cuenta, tipo,
+//     // marca, habitación, casa): se enseña tal cual, sin repetir el
+//     // título; sin identidad no se inventa ninguna.
+//     identidad: { nombre, tipo, marca, habitacion, casa },
+//     // Estimación etiquetada: `actual.estimado`, `eventos[].estimado`
+//     // o `series[].estimada` en true pintan el dato como estimación
+//     // (trazo discontinuo y la palabra «estimado»), nunca como real.
+//     // Capacidad declarada pero aún sin valor: `declarado: true`
+//     // enseña «sin dato» en vez de ocultar el bloque.
+//     declarado: true,
 //   }
 // `at` admite ms epoch o fecha ISO; cualquier otra cosa se descarta.
 
@@ -46,7 +56,8 @@ export function normalizarEventos(eventos) {
   for (const evento of eventos) {
     const at = fechaValida(evento?.at);
     if (at == null || typeof evento?.activo !== 'boolean') continue;
-    limpios.push({ at, activo: evento.activo });
+    limpios.push({ at, activo: evento.activo,
+      estimado: evento.estimado === true });
   }
   limpios.sort((a, b) => a.at - b.at);
   // Dos estados con la misma fecha no son un intervalo de cero
@@ -72,17 +83,28 @@ export function emparejarIntervalos(eventos) {
   const intervalos = [];
   const sueltos = [];
   let abiertoDesde = null;
+  let aperturaEstimada = false;
   for (const evento of normalizarEventos(eventos)) {
     if (evento.activo) {
-      if (abiertoDesde == null) abiertoDesde = evento.at;
+      if (abiertoDesde == null) {
+        abiertoDesde = evento.at;
+        aperturaEstimada = evento.estimado === true;
+      }
     } else if (abiertoDesde != null) {
-      intervalos.push({ inicio: abiertoDesde, fin: evento.at });
+      // Estimado si cualquiera de los dos extremos lo es: la
+      // duración de un extremo estimado no es un dato real.
+      intervalos.push({ inicio: abiertoDesde, fin: evento.at,
+        estimado: aperturaEstimada || evento.estimado === true });
       abiertoDesde = null;
+      aperturaEstimada = false;
     } else {
       sueltos.push(evento);
     }
   }
-  if (abiertoDesde != null) intervalos.push({ inicio: abiertoDesde, fin: null });
+  if (abiertoDesde != null) {
+    intervalos.push({ inicio: abiertoDesde, fin: null,
+      estimado: aperturaEstimada });
+  }
   return { intervalos, sueltos };
 }
 
@@ -189,11 +211,25 @@ export function geometriaDia({ intervalos = [], sueltos = [], serie = [], suceso
       // total de hoy no sume horas de ayer.
       visibleDesde: Math.max(intervalo.inicio, desde),
       visibleHasta: Math.min(finVisible, hasta),
+      estimado: intervalo.estimado === true,
+      carril: 0,
     });
   }
+  // Carriles: dos intervalos que se solapan en el día no se pisan
+  // en la misma línea (uno taparía al otro); cada uno baja al
+  // primer carril libre a su hora, como en un calendario.
+  const finCarril = [];
+  for (const linea of [...lineas].sort((a, b) => a.visibleDesde - b.visibleDesde)) {
+    let carril = finCarril.findIndex((fin) => fin <= linea.visibleDesde);
+    if (carril < 0) { carril = finCarril.length; finCarril.push(0); }
+    linea.carril = carril;
+    finCarril[carril] = linea.visibleHasta;
+  }
+  const carriles = Math.max(1, finCarril.length);
   const puntosSueltos = sueltos
     .filter((evento) => evento.at >= desde && evento.at < hasta)
-    .map((evento) => ({ x: fraccion(evento.at), at: evento.at, activo: evento.activo }));
+    .map((evento) => ({ x: fraccion(evento.at), at: evento.at,
+      activo: evento.activo, estimado: evento.estimado === true }));
 
   const puntosSucesos = sucesos
     .filter((suceso) => suceso.at >= desde && suceso.at < hasta)
@@ -213,7 +249,7 @@ export function geometriaDia({ intervalos = [], sueltos = [], serie = [], suceso
       valor: m.valor,
     }));
   }
-  return { desde, hasta, lineas, puntosSueltos, puntos, puntosSucesos };
+  return { desde, hasta, lineas, carriles, puntosSueltos, puntos, puntosSucesos };
 }
 
 const hora = (at) => new Date(at).toLocaleTimeString([], {
@@ -264,6 +300,41 @@ function svg(tag, attrs) {
   return el;
 }
 
+/** Identidad declarada, limpia y sin repetir el título ni entre sí. */
+export function identidadDeclarada(datos, titulo) {
+  const identidad = datos?.identidad;
+  if (!identidad || typeof identidad !== 'object') return [];
+  const partes = [];
+  for (const clave of ['nombre', 'tipo', 'marca', 'habitacion', 'casa']) {
+    const valor = identidad[clave];
+    if (typeof valor !== 'string' || !valor.trim()) continue;
+    const texto = valor.trim();
+    if (texto === titulo || partes.includes(texto)) continue;
+    partes.push(texto);
+  }
+  return partes;
+}
+
+/**
+ * Bloque «sin dato»: capacidad declarada o aparato enlazado sin
+ * valor que conste. Se dice tal cual, con su identidad si consta,
+ * sin gráfico vacío ni estado relleno.
+ */
+export function bloqueSinDato(datos, textos = {}) {
+  const bloque = elemento('div', 'datos-en-su-sitio');
+  bloque.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-top:10px';
+  const cabecera = elemento('div', 'field-label');
+  cabecera.append(elemento('span', null,
+    datos?.titulo || textos.hoy || 'Hoy'));
+  cabecera.append(elemento('span', null, textos.sinDato || 'sin dato'));
+  bloque.append(cabecera);
+  const identidad = identidadDeclarada(datos, datos?.titulo);
+  if (identidad.length) {
+    bloque.append(elemento('div', 'sheet-note', identidad.join(' · ')));
+  }
+  return bloque;
+}
+
 /**
  * Si el bloque enseñaría algo: actual con texto o histórico
  * válido de hoy. La hoja lo usa para decir «sin dato» cuando
@@ -307,6 +378,7 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
   const series = seriesCrudas.map((serie) => ({
     titulo: typeof serie?.titulo === 'string' ? serie.titulo : '',
     unidad: typeof serie?.unidad === 'string' ? serie.unidad : '',
+    estimada: serie?.estimada === true,
     geo: geometriaDia({
       serie: noFuturo(normalizarSerie(serie?.muestras)),
       dia: ahora, ahora,
@@ -320,7 +392,13 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
   const hayActual = typeof datos.actual?.texto === 'string' && datos.actual.texto;
   const hayHistorico = geo.lineas.length > 0 || geo.puntosSueltos.length > 0
     || series.length > 0 || geo.puntosSucesos.length > 0;
-  if (!hayActual && !hayHistorico) return null;
+  if (!hayActual && !hayHistorico) {
+    // Declarado pero sin valor: «sin dato», no silencio. Sin
+    // declaración ni identidad, ningún bloque (como hasta ahora).
+    return datos.declarado === true
+      || identidadDeclarada(datos, datos.titulo).length
+      ? bloqueSinDato(datos, textos) : null;
+  }
 
   const bloque = elemento('div', 'datos-en-su-sitio');
   bloque.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-top:10px';
@@ -330,11 +408,19 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
     // Sin conexión es la última lectura, no el estado de ahora.
     const prefijo = datos.online === false
       ? `${textos.sinConexion || 'Sin conexión'} · ` : '';
+    const estimado = datos.actual.estimado === true
+      ? ` · ${textos.estimado || 'estimado'}` : '';
     cabecera.append(elemento('span', null, prefijo + (actualAt
       ? `${datos.actual.texto} · ${fechaHora(actualAt, ahora)}`
-      : datos.actual.texto)));
+      : datos.actual.texto) + estimado));
+  } else if (datos.declarado === true) {
+    cabecera.append(elemento('span', null, textos.sinDato || 'sin dato'));
   }
   bloque.append(cabecera);
+  const identidad = identidadDeclarada(datos, datos.titulo);
+  if (identidad.length) {
+    bloque.append(elemento('div', 'sheet-note', identidad.join(' · ')));
+  }
   if (!hayHistorico) {
     bloque.append(elemento('div', 'sheet-note', textos.sinHistorico || 'Sin histórico'));
     return bloque;
@@ -346,7 +432,8 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
   // relación que los datos no dicen.
   const hayIntervalos = geo.lineas.length > 0
     || geo.puntosSueltos.length > 0 || geo.puntosSucesos.length > 0;
-  const alto = 14 + series.length * 38 + (hayIntervalos ? 24 : 0);
+  const altoIntervalos = hayIntervalos ? 12 + geo.carriles * 12 : 0;
+  const alto = 14 + series.length * 38 + altoIntervalos;
   const grafico = svg('svg', {
     viewBox: `0 0 ${ancho} ${alto}`, width: '100%', height: alto,
     role: 'img', 'aria-label': textos.hoy || 'Hoy',
@@ -370,17 +457,43 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
     etiqueta.textContent = `${h} h`;
     grafico.append(etiqueta);
   }
+  // Marca de «ahora»: el gráfico es de hoy y lo que queda a su
+  // derecha aún no ha pasado; sin ella un intervalo sin cierre
+  // parece llegar al fin del día.
+  if (ahora >= geo.desde && ahora < geo.hasta) {
+    const xAhora = ((ahora - geo.desde) / (geo.hasta - geo.desde)) * ancho;
+    grafico.append(svg('line', {
+      x1: xAhora, x2: xAhora, y1: 0, y2: alto - 14,
+      stroke: 'currentColor', 'stroke-opacity': 0.45,
+      'stroke-dasharray': '1 3',
+    }));
+    const etiquetaAhora = svg('text', {
+      x: Math.min(ancho - 30, Math.max(0, xAhora - 12)), y: 9,
+      'font-size': 9, fill: 'currentColor', 'fill-opacity': 0.75,
+    });
+    etiquetaAhora.textContent = textos.ahora || 'ahora';
+    grafico.append(etiquetaAhora);
+  }
   const yIntervalos = series.length * 38 + 12;
   for (const linea of geo.lineas) {
     const titulo = svg('title', {});
-    titulo.textContent = linea.sinCierre
+    const duracionTitulo = !linea.sinCierre
+      && linea.visibleHasta > linea.visibleDesde
+      ? ` · ${textoDuracion(linea.visibleHasta - linea.visibleDesde)}` : '';
+    const estimadoTitulo = linea.estimado
+      ? ` · ${textos.estimado || 'estimado'}` : '';
+    titulo.textContent = (linea.sinCierre
       ? `${fechaHora(linea.inicio, ahora)} – ${textos.sinCierre || 'sin cierre registrado'}`
-      : `${fechaHora(linea.inicio, ahora)} – ${fechaHora(linea.fin, ahora)}`;
+      : `${fechaHora(linea.inicio, ahora)} – ${fechaHora(linea.fin, ahora)}`)
+      + duracionTitulo + estimadoTitulo;
+    const yLinea = yIntervalos + linea.carril * 12;
     const trazo = svg('line', {
       x1: linea.x1 * ancho, x2: Math.max(linea.x2 * ancho, linea.x1 * ancho + 2),
-      y1: yIntervalos, y2: yIntervalos, stroke: 'currentColor',
+      y1: yLinea, y2: yLinea, stroke: 'currentColor',
       'stroke-width': 6, 'stroke-linecap': 'round',
-      ...(linea.sinCierre ? { 'stroke-dasharray': '2 4' } : {}),
+      ...(linea.estimado ? { 'stroke-opacity': 0.55 } : {}),
+      ...(linea.sinCierre || linea.estimado
+        ? { 'stroke-dasharray': '2 4' } : {}),
     });
     trazo.append(titulo);
     grafico.append(trazo);
@@ -388,7 +501,8 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
   for (const suelto of geo.puntosSueltos) {
     const titulo = svg('title', {});
     titulo.textContent = `${hora(suelto.at)} · ${
-      suelto.activo ? (datos.etiquetaActivo || '') : (datos.etiquetaInactivo || '')}`;
+      suelto.activo ? (datos.etiquetaActivo || '') : (datos.etiquetaInactivo || '')}`
+      + (suelto.estimado ? ` · ${textos.estimado || 'estimado'}` : '');
     const punto = svg('circle', {
       cx: suelto.x * ancho, cy: yIntervalos, r: 3.5,
       fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5,
@@ -413,8 +527,9 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
         x: 0, y: arriba + 9, 'font-size': 9, fill: 'currentColor',
         'fill-opacity': 0.6,
       });
-      etiqueta.textContent = serie.unidad
-        ? `${serie.titulo} (${serie.unidad})` : serie.titulo;
+      etiqueta.textContent = (serie.unidad
+        ? `${serie.titulo} (${serie.unidad})` : serie.titulo)
+        + (serie.estimada ? ` · ${textos.estimado || 'estimado'}` : '');
       grafico.append(etiqueta);
     }
     const coord = (p) => [p.x * ancho, arriba + 14 + p.y * 20];
@@ -425,6 +540,8 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
       grafico.append(svg('polyline', {
         points: segmento.map((p) => coord(p).join(',')).join(' '),
         fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8,
+        ...(serie.estimada
+          ? { 'stroke-dasharray': '3 3', 'stroke-opacity': 0.6 } : {}),
       }));
     }
     for (const p of serie.geo.puntos) {
@@ -457,25 +574,33 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
       if (duracionMs != null) { totalMs += duracionMs; hayCerrados = true; }
       const yaAbierta = linea.recortadoInicio
         ? ` · ${textos.yaAbierta || 'ya abierta al empezar el día'}` : '';
-      bloque.append(elemento('div', 'sheet-note', linea.sinCierre
+      bloque.append(elemento('div', 'sheet-note', (linea.sinCierre
         ? `${activo} ${fechaHora(linea.inicio, ahora)}`
           + ` · ${textos.sinCierre || 'sin cierre registrado'}${yaAbierta}`
         : `${activo} ${fechaHora(linea.inicio, ahora)}`
           + ` · ${inactivo} ${fechaHora(linea.fin, ahora)}`
           + (duracionMs > 0 ? ` · ${textoDuracion(duracionMs)}` : '')
-          + yaAbierta));
+          + yaAbierta)
+        + (linea.estimado ? ` · ${textos.estimado || 'estimado'}` : '')));
     }
     // Un cierre sin apertura registrada se dice tal cual, no se
     // queda solo como un punto sin explicar en el gráfico.
     for (const suelto of geo.puntosSueltos) {
       bloque.append(elemento('div', 'sheet-note',
         `${suelto.activo ? activo : inactivo} ${hora(suelto.at)}`
-        + ` · ${textos.sinApertura || 'sin apertura registrada'}`));
+        + ` · ${textos.sinApertura || 'sin apertura registrada'}`
+        + (suelto.estimado ? ` · ${textos.estimado || 'estimado'}` : '')));
     }
-    if (geo.lineas.length > 1 && hayCerrados && totalMs > 0) {
+    if (hayCerrados && totalMs > 0) {
+      // Sin aperturas empezadas hoy (venía abierta de anoche) no
+      // se dice «0 aperturas»: solo el total de hoy que consta.
+      const aperturas = aperturasHoy === 0 ? ''
+        : aperturasHoy === 1
+          ? `${textos.unaApertura || '1 apertura hoy'} · `
+          : `${aperturasHoy} ${textos.intervalosHoy || 'aperturas hoy'} · `;
       bloque.append(elemento('div', 'sheet-note',
-        `${aperturasHoy} ${textos.intervalosHoy || 'aperturas hoy'}`
-        + ` · ${textoDuracion(totalMs)} ${textos.totalAbierta || 'en total'}`));
+        `${aperturas}${textoDuracion(totalMs)}`
+        + ` ${textos.totalAbierta || 'en total'}`));
     }
   }
   // Termómetro: mínimo, máximo y última muestra de hoy salen de
@@ -487,7 +612,8 @@ export function bloqueDatosEnSuSitio(datos, textos = {}, ahora = Date.now()) {
     const maximo = puntos.reduce((a, b) => (b.valor > a.valor ? b : a));
     const ultima = puntos[puntos.length - 1];
     const unidad = serie.unidad ? ` ${serie.unidad}` : '';
-    const prefijo = serie.titulo ? `${serie.titulo} · ` : '';
+    const prefijo = (serie.titulo ? `${serie.titulo} · ` : '')
+      + (serie.estimada ? `${textos.estimado || 'estimado'} · ` : '');
     bloque.append(elemento('div', 'sheet-note',
       prefijo
       + `${textos.minimoHoy || 'mínimo'} ${formatoValor(minimo.valor)}${unidad}`

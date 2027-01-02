@@ -9,7 +9,8 @@
 // ilumina si su medida consta, el agua cae si la ducha consta en uso,
 // la luz del sensor se enciende si consta activo, el anillo del
 // altavoz se enciende si consta reproduciendo/encendido, las lamas
-// suben si la persiana consta abierta y el tambor gira si la lavadora
+// suben hasta la posición real declarada de la persiana (o del todo
+// si solo consta abierta) y el tambor gira si la lavadora
 // consta en marcha. Sin dato (`actual.activo` ausente, ver
 // ui/datos-en-su-sitio.js) todo queda en reposo y neutro: no se finge
 // ni abierto ni cerrado, ni una medida, ni en uso ni libre, ni
@@ -17,6 +18,13 @@
 // verde solo si consta encendido (por canal si `datos.canales` trae
 // cada canal con true/false/null, en el orden de las tomas); apagado
 // consta en gris tenue y sin dato queda apagada, nunca verde fingido.
+// Una estimación declarada (`actual.estimado`, p. ej. el estado que
+// la app supone de un mando infrarrojo o una posición calculada) se
+// mueve igual pero su luz va en ámbar tenue: se ve que es supuesta,
+// no informada. La identidad declarada (`datos.identidad`) queda en
+// el objeto (`group.name` y `hit.userData.identidad`) para que la
+// etiqueta al acercarse nombre el aparato real, sea de la marca que
+// sea, sin pintar valores crudos en el modelo.
 import * as THREE from 'three';
 import { box, cyl, mat, at, shadows } from './kit.js';
 
@@ -219,7 +227,15 @@ function persiana() {
       0, 0.62 + i * 0.135, 0.02));
   }
   grupo.add(lamas);
-  return { grupo, lamas, alto: 2.35, ancho: 1.15 };
+  // Luz de estado en el cajón, como el contacto de la puerta: ámbar
+  // abierta que consta, verde cerrada que consta, ámbar tenue si es
+  // estimación y apagada sin dato.
+  const luz = new THREE.MeshStandardMaterial({
+    color: '#3a3f47', roughness: 0.4, emissive: '#000000',
+    emissiveIntensity: 0,
+  });
+  grupo.add(at(box(0.05, 0.025, 0.012, luz, { r: 0.006 }), 0.42, 2.19, 0.08));
+  return { grupo, lamas, luz, alto: 2.35, ancho: 1.15 };
 }
 
 // Lavadora de carga frontal: mueble, puerta con cristal, tambor que
@@ -330,11 +346,14 @@ export class ObjetoUnit {
       new THREE.BoxGeometry(Math.max(piezas.ancho, 0.5), alto, 0.7),
       new THREE.MeshBasicMaterial({ visible: false }));
     this.hit.position.set(0, alto / 2, 0);
-    this.hit.userData = { kind: 'objeto', id: cfg.id };
+    this.hit.userData = { kind: 'objeto', id: cfg.id, tipo: cfg.type };
+    this.group.name = cfg.name || cfg.id;
     this.group.add(this.hit);
     this.hoverGoal = 0;
     this.hover = 0;
     this.activo = null; // null = sin dato: ni abierto ni cerrado
+    this.estimado = false; // el estado es supuesto, no informado
+    this.posicion = null;  // persiana: fracción real 0–1 si consta
     this.giro = 0;      // hoja de la puerta, 0 cerrada en el dibujo
     this.subida = 0;    // lamas de la persiana, 0 bajadas en el dibujo
   }
@@ -353,6 +372,29 @@ export class ObjetoUnit {
       && typeof datos?.actual?.activo === 'boolean'
       ? datos.actual.activo : null;
     this.activo = activo;
+    this.estimado = !sinConexion && datos?.actual?.estimado === true;
+    // Posición de persiana solo si la cuenta la declara como
+    // fracción 0–1 (0 cerrada, 1 abierta); otro número no se
+    // convierte a porcentaje supuesto.
+    const posicion = datos?.actual?.posicion;
+    this.posicion = !sinConexion && typeof posicion === 'number'
+      && Number.isFinite(posicion) && posicion >= 0 && posicion <= 1
+      ? posicion : null;
+    // Identidad en el objeto 3D: nombre/tipo/marca/habitación/casa
+    // declarados, limpios; sin declaración se retira la anterior.
+    const identidadCruda = datos?.identidad;
+    const identidad = {};
+    if (identidadCruda && typeof identidadCruda === 'object') {
+      for (const clave of ['nombre', 'tipo', 'marca', 'habitacion', 'casa']) {
+        const valor = identidadCruda[clave];
+        if (typeof valor === 'string' && valor.trim()) {
+          identidad[clave] = valor.trim();
+        }
+      }
+    }
+    this.identidad = Object.keys(identidad).length ? identidad : null;
+    this.hit.userData.identidad = this.identidad;
+    if (identidad.nombre) this.group.name = identidad.nombre;
     const { luz, agua, pantalla } = this.piezas;
     if (pantalla) {
       // Pantalla encendida solo si la medida consta; apagada y
@@ -360,16 +402,31 @@ export class ObjetoUnit {
       const hayMedida = !sinConexion
         && typeof datos?.actual?.texto === 'string'
         && datos.actual.texto.length > 0;
-      pantalla.emissive.set(hayMedida ? '#7fd4c1' : '#000000');
-      pantalla.emissiveIntensity = hayMedida ? 0.55 : 0;
-      pantalla.color.set(hayMedida ? '#274b45' : '#22262d');
+      const colorPantalla = this.estimado ? '#f5a623' : '#7fd4c1';
+      pantalla.emissive.set(hayMedida ? colorPantalla : '#000000');
+      pantalla.emissiveIntensity = hayMedida
+        ? (this.estimado ? 0.3 : 0.55) : 0;
+      pantalla.color.set(hayMedida
+        ? (this.estimado ? '#4a3a1a' : '#274b45') : '#22262d');
     }
     if (agua) agua.visible = activo === true;
     if (luz) {
-      // Sin dato, luz apagada: el 3D no afirma un estado que no consta.
-      luz.emissive.set(activo == null ? '#000000' : activo ? '#f5a623' : '#2fd85c');
-      luz.emissiveIntensity = activo == null ? 0 : 1.4;
-      luz.color.set(activo == null ? '#3a3f47' : activo ? '#f5a623' : '#2fd85c');
+      // Sin dato, luz apagada: el 3D no afirma un estado que no
+      // consta. En la persiana la posición declarada también es
+      // dato (abierta si > 0) aunque no venga el booleano.
+      const estadoLuz = activo ?? (this.posicion == null
+        ? null : this.posicion > 0);
+      if (estadoLuz == null) {
+        luz.emissive.set('#000000'); luz.emissiveIntensity = 0;
+        luz.color.set('#3a3f47');
+      } else if (this.estimado) {
+        luz.emissive.set('#f5a623'); luz.emissiveIntensity = 0.45;
+        luz.color.set('#f5a623');
+      } else {
+        const color = estadoLuz ? '#f5a623' : '#2fd85c';
+        luz.emissive.set(color); luz.emissiveIntensity = 1.4;
+        luz.color.set(color);
+      }
     }
     if (this.piezas.luces) {
       // Enchufe/regleta: verde solo encendido que consta, gris
@@ -410,7 +467,7 @@ export class ObjetoUnit {
       this.piezas.bisagra.rotation.y = this.giro;
       activo = true;
     }
-    const subidaObjetivo = this.activo === true ? 1 : 0;
+    const subidaObjetivo = this.posicion ?? (this.activo === true ? 1 : 0);
     if (this.piezas.lamas && Math.abs(this.subida - subidaObjetivo) > 0.001) {
       const paso = Math.sign(subidaObjetivo - this.subida) * Math.min(
         Math.abs(subidaObjetivo - this.subida), dt * 1.6);
