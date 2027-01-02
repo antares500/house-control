@@ -236,6 +236,47 @@ final class SmartThingsTests: XCTestCase {
         XCTAssertTrue(transporte.cuerpos.contains { $0.contains("\"command\":\"on\"") })
     }
 
+    /// Comando sin confirmación explícita: una respuesta sin `results`,
+    /// con `results` vacío o con estado desconocido no es éxito.
+    func testComandoSinConfirmacionNoEsExito() async throws {
+        let transporte = SmartThingsTransporteFalso()
+        transporte.respuestas["GET /v1/locations"] = ["{\"items\":[]}"]
+        transporte.respuestas["GET /v1/devices"] = [
+            """
+            {"items":[
+              {"deviceId":"enchufe-1","label":"Enchufe",
+               "components":[{"id":"main","capabilities":[{"id":"switch"}]}]}
+            ]}
+            """
+        ]
+        transporte.respuestas["GET /v1/devices/enchufe-1/status"] = [
+            """
+            {"components":{"main":{"switch":{"switch":{"value":"off"}}}}}
+            """
+        ]
+        transporte.respuestas["POST /v1/devices/enchufe-1/commands"] = [
+            "{}",
+            "{\"results\":[]}",
+            "{\"results\":[{\"status\":\"DESCONOCIDO\"}]}",
+            "{\"results\":[{\"status\":\"COMPLETED\"}]}"
+        ]
+        let provider = proveedor(transporte: transporte, sesion: sesion(expiraEn: 3600))
+        _ = try await provider.discoverDevices()
+        for _ in 0..<3 {
+            do {
+                try await provider.perform(
+                    .setPower(channel: nil, isOn: true), on: "enchufe-1"
+                )
+                XCTFail("debía lanzar accionNoDisponible sin confirmación")
+            } catch SmartThingsError.accionNoDisponible {
+            }
+        }
+        // Con confirmación explícita sí es éxito.
+        try await provider.perform(
+            .setPower(channel: nil, isOn: true), on: "enchufe-1"
+        )
+    }
+
     /// Capacidad desconocida: genérica de solo lectura con payload crudo, y
     /// cámara sin URL reproducible con error explícito.
     func testDesconocidoYVideoNoDisponible() async throws {

@@ -898,7 +898,9 @@ public actor SmartThingsProvider: DeviceProvider {
                 break
             }
         }
-        if !accepted && json["results"] != nil {
+        // Sin un resultado COMPLETED/ACCEPTED explícito no hay éxito que
+        // dar: una respuesta sin `results` (o ilegible) no confirma nada.
+        if !accepted {
             throw SmartThingsError.accionNoDisponible("sin confirmación de Samsung")
         }
         // Relectura única de confirmación; si el estado ya refleja la acción,
