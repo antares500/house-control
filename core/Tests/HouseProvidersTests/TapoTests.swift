@@ -584,6 +584,61 @@ final class TapoTests: XCTestCase {
         })
     }
 
+    /// Tensión/corriente declaradas sin número no desaparecen ni
+    /// bloquean completar la medición: `voltage_mv` nulo y
+    /// `current_ma` de texto disparan `get_energy_usage`, que
+    /// rellena solo lo sin número sin pisar la potencia válida;
+    /// si tampoco trae número, quedan «sin dato» en su fila.
+    func testTensionYCorrienteSinNumeroNoBloqueanMedicion() async throws {
+        let transport = TapoFakeTransport { url, body in
+            if let base = Self.baseHandler(url, body) { return base }
+            if body.contains("getDeviceList") {
+                return Self.json(#"{"error_code":0,"result":{"deviceList":[]}}"#)
+            }
+            if url.path.contains("getDeviceListByPage") {
+                return Self.json("""
+                {"error_code":0,"result":{"total":2,"deviceList":[
+                  {"deviceId":"enchufe-smart","alias":"RW5jaHVmZQ==","deviceType":"SMART.TAPOPLUG","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"},
+                  {"deviceId":"enchufe-sin-dato","alias":"RW5jaHVmZQ==","deviceType":"SMART.TAPOPLUG","status":1,"appServerUrl":"https://eu-wap.tplinkcloud.com"}
+                ]}}
+                """)
+            }
+            if body.contains("passthrough") {
+                if body.contains("get_child_device_list") {
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{}}"}}"#)
+                }
+                if body.contains("get_energy_usage") {
+                    if body.contains("enchufe-sin-dato") {
+                        return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{}}"}}"#)
+                    }
+                    return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"current_power\":9000,\"voltage_mv\":230000,\"current_ma\":21,\"today_energy\":0,\"month_energy\":0}}"}}"#)
+                }
+                return Self.json(#"{"error_code":0,"result":{"responseData":"{\"error_code\":0,\"result\":{\"device_on\":true,\"current_power\":5000,\"voltage_mv\":null,\"current_ma\":\"0.5\",\"today_energy\":100,\"month_energy\":200,\"model\":\"P110\"}}"}}"#)
+            }
+            return Self.json(#"{"error_code":0,"result":{}}"#)
+        }
+        let provider = provider(transport: transport)
+        _ = try await provider.discoverDevices()
+        let refreshed = try await provider.refresh(deviceIDs: [])
+        func energia(_ id: String, _ codigo: String) -> (Bool, Double?) {
+            for capacidad in refreshed.first(where: { $0.id == id })?
+                .capabilities ?? [] {
+                if case .energy(let code, _, let value, _) = capacidad,
+                   code == codigo { return (true, value) }
+            }
+            return (false, nil)
+        }
+        // Completada desde get_energy_usage sin pisar lo válido.
+        XCTAssertEqual(energia("enchufe-smart", "voltage_mv").1, 230)
+        XCTAssertEqual(energia("enchufe-smart", "current_ma").1, 0.021)
+        XCTAssertEqual(energia("enchufe-smart", "current_power").1, 5)
+        // Sin número en ninguna vía: fila presente, «sin dato».
+        XCTAssertTrue(energia("enchufe-sin-dato", "voltage_mv").0)
+        XCTAssertNil(energia("enchufe-sin-dato", "voltage_mv").1)
+        XCTAssertTrue(energia("enchufe-sin-dato", "current_ma").0)
+        XCTAssertNil(energia("enchufe-sin-dato", "current_ma").1)
+    }
+
     /// Los genéricos SMART constan en solo lectura y el proveedor
     /// no los escribe: una acción genérica con cualquier código se
     /// rechaza sin enviar set_device_info, en vez de escribir un

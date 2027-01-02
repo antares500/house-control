@@ -873,16 +873,23 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             let tipo = (record.deviceType ?? "").uppercased()
             let esCamara = tipo.contains("CAMERA") || tipo.contains("IPC")
                 || record.state["camera_id"] != nil
+            // Declarada sin número (null o texto) también es
+            // incompleta: antes la clave presente bloqueaba pedir
+            // get_energy_usage y la magnitud desaparecía, porque
+            // está en «consumidos» y solo se rellena lo ausente.
             let medicionIncompleta = !esCamara && [
                 "current_power", "voltage_mv", "current_ma",
                 "today_energy", "month_energy",
-            ].contains { record.state[$0] == nil }
+            ].contains { record.state[$0]?.numberValue == nil }
             if medicionIncompleta,
                let energy = try? await passthrough(
                    record: record,
                    inner: ["method": .string("get_energy_usage"), "params": .object([:])]
                ) {
-                for (key, value) in energy where record.state[key] == nil {
+                for (key, value) in energy
+                where record.state[key] == nil
+                    || (record.state[key]?.numberValue == nil
+                        && value.numberValue != nil) {
                     record.state[key] = value
                 }
                 records[record.id] = record
@@ -1075,10 +1082,20 @@ public actor TapoProvider: DeviceProvider, TapoCameraVideo {
             capabilities.append(.energy(
                 code: "voltage_mv", kind: .voltage, value: mv / 1000, unit: "V"
             ))
+        } else if state["voltage_mv"] != nil {
+            // Declarada sin número: «sin dato» en su fila de
+            // energía, no desaparece por estar en «consumidos».
+            capabilities.append(.energy(
+                code: "voltage_mv", kind: .voltage, value: nil, unit: "V"
+            ))
         }
         if let ma = state["current_ma"]?.numberValue {
             capabilities.append(.energy(
                 code: "current_ma", kind: .current, value: ma / 1000, unit: "A"
+            ))
+        } else if state["current_ma"] != nil {
+            capabilities.append(.energy(
+                code: "current_ma", kind: .current, value: nil, unit: "A"
             ))
         }
         // Hoy, mes y acumulado son magnitudes distintas con nombre
